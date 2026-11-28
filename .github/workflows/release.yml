@@ -174,6 +174,26 @@ jobs:
             echo "committed=true" >> "$GITHUB_OUTPUT"
           fi
 
+      # ── the web interface, built into the package ────────────────────────────
+      # A pip / pipx install has no frontend/dist beside it: the wheel carries the interface of its own
+      # version in liberty/static (liberty/main.py `bundled_static`). Same Node and lockfile as the image.
+      - name: Set up Node
+        uses: actions/setup-node@v4
+        with:
+          node-version: '20'
+          cache: npm
+          cache-dependency-path: frontend/package-lock.json
+
+      - name: Build the web interface into the package
+        run: |
+          cd frontend
+          npm ci --no-audit --no-fund
+          npm run build
+          cd ..
+          rm -rf liberty/static
+          cp -R frontend/dist liberty/static
+          test -f liberty/static/index.html
+
       # ── build the Python distributions ───────────────────────────────────────
       - name: Install build tooling
         run: |
@@ -185,6 +205,14 @@ jobs:
           python -m build
           python -m twine check dist/*
           ls -lh dist/
+
+      # Without it a pip / pipx install answers the API but shows no page at all.
+      - name: Require the web interface in the wheel
+        run: |
+          if ! python -m zipfile -l dist/*.whl | grep -F "liberty/static/index.html" > /dev/null; then
+            echo "::error::liberty/static/index.html is missing from the wheel (the web interface — see the build step and package-data)"
+            exit 1
+          fi
 
       # Without the key the app still starts, but every license is refused (restricted mode).
       - name: Require the license public key in the wheel

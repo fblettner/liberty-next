@@ -1,6 +1,6 @@
 [project]
 name = "liberty-next"
-version = "7.0.96"
+version = "7.0.97"
 description = "Liberty Next — connector-driven low-code framework (SQL + API connectors, React admin UI, AI tool-use assistant, dependency-aware deployment packaging)"
 readme = "README.md"
 license = {text = "BUSL-1.1"}
@@ -125,7 +125,8 @@ include = ["liberty*"]
 [tool.setuptools.package-data]
 "liberty.licensing" = ["public.pem"]
 "liberty.ai" = ["mcpb/manifest.json", "mcpb/server/index.js", "mcpb/icon.png"]   # the Claude Desktop extension, zipped at download
-"liberty" = ["RELEASE.md", "RELEASE.fr.md"]   # release notes shipped with the wheel (served at /admin/release-notes)
+"liberty" = ["RELEASE.md", "RELEASE.fr.md", "static/**/*"]   # release notes (served at /admin/release-notes); the built web interface
+# (static/: the release workflow builds frontend/dist into it before the wheel — what a pip / pipx install serves)
 
 # ── ruff: the lint baseline (A5, 2026-10-26). Chosen from a measurement, not aspiration:
 # pyflakes + pycodestyle + bugbear pass clean after the fixes in this commit; import sorting

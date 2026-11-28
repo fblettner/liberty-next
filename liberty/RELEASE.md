@@ -1,5 +1,14 @@
 # Liberty Next — Release notes
 
+## 7.0.97 — 2026-11-28
+
+- **A pip / pipx install has its web interface.** The PyPI package held the server but not the built interface: a
+  Python install answered the API and `/ready`, but `http://<host>:8000/` showed `{"detail": "Not Found"}` — no
+  sign-in page, no screens. The release now builds the interface into the package (`liberty/static`), and the server
+  serves it when there is no `frontend/dist` beside its working directory. Every install and every
+  `liberty-ops upgrade` serves the interface of its own version. Docker and a source checkout are unchanged (their
+  `frontend/dist` still wins). The release refuses a package without it.
+
 ## 7.0.96 — 2026-11-28
 
 - **Cutover plans: the go-live of an upgrade or a project, task by task — planned, rehearsed, run live.** A new page,

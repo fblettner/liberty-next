@@ -1,5 +1,14 @@
 # Liberty Next — Notes de version
 
+## 7.0.97 — 2026-11-28
+
+- **Une installation pip / pipx a son interface web.** Le paquet PyPI contenait le serveur mais pas l'interface
+  construite : une installation Python répondait à l'API et à `/ready`, mais `http://<hôte>:8000/` affichait
+  `{"detail": "Not Found"}` — ni page de connexion, ni écrans. La publication construit maintenant l'interface dans le
+  paquet (`liberty/static`), et le serveur la sert quand il n'y a pas de `frontend/dist` à côté de son répertoire de
+  travail. Chaque installation et chaque `liberty-ops upgrade` sert l'interface de sa propre version. Docker et une
+  copie des sources ne changent pas (leur `frontend/dist` reste prioritaire). La publication refuse un paquet sans elle.
+
 ## 7.0.96 — 2026-11-28
 
 - **Plans de bascule : le démarrage d'une montée de version ou d'un projet, tâche par tâche — planifié, répété,

@@ -65,3 +65,5 @@ docker/instantclient/*/*.zip
 config/notifications.toml
 config/.logs/
 config/.nomaflow/
+# the web interface built into the wheel by the release workflow (never committed)
+liberty/static/

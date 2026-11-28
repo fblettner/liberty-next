@@ -870,6 +870,12 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     app.state.frontend_dir = None
     if settings.app.static_dir:
         dist = Path(settings.app.static_dir)
+        if not (dist / "index.html").is_file():
+            # a pip / pipx install has no frontend/dist beside it: the interface built into the package
+            # (liberty/static, put there by the release workflow) — the one of this very version
+            bundled = bundled_static()
+            if (bundled / "index.html").is_file():
+                dist = bundled
         if (dist / "index.html").is_file():
             app.state.frontend_dir = str(dist)
             app.mount("/", SPAStaticFiles(directory=dist, html=True, base_path=settings.app.base_path), name="spa")
@@ -930,6 +936,14 @@ def _setup_app_logging(level: str, fmt: str = "text") -> None:
     handler.addFilter(RequestIdFilter())
     handler.setFormatter(make_formatter(fmt))
     lg.addHandler(handler)
+
+
+def bundled_static() -> Path:
+    """The web interface built into the package (``liberty/static``): what a pip / pipx install serves when
+    ``[app] static_dir`` (default ``frontend/dist``, beside the working directory) has none — the release
+    workflow builds it into the wheel, so every install and every upgrade serves the interface of its own
+    version. A source checkout or the Docker image has ``frontend/dist`` and never gets here."""
+    return Path(__file__).parent / "static"
 
 
 def run() -> None:
