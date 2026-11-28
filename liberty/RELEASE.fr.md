@@ -1,5 +1,18 @@
 # Liberty Next — Notes de version
 
+## 7.0.98 — 2026-11-28
+
+- **Une installation pip / pipx fonctionne avec son seul environnement.** La page d'installation ne pouvait pas
+  fonctionner : le serveur ne lisait `LIBERTY_JWT_SECRET` / `LIBERTY_MASTER_KEY` qu'à travers des lignes `${…}` d'un
+  `app.toml` qu'une telle installation n'a pas ; `init-db` démarrait donc sans clé de signature ni clé maître et
+  laissait le pool `default` vide (*Unknown pool 'default'*). Le serveur prend maintenant `LIBERTY_JWT_SECRET`,
+  `LIBERTY_MASTER_KEY`, `LIBERTY_LICENSE_KEY`, `ANTHROPIC_API_KEY` et `LIBERTY_AUTH_BACKEND` (`db` = les comptes en
+  base) dans l'environnement (ou un `NOM_FILE`) quand `app.toml` ne les définit pas ; une valeur définie dans
+  `app.toml` reste prioritaire.
+- **`init-db` n'a plus besoin des applications.** Il crée `connectors.toml` avec le pool `default` quand le fichier
+  n'existe pas encore — le framework sans applications s'installe seul ; `liberty-apps install` ajoute ensuite ses
+  connecteurs et garde ce pool. L'exécution qui a écrit le pool ne s'arrête plus sur *pool registry is closed*.
+
 ## 7.0.97 — 2026-11-28
 
 - **Une installation pip / pipx a son interface web.** Le paquet PyPI contenait le serveur mais pas l'interface

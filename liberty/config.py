@@ -624,8 +624,37 @@ def load_settings(
     """Load ``app.toml``. ``path=None`` → :func:`resolve_app_config_path`
     (``LIBERTY_APP_CONFIG`` env override, else ``config/app.toml``)."""
     p = Path(path) if path is not None else resolve_app_config_path()
-    if not p.exists():
-        return Settings()
-    with p.open("rb") as f:
-        data: dict[str, Any] = tomllib.load(f)
-    return Settings.model_validate(substitute_env(data, env=env))
+    data: dict[str, Any] = {}
+    if p.exists():
+        with p.open("rb") as f:
+            data = tomllib.load(f)
+    return Settings.model_validate(from_environment(substitute_env(data, env=env), env=env))
+
+
+# What the environment gives when app.toml leaves it out (or empty): an install without an
+# app.toml — pip / pipx, the secrets in an EnvironmentFile — runs on its environment alone.
+# A value written in app.toml (a ${VAR}, an ENC: from the UI) wins.
+ENV_FALLBACKS: tuple[tuple[str, str, str], ...] = (
+    ("auth", "jwt_secret", "LIBERTY_JWT_SECRET"),
+    ("auth", "backend", "LIBERTY_AUTH_BACKEND"),
+    ("crypto", "master_key", "LIBERTY_MASTER_KEY"),
+    ("license", "key", "LIBERTY_LICENSE_KEY"),
+    ("ai", "api_key", "ANTHROPIC_API_KEY"),
+)
+
+
+def from_environment(data: dict[str, Any], *, env: Mapping[str, str] | None = None) -> dict[str, Any]:
+    """*data* (app.toml, ``${…}`` resolved) with each :data:`ENV_FALLBACKS` key app.toml does not
+    set taken from the environment (or the file ``NAME_FILE`` names)."""
+    src = os.environ if env is None else env
+    out = dict(data)
+    for section, key, name in ENV_FALLBACKS:
+        table = out.get(section)
+        if table is not None and not isinstance(table, dict):
+            continue
+        if table and str(table.get(key) or "").strip():
+            continue
+        value = _env_or_file(src, name)
+        if value:
+            out[section] = {**(table or {}), key: value}
+    return out

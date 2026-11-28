@@ -113,7 +113,10 @@ async def _seed_default_pool(ctx: _Context, *, force: bool = False) -> bool:
 
     config_path = Path(ctx.settings.connectors.config_path)
     if not config_path.exists():
-        return False
+        # A first install without the applications (pip / pipx): the framework's own pool needs
+        # no app — the file is created here; `liberty-apps install` adds its connectors to it.
+        config_path.parent.mkdir(parents=True, exist_ok=True)
+        config_path.write_text("")
 
     # Check the RESOLVED url (env vars applied) rather than the raw string. An old
     # wheel may ship ``url = "${LIBERTY_DB_URL}"`` which is truthy in the file but
@@ -194,6 +197,8 @@ async def _seed_default_pool(ctx: _Context, *, force: bool = False) -> bool:
     from liberty.connectors import load_connectors
     await ctx.registry.aclose()
     ctx.registry = load_connectors(config_path, master_key=ctx.settings.crypto.master_key)
+    # The accounts store held the registry just closed: bind it to the new one.
+    ctx.backend = build_auth_backend(ctx.settings, ctx.registry.pools)
     return True
 
 

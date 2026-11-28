@@ -172,6 +172,26 @@ def test_seed_default_pool_skips_when_encpw_decrypts(tmp_path, monkeypatch) -> N
     assert pw_ciphertext in conn_toml.read_text()
 
 
+def test_init_db_on_a_pipx_install_without_app_toml_nor_apps(tmp_path, monkeypatch, capsys) -> None:
+    """A pip / pipx install: no app.toml, no applications — the environment alone. init-db creates
+    connectors.toml with the default pool, then the accounts in the database (the store bound to
+    the registry reloaded after the seed, not the closed one)."""
+    monkeypatch.chdir(tmp_path)
+    monkeypatch.setenv("LIBERTY_APP_CONFIG", str(tmp_path / "config" / "app.toml"))   # not there
+    monkeypatch.setenv("LIBERTY_APPS_DIR", str(tmp_path / "apps" / "config"))          # empty
+    monkeypatch.setenv("LIBERTY_AUTH_BACKEND", "db")
+    monkeypatch.setenv("LIBERTY_MASTER_KEY", "pipx-master-key-0123456789abcdef0123456789")
+    monkeypatch.setenv("LIBERTY_JWT_SECRET", "pipx-jwt-secret-0123456789abcdef0123456789")
+    monkeypatch.delenv("POSTGRES_PASSWORD", raising=False)                             # → SQLite
+    rc = main(["init-db"])
+    out = capsys.readouterr().out
+    assert rc == 0
+    assert (tmp_path / "apps" / "config" / "connectors.toml").exists()
+    result = json.loads(out[out.index("{"):])
+    assert result["backend"] == "db" and result["admin_created"] is True
+    assert _authenticate(f"sqlite+aiosqlite:///{tmp_path / 'liberty.db'}", "admin", result["generated_password"])
+
+
 def test_create_user_and_login(env, capsys) -> None:
     base, db_url = env
     _run(base, "init-db", capsys=capsys)

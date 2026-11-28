@@ -1,5 +1,17 @@
 # Liberty Next — Release notes
 
+## 7.0.98 — 2026-11-28
+
+- **A pip / pipx install works from its environment alone.** The install page could not work: the server read
+  `LIBERTY_JWT_SECRET` / `LIBERTY_MASTER_KEY` only through `${…}` lines of an `app.toml` such an install does not
+  have, so `init-db` started with no signing key and no master key and left the `default` pool empty
+  (*Unknown pool 'default'*). The server now takes `LIBERTY_JWT_SECRET`, `LIBERTY_MASTER_KEY`,
+  `LIBERTY_LICENSE_KEY`, `ANTHROPIC_API_KEY` and `LIBERTY_AUTH_BACKEND` (`db` = the accounts in the database) from the
+  environment (or a `NAME_FILE`) when `app.toml` does not set them; a value `app.toml` sets still wins.
+- **`init-db` no longer needs the applications.** It creates `connectors.toml` with the `default` pool when the file
+  is not there yet — a framework without applications installs on its own; `liberty-apps install` afterwards adds its
+  connectors and keeps that pool. The run that wrote the pool no longer stops on *pool registry is closed*.
+
 ## 7.0.97 — 2026-11-28
 
 - **A pip / pipx install has its web interface.** The PyPI package held the server but not the built interface: a
