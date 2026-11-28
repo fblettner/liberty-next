@@ -1,5 +1,15 @@
 # Liberty Next — Notes de version
 
+## 7.0.99 — 2026-11-29
+
+- **Le framework seul s'ouvre sur son propre espace.** Sans application installée (une installation pip / pipx avant
+  les applications sous licence, le framework seul), un superutilisateur voyait un menu vide : le choix de l'espace
+  ne s'affiche qu'avec deux choix, et le premier choix allait à une application. Il ouvre maintenant l'espace Liberty
+  Next (Construire, Administrer…), où se règlent la licence, les pools et les accès.
+- **`liberty-ops status` derrière un proxy.** Le contrôle `/ready` passait par le `http_proxy` du shell quand
+  `no_proxy` ne nommait pas `127.0.0.1` — la page d'erreur du proxy s'affichait en *NOT READY*. Il n'utilise plus
+  jamais de proxy.
+
 ## 7.0.98 — 2026-11-28
 
 - **Une installation pip / pipx fonctionne avec son seul environnement.** La page d'installation ne pouvait pas

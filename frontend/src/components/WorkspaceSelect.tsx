@@ -50,8 +50,11 @@ export default function WorkspaceSelect({ collapsed = false }: { collapsed?: boo
     if (apps && apps.length > 0 && !currentApp) {
       const linked = appOfPath(location.pathname)
       setCurrentApp(linked && apps.some((a) => a.name === linked) ? linked : apps[0].name, { initial: true })
+    } else if (apps && apps.length === 0 && libertyMenu && !currentApp) {
+      // no application yet (the framework alone): a superuser lands in the Liberty Next workspace
+      setCurrentApp(libertyMenu.app, { initial: true })
     }
-  }, [apps, currentApp, setCurrentApp, location.pathname])
+  }, [apps, currentApp, setCurrentApp, libertyMenu, location.pathname])
 
   if (collapsed) return null
   // the Liberty Next workspace (superusers) is picked like an application, listed after them

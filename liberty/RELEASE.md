@@ -1,5 +1,14 @@
 # Liberty Next — Release notes
 
+## 7.0.99 — 2026-11-29
+
+- **The framework alone opens on its own workspace.** With no application installed (a pip / pipx install before the
+  licensed apps, a framework-only install), a superuser saw an empty menu: the workspace picker shows only with two
+  choices, and the first pick went to an application. It now opens the Liberty Next workspace (Overview, Build,
+  Administer…), where the licence, the pools and the access are set.
+- **`liberty-ops status` behind a proxy.** The `/ready` check went through the shell's `http_proxy` when `no_proxy`
+  did not name `127.0.0.1` — the proxy's error page was shown as *NOT READY*. It never uses a proxy now.
+
 ## 7.0.98 — 2026-11-28
 
 - **A pip / pipx install works from its environment alone.** The install page could not work: the server read

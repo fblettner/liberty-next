@@ -39,7 +39,7 @@ from datetime import datetime, timezone
 from importlib.metadata import PackageNotFoundError, version as _dist_version
 from pathlib import Path
 from typing import Any, Callable
-from urllib.request import urlopen
+from urllib.request import ProxyHandler, build_opener
 
 FRAMEWORK_DIST = "liberty-next"
 APPS_DIST = "liberty-apps"
@@ -197,7 +197,8 @@ def service_state(env: Env) -> str:
 def ready(env: Env, timeout: float = 3.0) -> tuple[bool, str]:
     url = f"http://127.0.0.1:{env.port}/ready"
     try:
-        with urlopen(url, timeout=timeout) as resp:  # noqa: S310 — loopback only
+        # never through an http_proxy of the shell: a proxy cannot reach this server's loopback
+        with build_opener(ProxyHandler({})).open(url, timeout=timeout) as resp:  # noqa: S310 — loopback only
             return True, resp.read().decode("utf-8", "replace").strip()
     except Exception as exc:  # noqa: BLE001 — any failure = not ready
         body = getattr(exc, "fp", None)

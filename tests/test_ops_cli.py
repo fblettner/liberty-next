@@ -269,3 +269,31 @@ def test_steps_helper() -> None:
     s = Steps()
     s.add("a", "ok"); s.add("b", "fail", "why"); s.add("c", "warn", "x:y")
     assert s.items == ["a=ok", "b=fail:why", "c=warn:x:y"] and s.failed() == ["b"]
+
+
+def test_ready_never_goes_through_the_shells_proxy(tmp_path, monkeypatch) -> None:
+    """A server behind a corporate proxy: http_proxy is set in the shell, no_proxy does not name the
+    loopback — the /ready check still reaches this server, not the proxy."""
+    import threading
+    from http.server import BaseHTTPRequestHandler, HTTPServer
+
+    class Ready(BaseHTTPRequestHandler):
+        def do_GET(self) -> None:  # noqa: N802
+            self.send_response(200)
+            self.end_headers()
+            self.wfile.write(b'{"status":"ok"}')
+
+        def log_message(self, *a) -> None:
+            pass
+
+    server = HTTPServer(("127.0.0.1", 0), Ready)
+    threading.Thread(target=server.serve_forever, daemon=True).start()
+    monkeypatch.setenv("http_proxy", "http://127.0.0.1:9")      # nothing listens there
+    monkeypatch.delenv("no_proxy", raising=False)
+    monkeypatch.delenv("NO_PROXY", raising=False)
+    try:
+        env = Env(settings=None, config_dir=tmp_path, app_config=tmp_path / "app.toml", apps_dir=None,
+                  service="liberty-next", bin_dir=tmp_path, port=server.server_address[1])
+        assert ops_cli.ready(env) == (True, '{"status":"ok"}')
+    finally:
+        server.shutdown()
