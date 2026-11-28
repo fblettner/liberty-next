@@ -184,6 +184,14 @@ def ensure_plugins_on_sys_path() -> None:
     _log.info("liberty.plugins importable from %s", resolved)
 
 
+def bundled_static() -> Path:
+    """The web interface built into the package (``liberty/static``): what a pip / pipx install serves when
+    ``[app] static_dir`` (default ``frontend/dist``, beside the working directory) has none — the release
+    workflow builds it into the wheel, so every install and every upgrade serves the interface of its own
+    version. A source checkout or the Docker image has ``frontend/dist`` and never gets here."""
+    return Path(__file__).parent / "static"
+
+
 def create_app(settings: Settings | None = None) -> FastAPI:
     settings = settings or load_settings()
     ensure_plugins_on_sys_path()
@@ -936,14 +944,6 @@ def _setup_app_logging(level: str, fmt: str = "text") -> None:
     handler.addFilter(RequestIdFilter())
     handler.setFormatter(make_formatter(fmt))
     lg.addHandler(handler)
-
-
-def bundled_static() -> Path:
-    """The web interface built into the package (``liberty/static``): what a pip / pipx install serves when
-    ``[app] static_dir`` (default ``frontend/dist``, beside the working directory) has none — the release
-    workflow builds it into the wheel, so every install and every upgrade serves the interface of its own
-    version. A source checkout or the Docker image has ``frontend/dist`` and never gets here."""
-    return Path(__file__).parent / "static"
 
 
 def run() -> None:
