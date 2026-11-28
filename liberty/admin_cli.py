@@ -107,11 +107,9 @@ async def _seed_default_pool(ctx: _Context, *, force: bool = False) -> bool:
     (``set-default-pool``: the database moved, the environment says where).
     Returns True if it wrote anything (caller reloads the registry).
     """
-    from pathlib import Path
-
     import tomlkit
 
-    config_path = Path(ctx.settings.connectors.config_path)
+    config_path = ctx.connectors_path   # the file this command loaded (--config-connectors or the settings')
     if not config_path.exists():
         # A first install without the applications (pip / pipx): the framework's own pool needs
         # no app — the file is created here; `liberty-apps install` adds its connectors to it.
@@ -205,7 +203,7 @@ async def _seed_default_pool(ctx: _Context, *, force: bool = False) -> bool:
 async def _cmd_init_db(ctx: _Context, args: argparse.Namespace) -> int:
     seeded = await _seed_default_pool(ctx)
     if seeded:
-        print(f"[init-db] seeded [pools.default] in {ctx.settings.connectors.config_path}")
+        print(f"[init-db] seeded [pools.default] in {ctx.connectors_path}")
     from liberty.runtime import journal_schema
 
     journal_schema(ctx.settings, await ctx.backend.ready() or [])
