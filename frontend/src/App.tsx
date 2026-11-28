@@ -122,6 +122,7 @@ export default function App() {
         <Route path="nomaflow/integrity" element={<Navigate to="/liberty/integrity" replace />} />
         <Route path="notifications" element={<TabRoute kind="page" />} />
         <Route path="explorer" element={<TabRoute kind="page" />} />
+        <Route path="cutover/:app" element={<TabRoute kind="page" />} />
         <Route path="explorer/:app/:model" element={<TabRoute kind="page" />} />
         {/* a saved analysis (a) or dashboard (d) published in a menu */}
         <Route path="explorer/:app/:model/:kind/:saved" element={<TabRoute kind="page" />} />

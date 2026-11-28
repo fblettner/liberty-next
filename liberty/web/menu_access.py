@@ -90,7 +90,7 @@ def _walk(state: Any, start: Seed, memo: dict[tuple[str, str | None, str], tuple
 
 def build(state: Any) -> MenuAccess:
     """What every entry of every application's menu needs."""
-    from liberty.web.menus import EXPLORER_PAGE, _explorer_models, page_permission
+    from liberty.web.menus import CUTOVER_PAGE, EXPLORER_PAGE, _explorer_models, page_permission
 
     access = MenuAccess()
     menus = getattr(getattr(state, "menus", None), "menus", None) or {}
@@ -120,6 +120,9 @@ def build(state: Any) -> MenuAccess:
                     change |= more_change
                 if it.target == EXPLORER_PAGE:
                     read.update(f"explorer:{app}:{m}" for m in _explorer_models(explorer, app))
+                cutover = CUTOVER_PAGE.match(it.target)
+                if cutover:                             # the cutover plans: changing them is a change grant
+                    change.add(f"cutover:{cutover.group(1)}:change")
             elif it.type != "url":
                 read, change = _walk(state, Seed("menu_item", it.id, app), memo)
                 if it.type == "dashboard":

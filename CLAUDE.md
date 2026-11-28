@@ -83,6 +83,11 @@ liberty/                  the framework (≈44k lines, 85 test files, 1280+ test
                           applications it serves (a part follows its application; an application another one reads stays loaded, not offered); usage.py = the daily usage report to the licence
                           tool (environment / version / enabled accounts, NomaUBL's shape; `[license] usage_url`)
   theme.py                theme.toml + GET /api/theme (operator branding)
+  cutover/                cutover plans (the go-live of an upgrade or a project): engine.py (pure — the window's timeline and
+                          critical path, a run's projection / what may start), templates.py (the applications' `plugins/<app>/cutover/*.toml`,
+                          a migration section = objects × steps), store.py (ly2_cutover_plan / _task / _run / _run_task / _event on the auth
+                          pool, per application and environment = the database picked); routes web/cutover.py (`/api/cutover/{app}`, perm
+                          `cutover:<app>` read, `cutover:<app>:change` change — what a menu page entry `/cutover/<app>` gives), page pages/Cutover
   kept.py                 kept answers: what a page's function answered, stored (ly2_kept_answer, per function + parameters + data scope) so the
                           page opens at once — `kept: use | refresh` on POST /api/plugins/run, `sdk.callKept` (page contract version 7),
                           prepared by the job step `liberty.kept:j_keep` (`every_pool_of = "<connector>"`: one answer per database of that connector)
@@ -248,6 +253,7 @@ tests/                    pytest (asyncio auto mode); SQLite fixtures; no live D
 | `/api/reports` `/api/views` `/api/plugins` | `web/reports.py`, `web/views.py`, `web/plugins.py` | run / download reports, saved views, invoke app callables |
 | `/api/pages` | `web/app_pages.py` | the pages the APPS ship: `plugins/<app>/pages/<page>.js` (built by the app), listed and served — perm `page:<app>:<page>`; opened at the route `/app/<app>/<page>` (a menu entry of type `page`), loaded by `frontend/src/pages/AppPage/` which hands the module the contract of `sdk.ts` (React, the shared components, api, theme, `call` = a function of the app) |
 | `/api/notifications` `/admin/notify/test` | `web/notifications.py` | my inbox (list, unread count, mark read); a superuser's test send through the dispatcher |
+| `/api/cutover` | `web/cutover.py` | an application's cutover plans: templates (`plugins/<app>/cutover`), plans, tasks, runs (live board, status, notes, end), compare, take durations, people — perm `cutover:{app}` / `cutover:{app}:change`; the owner of a freed task notified |
 | `/api/explorer` | `web/explorer.py` | the explorer models the caller may use (perm `explorer:{app}:{model}`), `saved` = every saved analysis / dashboard of those models with its model (the page's *Find*: pages/Explorer/FindSavedModal.tsx), `{app}/{model}/model` with the discovered fields (`?refresh=1`), `POST {app}/query` (aggregate: rows / measures / filters bag / period / sort / limit), `POST {app}/detail` (rows, paged, `drill`), `POST {app}/calc/test`, `GET/PUT {app}/saved/{analyses|dashboards}` + `DELETE …/{id}`, `POST {app}/export` (xlsx / pdf) |
 | `/ai` | `ai/routes.py` | `POST /ai/chat` (SSE), `GET /ai/tools` — perm `ai:chat` |
 | `/mcp` | `ai/mcp_server.py` (an ASGI mount) | the assistant's tools over MCP for an external client — a personal access token (`POST /auth/tokens`, perm `mcp:use`) as `Authorization: Bearer`; 404 unless `[ai] mcp_enabled` |

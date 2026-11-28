@@ -142,6 +142,23 @@ async def build_kept(settings: Settings, connectors: ConnectorRegistry) -> Any |
         return None
 
 
+async def build_cutover(settings: Settings, connectors: ConnectorRegistry) -> Any | None:
+    """Cutover plans (:mod:`liberty.cutover`) on the auth pool — ``None`` when the pool is unusable (logged; the
+    cutover page then says so)."""
+    auth = getattr(settings, "auth", None)
+    if auth is None:
+        return None
+    try:
+        from liberty.cutover import CutoverStore
+
+        store = CutoverStore(connectors.pools, auth.pool)
+        journal_schema(settings, await store.create_schema())
+        return store
+    except Exception as exc:  # noqa: BLE001 — never let this store take the app down
+        _log.warning("cutover store on pool %r unusable (%s) — cutover plans unavailable", auth.pool, exc)
+        return None
+
+
 async def build_ai_usage(settings: Settings, connectors: ConnectorRegistry) -> Any | None:
     """The assistant's audit and usage record on the auth pool — ``None`` when the assistant is
     off or the pool is unusable (logged; the chat then works without being recorded)."""
@@ -377,6 +394,13 @@ async def _rebind_pool_holders(app: Any, settings: Settings, new: ConnectorRegis
             state.kept.rebind(new.pools)
         else:
             state.kept = await build_kept(settings, new)
+
+    # Cutover plans — same policy.
+    if hasattr(state, "cutover"):
+        if state.cutover is not None:
+            state.cutover.rebind(new.pools)
+        else:
+            state.cutover = await build_cutover(settings, new)
 
     # The assistant's usage record — same policy.
     if hasattr(state, "ai_usage"):

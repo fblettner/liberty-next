@@ -1,5 +1,26 @@
 # Liberty Next — Release notes
 
+## 7.0.96 — 2026-11-28
+
+- **Cutover plans: the go-live of an upgrade or a project, task by task — planned, rehearsed, run live.** A new page,
+  `/cutover/<app>`, opened by a menu entry of type page: who may open it reads the application's plans
+  (`cutover:<app>`), who may change it changes and runs them (`cutover:<app>:change`).
+  - A plan is made from one of the templates the application ships (`plugins/<app>/cutover/*.toml`) or empty, then is
+    its own: phases before the go-live, in its window, after it; sections and tasks in English and French, each with a
+    team, an owner, a kind (manual, check, job, go / no-go), minutes, what it waits for, a due date, a status.
+  - The window is computed from T0: when each task starts and ends, the critical path, whether the plan fits the time
+    it must end by. Overview (figures, phases, teams, what needs attention, what comes next), tasks (searched,
+    filtered, changed beside), timeline, and the plan as an Excel runbook.
+  - Runs: a rehearsal on a lower environment, then the go-live. A run copies the window's tasks and is followed live:
+    the clock, ahead or behind, the end expected from the real durations, what may start, Start / Done / Failed /
+    Review / Skip, notes and the log. When a task is done, the owners of the tasks it frees are notified (the inbox, a
+    mail) when they are Liberty users. Runs are compared with the plan phase by phase, with the lessons; a run's real
+    durations can become the plan's.
+  - Kept on the framework's pool, per application and environment (the database picked).
+  - Sample plans for a demonstration or a test: the job step `liberty.cutover.samples:j_sample_plans` (`app`) makes one
+    plan per template of the application, its go-live two weeks ahead, the past-due preparation done and a rehearsal
+    under way; run again, it replaces its sample plans only.
+
 ## 7.0.95 — 2026-11-28
 
 - **Jobs: a name and a category.** A job was listed by its id followed by a long description, in one flat group per

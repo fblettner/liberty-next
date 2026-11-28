@@ -5,7 +5,7 @@
 // when the current route is the index landing or a framework page (Settings / nomaflow) — those
 // render through <Outlet/> instead — but the tabs underneath stay mounted.
 import { lazy, Suspense, useEffect, useState, type LazyExoticComponent, type ComponentType } from 'react'
-import { appPageOf, explorerModelOf, jobEditorOf } from '../tabs/pageTabs'
+import { appPageOf, cutoverAppOf, explorerModelOf, jobEditorOf } from '../tabs/pageTabs'
 import { libertyPageOf } from '../services/libertyMenu'
 import i18n from 'i18next'
 import { Centered, ErrorBoundary } from '../common'
@@ -36,6 +36,7 @@ const PAGE_COMPONENTS: Record<string, LazyExoticComponent<ComponentType>> = {
 const ExplorerPage = lazy(() => import('../pages/Explorer'))
 const AppPage = lazy(() => import('../pages/AppPage'))
 const JobEditor = lazy(() => import('../pages/Nomaflow/JobEditor'))
+const CutoverPage = lazy(() => import('../pages/Cutover'))
 
 // A ``screen`` tab opens a designed screen by id (``/screen/<app>/<id>``). We resolve the screen
 // from the workspace catalog to get its connector + read query, then drive the TableView with the
@@ -89,6 +90,8 @@ export default function TabHost({ hidden }: { hidden: boolean }) {
                   if (initial) return <ExplorerPage initial={initial} />
                   const shipped = appPageOf(tab.target)                  // a page an application ships
                   if (shipped) return <AppPage app={shipped.app} page={shipped.page} />
+                  const cutover = cutoverAppOf(tab.target)               // an application's cutover plans
+                  if (cutover) return <CutoverPage app={cutover} />
                   const editedJob = jobEditorOf(tab.target)              // the job editor: '' = a new job
                   if (editedJob !== null) return <JobEditor jobId={editedJob} />
                   const liberty = libertyPageOf(tab.target)

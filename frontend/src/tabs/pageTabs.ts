@@ -24,6 +24,15 @@ export const EXPLORER_MODEL_PATH = /^\/explorer\/([^/]+)\/([^/]+)(?:\/([ad])\/([
 /** A page an application ships: ``/app/<app>/<page>`` (liberty/web/app_pages.py — the same names as its `ROUTE`). */
 export const APP_PAGE_PATH = /^\/app\/([a-z0-9][a-z0-9_]*)\/([a-z0-9][a-z0-9_]*)$/
 
+/** An application's cutover plans: ``/cutover/<app>`` (liberty/web/cutover.py). */
+export const CUTOVER_PATH = /^\/cutover\/([a-z0-9][a-z0-9_]*)$/
+
+/** The application of a cutover path, else null. */
+export function cutoverAppOf(pathname: string): string | null {
+  const m = CUTOVER_PATH.exec(pathname)
+  return m ? m[1] : null
+}
+
 /** The job editor: ``/nomaflow/jobs/<id>`` — or ``/nomaflow/jobs/new`` for a job being created. A tab of its own,
  *  so its unsaved edits are kept when the user goes elsewhere, like every other editor's. */
 export const JOB_EDITOR_PATH = /^\/nomaflow\/jobs\/([^/]+)$/
@@ -36,7 +45,7 @@ export function jobEditorOf(pathname: string): string | null {
 }
 
 export function isPageTabPath(pathname: string): boolean {
-  return (PAGE_TAB_PATHS as readonly string[]).includes(pathname) || EXPLORER_MODEL_PATH.test(pathname) || APP_PAGE_PATH.test(pathname) || JOB_EDITOR_PATH.test(pathname) || libertyPageOf(pathname) !== null
+  return (PAGE_TAB_PATHS as readonly string[]).includes(pathname) || EXPLORER_MODEL_PATH.test(pathname) || APP_PAGE_PATH.test(pathname) || CUTOVER_PATH.test(pathname) || JOB_EDITOR_PATH.test(pathname) || libertyPageOf(pathname) !== null
 }
 
 /** The ``{app, page}`` of an application's page path, else null. */

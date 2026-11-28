@@ -64,6 +64,8 @@ export const pagePermission = (target: string): string | null => {
   if (shipped) return `page:${shipped.app}:${shipped.page}`
   const onModel = explorerModelOf(target)                             // the Explorer on one model, or on a published analysis / dashboard
   if (onModel) return `explorer:${onModel.app}:${onModel.model}`
+  const cutover = /^\/cutover\/([a-z0-9][a-z0-9_]*)$/.exec(target)    // an application's cutover plans: cutover:<app> (changing: cutover:<app>:change)
+  if (cutover) return `cutover:${cutover[1]}`
   return target === '/nomaflow' || target.startsWith('/nomaflow/') ? 'nomaflow:view'
     : target === '/liberty/tests' || target === '/liberty/test-results' ? 'tests:view' : null
 }

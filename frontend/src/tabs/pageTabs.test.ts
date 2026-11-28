@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { explorerModelOf, isPageTabPath, appPageOf, callableRef, jobEditorOf } from './pageTabs'
+import { explorerModelOf, isPageTabPath, appPageOf, callableRef, cutoverAppOf, jobEditorOf } from './pageTabs'
 
 describe('pageTabs', () => {
   it('recognises the fixed page paths and an Explorer model link', () => {
@@ -53,3 +53,12 @@ describe('the Explorer opened on a saved analysis or dashboard', () => {
   })
 })
 
+
+describe('an application\'s cutover plans', () => {
+  it('opens /cutover/<app> as a page tab', () => {
+    expect(cutoverAppOf('/cutover/nomajde')).toBe('nomajde')
+    expect(cutoverAppOf('/cutover/nomajde/x')).toBeNull()
+    expect(cutoverAppOf('/cutover/')).toBeNull()
+    expect(isPageTabPath('/cutover/nomajde')).toBe(true)
+  })
+})

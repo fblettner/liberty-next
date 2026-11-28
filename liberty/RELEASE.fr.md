@@ -1,5 +1,29 @@
 # Liberty Next — Notes de version
 
+## 7.0.96 — 2026-11-28
+
+- **Plans de bascule : le démarrage d'une montée de version ou d'un projet, tâche par tâche — planifié, répété,
+  exécuté en direct.** Une nouvelle page, `/cutover/<app>`, ouverte par une entrée de menu de type page : qui peut
+  l'ouvrir lit les plans de l'application (`cutover:<app>`), qui peut la modifier les modifie et les exécute
+  (`cutover:<app>:change`).
+  - Un plan est créé depuis l'un des modèles que l'application fournit (`plugins/<app>/cutover/*.toml`) ou vide, puis
+    il est le sien : phases avant la bascule, dans sa fenêtre, après ; sections et tâches en anglais et en français,
+    chacune avec une équipe, un responsable, un type (manuelle, contrôle, job, go / no-go), une durée, ce qu'elle
+    attend, une échéance, un statut.
+  - La fenêtre est calculée depuis T0 : quand chaque tâche commence et finit, le chemin critique, si le plan tient
+    avant l'heure de fin. Vue d'ensemble (chiffres, phases, équipes, ce qui demande attention, ce qui vient), tâches
+    (recherchées, filtrées, modifiées à côté), planning, et le plan en runbook Excel.
+  - Exécutions : une répétition sur un environnement inférieur, puis la bascule. Une exécution copie les tâches de la
+    fenêtre et se suit en direct : l'horloge, l'avance ou le retard, la fin prévue d'après les durées réelles, ce qui
+    peut commencer, Commencer / Fait / Échec / À revoir / Sauter, notes et journal. Quand une tâche est faite, les
+    responsables des tâches qu'elle libère sont prévenus (boîte de réception, mail) s'ils sont utilisateurs de Liberty.
+    Les exécutions se comparent au plan phase par phase, avec les leçons ; les durées réelles d'une exécution peuvent
+    devenir celles du plan.
+  - Gardés sur la base du framework, par application et par environnement (la base choisie).
+  - Des plans d'exemple pour une démonstration ou un test : l'étape de job `liberty.cutover.samples:j_sample_plans`
+    (`app`) crée un plan par modèle de l'application, sa bascule dans deux semaines, la préparation échue faite et une
+    répétition en cours ; relancée, elle remplace seulement ses plans d'exemple.
+
 ## 7.0.95 — 2026-11-28
 
 - **Jobs : un nom et une catégorie.** Un job était listé par son identifiant suivi d'une longue description, dans

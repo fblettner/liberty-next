@@ -63,6 +63,8 @@ _INCLUDED_IN: dict[str, tuple[str, ...]] = {"nomaflow:view": ("nomaflow:edit",),
 
 _APP_PAGE = re.compile(r"^/app/([a-z0-9][a-z0-9_]*)/")      # an application's page, whatever follows
 _EXPLORER_ON = re.compile(r"^/explorer/([^/]+)/([^/]+)(?:/[ad]/[^/]+)?$")
+# the cutover plans of an application (liberty/web/cutover.py): read them = cutover:<app>, change them = cutover:<app>:change
+CUTOVER_PAGE = re.compile(r"^/cutover/([a-z0-9][a-z0-9_]*)$")
 
 
 def page_permission(target: str | None) -> str | None:
@@ -78,6 +80,9 @@ def page_permission(target: str | None) -> str | None:
     on_model = _EXPLORER_ON.match(t)
     if on_model:
         return f"explorer:{on_model.group(1)}:{on_model.group(2)}"
+    cutover = CUTOVER_PAGE.match(t)
+    if cutover:
+        return f"cutover:{cutover.group(1)}"
     return next((perm for prefix, perm in _PAGE_PERMISSIONS if t == prefix or t.startswith(prefix + "/")), None)
 
 
