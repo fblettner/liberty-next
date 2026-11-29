@@ -320,3 +320,13 @@ def test_backup_hands_the_pools_password_to_pg_dump(env, monkeypatch) -> None:
     i = next(n for n, c in enumerate(env.runner.calls) if c[0] == "pg_dump")
     assert "--no-password" in env.runner.calls[i] and env.runner.calls[i][-1] == "postgresql://liberty@db:5432/liberty"
     assert env.runner.envs[i] == {"PGPASSWORD": "pg-secret"}
+
+
+def test_an_html_answer_is_said_in_one_line() -> None:
+    """A proxy's error page (Squid) or a web server's: its code and title, not the whole page."""
+    from liberty.ops_cli import said
+
+    page = "<!DOCTYPE html PUBLIC '-//W3C//DTD HTML 4.01//EN'>\n<html><head>\n<title>ERROR: The requested URL\n could not be retrieved</title><style>…</style>"
+    assert said(page, 503) == "HTTP 503 — ERROR: The requested URL could not be retrieved (an HTML page: not this server's answer)"
+    assert said('{"status": "starting"}', 503) == 'HTTP 503 — {"status": "starting"}'
+    assert said("") == ""

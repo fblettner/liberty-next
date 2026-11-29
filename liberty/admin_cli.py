@@ -499,14 +499,21 @@ async def _migrate_one(ctx: _Context, app: str, *, target: str, revision: str, d
     if dry_run:
         out["status"] = "pending" if out["pending"] else ("up-to-date" if out["pending"] == [] else "unknown")
         return out
-    if out["pending"] == []:
+    if out["pending"] == [] and revision != "head":
         out["status"] = "up-to-date"
         return out
+    # nothing pending is still run to head: the app's upgrade is idempotent and repairs what no revision will — a table
+    # a stamped revision never created (a database brought over from v1, a `--stamp` past what really ran), a column a
+    # model has and the table lacks. A no-op on a database in step; "up-to-date" all the same, nothing journaled.
+    repair = out["pending"] == []
     res = upgrade(connectors=ctx.registry, target_connector=target, revision=revision)
     if inspect.isawaitable(res):
         res = await res
-    out["status"] = "applied"
     out["result"] = res
+    if repair:
+        out["status"] = "up-to-date"
+        return out
+    out["status"] = "applied"
     _record_schema_upgrade(ctx, app, out)
     return out
 

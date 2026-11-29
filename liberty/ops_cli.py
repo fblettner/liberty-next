@@ -28,6 +28,7 @@ from __future__ import annotations
 import argparse
 import json
 import os
+import re
 import shutil
 import socket
 import subprocess
@@ -208,7 +209,19 @@ def ready(env: Env, timeout: float = 3.0) -> tuple[bool, str]:
                 detail = body.read().decode("utf-8", "replace").strip()
             except Exception:  # noqa: BLE001
                 detail = ""
-        return False, detail or f"{type(exc).__name__}: {exc}"
+        return False, said(detail, getattr(exc, "code", None)) or f"{type(exc).__name__}: {exc}"
+
+
+def said(detail: str, code: int | None = None) -> str:
+    """An answer in one line for the status: a JSON or text answer as it is (cut), an HTML page — a proxy's or a web
+    server's error page, not this server — as its HTTP code and its title."""
+    text = (detail or "").strip()
+    if text[:200].lstrip().lower().startswith(("<!doctype", "<html")) or "<html" in text[:300].lower():
+        m = re.search(r"<title>(.*?)</title>", text, re.IGNORECASE | re.DOTALL)
+        title = " ".join((m.group(1) if m else "an HTML page").split())
+        return f"{f'HTTP {code} — ' if code else ''}{title} (an HTML page: not this server's answer)"
+    line = " ".join(text.split())
+    return f"{f'HTTP {code} — ' if code else ''}{line[:200]}" if line else ""
 
 
 def wait_ready(env: Env, *, tries: int = 60, delay: float = 2.0) -> bool:

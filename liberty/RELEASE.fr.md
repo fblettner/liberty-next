@@ -1,11 +1,19 @@
 # Liberty Next — Notes de version
 
-## 7.0.102 — non publiée
+## 7.0.102 — 2026-11-29
 
 - **`./liberty upgrade` garde une seule image de retour arrière.** Chaque mise à jour étiquetait l'image qui tournait
   avant elle (`rollback-<stamp>`) sans jamais retirer les anciennes : un serveur mis à jour chaque semaine en
   remplissait son disque, et une mise à jour ne pouvait plus télécharger. Seule la plus récente reste — celle vers
   laquelle `./liberty rollback` revient.
+- **`liberty-admin migrate` (donc chaque mise à jour) répare le schéma d'une application même sans révision en
+  attente.** Il passait l'application dans ce cas ; mais une révision enregistrée sans avoir tourné (une base reprise
+  de la v1, un `--stamp` au-delà de ce qui a réellement tourné) laissait sa table manquante pour de bon — *relation
+  "jde_sec_rows" does not exist*. La mise à jour de l'application tourne désormais toujours : elle crée une table qui
+  manque et ajoute une colonne qui manque, et ne fait rien sur une base à jour (« up-to-date », rien de journalisé).
+- **`liberty-ops status` : un `/ready` auquel répond une page le dit en une ligne** — son code HTTP et son titre
+  (« an HTML page: not this server's answer »), et non la page entière (celle d'erreur d'un proxy, Squid, remplissait
+  l'écran).
 
 ## 7.0.101 — 2026-11-29
 

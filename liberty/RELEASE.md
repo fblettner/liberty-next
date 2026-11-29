@@ -1,10 +1,17 @@
 # Liberty Next — Release notes
 
-## 7.0.102 — unreleased
+## 7.0.102 — 2026-11-29
 
 - **`./liberty upgrade` keeps one rollback image.** Each upgrade tagged the image that ran before it
   (`rollback-<stamp>`) and never removed the older ones: a server upgraded every week filled its disk with them, and
   an upgrade then failed to pull. Only the newest stays — the one `./liberty rollback` goes back to.
+- **`liberty-admin migrate` (and so every upgrade) repairs an application's schema even when no revision is
+  pending.** It skipped the application then; but a revision recorded without having run (a database brought over
+  from v1, a `--stamp` past what really ran) left its table missing for good — *relation "jde_sec_rows" does not
+  exist*. The application's upgrade now always runs: it creates a table it lacks and adds a column a table lacks, and
+  does nothing on a database in step (said "up-to-date", nothing journaled).
+- **`liberty-ops status`: a `/ready` answered by a page says it in one line** — its HTTP code and title ("an HTML page:
+  not this server's answer"), not the whole page (a proxy's, Squid's error page filled the screen).
 
 ## 7.0.101 — 2026-11-29
 

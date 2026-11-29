@@ -184,3 +184,14 @@ def stamp_revision(*, connectors, target_connector, revision):
     sys.modules.pop("fakeapp.db", None)  # re-import the rewritten module
     rc, out = _run(base, plugins, "--app", "fakeapp", "--stamp", "x", capsys=capsys)
     assert rc == 1 and "stamp_revision" in out["apps"][0]["reason"]
+
+
+def test_nothing_pending_still_runs_the_upgrade_as_a_repair(env, capsys) -> None:
+    """With no revision pending, the app's upgrade still runs to head — it creates what a stamped revision never did
+    (a table missing from a v1 database) — and the app is said up to date, nothing journaled as applied."""
+    base, plugins = env
+    assert _run(base, plugins, capsys=capsys)[0] == 0                  # applies the two pending revisions
+    rc, out = _run(base, plugins, capsys=capsys)                        # nothing pending now
+    app = out["apps"][0]
+    assert rc == 0 and app["status"] == "up-to-date" and app["pending"] == []
+    assert [c["fn"] for c in _calls(plugins)][-2:] == ["pending_revisions", "upgrade_schema"]
