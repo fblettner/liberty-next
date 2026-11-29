@@ -262,3 +262,12 @@ async def test_integrity_flags_an_environment_without_target() -> None:
         ]
     finally:
         await reg.aclose()
+
+
+def test_a_connector_with_a_server_per_environment_says_its_environments() -> None:
+    """What the application's environment picker offers: its own pool, then the targets' — none without targets."""
+    many = APIConnector("ubl", ApiConnectorConfig(type="api", base_url="http://prod", pool="ubl",
+                                                  targets={"ubl_test": ApiTargetConfig(base_url="http://test")}))
+    assert (many.describe()["pool"], many.describe()["pools"]) == ("ubl", ["ubl", "ubl_test"])
+    one = APIConnector("ubl", ApiConnectorConfig(type="api", base_url="http://prod"))
+    assert one.describe()["pools"] == []

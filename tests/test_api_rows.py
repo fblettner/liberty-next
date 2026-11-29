@@ -178,3 +178,24 @@ async def test_a_server_that_refuses_when_it_has_nothing_and_rows_that_are_not_w
     # … but a path that starts right and has nothing further is just empty
     assert (await _read(conn, "deep"))[1] == []
     await conn.aclose()
+
+
+@pytest.mark.asyncio
+async def test_an_endpoint_that_declares_it_receives_the_readers_language() -> None:
+    """``LIBERTY_LANG``: labels in two languages read in the reader's (a lookup's list) — the server's value, never the
+    caller's; an endpoint that does not declare it receives nothing."""
+    sent: list = []
+    cfg = ApiConnectorConfig(type="api", base_url="https://erp.test/rest", endpoints=[
+        EndpointDef(name="labels", method="POST", path="/labels", body='{"lang": "{{LIBERTY_LANG}}"}',
+                    params=[ParamDef(name="LIBERTY_LANG", default="en")], rows_field="items"),
+        EndpointDef(name="plain", method="POST", path="/plain", body='{"lang": "{{LANG}}"}', params=[ParamDef(name="LANG")], rows_field="items")])
+
+    def handler(request: httpx.Request) -> httpx.Response:
+        sent.append(json.loads(request.content or b"null"))
+        return httpx.Response(200, json={"items": [{"code": "213"}]})
+
+    conn = APIConnector("ubl", cfg, client=httpx.AsyncClient(transport=httpx.MockTransport(handler)))
+    await _read(conn, "labels", {"LIBERTY_LANG": "de"}, language="fr-FR")
+    await _read(conn, "labels")
+    await _read(conn, "plain", language="fr")
+    assert sent == [{"lang": "fr"}, {"lang": "en"}, {"lang": ""}]

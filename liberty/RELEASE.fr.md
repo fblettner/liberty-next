@@ -1,5 +1,16 @@
 # Liberty Next — Notes de version
 
+## 7.0.106 — non publiée
+
+- **Une application sur une seule API peut laisser ses utilisateurs choisir l'environnement.** Un connecteur API avec
+  un serveur par environnement (son `pool` et ses `targets`) dit désormais ses environnements, et le sélecteur sous
+  la liste des applications les propose comme les pools d'un connecteur SQL ; les appels suivent le choix
+  (`X-Liberty-Pool`), comme déjà.
+- **Un point d'accès peut recevoir la langue du lecteur.** Un point d'accès qui déclare le paramètre `LIBERTY_LANG`
+  reçoit `en` / `fr` du serveur quand un écran ou une liste de valeurs le lit (la valeur du serveur, jamais celle de
+  l'appelant, comme `:LIBERTY_POOL` pour une requête) : une liste de valeurs sur un point d'accès dont les libellés
+  existent en deux langues les donne dans celle du lecteur.
+
 ## 7.0.105 — 2026-11-29
 
 - **L'étape d'interface d'une tâche liste les interfaces pour qui modifie les tâches.** Elle les lisait par une route

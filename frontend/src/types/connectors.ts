@@ -103,6 +103,10 @@ export interface ApiConnectorMeta {
   type: 'api'
   base_url: string | null
   auth_type: string | null
+  /** Its environments, when it has a server per environment (`targets`): its own `pool` first, then the targets'
+   *  pools. The application's environment picker offers them like a SQL connector's pools. */
+  pool?: string | null
+  pools?: string[]
   endpoints: ApiEndpointMeta[]
 }
 

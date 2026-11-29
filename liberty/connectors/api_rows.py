@@ -34,6 +34,8 @@ from liberty.connectors.dictionary import DictionaryFile
 from liberty.connectors.sql import Column, StreamDone, StreamMeta, StreamRows, _apply_column_hints
 
 DEFAULT_MAX_ROWS = 1000
+#: the parameter an endpoint declares to receive the reader's language (``en``, ``fr``) when a screen or a lookup reads it
+LANG_PARAM = "LIBERTY_LANG"
 DEFAULT_CHUNK_SIZE = 100
 
 
@@ -340,6 +342,10 @@ async def api_row_events(
         # the screen's row limit is the server's: asked for there, instead of cutting what came back
         # (a limit of 0 = the columns only: one row is enough to know them)
         sent_params[limit_name] = str(max(1, min(limit, 100_000)))
+    # the reader's language, for an endpoint that declares ``LIBERTY_LANG`` (labels in two languages, a lookup's list):
+    # the server's, never the caller's — as ``:LIBERTY_POOL`` is for a query
+    if any(p.name == LANG_PARAM for p in endpoint.params):
+        sent_params[LANG_PARAM] = (language or "en")[:2].lower()
     result = await conn.call(endpoint_name, sent_params, untrusted=True)
     # the server refuses when it has nothing to list (``empty_on``): an empty list
     empty = not result.success and _means_empty(endpoint, result)

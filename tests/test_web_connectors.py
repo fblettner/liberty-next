@@ -656,3 +656,17 @@ def test_stream_db_error_line_hides_sql_from_non_superusers(app) -> None:
         events = [json.loads(line) for line in r.text.splitlines() if line.strip()]
         err = [e for e in events if e["kind"] == "error"]
         assert err and "[SQL:" not in err[0]["detail"] and "error_id=" in err[0]["detail"]
+
+
+def test_public_api_connector_keeps_its_environments() -> None:
+    """An API connector with a server per environment says them (names only) — the application's picker offers them."""
+    from liberty.web.deps import public_connector
+
+    class _P:
+        def has_permission(self, _perm: str) -> bool:
+            return True
+
+    desc = {"name": "ubl", "type": "api", "base_url": "http://x", "auth_type": "oauth2", "show_in_switcher": True,
+            "pool": "ubl", "pools": ["ubl", "ubl_test"], "endpoints": [{"name": "invoices"}]}
+    out = public_connector(desc, _P())
+    assert (out["pool"], out["pools"]) == ("ubl", ["ubl", "ubl_test"])

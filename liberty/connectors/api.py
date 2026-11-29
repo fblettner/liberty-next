@@ -401,6 +401,9 @@ class APIConnector:
             "base_url": self.config.base_url,
             "auth_type": self.config.auth_type,
             "show_in_switcher": self.config.show_in_switcher,
+            # its environments when it has a server per environment: the application's picker offers them
+            "pool": self.config.pool,
+            "pools": ([p for p in [self.config.pool] if p] + sorted(self.config.targets)) if self.config.targets else [],
             "endpoints": [
                 {
                     "name": e.name,

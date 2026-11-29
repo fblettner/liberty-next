@@ -21,7 +21,7 @@ import {
 import { useNavigate } from 'react-router-dom'
 import { useTranslation } from 'react-i18next'
 import { api, ApiError, setConnectorPools, setCurrentPool as setClientPool } from '../api/client'
-import { mainPoolOf } from '../services/pools'
+import { mainPoolOf, pickablePools } from '../services/pools'
 import type { ConnectorMeta } from '../types/connectors'
 import type { AppMenuTree, MenusByApp } from '../types/menus'
 import type { ScreenListItem, ScreensByApp, SharedAction } from '../types/screens'
@@ -246,7 +246,7 @@ export function WorkspaceProvider({ children }: { children: ReactNode }) {
   const refresh = useCallback(() => setNonce((n) => n + 1), [])
 
   // ── multi-environment pool selection ──────────────────────────────────────────
-  // The pools the current app can pick from = the union of pools of the >1-pool connectors
+  // The pools the current app can pick from = the union of pools of the >1-pool connectors (SQL, or API with targets)
   // its screens run against (plus the app connector itself). E.g. nomajde's screens hit
   // ``jdedwards`` (pools = [jdedwards, jde_test]) → the picker offers those; single-pool
   // connectors (the app's own DB) contribute nothing.
@@ -254,12 +254,7 @@ export function WorkspaceProvider({ children }: { children: ReactNode }) {
     if (!currentApp || !connectors) return []
     const used = new Set<string>([currentApp])
     for (const s of (screens?.[currentApp] ?? [])) used.add(s.connector)
-    const pools = new Set<string>()
-    for (const cname of used) {
-      const c = connectors.find((x) => x.name === cname)
-      if (c && c.type === 'sql' && (c.pools?.length ?? 0) > 1) c.pools!.forEach((p) => pools.add(p))
-    }
-    return [...pools].sort()
+    return pickablePools(connectors.filter((c) => used.has(c.name)))
   }, [currentApp, connectors, screens])
   // The database those connectors run on when nothing is picked — named in the picker in place of "Default"
   // when they all agree on it (connectors with different main databases keep the word).

@@ -1,5 +1,15 @@
 # Liberty Next — Release notes
 
+## 7.0.106 — unreleased
+
+- **An application on an API alone can let its users pick the environment.** An API connector with a server per
+  environment (its `pool` and `targets`) now says its environments, and the picker under the application list offers
+  them like a SQL connector's pools; the calls follow the pick (`X-Liberty-Pool`), as they already did.
+- **An endpoint can receive the reader's language.** An endpoint that declares the parameter `LIBERTY_LANG` gets
+  `en` / `fr` from the server when a screen or a lookup reads it (the server's value, never the caller's, as
+  `:LIBERTY_POOL` for a query): a lookup on an endpoint whose labels come in two languages lists them in the
+  reader's.
+
 ## 7.0.105 — 2026-11-29
 
 - **A job's interface step lists the interfaces for whoever edits jobs.** It read them through a superuser's route: a

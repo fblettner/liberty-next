@@ -136,5 +136,7 @@ def public_connector(desc: dict, principal: Principal) -> dict | None:
             return None
         return {"name": name, "type": "api", "base_url": desc.get("base_url"),
                 "auth_type": desc.get("auth_type"), "endpoints": endpoints,
-                "show_in_switcher": desc.get("show_in_switcher", True)}
+                "show_in_switcher": desc.get("show_in_switcher", True),
+                # its environments when it has a server per environment (names only): the picker offers them
+                "pools": desc.get("pools", []), "pool": desc.get("pool")}
     return None  # pragma: no cover - guarded by the discriminated union
