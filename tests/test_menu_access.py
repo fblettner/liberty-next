@@ -243,3 +243,15 @@ def test_a_page_gives_the_screens_it_works_through() -> None:
     state.menus = parse_menus({"menus": menus})
     need = build(state).needs[("shop", "desk")]
     assert need == {"read": ("page:shop:desk", "sql:shop:customers_get"), "change": ("sql:shop:customers_put",)}
+
+
+def test_a_row_that_opens_a_page_gives_the_page() -> None:
+    """``row_click_route`` to an application's page (an invoice opened from the invoice grid): whoever reads the screen
+    may open the page its rows open — the page's own reads stay the grants of the functions it calls."""
+    screens = {"shop": {**_SCREENS["shop"], "stock": {"connector": "shop", "read_query": "stock_get",
+                                                     "columns": [{"name": "ID"}, {"name": "SITE"}],
+                                                     "row_click_route": "/app/shop/item?id={ID}&site={SITE}"}}}
+    state = _state()
+    state.screens = parse_screens({"screens": screens})
+    need = build(state).needs[("shop", "stock")]
+    assert need["read"] == ("page:shop:item", "sql:shop:stock_get") and need["change"] == ()

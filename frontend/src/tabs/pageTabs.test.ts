@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { explorerModelOf, isPageTabPath, appPageOf, callableRef, cutoverAppOf, jobEditorOf } from './pageTabs'
+import { explorerModelOf, isPageTabPath, appPageOf, appPageTitle, callableRef, cutoverAppOf, jobEditorOf, pageTabTarget } from './pageTabs'
 
 describe('pageTabs', () => {
   it('recognises the fixed page paths and an Explorer model link', () => {
@@ -17,7 +17,7 @@ describe('pageTabs', () => {
 
 describe("a page an application ships", () => {
   it('is a page tab at /app/<app>/<page>', () => {
-    expect(appPageOf('/app/nomajde/crossref')).toEqual({ app: 'nomajde', page: 'crossref' })
+    expect(appPageOf('/app/nomajde/crossref')).toEqual({ app: 'nomajde', page: 'crossref', params: {} })
     expect(isPageTabPath('/app/nomajde/crossref')).toBe(true)
     expect(appPageOf('/app/nomajde')).toBeNull()
     expect(appPageOf('/app/Bad-Name/x')).toBeNull()
@@ -60,5 +60,17 @@ describe('an application\'s cutover plans', () => {
     expect(cutoverAppOf('/cutover/nomajde/x')).toBeNull()
     expect(cutoverAppOf('/cutover/')).toBeNull()
     expect(isPageTabPath('/cutover/nomajde')).toBe(true)
+  })
+})
+
+describe('a page opened on values', () => {
+  it('keeps the values of its link, one tab per set of values', () => {
+    expect(pageTabTarget('/app/nomaubl/invoice', '?doc=9012&dct=II&kco=00040')).toBe('/app/nomaubl/invoice?doc=9012&dct=II&kco=00040')
+    expect(pageTabTarget('/app/nomaubl/invoice', '')).toBe('/app/nomaubl/invoice')
+    expect(pageTabTarget('/liberty/screens', '?q=x')).toBe('/liberty/screens')          // another page: its path alone
+    expect(appPageOf('/app/nomaubl/invoice?doc=9012&dct=II&kco=00040')).toEqual(
+      { app: 'nomaubl', page: 'invoice', params: { doc: '9012', dct: 'II', kco: '00040' } })
+    expect(appPageTitle('/app/nomaubl/invoice?doc=9012&dct=II&kco=00040')).toBe('9012 · II · 00040')
+    expect(appPageTitle('/app/nomaubl/invoice')).toBeNull()
   })
 })

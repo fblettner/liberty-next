@@ -7,7 +7,7 @@ import { useTranslation } from 'react-i18next'
 import { FileCode2 } from 'lucide-react'
 import { apiFetch } from '../../api/client'
 import { Banner, Centered, PageLayout } from '../../common'
-import { buildSdk } from './sdk'
+import { buildSdk, PageParamsContext } from './sdk'
 
 type Loaded = { Page: ComponentType } | { problem: 'missing' | 'forbidden' | 'broken'; detail?: string }
 
@@ -33,7 +33,7 @@ async function load(app: string, page: string): Promise<Loaded> {
   }
 }
 
-export default function AppPage({ app, page }: { app: string; page: string }) {
+export default function AppPage({ app, page, params = {} }: { app: string; page: string; params?: Record<string, string> }) {
   const { t } = useTranslation()
   const { currentPool } = useWorkspace()
   const key = `${app}/${page}`
@@ -50,7 +50,7 @@ export default function AppPage({ app, page }: { app: string; page: string }) {
   }, [app, page, key])
   const value = loaded?.key === key ? loaded.value : null
   // the page reads the environment (pool) picked for the application: another one picked, it starts again on it
-  if (value && 'Page' in value) return <value.Page key={currentPool ?? ''} />
+  if (value && 'Page' in value) return <PageParamsContext.Provider value={params}><value.Page key={currentPool ?? ''} /></PageParamsContext.Provider>
   return (
     <PageLayout icon={<FileCode2 size={18} />} title={key}>
       {!value ? <Centered /> : (

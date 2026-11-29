@@ -9,6 +9,16 @@
   `en` / `fr` from the server when a screen or a lookup reads it (the server's value, never the caller's, as
   `:LIBERTY_POOL` for a query): a lookup on an endpoint whose labels come in two languages lists them in the
   reader's.
+- **An application's page can be opened on something.** The values of its link (`/app/<app>/<page>?doc=9012&dct=II`)
+  reach the page (`sdk.useParams()`, page contract version 11), one tab per set of values, titled by them — a grid's
+  row opens the page on its record (`row_click_route`).
+- **A menu grant follows a row to the page it opens.** Whoever reads a screen whose rows open an application's page
+  (`row_click_route = "/app/<app>/<page>?…"`) may open that page; what the page reads through its functions stays
+  their own grant.
+- **An application whose home is a page opens on it.** A page entry as an application's home (`home`) led to a route
+  that did not exist (`/http/<connector>//app/…`) for an application on an API connector, and the landing sent the
+  browser back to it endlessly — the whole window froze. The home is the page's own route now; and a path no route
+  knows, the home included, no longer sends the landing round again.
 
 ## 7.0.105 — 2026-11-29
 

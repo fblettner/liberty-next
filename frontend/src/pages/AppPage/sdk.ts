@@ -13,7 +13,7 @@
 //
 // Keeping it stable: a field is added, never renamed or removed, and `version` goes up when a page
 // could tell the difference. A page that needs a newer contract checks `sdk.version` and says so.
-import React from 'react'
+import React, { createContext, useContext } from 'react'
 import styled from '@emotion/styled'
 import { useLocation, useNavigate } from 'react-router-dom'
 import { useTranslation } from 'react-i18next'
@@ -34,7 +34,10 @@ import { pageFacts, setPageContext } from '../../services/aiContext'
 // 8: `Record` (a screen's record form, opened from the page)
 // 9: `Grid` takes `toolbarEnd` / `noExport` · `Import` (the screens' import dialog) · `workbook` (an Excel file of sheets)
 // 10: `pool()` (the environment picked for the application: what a page keeps in the browser is kept per environment)
-export const PAGE_SDK_VERSION = 10
+export const PAGE_SDK_VERSION = 11
+
+/** The values a page's link carries (``/app/<app>/<page>?doc=9012``), one per tab: what ``sdk.useParams`` reads. */
+export const PageParamsContext = createContext<Record<string, string>>({})
 
 export interface PageSdk {
   /** the contract's version (this file) */
@@ -94,6 +97,9 @@ export interface PageSdk {
    *  server follows it by itself; a page needs it only to keep apart what it holds in the browser. Since version 10. */
   pool: () => string
   useLang: () => string
+  /** The values the page's link carries (`/app/<app>/<page>?doc=9012&dct=II` → `{doc: '9012', dct: 'II'}`): one tab per
+   *  set of values, so a page opened on an object (a grid's row, a link) shows that object. Since version 11. */
+  useParams: () => Record<string, string>
   /** hook: who is signed in */
   useUser: () => { username: string; is_superuser: boolean; permissions: string[] } | null
   /** hook: a function that opens a route of the application in its tab ('/screen/<app>/<id>', '/explorer'…) */
@@ -157,6 +163,7 @@ export function buildSdk(app: string, page: string): PageSdk {
     },
     pool: () => getCurrentPool(),
     useLang: () => useTranslation().i18n.language || 'en',
+    useParams: () => useContext(PageParamsContext),
     useUser: () => {
       const { user } = useAuth()
       return user ? { username: user.username, is_superuser: !!user.is_superuser, permissions: user.permissions ?? [] } : null

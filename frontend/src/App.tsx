@@ -10,6 +10,7 @@ import ResetPassword from "./pages/Login/ResetPassword";
 import OidcCallback from "./pages/OidcCallback";
 import OAuthAuthorize from "./pages/OAuthAuthorize";
 import { useTabs, type TabKind } from "./tabs/TabsContext";
+import { pageTabTarget } from "./tabs/pageTabs";
 import { useWorkspace } from "./workspace/WorkspaceContext";
 import { settingsRedirect } from "./services/libertyMenu";
 
@@ -42,12 +43,13 @@ function RequireAuth({ children }: { children: ReactNode }) {
 // ``target``.
 function TabRoute({ kind }: { kind: TabKind }) {
   const { connector = "", target = "", runId = "" } = useParams();
-  const { pathname } = useLocation();
+  const { pathname, search } = useLocation();
   const { openOrActivate } = useTabs();
   useEffect(() => {
     if (kind === "page") {
-      // The route path IS the page tab's target (one tab per page path).
-      openOrActivate({ kind, connector: "", target: pathname });
+      // The route path IS the page tab's target (one tab per page path) — an application's page with the values of
+      // its link (one tab per object it opens on).
+      openOrActivate({ kind, connector: "", target: pageTabTarget(pathname, search) });
     } else if (kind === "monitoring") {
       openOrActivate({ kind, connector: "", target: "" });
     } else if (kind === "nomaflow_run" && runId) {
@@ -57,7 +59,7 @@ function TabRoute({ kind }: { kind: TabKind }) {
     } else if (connector && target) {
       openOrActivate({ kind, connector, target });
     }
-  }, [kind, connector, target, runId, pathname, openOrActivate]);
+  }, [kind, connector, target, runId, pathname, search, openOrActivate]);
   return null;
 }
 
@@ -75,11 +77,20 @@ function SettingsRedirect() {
 // connectors are managed and queried entirely from Settings now.
 function Home() {
   const { menus, apps, currentApp } = useWorkspace();
+  const { state } = useLocation();
   if (!menus) return <Centered />; // still loading — don't flash blank, then redirect
   const app = currentApp ?? (apps?.length === 1 ? apps[0].name : null);
   const home = app ? menus[app]?.home_path : null;
-  if (home) return <Navigate to={home} replace />;
+  // a home that is no route came back here through the catch-all: stay, rather than go round for ever
+  const unknown = (state as { unknown?: string } | null)?.unknown;
+  if (home && unknown !== home.split("?")[0]) return <Navigate to={home} replace />;
   return null; // blank content area
+}
+
+// Any path no route knows: the landing, told which path it was (Home does not send the browser back to it).
+function UnknownPath() {
+  const { pathname } = useLocation();
+  return <Navigate to="/" replace state={{ unknown: pathname }} />;
 }
 
 export default function App() {
@@ -136,7 +147,7 @@ export default function App() {
             Operators add a menu entry of type='page' target='/reports' to surface
             it in their sidebar; the API endpoints live in liberty/web/reports.py. */}
         <Route path="reports" element={<TabRoute kind="page" />} />
-        <Route path="*" element={<Navigate to="/" replace />} />
+        <Route path="*" element={<UnknownPath />} />
       </Route>
     </Routes>
   );

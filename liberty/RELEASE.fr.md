@@ -10,6 +10,17 @@
   reçoit `en` / `fr` du serveur quand un écran ou une liste de valeurs le lit (la valeur du serveur, jamais celle de
   l'appelant, comme `:LIBERTY_POOL` pour une requête) : une liste de valeurs sur un point d'accès dont les libellés
   existent en deux langues les donne dans celle du lecteur.
+- **Une page d'application peut s'ouvrir sur quelque chose.** Les valeurs de son lien (`/app/<app>/<page>?doc=9012&dct=II`)
+  arrivent à la page (`sdk.useParams()`, contrat des pages version 11), un onglet par jeu de valeurs, titré par
+  elles — une ligne de grille ouvre la page sur son enregistrement (`row_click_route`).
+- **Un droit de menu suit une ligne jusqu'à la page qu'elle ouvre.** Qui lit un écran dont les lignes ouvrent une
+  page d'application (`row_click_route = "/app/<app>/<page>?…"`) peut ouvrir cette page ; ce que la page lit par ses
+  fonctions reste leur propre droit.
+- **Une application dont l'accueil est une page s'ouvre dessus.** Une entrée de type page comme accueil d'une
+  application (`home`) menait à une route inexistante (`/http/<connecteur>//app/…`) pour une application sur un
+  connecteur API, et l'accueil y renvoyait le navigateur sans fin — toute la fenêtre se figeait. L'accueil est
+  désormais la route propre de la page ; et un chemin qu'aucune route ne connaît, l'accueil compris, ne fait plus
+  tourner l'accueil en rond.
 
 ## 7.0.105 — 2026-11-29
 

@@ -23,6 +23,8 @@ export const EXPLORER_MODEL_PATH = /^\/explorer\/([^/]+)\/([^/]+)(?:\/([ad])\/([
 
 /** A page an application ships: ``/app/<app>/<page>`` (liberty/web/app_pages.py — the same names as its `ROUTE`). */
 export const APP_PAGE_PATH = /^\/app\/([a-z0-9][a-z0-9_]*)\/([a-z0-9][a-z0-9_]*)$/
+/** An application's page with the values its link carries (``?doc=9012&dct=II``): a tab's target. */
+const APP_PAGE_TARGET = /^\/app\/([a-z0-9][a-z0-9_]*)\/([a-z0-9][a-z0-9_]*)(?:\?(.*))?$/
 
 /** An application's cutover plans: ``/cutover/<app>`` (liberty/web/cutover.py). */
 export const CUTOVER_PATH = /^\/cutover\/([a-z0-9][a-z0-9_]*)$/
@@ -48,10 +50,23 @@ export function isPageTabPath(pathname: string): boolean {
   return (PAGE_TAB_PATHS as readonly string[]).includes(pathname) || EXPLORER_MODEL_PATH.test(pathname) || APP_PAGE_PATH.test(pathname) || CUTOVER_PATH.test(pathname) || JOB_EDITOR_PATH.test(pathname) || libertyPageOf(pathname) !== null
 }
 
-/** The ``{app, page}`` of an application's page path, else null. */
-export function appPageOf(pathname: string): { app: string; page: string } | null {
-  const m = APP_PAGE_PATH.exec(pathname)
-  return m ? { app: m[1], page: m[2] } : null
+/** The ``{app, page, params}`` of an application's page — its path, or a tab's target with the values its link
+ *  carries (``/app/nomaubl/invoice?doc=9012``: ``params = {doc: '9012'}``) — else null. */
+export function appPageOf(target: string): { app: string; page: string; params: Record<string, string> } | null {
+  const m = APP_PAGE_TARGET.exec(target)
+  return m ? { app: m[1], page: m[2], params: Object.fromEntries(new URLSearchParams(m[3] ?? '')) } : null
+}
+
+/** A tab's target for a page at *pathname* opened with *search*: an application's page keeps the values of its link
+ *  (one tab per invoice, per object…); any other page is its path alone. */
+export function pageTabTarget(pathname: string, search: string): string {
+  return APP_PAGE_PATH.test(pathname) && search && search !== '?' ? `${pathname}${search.startsWith('?') ? search : `?${search}`}` : pathname
+}
+
+/** The title of an application's page tab opened on values (no menu entry names it): the values, in order. */
+export function appPageTitle(target: string): string | null {
+  const values = Object.values(appPageOf(target)?.params ?? {}).filter((v) => v !== '')
+  return values.length ? values.join(' · ') : null
 }
 
 /** The function a page asks for, as the server names it: ``module:function`` is the application's own

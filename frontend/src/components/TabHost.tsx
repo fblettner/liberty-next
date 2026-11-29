@@ -89,7 +89,7 @@ export default function TabHost({ hidden }: { hidden: boolean }) {
                   const initial = explorerModelOf(tab.target)
                   if (initial) return <ExplorerPage initial={initial} />
                   const shipped = appPageOf(tab.target)                  // a page an application ships
-                  if (shipped) return <AppPage app={shipped.app} page={shipped.page} />
+                  if (shipped) return <AppPage app={shipped.app} page={shipped.page} params={shipped.params} />
                   const cutover = cutoverAppOf(tab.target)               // an application's cutover plans
                   if (cutover) return <CutoverPage app={cutover} />
                   const editedJob = jobEditorOf(tab.target)              // the job editor: '' = a new job

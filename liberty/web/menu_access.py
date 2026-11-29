@@ -8,7 +8,8 @@ builder (:mod:`liberty.web.dependencies` — one knowledge of "what a screen use
 
 * a screen → its read query, the lists behind its dropdowns (the dictionary's lookups, their
   queries), its chart, its export sheets, the screens of its record form's tabs, what its
-  actions and hooks run (shared actions included);
+  actions and hooks run (shared actions included), the application's page a row opens
+  (``row_click_route``);
 * a dashboard → the queries of its widgets and filters; a page → its own permission; the Data
   Explorer page → the application's models.
 
@@ -30,6 +31,7 @@ from __future__ import annotations
 from typing import Any
 
 from liberty.auth.implied import MenuAccess
+from liberty.web.app_pages import route_permission
 from liberty.web.dependencies import Dependency, Seed, _as_endpoint, _resolve
 
 _SOURCES = ("menus", "screens", "connectors", "dashboards", "charts", "actions", "explorer")
@@ -83,6 +85,12 @@ def _walk(state: Any, start: Seed, memo: dict[tuple[str, str | None, str], tuple
                 continue                                # served by an action: the endpoint is the gate
         if full and seed.kind in ("screen", "action"):
             _plugins(dep.config, change)
+        if seed.kind == "screen":
+            # a row that opens an application's page (``row_click_route = "/app/<app>/<page>?…"``): reading the
+            # screen gives the page too — what the page reads through its functions stays their own grant
+            opened = route_permission(str(dep.config.get("row_click_route") or "").split("?", 1)[0])
+            if opened:
+                read.add(opened)
         for ref, reason in refs:
             work.append((ref, full and not reason.endswith(" row_click")))
     return read, change

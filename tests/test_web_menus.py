@@ -524,3 +524,22 @@ def test_a_role_that_allows_a_folder_is_given_what_its_entries_run(app) -> None:
         assert me["implied"] == ["sql:app1:roles_get", "sql:app1:users_get"]
         # a role that names its queries is told nothing more
         assert client.get("/auth/me", headers=_h(client, "user")).json()["implied"] == []
+
+
+def test_a_home_resolves_to_the_route_of_its_kind() -> None:
+    """A page home opens its own route (an application on an API alone landed on ``/http/<c>//app/…``, a route that
+    does not exist, and the browser was sent back to it endlessly); an outside link is no landing page."""
+    from liberty.menus.config import parse_menus
+    from liberty.web.menus import _home_path
+
+    menus = parse_menus({"menus": {"ubl": {"label": "UBL", "items": [
+        {"id": "invoices", "label": "Invoices", "type": "page", "target": "/app/ubl/invoices"},
+        {"id": "list", "label": "List", "type": "endpoint", "target": "invoices"},
+        {"id": "site", "label": "Site", "type": "url", "target": "https://example.com"},
+        {"id": "board", "label": "Board", "type": "dashboard", "target": "ubl.board"},
+    ]}}}).menus["ubl"]
+    keep = lambda *_: True  # noqa: E731
+    assert _home_path("ubl", menus, "invoices", keep=keep) == "/app/ubl/invoices"
+    assert _home_path("ubl", menus, "list", keep=keep) == "/http/ubl/invoices"
+    assert _home_path("ubl", menus, "site", keep=keep) is None
+    assert _home_path("ubl", menus, "board", keep=keep) == "/dashboard/ubl.board"

@@ -229,7 +229,7 @@ def _keeper(
 def _home_path(app: str, app_menu: AppMenu, home: str | None, *, keep) -> str | None:
     """Resolve the connector's ``home`` (a menu item id) to a frontend route —
     ``/dashboard/<id>`` for ``type = 'dashboard'``, ``/sql/<connector>/<target>`` for queries,
-    ``/http/<c>/<t>`` for endpoints. ``None`` when no home is set, the target isn't a leaf, or
+    ``/http/<c>/<t>`` for endpoints, a page's own route for a page. ``None`` when no home is set, the target isn't a leaf, or
     the caller can't see the target."""
     if not home:
         return None
@@ -252,6 +252,12 @@ def _home_path(app: str, app_menu: AppMenu, home: str | None, *, keep) -> str | 
     if target.type == "screen":
         # A screen home opens the dedicated screen route — resolved to its specific screen id.
         return f"/screen/{app}/{target.target}"
+    if target.type == "page":
+        # A page home (an application's page, the Explorer, a Liberty page) opens its own route — never an
+        # endpoint's: ``/http/<c>//app/…`` matched no route, and the landing sent the browser back to it endlessly.
+        return target.target if target.target.startswith("/") else None
+    if target.type not in ("query", "endpoint"):
+        return None                                     # an outside link is no landing page
     prefix = "sql" if target.type == "query" else "http"
     return f"/{prefix}/{effective_connector}/{target.target}"
 
