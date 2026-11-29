@@ -92,6 +92,12 @@ async def copy_query_to_table(
             async with tgt_conn.begin():
                 await tgt_conn.execute(insert_sql, payload)
             rows_written += len(payload)
+        # A table just reloaded keeps the row counts of before until autovacuum gets to it: the next step's join was
+        # planned on those (a table emptied then refilled looks empty) and could run for minutes. PostgreSQL: the
+        # target is analysed now — a sample, well under a second even on a large table.
+        if rows_written and tgt_conn.dialect.name == "postgresql":
+            async with tgt_conn.begin():
+                await tgt_conn.execute(text(f"ANALYZE {target_table}"))
 
     _log.info(
         "liberty.etl copy_query %s → %s.%s rows=%d batch_size=%d",

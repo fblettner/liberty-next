@@ -1,5 +1,17 @@
 # Liberty Next — Notes de version
 
+## 7.0.103 — 2026-11-29
+
+- **Une table rechargée par une tâche est analysée aussitôt (PostgreSQL).** `liberty.etl.copy_query_to_table` — la
+  copie en masse des étapes de collecte — lance `ANALYZE` sur sa cible après l'avoir chargée. Tant que l'autovacuum
+  n'y était pas passé, l'étape suivante était planifiée sur les comptes d'avant (une table vidée puis remplie semblait
+  vide), et une jointure pouvait tourner plusieurs minutes ; annuler et relancer « réglait » le problème parce que
+  l'autovacuum était passé entre-temps. De même pour les instructions qui remplissent une table dans la base
+  (`liberty.etl.run_query`, un `INSERT … SELECT` : les droits de sécurité, la séparation des tâches, les menus) :
+  après une insertion, la table est analysée quand le planificateur la croit vide (tronquée, jamais analysée) ou que
+  l'insertion seule dépasse ce qu'il en croit — une fois quand une étape remplit une table rôle par rôle, pas à chaque
+  rôle.
+
 ## 7.0.102 — 2026-11-29
 
 - **`./liberty upgrade` garde une seule image de retour arrière.** Chaque mise à jour étiquetait l'image qui tournait

@@ -1,5 +1,16 @@
 # Liberty Next — Release notes
 
+## 7.0.103 — 2026-11-29
+
+- **A table reloaded by a job is analysed at once (PostgreSQL).** `liberty.etl.copy_query_to_table` — the bulk copy
+  of the collection steps — runs `ANALYZE` on its target after loading it. Until autovacuum got to it, the next step
+  was planned on the counts of before (a table emptied then refilled looked empty), and a join could run for minutes;
+  cancelling and starting again "fixed" it because autovacuum had passed in between. The same for the statements
+  that fill a table inside the database (`liberty.etl.run_query`, an `INSERT … SELECT`: the security rights, the
+  segregation of duties, the menus): after an insert, the table is analysed when the planner believes it empty
+  (truncated, never analysed) or the insert alone outgrows what it believes — once when a step refills a table role by
+  role, not at each role.
+
 ## 7.0.102 — 2026-11-29
 
 - **`./liberty upgrade` keeps one rollback image.** Each upgrade tagged the image that ran before it

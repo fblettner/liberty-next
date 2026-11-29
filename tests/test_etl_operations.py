@@ -324,3 +324,18 @@ async def test_run_query_returns_rowcount(registry) -> None:
     assert n == 2
     rows = await _read(registry, "security_users")
     assert all(r[2] == "renamed" for r in rows)
+
+
+def test_the_table_an_insert_fills_is_read_from_the_statement() -> None:
+    """What run_query analyses after an insert (PostgreSQL): the table its first INSERT INTO names, a WITH before it
+    included, a schema and the $ of a staging table kept."""
+    from liberty.etl.operations import _INSERT_TARGET
+
+    def target(sql: str) -> str | None:
+        m = _INSERT_TARGET.search(sql)
+        return m.group(1) if m else None
+
+    assert target("INSERT INTO SECURITY_RIGHTS SELECT * FROM x") == "SECURITY_RIGHTS"
+    assert target("\n    INSERT INTO I$_SECURITY_RIGHTS (a, b)\n    SELECT 1, 2") == "I$_SECURITY_RIGHTS"
+    assert target("WITH t AS (SELECT 1) INSERT INTO public.security_menus SELECT * FROM t") == "public.security_menus"
+    assert target("UPDATE security_menus SET x = 1") is None and target("DELETE FROM jde_tasks") is None

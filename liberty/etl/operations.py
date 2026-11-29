@@ -13,6 +13,7 @@ in its own module because the row-loop logic is different shape.
 from __future__ import annotations
 
 import logging
+import re
 from typing import Any, Mapping
 
 from sqlalchemy import text
@@ -260,6 +261,7 @@ async def run_query(
     async with engine.begin() as conn:
         result = await conn.execute(text(sql), dict(params or {}))
     rows = result.rowcount or 0
+    await _analyze_if_grown(engine, sql, rows)
     # Two-line split:
     #   INFO: just rows=N (operator-level signal — "something happened" /
     #         "nothing happened"). Repeating the SQL on every per-role /
@@ -274,6 +276,32 @@ async def run_query(
         _log.debug("liberty.etl run_query %s rows=0", connector)
     _log.debug("liberty.etl run_query %s rows=%d sql=%s", connector, rows, _short(sql))
     return rows
+
+
+#: the table an ``INSERT … SELECT`` fills (its first ``INSERT INTO``, a ``WITH`` before it included)
+_INSERT_TARGET = re.compile(r"\bINSERT\s+INTO\s+([A-Za-z_][\w$]*(?:\.[A-Za-z_][\w$]*)?)", re.IGNORECASE)
+async def _analyze_if_grown(engine: Any, sql: str, rows: int) -> None:
+    """PostgreSQL: after an ``INSERT``, its table is analysed when the planner's picture of it is wrong — it believes the
+    table empty (``reltuples`` 0 after a ``TRUNCATE``, or never analysed) or the insert alone holds more rows than it
+    believes the whole table does. Growth beyond that the planner follows by itself (rows per page × the pages now):
+    a step that inserts role by role analyses once, when its first role lands in an emptied table.
+
+    Why: the statements of a collection fill tables the next ones join; planned on "empty" (a table truncated then
+    reloaded) a join ran for minutes, until autovacuum passed."""
+    if rows <= 0 or engine.dialect.name != "postgresql":
+        return
+    m = _INSERT_TARGET.search(sql)
+    if not m:
+        return
+    table = m.group(1)
+    try:
+        async with engine.begin() as conn:
+            seen = (await conn.execute(text("SELECT reltuples FROM pg_class WHERE oid = to_regclass(:t)"), {"t": table})).scalar()
+            if seen is not None and (float(seen) <= 0 or rows > float(seen)):
+                await conn.execute(text(f"ANALYZE {table}"))
+                _log.debug("liberty.etl analysed %s (+%d rows, the planner saw %d)", table, rows, int(max(float(seen), 0.0)))
+    except Exception as exc:  # noqa: BLE001 — statistics are a help, never a reason to fail the step
+        _log.debug("liberty.etl analyse %s skipped: %s", table, exc)
 
 
 def _short(sql: str, *, limit: int = 120) -> str:
