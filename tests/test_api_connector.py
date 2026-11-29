@@ -780,3 +780,30 @@ def test_a_parameter_names_a_dictionary_lookup() -> None:
     connector.registry = SimpleNamespace(dictionary=dictionary)
     params = connector.describe()["endpoints"][0]["params"]
     assert params[0]["lookup"]["query"] == "roles_get" and params[1]["lookup"] is None
+
+
+@pytest.mark.asyncio
+async def test_a_file_answered_is_kept_as_bytes() -> None:
+    """A PDF (an image, an archive…) comes back as its bytes and its type — decoded as text it would be spoiled; JSON
+    and XML stay text."""
+    import httpx
+
+    from liberty.connectors.api import APIConnector, is_file_type
+    from liberty.connectors.config import ApiConnectorConfig, EndpointDef
+
+    pdf = b"%PDF-1.7\n\x00\xff\xfe binary"
+
+    def handler(request: httpx.Request) -> httpx.Response:
+        if request.url.path == "/pdf":
+            return httpx.Response(200, content=pdf, headers={"content-type": "application/pdf"})
+        return httpx.Response(200, json={"ok": True})
+
+    cfg = ApiConnectorConfig(type="api", base_url="https://x.test", endpoints=[EndpointDef(name="pdf", path="/pdf"), EndpointDef(name="json", path="/j")])
+    conn = APIConnector("x", cfg, client=httpx.AsyncClient(transport=httpx.MockTransport(handler)))
+    r = await conn.call("pdf")
+    assert r.success and r.content == pdf and r.content_type == "application/pdf" and r.body is None and r.json is None
+    assert r.to_dict()["content_size"] == len(pdf) and "content" not in r.to_dict()
+    j = await conn.call("json")
+    assert j.content is None and j.json == {"ok": True} and "content_type" not in j.to_dict()
+    assert [is_file_type(t) for t in ("application/pdf", "image/png", "application/octet-stream", "application/json",
+                                      "application/problem+json", "application/xml", "text/html", "")] == [True, True, True, False, False, False, False, False]

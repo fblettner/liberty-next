@@ -19,6 +19,17 @@
   that did not exist (`/http/<connector>//app/…`) for an application on an API connector, and the landing sent the
   browser back to it endlessly — the whole window froze. The home is the page's own route now; and a path no route
   knows, the home included, no longer sends the landing round again.
+- **An API endpoint can answer a file.** A PDF, an image or an archive comes back as its bytes and its type
+  (`ApiResult.content` / `content_type`) instead of text that spoiled it — an application's function hands it to its
+  page.
+- **An application's page draws charts and names its tab** (page contract version 12):
+  - `sdk.Chart`: rows as bars (stacked or not, upright or lying), lines, areas, a pie or a donut, with the look of
+    the screens' and dashboards' charts (one shared module, `common/chartLook.tsx`: palette, soft gradient fills,
+    rounded bars, light grid, round legend markers), colours named from the theme, values written in the reader's
+    language, the legend in the page's order of the series, whole numbers on the axis of a count, a click handing back
+    the row; the chart library is loaded only when a page draws one;
+  - `sdk.Kpi`: a figure with its change against the previous period, good or bad as the page says;
+  - `sdk.useTitle`: the page names its tab by what it shows (an invoice by its number) rather than by its link.
 
 ## 7.0.105 — 2026-11-29
 

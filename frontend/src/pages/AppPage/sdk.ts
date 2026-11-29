@@ -27,6 +27,8 @@ import { PageGrid } from './PageGrid'
 import { Diagram } from '../../common/Diagram'
 import { PageRecord } from './PageRecord'
 import { PageImport } from './PageImport'
+import { PageChart, PageKpi } from './PageChart'
+import { useTabTitle } from '../../tabs/tabTitles'
 import { can } from '../../services/permissions'
 import { pageFacts, setPageContext } from '../../services/aiContext'
 
@@ -34,7 +36,7 @@ import { pageFacts, setPageContext } from '../../services/aiContext'
 // 8: `Record` (a screen's record form, opened from the page)
 // 9: `Grid` takes `toolbarEnd` / `noExport` · `Import` (the screens' import dialog) · `workbook` (an Excel file of sheets)
 // 10: `pool()` (the environment picked for the application: what a page keeps in the browser is kept per environment)
-export const PAGE_SDK_VERSION = 11
+export const PAGE_SDK_VERSION = 12
 
 /** The values a page's link carries (``/app/<app>/<page>?doc=9012``), one per tab: what ``sdk.useParams`` reads. */
 export const PageParamsContext = createContext<Record<string, string>>({})
@@ -100,6 +102,14 @@ export interface PageSdk {
   /** The values the page's link carries (`/app/<app>/<page>?doc=9012&dct=II` → `{doc: '9012', dct: 'II'}`): one tab per
    *  set of values, so a page opened on an object (a grid's row, a link) shows that object. Since version 11. */
   useParams: () => Record<string, string>
+  /** A chart: rows as bars (stacked or not, upright or lying), lines, areas, a pie or a donut — theme colours by name,
+   *  values in the reader's language, a click handing back the row (PageChart.tsx). Since version 12. */
+  Chart: typeof PageChart
+  /** A figure with its change against the previous period, good or bad as the page says (PageChart.tsx). Since version 12. */
+  Kpi: typeof PageKpi
+  /** The page names its tab (`useTitle('Invoice F-1')`): what it shows, rather than its menu entry or its link's values.
+   *  Since version 12. */
+  useTitle: (title: string | null | undefined) => void
   /** hook: who is signed in */
   useUser: () => { username: string; is_superuser: boolean; permissions: string[] } | null
   /** hook: a function that opens a route of the application in its tab ('/screen/<app>/<id>', '/explorer'…) */
@@ -164,6 +174,9 @@ export function buildSdk(app: string, page: string): PageSdk {
     pool: () => getCurrentPool(),
     useLang: () => useTranslation().i18n.language || 'en',
     useParams: () => useContext(PageParamsContext),
+    Chart: PageChart,
+    Kpi: PageKpi,
+    useTitle: useTabTitle,
     useUser: () => {
       const { user } = useAuth()
       return user ? { username: user.username, is_superuser: !!user.is_superuser, permissions: user.permissions ?? [] } : null

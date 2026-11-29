@@ -21,6 +21,18 @@
   connecteur API, et l'accueil y renvoyait le navigateur sans fin — toute la fenêtre se figeait. L'accueil est
   désormais la route propre de la page ; et un chemin qu'aucune route ne connaît, l'accueil compris, ne fait plus
   tourner l'accueil en rond.
+- **Un point d'accès API peut répondre un fichier.** Un PDF, une image ou une archive revient avec ses octets et son
+  type (`ApiResult.content` / `content_type`) au lieu d'un texte qui l'abîmait — la fonction d'une application le
+  remet à sa page.
+- **Une page d'application dessine des graphiques et nomme son onglet** (contrat des pages version 12) :
+  - `sdk.Chart` : des lignes en barres (empilées ou non, droites ou couchées), courbes, aires, camembert ou anneau,
+    avec l'allure des graphiques des écrans et des tableaux de bord (un module partagé, `common/chartLook.tsx` :
+    palette, dégradés doux, barres arrondies, grille légère, pastilles rondes dans la légende), couleurs nommées
+    d'après le thème, valeurs écrites dans la langue du lecteur, la légende dans l'ordre des séries de la page, des
+    nombres entiers sur l'axe d'un comptage, un clic rendant la ligne ; la bibliothèque de graphiques n'est chargée
+    que lorsqu'une page en dessine un ;
+  - `sdk.Kpi` : un chiffre avec son évolution sur la période précédente, bonne ou mauvaise selon la page ;
+  - `sdk.useTitle` : la page nomme son onglet par ce qu'il montre (une facture par son numéro) plutôt que par son lien.
 
 ## 7.0.105 — 2026-11-29
 

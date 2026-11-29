@@ -21,6 +21,7 @@ const PAGE_ICONS: Record<string, typeof TableIcon> = {
 import { colors, fontSize, fonts, radius, media } from '../theme'
 import { useTabs, tabPath, type Tab } from '../tabs/TabsContext'
 import { appPageTitle, jobEditorOf } from '../tabs/pageTabs'
+import { useTabTitles } from '../tabs/tabTitles'
 import { isTabDirty, useDirtyTabs } from '../tabs/dirtyGuard'
 import { useModals } from '../common'
 import { useWorkspace } from '../workspace/WorkspaceContext'
@@ -119,6 +120,7 @@ export default function TabStrip() {
   const { appName } = useBranding()
   const navigate = useNavigate()
   const unsaved = useDirtyTabs()
+  const ownTitles = useTabTitles()
 
   const scrollerRef = useRef<HTMLDivElement>(null)
   const [scroll, setScroll] = useState({ overflow: false, atStart: true, atEnd: false })
@@ -235,6 +237,7 @@ export default function TabStrip() {
             label = hit?.label ?? q?.description ?? q?.label ?? tab.target
             appLabel = hit?.appLabel
           }
+          label = ownTitles.get(tab.id) ?? label                    // what the page itself named its tab (sdk.useTitle)
           const tip = tab.connector || tab.target ? `${label} — ${tab.connector}.${tab.target}` : label
           return (
             <TabBtn key={tab.id} data-active={tab.id === activeId} $active={tab.id === activeId} onClick={() => goTo(tab)} title={tip}>

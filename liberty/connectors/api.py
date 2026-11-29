@@ -51,6 +51,15 @@ _log = logging.getLogger("liberty.connectors")
 current_pool: ContextVar[str | None] = ContextVar("liberty_current_pool", default=None)
 
 
+def is_file_type(content_type: str) -> bool:
+    """An answer that is a file rather than text: a PDF, an image, an archive, raw bytes — anything not ``text/*``, not
+    JSON nor XML (``application/xml``, ``*+json``, ``*+xml`` stay text)."""
+    t = (content_type or "").lower()
+    if not t or t.startswith("text/"):
+        return False
+    return not ("json" in t or "xml" in t or t in ("application/x-www-form-urlencoded", "application/javascript"))
+
+
 @dataclass(slots=True)
 class ApiResult:
     """Outcome of :meth:`APIConnector.call`."""
@@ -67,6 +76,11 @@ class ApiResult:
     error: str | None = None
     warnings: str | None = None        # what the server answered at the endpoint's warning_fields: said, the call stands
     duration_ms: float = 0.0
+    # a FILE the server answered (a PDF, an image, an archive — anything not text): its bytes as they came and its type;
+    # ``body`` is then None (decoding it as text would spoil it). Kept for the server's own code (a function hands it to
+    # a page); not in :meth:`to_dict`, only its type and size
+    content: bytes | None = None
+    content_type: str | None = None
 
     def to_dict(self) -> dict[str, Any]:
         return {
@@ -82,6 +96,7 @@ class ApiResult:
             "error": self.error,
             "warnings": self.warnings,
             "duration_ms": round(self.duration_ms, 3),
+            **({"content_type": self.content_type, "content_size": len(self.content)} if self.content is not None else {}),
         }
 
 
@@ -730,11 +745,16 @@ class APIConnector:
             )
         duration_ms = (time.perf_counter() - started) * 1000.0
 
-        body = resp.text
-        try:
-            parsed = resp.json()
-        except ValueError:
-            parsed = None
+        content_type = (resp.headers.get("content-type") or "").split(";", 1)[0].strip().lower()
+        if is_file_type(content_type):
+            content, body, parsed = resp.content, None, None
+        else:
+            content = None
+            body = resp.text
+            try:
+                parsed = resp.json()
+            except ValueError:
+                parsed = None
         ok = 200 <= resp.status_code < 300
         # a server that answers 200 with its errors inside (a form that refused the save): a failure
         refused = _errors_in(parsed, endpoint.error_fields) if (ok and parsed is not None) else None
@@ -759,6 +779,8 @@ class APIConnector:
             error=refused if ok else _http_error(resp.status_code, parsed, endpoint.error_fields),
             warnings=warned,
             duration_ms=duration_ms,
+            content=content,
+            content_type=content_type if content is not None else None,
         )
 
     async def _call_plugin(self, endpoint: EndpointDef, merged: dict[str, Any], absent: set[str] | None = None) -> ApiResult:

@@ -25,6 +25,9 @@ import { useLookupBatch, type LookupSpec } from '../../services/lookups'
 import type { Column, QueryResult } from '../../types/connectors'
 import type { ChartSpec } from '../../types/charts'
 import { colors, fontSize, fonts, radius, shadow } from '../../theme'
+import {
+  ANIMATION_MS, BAR_CATEGORY_GAP, BAR_RADIUS, CHART_MARGIN, GRID_PROPS, GradientDefs, LEGEND_PROPS, PIE_RADII, SERIES_COLORS, TICK_STYLE, gradientFill,
+} from '../../common/chartLook'
 
 // Liquid-glass chart canvas — same vocabulary as the KPI card so the dashboard reads as one
 // floating set of frosted panels. The backdrop blur + inset highlight + soft shadow give the
@@ -56,19 +59,12 @@ const TooltipSwatch = styled.span<{ $color: string }>`
 const TooltipLabel = styled.span`color: ${colors.text.secondary}; flex: 1;`
 const TooltipValue = styled.span`color: ${colors.text.primary}; font-variant-numeric: tabular-nums; font-family: ${fonts.mono};`
 
-// Series palette — cycled when there are more Y columns than themed colours. Used as the
-// default when ``spec.colors[i]`` is unset / empty for that series. Exported so the
-// ChartView's series editor can use the same colour as the swatch placeholder + the
-// initial value of a colour picker (operators see what they'd be overriding).
-export const SERIES_COLORS = [
-  colors.blue.main, colors.green.main, colors.orange.main, colors.purple.main,
-  colors.red.main, colors.yellow.main,
-]
+// A series' colour: the spec's own, else the shared palette's (common/chartLook.tsx). Exported so the
+// ChartView's series editor shows the same colour as the swatch placeholder + the initial value of a colour picker.
 export const seriesColorAt = (index: number, spec?: { colors?: string[] }): string => {
   const override = spec?.colors?.[index]
   return override && override.trim() ? override : SERIES_COLORS[index % SERIES_COLORS.length]
 }
-const ANIMATION_MS = 350
 
 export interface ChartCanvasProps {
   result: QueryResult
@@ -176,33 +172,14 @@ interface RenderOpts {
 // Shared axis / tick / grid styling — flat, minimal, modern. Same vocabulary across line / bar /
 // area so a Notion/Linear-style dashboard reads as one consistent family rather than three
 // different chart libraries pasted together.
-const TICK_STYLE = { fontSize: 11, fill: colors.text.muted }
 const AXIS_LINE = false       // no harsh black axis line — modern dashboards lean on the grid
 const TICK_LINE = false       // ditto for tick marks
-const CHART_MARGIN = { top: 12, right: 12, left: 0, bottom: 0 }
 
 // Y-axis ticks in compact form (1.2k, 27.5M, 3.1G): a tick of ten digits does not fit the axis
 // gutter and used to be cut on the left ("0000" of "20,000,000"); the tooltip keeps the full value.
 const compactFormat = new Intl.NumberFormat(undefined, { notation: 'compact', maximumFractionDigits: 1 })
 const formatTick = (v: unknown): string => (typeof v === 'number' && Number.isFinite(v) ? compactFormat.format(v) : String(v ?? ''))
 const Y_AXIS_WIDTH = 56
-
-/** Emit one `<linearGradient>` per series, top → bottom fading from ~85% to ~15% opacity of the
- *  series colour. Used by Bar/Area fills to give the modern soft-block look (instead of flat
- *  solid colour). Stops carry slight opacity differences so a stacked / overlapping render still
- *  feels layered. */
-function GradientDefs({ count, gradId, seriesColor }: { count: number; gradId: string; seriesColor: (i: number) => string }) {
-  return (
-    <defs>
-      {Array.from({ length: count }).map((_, i) => (
-        <linearGradient key={i} id={`${gradId}-${i}`} x1="0" y1="0" x2="0" y2="1">
-          <stop offset="0%" stopColor={seriesColor(i)} stopOpacity={0.9} />
-          <stop offset="100%" stopColor={seriesColor(i)} stopOpacity={0.25} />
-        </linearGradient>
-      ))}
-    </defs>
-  )
-}
 
 /** The per-type chart picker — same shape across consumers so an axis tweak only needs one edit. */
 export function renderChart(
@@ -232,12 +209,11 @@ export function renderChart(
   // In dual-axis mode the grid binds to the left axis; we anchor it explicitly so Recharts
   // doesn't double-draw against both YAxes.
   const cartesianGrid = grid && (
-    <CartesianGrid strokeDasharray="3 6" stroke={colors.border} vertical={false} strokeOpacity={0.6}
+    <CartesianGrid {...GRID_PROPS} vertical={false}
       {...(hasRight ? { yAxisId: 'left' as const } : {})} />
   )
   const legend = opts.showLegend && (
-    <Legend verticalAlign="bottom" iconType="circle" iconSize={8}
-      wrapperStyle={{ fontSize: 11, color: colors.text.muted, paddingTop: 6 }} />
+    <Legend {...LEGEND_PROPS} />
   )
   // YAxis blocks — emit the right-hand axis only when at least one series opted in so the
   // single-axis charts (the vast majority) keep their existing visual rhythm. The yAxisId
@@ -263,15 +239,14 @@ export function renderChart(
     const y = spec.y[0]
     return (
       <PieChart>
-        <GradientDefs count={data.length} gradId={opts.gradId} seriesColor={seriesColor} />
+        <GradientDefs count={data.length} gradId={opts.gradId} colorAt={seriesColor} />
         {tooltip}
-        <Legend verticalAlign="bottom" iconType="circle" iconSize={8}
-          wrapperStyle={{ fontSize: 11, color: colors.text.muted, paddingTop: 6 }}
+        <Legend {...LEGEND_PROPS}
           formatter={(value) => opts.formatX(value)} />
         <Pie data={data} dataKey={y} nameKey="x" name={yLabels[0]}
-          outerRadius="70%" innerRadius="42%" paddingAngle={1.5} stroke="none"
+          {...PIE_RADII} stroke="none"
           animationDuration={ANIMATION_MS} isAnimationActive={data.length <= 200}>
-          {data.map((_, i) => <Cell key={i} fill={`url(#${opts.gradId}-${i})`} />)}
+          {data.map((_, i) => <Cell key={i} fill={gradientFill(opts.gradId, i)} />)}
         </Pie>
       </PieChart>
     )
@@ -301,7 +276,7 @@ export function renderChart(
   if (spec.type === 'area') {
     return (
       <AreaChart data={data} margin={CHART_MARGIN}>
-        <GradientDefs count={keys.length} gradId={opts.gradId} seriesColor={seriesColor} />
+        <GradientDefs count={keys.length} gradId={opts.gradId} colorAt={seriesColor} />
         {cartesianGrid}
         <XAxis dataKey="x" tickFormatter={opts.formatX} tick={TICK_STYLE} axisLine={AXIS_LINE} tickLine={TICK_LINE} />
         {yAxes}
@@ -311,7 +286,7 @@ export function renderChart(
           <Area key={y} dataKey={y} name={yLabels[i]} type="monotone"
             {...axisProps(i)}
             stroke={seriesColor(i)} strokeWidth={2}
-            fill={`url(#${opts.gradId}-${i})`}
+            fill={gradientFill(opts.gradId, i)}
             stackId={spec.stacked ? 'stack' : undefined}
             animationDuration={ANIMATION_MS} isAnimationActive={data.length <= 200} />
         ))}
@@ -319,17 +294,17 @@ export function renderChart(
     )
   }
   return (
-    <BarChart data={data} margin={CHART_MARGIN} barCategoryGap="22%">
-      <GradientDefs count={keys.length} gradId={opts.gradId} seriesColor={seriesColor} />
+    <BarChart data={data} margin={CHART_MARGIN} barCategoryGap={BAR_CATEGORY_GAP}>
+      <GradientDefs count={keys.length} gradId={opts.gradId} colorAt={seriesColor} />
       {cartesianGrid}
       <XAxis dataKey="x" tickFormatter={opts.formatX} tick={TICK_STYLE} axisLine={AXIS_LINE} tickLine={TICK_LINE} />
       {yAxes}
       {tooltip}
       {legend}
       {keys.map((y, i) => (
-        <Bar key={y} dataKey={y} name={yLabels[i]} fill={`url(#${opts.gradId}-${i})`}
+        <Bar key={y} dataKey={y} name={yLabels[i]} fill={gradientFill(opts.gradId, i)}
           {...axisProps(i)}
-          radius={[6, 6, 0, 0]}                 // rounded top corners — modern bar look
+          radius={BAR_RADIUS}
           stackId={spec.stacked ? 'stack' : undefined}
           animationDuration={ANIMATION_MS} isAnimationActive={data.length <= 200} />
       ))}

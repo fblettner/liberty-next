@@ -31,7 +31,7 @@ export interface ChartSpec {
   sortByX?: boolean
   /** Per-series colour overrides, parallel to `y` and indexed positionally. Missing /
    *  empty-string entries fall back to the built-in palette (see SERIES_COLORS in
-   *  ChartCanvas). Stored as CSS strings ("#3b82f6" / "rgb(...)" ) so they pass straight
+   *  common/chartLook.tsx). Stored as CSS strings ("#3b82f6" / "rgb(...)" ) so they pass straight
    *  to Recharts. */
   colors?: string[]
   /** Per-series Y-axis assignment, parallel to `y`. Missing entries default to "left";
