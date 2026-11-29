@@ -12,7 +12,7 @@
 #   liberty ssl off                           # back to plain HTTP
 #   liberty dashboard-password                # new random password for the Traefik dashboard (/traefik)
 #   liberty apps <wheel> [--force-config]     # link or refresh the licensed apps
-#   liberty upgrade [--tag X] [--apps <wheel>] [--keep DAYS]   # doctor → backup → pull → recreate → migrations → report → status
+#   liberty upgrade [--tag X] [--apps <wheel>] [--any-framework] [--keep DAYS]   # doctor → backup → pull → recreate → migrations → report → status
 #   liberty rollback [--yes]                  # back to the image + volumes from before the last upgrade
 #   liberty backup [--keep DAYS] | liberty restore <backup-dir>
 #   liberty logs [-f]                         # the liberty-next service's logs
@@ -499,10 +499,11 @@ cmd_upgrade() {
   # → Upgrades) → status. Everything the rollback needs lands in .env: LIBERTY_ROLLBACK_TAG (a local
   # tag of the image that was running), LIBERTY_ROLLBACK_FROM_TAG, LIBERTY_LAST_BACKUP.
   need_env; require_docker
-  local wheel="" newtag="" keep=30
+  local wheel="" newtag="" keep=30 anyfw=()
   while [ $# -gt 0 ]; do
     case "$1" in
       --apps) [ -n "${2:-}" ] || die "--apps requires a wheel"; wheel="$2"; shift 2 ;;
+      --any-framework) anyfw=(--any-framework); shift ;;
       --tag)  [ -n "${2:-}" ] || die "--tag requires a value"; newtag="$2"; shift 2 ;;
       --keep) [ -n "${2:-}" ] || die "--keep requires a number of days"; keep="$2"; shift 2 ;;
       *) die "unknown argument: $1" ;;
@@ -562,7 +563,7 @@ cmd_upgrade() {
 
   info "5/6 Apps + schema migrations"
   if [ -n "$wheel" ]; then
-    if ./install-apps.sh "$wheel" --layout "$layout"; then steps+=("apps=ok:${wheel##*/}"); else steps+=("apps=fail:install-apps.sh failed"); fi
+    if ./install-apps.sh "$wheel" --layout "$layout" "${anyfw[@]+"${anyfw[@]}"}"; then steps+=("apps=ok:${wheel##*/}"); else steps+=("apps=fail:install-apps.sh failed"); fi
   fi
   local migjson="" migrc=0
   migjson="$(in_container liberty-admin migrate 2>/dev/null </dev/null)" || migrc=$?

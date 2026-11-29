@@ -225,3 +225,30 @@ def test_recreate_drops_the_table_and_makes_it_anew_never_one_that_is_owned(regi
     asyncio.run(own())
     with pytest.raises(itf.InterfaceError, match="never drops"):
         asyncio.run(itf.run(registry, copy.model_copy(update={"target": copy.target.model_copy(update={"table": "ly2_users"})})))
+
+
+def test_an_interface_a_job_runs_is_kept_and_an_owned_table_never_recreated(tmp_path) -> None:
+    """The job editors list the interfaces (their own route); deleting one a job runs is refused, naming the job; the
+    mode recreate on Liberty's own table is refused at the save and at the preview."""
+    from fastapi.testclient import TestClient
+    from _apps import superuser_app
+
+    app = superuser_app(tmp_path)
+    (tmp_path / "jobs.toml").write_text('[[jobs]]\nid = "copy-job"\nlabel = "Copy"\n\n[[jobs.steps]]\ntype = "interface"\nname = "run"\ninterface = "copy"\n')
+    with TestClient(app) as client:
+        def h(user: str) -> dict:
+            tok = client.post("/auth/login", json={"username": user, "password": f"{user}pw"}).json()["access_token"]
+            return {"Authorization": f"Bearer {tok}"}
+        admin = h("admin")
+        iface = {"label": "Copy", "source": {"pool": "default", "table": "ly2_users"}, "target": {"pool": "default", "table": "users_copy", "create": True}}
+        assert client.put("/admin/config/interfaces/parsed", json={"interfaces": {"copy": iface}}, headers=admin).status_code == 200
+        listed = client.get("/admin/jobs/interfaces", headers=admin).json()["interfaces"]
+        assert listed["copy"]["target"] == {"pool": "default", "table": "users_copy"}
+        assert client.get("/admin/jobs/interfaces", headers=h("reader")).status_code == 403
+        assert client.get("/admin/interfaces/usages", headers=admin).json()["usages"]["copy"] == [{"id": "copy-job", "label": "Copy"}]
+        gone = client.put("/admin/config/interfaces/parsed", json={"interfaces": {}}, headers=admin)
+        assert gone.status_code == 409 and "copy-job" in gone.json()["detail"]
+        mine = {**iface, "target": {"pool": "default", "table": "ly2_users", "mode": "recreate"}}
+        refused = client.put("/admin/config/interfaces/parsed", json={"interfaces": {"copy": iface, "x": mine}}, headers=admin)
+        assert refused.status_code == 422 and "liberty" in refused.json()["detail"]
+        assert client.post("/admin/interfaces/preview", json={"interface": mine}, headers=admin).status_code == 422

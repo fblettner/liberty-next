@@ -293,6 +293,19 @@ def _fit(value: Any, col_type: Any, coerce_cell: Callable[[Any, Any], Any]) -> A
     return coerce_cell(value, col_type)
 
 
+def refuse_owned(registry: Any, iface: Interface) -> None:
+    """``recreate`` drops the target: refused for a table Liberty or an application owns — said at the save, the
+    preview and the run. *iface* with its ``#SCHEMA#`` placed, or not (it is placed here)."""
+    if iface.target.mode != "recreate":
+        return
+    from liberty.app_schemas import owner_of
+
+    table = placed(registry, iface).target.table
+    owner = owner_of(registry, iface.target.pool, table)
+    if owner:
+        raise InterfaceError(f"{table} belongs to {owner}: an interface never drops it — write it another way")
+
+
 def _engines(registry: Any, iface: Interface) -> tuple[Any, Any]:
     pools = registry.pools
     for p in (iface.source.pool, iface.target.pool):
@@ -369,6 +382,7 @@ async def source_columns(registry: Any, iface: Interface) -> list[str]:
 async def preview(registry: Any, iface: Interface, rows: int = PREVIEW_ROWS) -> dict[str, Any]:
     """The first *rows* source rows, transformed — nothing written: ``{sql, source_columns, columns, rows}``."""
     iface = placed(registry, iface)
+    refuse_owned(registry, iface)
     src_engine, tgt_engine = _engines(registry, iface)
     sql = source_sql(iface.source)
     target = [c.name for c in await _target_columns(tgt_engine, iface.target.table)] or None
@@ -396,11 +410,7 @@ async def run(registry: Any, iface: Interface, *, name: str = "") -> dict[str, A
     qualified = f"{t_schema}.{t_name}" if t_schema else t_name
     columns = await _target_columns(tgt_engine, target.table)
     if target.mode == "recreate" and columns:
-        from liberty.app_schemas import owner_of
-
-        owner = owner_of(registry, target.pool, target.table)
-        if owner:
-            raise InterfaceError(f"{target.table} belongs to {owner}: an interface never drops it — write it another way")
+        refuse_owned(registry, iface)
         async with tgt_engine.begin() as conn:
             await conn.execute(text(f"DROP TABLE {qualified}"))
         _log.info("interface %s: %s dropped, to be created anew", name or "?", target.table)

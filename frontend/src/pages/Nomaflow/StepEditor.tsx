@@ -401,10 +401,12 @@ function HttpForm({ step, patch }: FormProps) {
 function InterfaceForm({ step, patch }: FormProps) {
   const { t } = useTranslation()
   const [list, setList] = useState<SearchSelectOption[] | null>(null)
+  const [problem, setProblem] = useState<string | null>(null)
   useEffect(() => {
-    api.get<{ interfaces: Record<string, { label?: string; source?: { pool?: string }; target?: { pool?: string; table?: string } }> }>('/admin/config/interfaces/parsed')
+    // the job editors' own list (nomaflow:edit) — the studio's routes are a superuser's
+    api.get<{ interfaces: Record<string, { label?: string | null; source?: { pool?: string }; target?: { pool?: string; table?: string } }> }>('/admin/jobs/interfaces')
       .then((r) => setList(Object.entries(r.interfaces).map(([id, x]) => ({ value: id, label: `${x.label || id} — ${x.source?.pool ?? '?'} → ${x.target?.pool ?? '?'}.${x.target?.table ?? '?'}`, mono: id }))))
-      .catch(() => setList([]))
+      .catch((e) => { setList([]); setProblem(e?.message ?? String(e)) })
   }, [])
   const value = String((step as Record<string, unknown>).interface ?? '')
   return (
@@ -413,6 +415,7 @@ function InterfaceForm({ step, patch }: FormProps) {
         <FieldLabel>{t('nomaflow.steps.interface')}</FieldLabel>
         <SearchSelect sort value={value} onChange={(v) => patch({ interface: v } as Partial<StepConfig>)} options={list ?? []} placeholder="—" />
         <Hint>{t('nomaflow.steps.interfaceHint')}</Hint>
+        {problem && <Hint style={{ color: colors.red.main }}>{problem}</Hint>}
       </Field>
     </Grid>
   )

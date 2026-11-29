@@ -330,3 +330,17 @@ def test_an_html_answer_is_said_in_one_line() -> None:
     assert said(page, 503) == "HTTP 503 — ERROR: The requested URL could not be retrieved (an HTML page: not this server's answer)"
     assert said('{"status": "starting"}', 503) == 'HTTP 503 — {"status": "starting"}'
     assert said("") == ""
+
+
+def test_the_apps_wheel_may_be_installed_on_any_framework(env, tmp_path) -> None:
+    """``--any-framework`` reaches ``liberty-apps install`` (its plan and its install); without it, nothing is added."""
+    wheel = tmp_path / "liberty_apps-9.9.9-py3-none-any.whl"
+    wheel.write_bytes(b"")
+    ops_cli.install_apps_wheel(env, wheel)
+    plain = [c for c in env.runner.calls if "install" in c and "--target" in c]
+    assert plain and all("--any-framework" not in c for c in plain)
+    env.runner.calls.clear()
+    ops_cli.install_apps_wheel(env, wheel, any_framework=True)
+    forced = [c for c in env.runner.calls if "install" in c and "--target" in c]
+    assert len(forced) == 2 and all("--any-framework" in c for c in forced)
+    assert ops_cli.build_parser().parse_args(["upgrade", "--apps", str(wheel), "--any-framework"]).any_framework is True

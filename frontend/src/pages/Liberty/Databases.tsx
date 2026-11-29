@@ -53,6 +53,9 @@ function Spark({ points }: { points: number[] }) {
   return <svg width={w} height={h} role="img"><polyline points={path} fill="none" stroke={colors.blue.main} strokeWidth={1.5} /></svg>
 }
 
+// PostgreSQL's own databases: never offered to drop (the server refuses them too — provision.py MAINTENANCE)
+const SERVER_DATABASES = ['postgres', 'template0', 'template1']
+
 export default function Databases() {
   const { t, i18n } = useTranslation()
   const lang = i18n.language
@@ -71,14 +74,14 @@ export default function Databases() {
   const dropDatabase = async (pool: string, database: string, pools: string[]) => {
     const typed = await modals.prompt({
       title: t('databases.dropTitle', { database }),
-      message: t('databases.dropMessage', { database, pools: pools.join(', ') }),
+      message: t('databases.dropMessage', { database, pools: pools.join(', '), count: pools.length }),
       placeholder: database, submitLabel: t('databases.drop'),
       validate: (v) => (v.trim() === database ? null : t('databases.dropType', { database })),
     })
     if (typed == null) return
     try {
       const r = await api.post<{ steps: string[]; pools: string[] }>(`/admin/databases/${encodeURIComponent(pool)}/drop`, { confirm: typed.trim() })
-      setDropped({ tone: 'ok', text: t('databases.dropped', { database, pools: (r.pools ?? []).join(', ') }) })
+      setDropped({ tone: 'ok', text: t('databases.dropped', { database, pools: (r.pools ?? []).join(', '), count: (r.pools ?? []).length }) })
       setNonce((x) => x + 1)
     } catch (e: any) {
       setDropped({ tone: 'warning', text: e?.message ?? String(e) })
@@ -177,7 +180,7 @@ export default function Databases() {
                         <td className="num muted">{r.cache_hit != null ? `${oneDecimal(100 * r.cache_hit, lang)} %` : ''}</td><td className="muted">{r.version}</td>
                         <td><Button $size="sm" $variant="ghost" disabled={!!backup.running} onClick={() => takeBackup(x.read_by, x.database)}
                           title={t('databases.backupHint')} data-dbs-backup={x.database}><Download size={13} /> {backup.running === x.read_by ? t('databases.backingUp') : t('databases.backup')}</Button>
-                          {!x.framework && <Button $size="sm" $variant="ghost" onClick={() => dropDatabase(x.read_by, x.database, x.pools ?? [])}
+                          {!x.framework && !SERVER_DATABASES.includes(x.database) && <Button $size="sm" $variant="ghost" onClick={() => dropDatabase(x.read_by, x.database, x.pools ?? [])}
                             title={t('databases.dropHint')} data-dbs-drop={x.database}><Trash2 size={13} /> {t('databases.drop')}</Button>}</td>
                       </>
                     )}

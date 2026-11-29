@@ -74,7 +74,7 @@ async def drop_database(pool: str, body: DropBody, request: Request, principal: 
     """Drop the PostgreSQL database *pool* reaches — its name typed in ``confirm``. Refused for Liberty's own databases
     (the pools of ``default``, the accounts, the job history, the notifications, the change packages) and the server's
     maintenance ones. The pools that point at it are closed and stay in the configuration (``{steps, pools}`` names
-    them: Settings → Pools removes them)."""
+    them: Administer → Pools removes them)."""
     import logging
 
     from fastapi import HTTPException, status

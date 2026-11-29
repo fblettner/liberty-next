@@ -1,5 +1,29 @@
 # Liberty Next — Notes de version
 
+## 7.0.105 — 2026-11-29
+
+- **L'étape d'interface d'une tâche liste les interfaces pour qui modifie les tâches.** Elle les lisait par une route
+  de superutilisateur : un rôle `nomaflow:edit` voyait une liste vide. Elle a désormais sa route
+  (`GET /admin/jobs/interfaces`), un problème dit.
+- **Une interface qu'une tâche exécute n'est pas supprimée.** Le studio nomme les tâches qui l'exécutent, et
+  l'enregistrement refuse sa suppression (409) tant que leurs étapes sont là.
+- **Le mode *Suppression et recréation* est refusé sur une table propre à Liberty ou à une application** à
+  l'enregistrement et à l'aperçu aussi, plus seulement à l'exécution.
+- **Interfaces :** leur application, leur nom dans les autres langues, les lignes écrites par lot et la taille d'une
+  colonne texte à la création de la table se règlent dans le studio (ils n'étaient que dans `interfaces.toml`) ; la
+  liste du studio range les interfaces par application. Les chiffres d'une exécution sont écrits dans la langue du
+  lecteur (3,4 s).
+- **La Structure d'une table agit sur la base choisie** quand le connecteur en sert plusieurs (la vérification,
+  l'application, la lecture et le chargement d'un fichier) ; une mise à jour applique toujours la structure à chacune.
+- **Bases de données :** la suppression n'est pas proposée pour les bases propres à PostgreSQL (postgres, template0,
+  template1) ; son message dit *Administrer → Pools* et un pool ou plusieurs selon le cas.
+- **`--any-framework` atteint l'installeur des applications par tous les chemins :** `./install-apps.sh` et
+  `./liberty upgrade --apps` (Docker), `liberty-ops upgrade --apps` (Python). Quand `install-apps.sh` doit se rabattre
+  sur l'image Python simple, le framework minimum du paquet est désormais vérifié d'après le tag de l'image que la
+  plateforme exécute (quand il nomme une version).
+- Français : les libellés d'une interface reformulés (*Une requête SQL saisie*, *Condition de jointure*, *Mode
+  d'écriture* et ses choix, l'invite d'une nouvelle interface), et *Lecture arrêtée après…* pour une lecture arrêtée.
+
 ## 7.0.104 — 2026-11-29
 
 - **Bases de données, dans Liberty Next → Exploiter.** L'analyse des bases PostgreSQL vers lesquelles pointent les

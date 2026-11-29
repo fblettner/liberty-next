@@ -1,4 +1,4 @@
-// Settings → Pools → "New database…": the names the server accepts (liberty/connectors/provision.py checks them again)
+// Administer → Pools → "New database…": the names the server accepts (liberty/connectors/provision.py checks them again)
 // and a password offered for a new account. No React here.
 
 const NAME = /^[a-z_][a-z0-9_]{0,62}$/

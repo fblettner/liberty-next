@@ -8,7 +8,7 @@ without systemd). The Docker twin is ``release/liberty``; both have the same ver
     liberty-ops backup [--dest DIR] [--keep DAYS]      config dir (+ .versions), apps dir, SQLite file, pg_dump
     liberty-ops restore <dir> [--yes]        the reverse (stops / starts the service around it)
     liberty-ops migrate [--dry-run]          = liberty-admin migrate
-    liberty-ops upgrade [--version X] [--apps WHEEL] [--keep DAYS] [--no-restart]
+    liberty-ops upgrade [--version X] [--apps WHEEL] [--any-framework] [--keep DAYS] [--no-restart]
                                              doctor → backup gate → pipx upgrade / pip install → apps wheel →
                                              migrations → restart → health → report → status
     liberty-ops rollback [--yes] [--apps WHEEL]        previous framework version + the pre-upgrade backup
@@ -659,15 +659,18 @@ def install_framework(env: Env, version: str | None) -> subprocess.CompletedProc
     return env.runner(cmd, capture=False)
 
 
-def install_apps_wheel(env: Env, wheel: Path) -> subprocess.CompletedProcess:
+def install_apps_wheel(env: Env, wheel: Path, *, any_framework: bool = False) -> subprocess.CompletedProcess:
+    """The apps wheel installed beside the framework, then its configuration merged. ``liberty-apps install`` refuses a
+    framework older than the bundle needs; *any_framework* (``--any-framework``) goes on anyway."""
     how = installer(env)
+    extra = ["--any-framework"] if any_framework else []
     cmd = ["pipx", "inject", "--force", FRAMEWORK_DIST, str(wheel)] if how == "pipx" else [sys.executable, "-m", "pip", "install", "--upgrade", str(wheel)]
     info("$ " + " ".join(cmd))
     r = env.runner(cmd, capture=False)
     if r.returncode == 0 and env.apps_dir is not None:
         info("Merge plan")  # the per-entity config merge: added / refreshed / kept / removed
-        env.runner([env.tool("liberty-apps"), "install", "--target", str(env.apps_dir), "--dry-run"], capture=False)
-        r2 = env.runner([env.tool("liberty-apps"), "install", "--target", str(env.apps_dir)], capture=False)
+        env.runner([env.tool("liberty-apps"), "install", "--target", str(env.apps_dir), "--dry-run", *extra], capture=False)
+        r2 = env.runner([env.tool("liberty-apps"), "install", "--target", str(env.apps_dir), *extra], capture=False)
         if r2.returncode != 0:
             return r2
     return r
@@ -751,7 +754,7 @@ def cmd_upgrade(env: Env, args: argparse.Namespace) -> int:
 
     if wheel is not None:
         info(f"4/6 Apps wheel {wheel.name}")
-        r = install_apps_wheel(env, wheel)
+        r = install_apps_wheel(env, wheel, any_framework=bool(getattr(args, "any_framework", False)))
         steps.add("apps", "ok" if r.returncode == 0 else "fail", wheel.name if r.returncode == 0 else f"exited {r.returncode}")
         if r.returncode == 0:
             env.save_state(current_apps_wheel=str(wheel))
@@ -877,6 +880,7 @@ def build_parser() -> argparse.ArgumentParser:
     pu = sub.add_parser("upgrade", help="doctor → backup → install → apps → migrate → restart → report → status")
     pu.add_argument("--version", help="pin this framework version (default: latest)")
     pu.add_argument("--apps", help="a liberty-apps wheel to install too")
+    pu.add_argument("--any-framework", action="store_true", help="install the apps wheel even on a framework older than it needs")
     pu.add_argument("--keep", type=int, default=30, help="backup retention in days (default 30)")
     pu.add_argument("--backup-dest", help="where backups go (default: <config dir>/../backups)")
     pu.add_argument("--no-restart", action="store_true", help="do not restart the service")

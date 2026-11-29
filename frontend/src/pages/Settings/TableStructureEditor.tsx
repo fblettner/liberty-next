@@ -16,6 +16,7 @@ import {
 } from '../../services/tableStructure'
 import type { TableEntry } from './connectorTables'
 import { useOwnedTables } from './ownedTables'
+import { useWorkspace } from '../../workspace/WorkspaceContext'
 
 interface Plan { table: string; exists: boolean; statements: string[]; refused: string[]; kept: string[] }
 
@@ -48,6 +49,19 @@ export default function TableStructureEditor({ table, connectorName, onChange }:
   const [loaded, setLoaded] = useState<string | null>(null)
   // a table the application's own models declare: shown as they are, read-only (its upgrade changes it)
   const owned = useOwnedTables(connectorName)
+  // the database worked on: the connector's own, or another of its environments (liberty-admin migrate does them all)
+  const { connectors } = useWorkspace()
+  const meta = (connectors ?? []).find((c) => c.name === connectorName) as { pool?: string; pools?: string[] } | undefined
+  const pools = [...new Set([...(meta?.pool ? [meta.pool] : []), ...(meta?.pools ?? [])])].sort((a, b) => a.localeCompare(b))
+  const [pool, setPool] = useState<string>('')
+  const onPool = pool || meta?.pool || ''
+  const poolPicker = pools.length > 1 && (
+    <Bar>
+      <span style={{ color: colors.text.muted, fontSize: fontSize.sm, fontFamily: fonts.sans }}>{t('settings.tables.structure.database')}</span>
+      <div style={{ width: 220 }}><SearchSelect value={onPool} options={pools.map((p) => ({ value: p, label: p }))} onChange={(v) => { if (v) { setPool(v); setPlan(null) } }} /></div>
+      <Hint>{t('settings.tables.structure.databaseHint')}</Hint>
+    </Bar>
+  )
   const model = owned?.app ? owned.tables[(st ? physicalName(table.name, st) : table.name).toLowerCase()] : undefined
 
   const setStructure = (next: TableStructure | null) => {
@@ -61,7 +75,7 @@ export default function TableStructureEditor({ table, connectorName, onChange }:
   const run = async (what: () => Promise<void>) => { setBusy(true); setError(null); try { await what() } catch (e) { fail(e) } finally { setBusy(false) } }
 
   const readFromDatabase = () => run(async () => {
-    const read = await api.post<TableStructure>('/admin/config/tables/read', { connector: connectorName, name: st ? physicalName(table.name, st) : table.name })
+    const read = await api.post<TableStructure>('/admin/config/tables/read', { connector: connectorName, name: st ? physicalName(table.name, st) : table.name, pool: onPool || null })
     setStructure({ ...read, table: read.table === table.name ? null : read.table })
   })
 
@@ -80,7 +94,7 @@ export default function TableStructureEditor({ table, connectorName, onChange }:
   const load = (physical: string, schema: string) => run(async () => {
     if (!file) return
     const r = await apiUpload<{ rows: number; columns: string[] }>('/admin/config/tables/load', file, 'file', {
-      connector: connectorName, table: physical, schema, replace: replace ? 'true' : 'false',
+      connector: connectorName, table: physical, schema, replace: replace ? 'true' : 'false', ...(onPool ? { pool: onPool } : {}),
     })
     setLoaded(t('settings.tables.structure.loaded', { n: r.rows, columns: r.columns.join(', ') }))
     setFile(null)
@@ -100,6 +114,7 @@ export default function TableStructureEditor({ table, connectorName, onChange }:
     return (
       <Wrap data-structure-owned={owned?.app}>
         <Banner $tone="info">{t('settings.tables.structure.ownedBy', { app: owned?.app })}</Banner>
+        {poolPicker}
         <Section>{t('settings.tables.structure.columns')}</Section>
         <Grid>
           <thead><tr><th>{t('settings.tables.structure.name')}</th><th>{t('settings.tables.structure.typeLabel')}</th>
@@ -130,6 +145,7 @@ export default function TableStructureEditor({ table, connectorName, onChange }:
     return (
       <Wrap data-structure-none>
         <Hint>{t('settings.tables.structure.none')}</Hint>
+        {poolPicker}
         <Bar>
           <Button $size="sm" onClick={() => setStructure(startStructure())} data-structure-start><Plus size={13} /> {t('settings.tables.structure.start')}</Button>
           <Button $size="sm" $variant="ghost" disabled={busy} onClick={() => void readFromDatabase()} data-structure-read><Search size={13} /> {t('settings.tables.structure.read')}</Button>
@@ -150,7 +166,7 @@ export default function TableStructureEditor({ table, connectorName, onChange }:
     setStructure({ ...st, columns: next })
   }
   const editIndex = (i: number, patch: Partial<IndexDef>) => setStructure({ ...st, indexes: indexes.map((x, j) => (j === i ? { ...x, ...patch } : x)) })
-  const body = { connector: connectorName, table: { name: table.name, structure: st } }
+  const body = { connector: connectorName, table: { name: table.name, structure: st }, pool: onPool || null }
   const typeOptions = COLUMN_TYPES.map((v) => ({ value: v, label: t(`settings.tables.structure.type.${v}`) }))
 
   const preview = () => run(async () => setPlan({ plan: await api.post<Plan>('/admin/config/tables/plan', body), applied: false }))
@@ -169,6 +185,7 @@ export default function TableStructureEditor({ table, connectorName, onChange }:
   return (
     <Wrap data-structure>
       <Hint>{t('settings.tables.structure.hint')}</Hint>
+      {poolPicker}
       <Bar>
         <div style={{ width: 220 }}><Input value={st.table ?? ''} placeholder={table.name} onChange={(e) => setStructure({ ...st, table: e.target.value || null })} title={t('settings.tables.structure.physical')} /></div>
         <div style={{ width: 160 }}><Input value={st.schema ?? ''} placeholder={t('settings.tables.structure.schema')} onChange={(e) => setStructure({ ...st, schema: e.target.value || null })} /></div>

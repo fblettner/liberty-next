@@ -5,13 +5,13 @@
 // nothing; Run runs the saved interface now; a nomaflow job runs several on a schedule (step "Run an interface").
 // Routes: /admin/config/interfaces/parsed, /admin/interfaces/* (liberty/web/admin/interfaces.py). Logic in
 // services/interfaces.ts, tested.
-import { useEffect, useMemo, useState } from 'react'
+import { Fragment, useEffect, useMemo, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import styled from '@emotion/styled'
 import { ArrowRight, Database, Eye, GitMerge, Play, Plus, Save, Shuffle, Table2, Trash2, Undo2, Wand2 } from 'lucide-react'
 import { api, ApiError } from '../../api/client'
 import {
-  Banner, Button, Card, Centered, Checkbox, FieldLabel, HeaderActions, Input, SearchSelect, SearchSelectMulti, Textarea, useModals, type SearchSelectOption,
+  Banner, Button, Card, Centered, Checkbox, FieldLabel, HeaderActions, Input, LocalizedTexts, SearchSelect, SearchSelectMulti, Textarea, useModals, type SearchSelectOption,
 } from '../../common'
 import { colors, fontSize, fonts, radius } from '../../theme'
 import { dotted } from '../../common/flowKit'
@@ -21,6 +21,8 @@ import {
   type InterfaceDef, type JoinDef, type MapDef, type Mode,
 } from '../../services/interfaces'
 import TablePicker from './TablePicker'
+import type { Localized } from '../../services/localized'
+import { useWorkspace } from '../../workspace/WorkspaceContext'
 
 type Node = 'source' | `join:${number}` | 'transform' | 'target'
 interface Preview { sql: string; source_columns: string[]; columns: string[]; rows: Record<string, unknown>[]; target_exists: boolean }
@@ -44,6 +46,7 @@ const Box = styled.button<{ $on: boolean; $tone: 'blue' | 'purple' | 'green' }>`
   & .h { display: flex; align-items: center; gap: 6px; font-size: ${fontSize.micro}; text-transform: uppercase; letter-spacing: 0.06em; color: ${(p) => colors[p.$tone].main}; font-weight: 700; }
   & .t { margin-top: 4px; font-size: ${fontSize.sm}; font-weight: 600; color: ${colors.text.primary}; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
   & .m { font-size: ${fontSize.micro}; color: ${colors.text.muted}; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }`
+const Group = styled.div`flex-shrink: 0; padding: 8px 4px 2px; font-size: ${fontSize.micro}; text-transform: uppercase; letter-spacing: 0.06em; color: ${colors.text.muted}; font-family: ${fonts.sans};`
 const Arrow = styled.div`color: ${colors.text.muted}; flex-shrink: 0;`
 const Grid = styled.div`display: grid; grid-template-columns: repeat(auto-fill, minmax(220px, 1fr)); gap: 10px 14px;`
 const Cell = styled.div<{ $wide?: boolean }>`display: flex; flex-direction: column; gap: 4px; min-width: 0; grid-column: ${(p) => (p.$wide ? '1 / -1' : 'auto')};`
@@ -61,7 +64,8 @@ function F({ label, wide, children }: { label: string; wide?: boolean; children:
 }
 
 export default function Interfaces() {
-  const { t } = useTranslation()
+  const { t, i18n } = useTranslation()
+  const { connectors } = useWorkspace()
   const modals = useModals()
   const [all, setAll] = useState<Record<string, InterfaceDef> | null>(null)
   const [original, setOriginal] = useState('')
@@ -115,7 +119,14 @@ export default function Interfaces() {
     setSel(id)
   }
   const remove = async () => {
-    if (!sel || !all || !(await modals.confirm({ title: t('interfaces.delete'), message: t('interfaces.deleteConfirm', { name: x?.label || sel }), variant: 'danger', confirmLabel: t('common.delete') }))) return
+    if (!sel || !all) return
+    // an interface a job runs is not deleted: the jobs are named (the server refuses the save too)
+    const users = await api.get<{ usages: Record<string, { id: string; label?: string | null }[]> }>('/admin/interfaces/usages').then((r) => r.usages[sel] ?? []).catch(() => [])
+    if (users.length) {
+      await modals.alert({ title: t('interfaces.delete'), message: t('interfaces.usedBy', { name: x?.label || sel, jobs: users.map((j) => j.label || j.id).join(', '), count: users.length }) })
+      return
+    }
+    if (!(await modals.confirm({ title: t('interfaces.delete'), message: t('interfaces.deleteConfirm', { name: x?.label || sel }), variant: 'danger', confirmLabel: t('common.delete') }))) return
     const { [sel]: _gone, ...rest } = all
     setAll(rest); setSel(Object.keys(rest).sort()[0] ?? null)
   }
@@ -134,7 +145,8 @@ export default function Interfaces() {
     if (!(await modals.confirm({ title: t('interfaces.run'), confirmLabel: t('interfaces.run'),
       message: t(`interfaces.runConfirm.${x.target.mode ?? 'append'}`, { table: `${x.target.pool}.${x.target.table}` }) }))) return
     const r = await api.post<{ read: number; written: number; seconds: number }>('/admin/interfaces/run', { id: sel })
-    setStatus(t('interfaces.ran', { read: r.read, written: r.written, seconds: r.seconds }))
+    const n = new Intl.NumberFormat(i18n.language)
+    setStatus(t('interfaces.ran', { read: n.format(r.read), written: n.format(r.written), seconds: n.format(r.seconds) }))
   })
 
   if (error && !all) return <Banner $tone="error">{error}</Banner>
@@ -145,6 +157,9 @@ export default function Interfaces() {
   const ruleOpts: SearchSelectOption[] = RULES.map((r) => ({ value: r.id, label: t(`interfaces.rule.${r.id}`) }))
   const typeOpts: SearchSelectOption[] = [{ value: '', label: t('interfaces.typeText') }, ...TYPES.map((v) => ({ value: v, label: t(`settings.tables.structure.type.${v}`) }))]
   const problems = x ? interfaceProblems(x) : []
+  // the applications an interface may belong to: the connectors loaded here, and those the interfaces already name
+  const appOpts: SearchSelectOption[] = [...new Set([...(connectors ?? []).map((c) => c.name), ...Object.values(all).map((v) => v.app ?? '').filter(Boolean)])]
+    .map((a) => ({ value: a, label: a }))
 
   const sourcePanel = x && (
     <Grid>
@@ -198,7 +213,11 @@ export default function Interfaces() {
                   value={a === 'values' ? valuesToText(m.args?.values) : a === 'columns' ? ((m.args?.columns as string[] | undefined) ?? []).join(', ') : String(m.args?.[a] ?? '')}
                   onChange={(e) => editMap(i, { args: { ...(m.args ?? {}), [a]: a === 'values' ? valuesFromText(e.target.value) : a === 'columns' ? e.target.value.split(',').map((c) => c.trim()).filter(Boolean) : e.target.value } })} />
               ))}</td>
-              <td style={{ width: 150 }}><SearchSelect value={m.type ?? ''} options={typeOpts} onChange={(v) => editMap(i, { type: v || null })} /></td>
+              <td style={{ width: 220 }}><div style={{ display: 'flex', gap: 4 }}>
+                <div style={{ flex: 1, minWidth: 0 }}><SearchSelect value={m.type ?? ''} options={typeOpts} onChange={(v) => editMap(i, { type: v || null })} /></div>
+                {(!m.type || m.type === 'text') && <div style={{ width: 70 }}><Input type="number" min={1} value={m.size ?? ''} placeholder="4000" title={t('interfaces.mapSize')}
+                  onChange={(e) => editMap(i, { size: e.target.value ? Number(e.target.value) : null })} /></div>}
+              </div></td>
               <td><Button $size="sm" $variant="ghost" onClick={() => set({ ...x, mapping: mapping.filter((_, k) => k !== i) })} aria-label={t('common.delete')}><Trash2 size={12} /></Button></td>
             </tr>
           ))}</tbody>
@@ -223,6 +242,8 @@ export default function Interfaces() {
       <F label={t('interfaces.keys')}><SearchSelectMulti value={x.target.keys ?? []} allowCustom placeholder={t('interfaces.keysHint')}
         options={keyChoices(mapping, targetCols, sourceColumns).map((c) => ({ value: c, label: c }))}
         onChange={(keys) => set({ ...x, target: { ...x.target, keys } })} /></F>
+      <F label={t('interfaces.batchSize')}><Input type="number" min={10} max={50000} value={x.batch_size ?? ''} placeholder="1000" title={t('interfaces.batchSizeHint')}
+        onChange={(e) => set({ ...x, batch_size: e.target.value ? Number(e.target.value) : undefined })} /></F>
       {x.target.mode === 'recreate'
         ? <Cell $wide><Banner $tone="warning">{t('interfaces.recreateHint')}</Banner></Cell>
         : <Cell $wide><Checkbox checked={!!x.target.create} onChange={(v) => set({ ...x, target: { ...x.target, create: v } })} label={t('interfaces.create')} /></Cell>}
@@ -240,11 +261,14 @@ export default function Interfaces() {
       </HeaderActions>
       <List>
         {Object.keys(all).length === 0 && <Hint>{t('interfaces.none')}</Hint>}
-        {Object.entries(all).sort(([a, va], [b, vb]) => (va.label || a).localeCompare(vb.label || b)).map(([id, v]) => (
-          <Line key={id} $on={id === sel} onClick={() => setSel(id)} data-iface={id}>
+        {Object.entries(all).sort(([a, va], [b, vb]) => (va.app ?? '').localeCompare(vb.app ?? '') || (va.label || a).localeCompare(vb.label || b)).map(([id, v], i, list) => (
+          <Fragment key={id}>
+          {Object.values(all).some((y) => y.app) && (i === 0 || (list[i - 1][1].app ?? '') !== (v.app ?? '')) && <Group>{v.app || t('interfaces.noApp')}</Group>}
+          <Line $on={id === sel} onClick={() => setSel(id)} data-iface={id}>
             <span className="n">{v.label || id}</span>
             <span className="w">{v.source.pool}.{v.source.kind === 'query' ? 'query' : v.source.table} → {v.target.pool}.{v.target.table}</span>
           </Line>
+          </Fragment>
         ))}
       </List>
       <Side>
@@ -253,10 +277,18 @@ export default function Interfaces() {
             <div style={{ display: 'flex', gap: 10, alignItems: 'flex-end', flexWrap: 'wrap' }}>
               <div style={{ flex: 1, minWidth: 220 }}><FieldLabel>{t('interfaces.label')}</FieldLabel><Input value={x.label ?? ''} onChange={(e) => set({ ...x, label: e.target.value })} /></div>
               <div style={{ flex: 2, minWidth: 260 }}><FieldLabel>{t('interfaces.description')}</FieldLabel><Input value={x.description ?? ''} onChange={(e) => set({ ...x, description: e.target.value })} /></div>
+              <div style={{ width: 180 }}><FieldLabel>{t('interfaces.app')}</FieldLabel>
+                <SearchSelect value={x.app ?? ''} allowCustom clearable sort placeholder={t('interfaces.noApp')} options={appOpts} onChange={(v) => set({ ...x, app: v || null })} /></div>
               <Button $size="sm" $variant="ghost" disabled={busy || problems.length > 0} onClick={() => void doPreview()} data-iface-preview><Eye size={13} /> {t('interfaces.preview')}</Button>
               <Button $size="sm" disabled={busy || problems.length > 0} onClick={() => void doRun()} data-iface-run><Play size={13} /> {t('interfaces.run')}</Button>
               <Button $size="sm" $variant="ghost" onClick={() => void remove()} aria-label={t('common.delete')}><Trash2 size={13} /></Button>
             </div>
+            {!!(x.label ?? '').trim() && (
+              <LocalizedTexts
+                value={Object.fromEntries(Object.entries(x.l ?? {}).map(([lang, v]) => [lang, { label: v }])) as Localized}
+                onChange={(l) => { const next = Object.fromEntries(Object.entries(l ?? {}).map(([lang, texts]) => [lang, String(texts.label ?? '')]).filter(([, v]) => v)); set({ ...x, l: Object.keys(next).length ? next : undefined }) }}
+                fields={[{ key: 'label', label: t('interfaces.label'), base: x.label ?? '' }]} />
+            )}
             <Canvas data-iface-flow>
               <Stack>
                 <Box $on={node === 'source'} $tone="blue" onClick={() => setNode('source')} data-iface-node="source">

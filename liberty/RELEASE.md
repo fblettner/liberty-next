@@ -1,5 +1,27 @@
 # Liberty Next — Release notes
 
+## 7.0.105 — 2026-11-29
+
+- **A job's interface step lists the interfaces for whoever edits jobs.** It read them through a superuser's route: a
+  role with `nomaflow:edit` saw an empty list. Its own route now (`GET /admin/jobs/interfaces`), a problem said.
+- **An interface a job runs is not deleted.** The studio names the jobs that run it, and the save refuses its removal
+  (409) until their steps are gone.
+- **The mode *Drop and create anew* is refused on a table Liberty or an application owns** at the save and at the
+  preview too, not only at the run.
+- **Interfaces:** their application, their name in the other languages, the rows written per batch and a text
+  column's size when the table is created are set in the studio (they were only in `interfaces.toml`); the studio's
+  list groups the interfaces by application. A run's figures are written in the reader's language (3,4 s).
+- **A table's Structure works on the database picked** when the connector serves several (the check, the apply, the
+  read and the file load); an upgrade still applies the structure to each of them.
+- **Databases:** the drop is not offered for PostgreSQL's own databases (postgres, template0, template1); its message
+  says *Administer → Pools* and one pool or several as it is.
+- **`--any-framework` reaches the apps installer from every way in:** `./install-apps.sh` and `./liberty upgrade
+  --apps` (Docker), `liberty-ops upgrade --apps` (Python). When `install-apps.sh` has to fall back to the plain Python
+  image, the bundle's minimum framework is now checked against the image tag the platform runs (when it names a
+  version).
+- French: an interface's labels reworded (*Une requête SQL saisie*, *Condition de jointure*, *Mode d'écriture* and its
+  choices, the new interface's prompt), and *Lecture arrêtée après…* for a stopped read.
+
 ## 7.0.104 — 2026-11-29
 
 - **Databases, in Liberty Next → Operate.** The analysis of the PostgreSQL databases the pools point at — size and

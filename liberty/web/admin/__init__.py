@@ -323,6 +323,7 @@ from liberty.web.admin.interfaces import (
     interface_columns,
     interface_pools,
     interface_tables,
+    interface_usages,
     preview_interface,
     put_interfaces_parsed,
     run_interface,

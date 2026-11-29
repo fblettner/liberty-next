@@ -1,4 +1,4 @@
-"""A new database for an application, made from Liberty Next (Settings → Pools → New database).
+"""A new database for an application, made from Liberty Next (Administer → Pools → New database).
 
 PostgreSQL — what every database Liberty owns runs on. Through an *admin* pool (an account with ``CREATEROLE`` and
 ``CREATEDB``, the ``default`` pool of an installation made by ``liberty-admin init-db``), on that pool's server:

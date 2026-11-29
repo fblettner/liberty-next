@@ -56,19 +56,60 @@ async def put_interfaces_parsed(body: InterfacesBody, request: Request, _: Super
 
     from liberty.etl.interfaces import InterfacesFile
 
+    from liberty.etl.interfaces import InterfaceError, load_interfaces, refuse_owned
+
     try:
         validated = InterfacesFile.model_validate({"interfaces": _drop_none(body.interfaces)})
     except ValidationError as exc:
         raise _said(exc) from exc
+    for name, iface in validated.interfaces.items():          # a table Liberty or an application owns is never dropped
+        try:
+            refuse_owned(request.app.state.connectors, iface)
+        except InterfaceError as exc:
+            raise HTTPException(status.HTTP_422_UNPROCESSABLE_CONTENT, detail=f"{name}: {exc}") from exc
+    path = _path(request)
+    try:                                                       # an interface a job runs is not deleted
+        before = set(load_interfaces(path).interfaces)
+    except Exception:  # noqa: BLE001 — a file that cannot be read: nothing to protect
+        before = set()
+    users = interface_users(request)
+    gone = sorted(i for i in before - set(validated.interfaces) if users.get(i))
+    if gone:
+        raise HTTPException(status.HTTP_409_CONFLICT, detail="; ".join(
+            f"{i} is run by the job(s) {', '.join(j['id'] for j in users[i])}: remove the step first" for i in gone))
     data = {"interfaces": {k: v.model_dump(exclude_defaults=True, exclude_none=True) for k, v in sorted(validated.interfaces.items())}}
     new_text = tomli_w.dumps(data)
     InterfacesFile.model_validate(tomllib.loads(new_text))
-    path = _path(request)
     path.parent.mkdir(parents=True, exist_ok=True)
     if path.exists():
         _snapshot_config(request, path)
     path.write_text(new_text, encoding="utf-8")
     return {"saved": True, "path": str(path)}
+
+
+def interface_users(request: Request) -> dict[str, list[dict[str, Any]]]:
+    """``{interface: [{id, label}]}`` — the jobs whose steps run each interface (jobs.toml as saved)."""
+    from liberty.jobs import load_jobs
+    from liberty.jobs.schema import StepType
+
+    try:
+        jobs = load_jobs(request.app.state.settings.jobs.config_path).jobs()
+    except Exception:  # noqa: BLE001 — no jobs file, or one that cannot be read: no job is said to use it
+        return {}
+    out: dict[str, list[dict[str, Any]]] = {}
+    for job in jobs:
+        for step in job.steps:
+            if step.type == StepType.INTERFACE and step.interface:
+                users = out.setdefault(step.interface, [])
+                if not any(u["id"] == job.id for u in users):
+                    users.append({"id": job.id, "label": job.label})
+    return out
+
+
+@router.get("/interfaces/usages", summary="List the jobs that run each interface")
+async def interface_usages(request: Request, _: Superuser) -> dict[str, Any]:
+    """``{usages: {interface: [{id, label}]}}``: what the studio names before an interface is deleted."""
+    return {"usages": interface_users(request)}
 
 
 def _interface(request: Request, body: OneInterface) -> tuple[str, Any]:

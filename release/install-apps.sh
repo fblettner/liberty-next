@@ -16,6 +16,7 @@
 #   ./install-apps.sh https://your-license-host/liberty_apps-7.0.1.whl        # remote wheel (curl)
 #   ./install-apps.sh ./liberty_apps-X.Y.Z.whl --target /opt/liberty-apps     # custom destination
 #   ./install-apps.sh ./liberty_apps-X.Y.Z.whl --layout light                 # layer onto light stack
+#   ./install-apps.sh ./liberty_apps-X.Y.Z.whl --any-framework                # even on an older framework
 #
 # Set the license key AFTER install via the UI: Settings → App → License → Set.
 # (The key is encrypted at rest in app.toml with the install's LIBERTY_MASTER_KEY.)
@@ -47,6 +48,7 @@ APPS_PATH="./apps"
 LAYOUT="full"
 FORCE_CONFIG="no"
 DRY_RUN="no"
+ANY_FRAMEWORK="no"
 
 while [ $# -gt 0 ]; do
   case "$1" in
@@ -54,9 +56,10 @@ while [ $# -gt 0 ]; do
     --layout)        [ -z "${2:-}" ] && die "--layout requires a value (full|light)"; LAYOUT="$2"; shift 2 ;;
     --force-config)  FORCE_CONFIG="yes"; shift ;;
     --dry-run)       DRY_RUN="yes"; shift ;;
+    --any-framework) ANY_FRAMEWORK="yes"; shift ;;
     --license-key)
       die "--license-key was removed — set the license via Settings → App → License after install (encrypted at rest in app.toml)." ;;
-    --help|-h)       sed -n '4,23p' "$0"; exit 0 ;;
+    --help|-h)       sed -n '4,24p' "$0"; exit 0 ;;
     -*)              die "Unknown flag: $1" ;;
     *)               [ -n "$WHEEL" ] && die "Wheel specified twice: '$WHEEL' and '$1'"
                      WHEEL="$1"; shift ;;
@@ -104,6 +107,7 @@ info "Materializing wheel into $APPS_ABS via a throwaway ${RUNNER_IMAGE} contain
 EXTRA_FLAGS=""
 [ "$FORCE_CONFIG" = "yes" ] && EXTRA_FLAGS="$EXTRA_FLAGS --force-config"
 [ "$DRY_RUN" = "yes" ] && EXTRA_FLAGS="$EXTRA_FLAGS --dry-run"
+[ "$ANY_FRAMEWORK" = "yes" ] && EXTRA_FLAGS="$EXTRA_FLAGS --any-framework"
 
 WHEEL_DIR="$(dirname "$WHEEL_LOCAL")"
 WHEEL_NAME="$(basename "$WHEEL_LOCAL")"
@@ -114,14 +118,31 @@ WHEEL_NAME="$(basename "$WHEEL_LOCAL")"
 if ! docker image inspect "$RUNNER_IMAGE" >/dev/null 2>&1 && ! docker pull -q "$RUNNER_IMAGE" >/dev/null 2>&1; then
   warn "${RUNNER_IMAGE} not available — using python:3.12.15-slim (no per-entity config merge)"
   RUNNER_IMAGE="python:3.12.15-slim"
+  # liberty-next is not in that image: the bundle's minimum framework is checked against the tag the platform runs
+  # (LIBERTY_IMAGE_TAG) — when it names a version; `latest` cannot be checked (said by liberty-apps install)
+  case "${IMAGE_TAG:-}" in
+    [0-9]*.[0-9]*.[0-9]*) FRAMEWORK_TAG="$IMAGE_TAG" ;;
+    *) FRAMEWORK_TAG="" ;;
+  esac
 fi
 docker run --rm --entrypoint bash \
   -v "${WHEEL_DIR}":/wheel:ro \
   -v "${APPS_ABS}":/dest \
+  -e FRAMEWORK_TAG="${FRAMEWORK_TAG:-}" -e ANY_FRAMEWORK="${ANY_FRAMEWORK}" \
   "$RUNNER_IMAGE" \
   -c "
     set -e
     pip install --quiet --no-cache-dir --root-user-action=ignore '/wheel/${WHEEL_NAME}'
+    if [ -n \"\$FRAMEWORK_TAG\" ] && [ \"\$ANY_FRAMEWORK\" != yes ]; then
+      python - <<'PY'
+import os, sys
+from liberty_apps.cli import framework_problem
+problem = framework_problem(os.environ['FRAMEWORK_TAG'])
+if problem:
+    print(problem, file=sys.stderr)
+    sys.exit(1)
+PY
+    fi
     liberty-apps install --target /dest/config ${EXTRA_FLAGS}
     chown -R 1000:1000 /dest   # the app runs as liberty (uid 1000) and writes here (Settings, .versions/)
   "

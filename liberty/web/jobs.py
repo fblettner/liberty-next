@@ -844,6 +844,24 @@ async def list_callables(request: Request, _: Editor) -> dict[str, Any]:
     }
 
 
+@router.get("/interfaces", summary="List the interfaces a step may run")
+async def list_interfaces(request: Request, _: Editor) -> dict[str, Any]:
+    """``{interfaces: {id: {label, source, target}}}`` — what a job's ``interface`` step offers, for whoever edits jobs
+    (the studio's own routes are a superuser's). A file that cannot be read is said as it is."""
+    from fastapi import HTTPException, status
+
+    from liberty.etl.interfaces import load_interfaces
+
+    try:
+        found = load_interfaces(request.app.state.settings.interfaces.config_path).interfaces
+    except Exception as exc:  # noqa: BLE001 — the file's own problem, said
+        raise HTTPException(status.HTTP_422_UNPROCESSABLE_CONTENT, detail=str(exc)) from exc
+    lang = (request.headers.get("x-liberty-lang") or "")[:2]
+    return {"interfaces": {i: {"label": (x.l or {}).get(lang) or x.label,
+                               "source": {"pool": x.source.pool}, "target": {"pool": x.target.pool, "table": x.target.table}}
+                           for i, x in sorted(found.items())}}
+
+
 @router.get("/cron-preview", summary="Preview cron schedule")
 async def cron_preview(
     schedule: str,
