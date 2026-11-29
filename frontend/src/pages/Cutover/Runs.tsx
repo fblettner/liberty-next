@@ -25,7 +25,7 @@ export default function Runs({ api, d, fr, onOpen, onPlanChanged }: { api: Cutov
     api.take(d.plan.id, run.id).then((x) => { setSt((y) => ({ ...y, note: t('cutover.run.taken', { n: x.changed }) })); onPlanChanged(); load() })
       .catch((e) => setSt((y) => ({ ...y, error: errorOf(e) })))
   }
-  const behind = (m: number) => (m > 0 ? t('cutover.run.behindBy', { d: duration(m) }) : m < 0 ? t('cutover.run.aheadBy', { d: duration(-m) }) : t('cutover.run.onTime'))
+  const behind = (m: number) => (m > 0 ? t('cutover.run.behindBy', { d: duration(m, fr) }) : m < 0 ? t('cutover.run.aheadBy', { d: duration(-m, fr) }) : t('cutover.run.onTime'))
   const phases = d.plan.phases as any[]
   const cmp = st.cmp
   return (
@@ -45,7 +45,7 @@ export default function Runs({ api, d, fr, onOpen, onPlanChanged }: { api: Cutov
               <tbody>{st.runs.map((x) => (
                 <tr key={x.id} className="row" onClick={() => onOpen(x.id)} data-co-run={x.id}>
                   <td style={{ fontWeight: 600 }}>{x.name}</td><td><Tag $tone={x.kind === 'golive' ? 'orange' : 'purple'}>{t(`cutover.run.kinds.${x.kind}`)}</Tag></td><td className="muted">{x.target ?? ''}</td>
-                  <td>{local(x.t0)}</td><td className="num">{x.done} / {x.tasks}</td><td className="num">{duration(x.state === 'running' ? x.expected : x.elapsed)} / {duration(x.planned)}</td>
+                  <td>{local(x.t0)}</td><td className="num">{x.done} / {x.tasks}</td><td className="num">{duration(x.state === 'running' ? x.expected : x.elapsed, fr)} / {duration(x.planned, fr)}</td>
                   <td className={x.behind > 0 ? 'late' : 'muted'}>{behind(x.behind)}</td>
                   <td><Tag $tone={x.state === 'running' ? 'blue' : x.state === 'done' ? 'green' : 'muted'}>{t(`cutover.run.states.${x.state}`)}</Tag></td>
                 </tr>))}</tbody></Table>)}
@@ -55,9 +55,9 @@ export default function Runs({ api, d, fr, onOpen, onPlanChanged }: { api: Cutov
           <div style={{ overflow: 'auto' }}><Table><thead><tr><th>{t('cutover.t.phase')}</th><th className="num">{t('cutover.run.planned')}</th>{cmp.runs.map((x: any) => <th key={x.id} className="num">{x.name}</th>)}</tr></thead>
             <tbody>
               {cmp.phases.map((ph: any) => (
-                <tr key={ph.phase}><td>{ph.phase + 1} · {s.phase(phases[ph.phase])}</td><td className="num">{duration(ph.planned)}</td>
-                  {cmp.runs.map((x: any) => { const v = x.phases[String(ph.phase)]; return <td key={x.id} className={`num${v != null && v > ph.planned * 1.1 ? ' late' : ''}`}>{v != null ? duration(v) : '—'}</td> })}</tr>))}
-              <tr><td><b>{t('cutover.run.total')}</b></td><td className="num"><b>{duration(cmp.planned)}</b></td>{cmp.runs.map((x: any) => <td key={x.id} className={`num${x.total > cmp.planned ? ' late' : ''}`}><b>{duration(x.total)}</b></td>)}</tr>
+                <tr key={ph.phase}><td>{ph.phase + 1} · {s.phase(phases[ph.phase])}</td><td className="num">{duration(ph.planned, fr)}</td>
+                  {cmp.runs.map((x: any) => { const v = x.phases[String(ph.phase)]; return <td key={x.id} className={`num${v != null && v > ph.planned * 1.1 ? ' late' : ''}`}>{v != null ? duration(v, fr) : '—'}</td> })}</tr>))}
+              <tr><td><b>{t('cutover.run.total')}</b></td><td className="num"><b>{duration(cmp.planned, fr)}</b></td>{cmp.runs.map((x: any) => <td key={x.id} className={`num${x.total > cmp.planned ? ' late' : ''}`}><b>{duration(x.total, fr)}</b></td>)}</tr>
             </tbody></Table></div>
         </Box>)}
       {cmp && cmp.runs.length > 0 && (
@@ -66,7 +66,7 @@ export default function Runs({ api, d, fr, onOpen, onPlanChanged }: { api: Cutov
             {x.done > 0 && <Button $size="sm" $variant="ghost" onClick={() => take(x)} data-co-take={x.id}>{t('cutover.run.take')}</Button>}</Head>
             <div style={{ padding: '8px 14px' }}><Lab>{t('cutover.run.over')}</Lab></div>
             {x.over.length === 0 ? <div style={{ padding: '0 14px 10px' }}><Line>{t('cutover.ov.nothing')}</Line></div> : (
-              <Table><tbody>{x.over.map((o: any) => <tr key={o.code}><td className="mono">{o.code}</td><td>{s.title(o)}</td><td className="num muted">{duration(o.planned)}</td><td className="num late">{duration(o.actual)}</td></tr>)}</tbody></Table>)}
+              <Table><tbody>{x.over.map((o: any) => <tr key={o.code}><td className="mono">{o.code}</td><td>{s.title(o)}</td><td className="num muted">{duration(o.planned, fr)}</td><td className="num late">{duration(o.actual, fr)}</td></tr>)}</tbody></Table>)}
             <div style={{ padding: '8px 14px' }}><Lab>{t('cutover.run.lessons')}</Lab></div>
             {x.lessons.length === 0 ? <div style={{ padding: '0 14px 10px' }}><Line>{t('cutover.ov.nothing')}</Line></div> : (
               <Table><tbody>{x.lessons.map((l: any, i: number) => <tr key={i}><td className="mono">{l.code}</td><td>{l.comments}</td></tr>)}</tbody></Table>)}

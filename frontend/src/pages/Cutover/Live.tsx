@@ -3,6 +3,7 @@
 // 30 seconds while it runs.
 import { useCallback, useEffect, useState } from 'react'
 import { useTranslation } from 'react-i18next'
+import { Pencil } from 'lucide-react'
 import { Banner, Button, Centered, Input, SearchSelect, useModals } from '../../common'
 import { colors, fontSize, fonts } from '../../theme'
 import { alerted, closed, duration, local, plus, say, STATUS_TONE, STATUSES, type CutoverApi, type Task } from '../../services/cutover'
@@ -35,6 +36,14 @@ export default function Live({ api, fr, id, onBack }: { api: CutoverApi; fr: boo
     setBusy(true)
     api.runStatus(id, task.id, status).then(load).catch(fail).finally(() => setBusy(false))
   }
+  // a task's comment: what the comparison of the runs keeps as a lesson
+  const comment = async (task: Task) => {
+    const text = await modals.prompt({ title: t('cutover.run.comment', { code: task.code }), message: t('cutover.run.commentDesc'),
+      defaultValue: task.comments ?? '', allowEmpty: true, submitLabel: t('common.save') })
+    if (text == null || text === (task.comments ?? '')) return
+    setBusy(true)
+    api.runStatus(id, task.id, task.status, text).then(load).catch(fail).finally(() => setBusy(false))
+  }
   const addNote = () => { if (note.trim()) api.note(id, note).then(() => { setNote(''); load() }).catch(fail) }
   const end = async (state: 'done' | 'cancelled') => {
     const label = state === 'done' ? t('cutover.run.end') : t('cutover.run.cancel')
@@ -56,7 +65,7 @@ export default function Live({ api, fr, id, onBack }: { api: CutoverApi; fr: boo
   const actions = (x: Task) => (x.status === 'todo' ? ['in_progress', 'done', 'skipped'] : x.status === 'in_progress' ? ['done', 'failed', 'review'] : alerted(x) ? ['in_progress', 'done', 'skipped'] : ['todo'])
   const phases = d.plan.phases as any[]
   const at = (m: number) => local(new Date(new Date(d.run.t0).getTime() + m * 60000).toISOString())
-  const behind = pj.behind > 0 ? t('cutover.run.behindBy', { d: duration(pj.behind) }) : pj.behind < 0 ? t('cutover.run.aheadBy', { d: duration(-pj.behind) }) : t('cutover.run.onTime')
+  const behind = pj.behind > 0 ? t('cutover.run.behindBy', { d: duration(pj.behind, fr) }) : pj.behind < 0 ? t('cutover.run.aheadBy', { d: duration(-pj.behind, fr) }) : t('cutover.run.onTime')
   return (
     <Wrap>
       <div style={{ display: 'flex', gap: 12, alignItems: 'center', flexWrap: 'wrap', flexShrink: 0 }} data-co-live={d.run.id}>
@@ -96,7 +105,7 @@ export default function Live({ api, fr, id, onBack }: { api: CutoverApi; fr: boo
               <Table><tbody>{now.map((x) => (
                 <tr key={x.id} data-co-now-task={x.code}>
                   <td className={`mono${x.timeline?.critical ? ' crit' : ''}`}>{x.code}</td>
-                  <td><div>{s.title(x)}</div><div className="muted" style={{ fontSize: fontSize.micro }}>{x.team}{x.owner ? ` · ${x.owner}` : ''} · {duration(x.minutes)}{x.started_at ? ` · ${t('cutover.t.started')} ${local(x.started_at)}` : ''}</div></td>
+                  <td><div>{s.title(x)}</div><div className="muted" style={{ fontSize: fontSize.micro }}>{x.team}{x.owner ? ` · ${x.owner}` : ''} · {duration(x.minutes, fr)}{x.started_at ? ` · ${t('cutover.t.started')} ${local(x.started_at)}` : ''}</div></td>
                   <td><Tag $tone={ready.has(x.code) ? 'purple' : STATUS_TONE[x.status] ?? 'muted'}>{ready.has(x.code) ? t('cutover.run.fig.ready') : t(`cutover.status.${x.status}`)}</Tag></td>
                   <td style={{ whiteSpace: 'nowrap', textAlign: 'right' }}>{running && actions(x).map((a) => (
                     <Button key={a} $size="sm" $variant={a === 'done' || a === 'in_progress' ? undefined : 'ghost'} disabled={busy} style={{ marginLeft: 4 }} onClick={() => setStatus(x, a)} data-co-act={`${x.code}:${a}`}>{t(`cutover.run.act.${a}`)}</Button>))}</td>
@@ -112,14 +121,18 @@ export default function Live({ api, fr, id, onBack }: { api: CutoverApi; fr: boo
           </Box>
         </div>
         <Box data-co-run-all><Head><span className="t">{t('cutover.run.all')}</span><span className="n">{tasks.length}</span></Head>
-          <Table><thead><tr><th>{t('cutover.t.code')}</th><th>{t('cutover.t.title')}</th><th>{t('cutover.t.team')}</th><th className="num">{t('cutover.t.minutes')}</th><th className="num">{t('cutover.run.col.took')}</th><th>{t('cutover.t.started')}</th><th>{t('cutover.t.status')}</th></tr></thead>
+          <Table><thead><tr><th>{t('cutover.t.code')}</th><th>{t('cutover.t.title')}</th><th>{t('cutover.t.team')}</th><th className="num">{t('cutover.t.minutes')}</th><th className="num">{t('cutover.run.col.took')}</th><th>{t('cutover.t.started')}</th><th>{t('cutover.t.status')}</th><th>{t('cutover.t.comments')}</th></tr></thead>
             <tbody>{tasks.map((x) => (
               <tr key={x.id}><td className={`mono${x.timeline?.critical ? ' crit' : ''}`}>{x.code}</td><td>{s.title(x)}<div className="muted" style={{ fontSize: fontSize.micro }}>{s.phase(phases[x.phase])} — {s.section(x)}</div></td>
-                <td className="muted">{x.team}{x.owner ? ` · ${x.owner}` : ''}</td><td className="num muted">{duration(x.minutes)}</td>
-                <td className={`num${x.actual != null && x.actual > x.minutes * 1.1 ? ' late' : ''}`}>{x.actual != null ? duration(x.actual) : ''}</td>
+                <td className="muted">{x.team}{x.owner ? ` · ${x.owner}` : ''}</td><td className="num muted">{duration(x.minutes, fr)}</td>
+                <td className={`num${x.actual != null && x.actual > x.minutes * 1.1 ? ' late' : ''}`}>{x.actual != null ? duration(x.actual, fr) : ''}</td>
                 <td className="muted" style={{ whiteSpace: 'nowrap' }}>{local(x.started_at)}</td>
                 <td>{running ? <div style={{ minWidth: 130 }}><SearchSelect value={x.status} options={STATUSES.map((v) => ({ value: v, label: t(`cutover.status.${v}`) }))} onChange={(v) => { if (v && v !== x.status) setStatus(x, v) }} /></div>
                   : <Tag $tone={STATUS_TONE[x.status] ?? 'muted'}>{t(`cutover.status.${x.status}`)}</Tag>}</td>
+                <td style={{ minWidth: 160 }}><div style={{ display: 'flex', gap: 6, alignItems: 'flex-start' }}>
+                  <span style={{ flex: 1, whiteSpace: 'pre-wrap', fontSize: fontSize.sm }}>{x.comments ?? ''}</span>
+                  {running && <Button $size="sm" $variant="ghost" disabled={busy} onClick={() => void comment(x)} title={t('cutover.run.comment', { code: x.code })} data-co-comment={x.code}><Pencil size={13} /></Button>}
+                </div></td>
               </tr>))}</tbody></Table>
         </Box>
       </Scroll>

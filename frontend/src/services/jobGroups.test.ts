@@ -33,3 +33,12 @@ describe('jobGroups', () => {
     expect(categoryChoices(jobs).slice(-2)).toEqual(['demo', 'Closing'])
   })
 })
+
+describe('jobName', () => {
+  it('names a job in the reader\'s language when it has that name', () => {
+    const job = { id: 'watch', label: 'Watch the instances', l: { fr: 'Surveiller les instances' } }
+    expect(jobName(job, 'fr-FR')).toBe('Surveiller les instances')
+    expect(jobName(job, 'en')).toBe('Watch the instances')
+    expect(jobName({ id: 'bare' }, 'fr')).toBe('bare')
+  })
+})

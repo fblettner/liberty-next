@@ -53,7 +53,7 @@ def template_summary(t: dict[str, Any], lang: str = "en") -> dict[str, Any]:
     sections = [text_in(s, lang) for p in phases for s in p["sections"]]
     return {"id": t.get("id"), "label": text_in(t, lang), "description": text_in(t, lang, "description"),
             "phases": len(phases), "tasks": len(tasks), "window_minutes": window,
-            "sections": [re.sub(r" — .*", "", s) for s in dict.fromkeys(sections)][:6]}
+            "sections": list(dict.fromkeys(re.sub(r" — .*", "", s) for s in sections))[:6]}   # a migration's objects: its name once
 
 
 def tasks_from_template(t: dict[str, Any], t0: datetime | None) -> list[dict[str, Any]]:

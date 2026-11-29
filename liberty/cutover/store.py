@@ -444,7 +444,8 @@ class CutoverStore:
                 raise ValueError("no such task in the run")
             before = set(e.ready(tasks, plan["phases"]))
             values = e.status_times(old, status)
-            values["by"] = user
+            if status != old["status"]:
+                values["by"] = user                     # who did it: a comment alone leaves it as it is
             if comments is not None:
                 values["comments"] = comments or None
             await c.execute(update(CutoverRunTask).where(CutoverRunTask.id == old["id"]).values(**values))

@@ -76,7 +76,7 @@ export default function WorkspaceSelect({ collapsed = false }: { collapsed?: boo
       )}
       {showPools && (
         <div>
-          <PoolLabel><Database size={12} /> Pool</PoolLabel>
+          <PoolLabel><Database size={12} /> {t('workspace.pool')}</PoolLabel>
           <SearchSelect
             value={currentPool ?? ''}
             // '' = the main database, shown under its own name → no X-Liberty-Pool header; each connector uses its

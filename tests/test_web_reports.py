@@ -59,6 +59,8 @@ def gen_with_svg(*, apps_id: int):
 
 
 def gen_raises(*, apps_id: int):
+    if apps_id == 0:
+        raise ValueError("Pick an application.")
     raise RuntimeError(f"boom for apps_id={apps_id}")
 
 
@@ -424,6 +426,15 @@ def test_run_callable_exception_returns_500(app_factory):
         detail = r.json()["detail"]
         assert "report failed" in detail.lower()
         assert "RuntimeError" in detail
+
+
+def test_run_refused_by_the_report_returns_422_with_its_sentence(app_factory):
+    """A ValueError is the report's own refusal (no application picked…): 422 and its sentence, nothing else."""
+    app = app_factory(with_perm=True)
+    with TestClient(app) as client:
+        r = client.post("/api/reports/stub/raises/run", json={"params": {"apps_id": 0}, "format": "pdf"},
+                        headers=_auth_headers(_login(client)))
+        assert r.status_code == 422 and r.json()["detail"] == "Pick an application."
 
 
 # --------------------------------------------------------------------------- #

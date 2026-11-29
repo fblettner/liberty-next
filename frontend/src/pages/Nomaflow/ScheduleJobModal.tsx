@@ -11,7 +11,7 @@ import { Banner, Button, Centered, Checkbox, Input, Modal, ModalBody, ModalFoote
 import { colors, fontSize } from '../../theme'
 import { useWorkspace } from '../../workspace/WorkspaceContext'
 import { jobName } from '../../services/jobGroups'
-import { baseParams, newScheduleName, paramText, paramValue, scheduleOf, scheduleProblem, withSchedule, withoutSchedule } from '../../services/jobSchedules'
+import { baseParams, newScheduleName, paramText, paramValue, scheduleMissing, scheduleOf, scheduleProblem, withSchedule, withoutSchedule } from '../../services/jobSchedules'
 import ScheduleField from './ScheduleField'
 import type { JobConfig, JobSummary, JobsListResponse, JobsParsedResponse } from './types'
 
@@ -32,7 +32,7 @@ export default function ScheduleJobModal({ initial, inEditor, onClose, onSaved }
   onClose: () => void
   onSaved?: () => void
 }) {
-  const { t } = useTranslation()
+  const { t, i18n } = useTranslation()
   const { connectors } = useWorkspace()
   const [loaded, setLoaded] = useState<JobConfig[] | null>(null)
   const editedJob = inEditor?.job
@@ -81,7 +81,7 @@ export default function ScheduleJobModal({ initial, inEditor, onClose, onSaved }
     setPreset(next)
   }
 
-  const jobOptions = useMemo<SearchSelectOption[]>(() => (jobs ?? []).map((j) => ({ value: j.id, label: jobName(j), mono: j.id })), [jobs])
+  const jobOptions = useMemo<SearchSelectOption[]>(() => (jobs ?? []).map((j) => ({ value: j.id, label: jobName(j, i18n.language), mono: j.id })), [jobs, i18n.language])
   const scheduleOptions = useMemo<SearchSelectOption[]>(() => [
     ...(job?.schedules ?? []).map((s) => ({ value: s.name, label: s.name })),
     { value: NEW, label: t('nomaflow.scheduleJob.newOne') },
@@ -193,7 +193,7 @@ export default function ScheduleJobModal({ initial, inEditor, onClose, onSaved }
               <Trash2 size={13} /> {t('nomaflow.scheduleJob.remove')}
             </Button>
           )}
-          {problem && job && <Hint style={{ flex: 1, textAlign: 'right' }}>{t(problem)}</Hint>}
+          {problem && job && <Hint style={{ flex: 1, textAlign: 'right' }}>{t(problem, { names: scheduleMissing(job, values).join(', ') })}</Hint>}
           <Button $variant="ghost" onClick={onClose} disabled={busy}>{t('common.cancel')}</Button>
           <Button data-schedule-save disabled={busy || !jobs || !!problem} onClick={() => jobs && void finish(withSchedule(jobs, jobId, existing, values))}>
             {t(inEditor ? 'period.apply' : 'common.save')}

@@ -1519,3 +1519,36 @@ def test_nomaflow_without_superuser(env) -> None:
         assert client.put("/admin/config/jobs/parsed", json={"jobs": jobs, "meta": meta}, headers=ed).status_code == 403
         assert client.post("/admin/jobs/retention/sweep", headers=ed).status_code == 403
         assert client.post("/admin/jobs/missed/check", headers=ed).status_code == 403
+
+
+def test_an_active_schedule_needs_every_required_parameter(tmp_path) -> None:
+    """A schedule that fires without a value for a required parameter would fail at each fire: the job model says so,
+    whatever layer gives the value (the job's, the preset's, the schedule's own)."""
+    from liberty.jobs.schema import Job
+
+    base = {"id": "per-app", "steps": [{"type": "python", "name": "s", "callable": "m:f"}], "params": {"apps_id": ""},
+            "user_params": [{"name": "apps_id", "label": "Application", "required": True}],
+            "presets": [{"name": "ten", "params": {"apps_id": 10}}]}
+    job = Job.model_validate({**base, "schedules": [{"name": "every 15", "schedule": "*/15 * * * *"}]})
+    assert "apps_id" in job.schedule_problems()[0] and "every 15" in job.schedule_problems()[0]
+    assert Job.model_validate({**base, "schedules": [{"name": "off", "schedule": "*/15 * * * *", "enabled": False}]}).schedule_problems() == []
+    assert Job.model_validate({**base, "schedules": [{"name": "own", "schedule": "* * * * *", "params": {"apps_id": 11}}]}).schedule_problems() == []
+    assert Job.model_validate({**base, "schedules": [{"name": "preset", "schedule": "* * * * *", "preset": "ten"}]}).schedule_problems() == []
+    assert Job.model_validate({**base, "schedules": [{"name": "blanked", "schedule": "* * * * *", "preset": "ten", "params": {"apps_id": " "}}]}).schedule_problems()
+
+
+def test_saving_or_resuming_a_schedule_without_a_required_parameter_is_refused(env) -> None:
+    app, jobs_toml = env
+    job = {"id": "per-app", "params": {"apps_id": ""}, "user_params": [{"name": "apps_id", "label": "Application", "required": True}],
+           "schedules": [{"name": "every 15", "schedule": "*/15 * * * *", "enabled": False}],
+           "steps": [{"type": "sql_query", "name": "s", "connector": "db", "query": "answer"}]}
+    with TestClient(app) as client:
+        h = _h(client, "admin")
+        assert client.put("/admin/config/jobs/parsed", json={"jobs": [job]}, headers=h).status_code == 200       # switched off: saved
+        active = {**job, "schedules": [{**job["schedules"][0], "enabled": True}]}
+        r = client.put("/admin/config/jobs/parsed", json={"jobs": [active]}, headers=h)
+        assert r.status_code == 422 and "apps_id" in r.json()["detail"] and "every 15" in r.json()["detail"]
+        assert client.post("/admin/jobs/reload", headers=h).status_code == 200
+        r = client.post("/admin/jobs/per-app/enabled", json={"enabled": True}, headers=h)
+        assert r.status_code == 422 and "apps_id" in r.json()["detail"]
+        assert client.post("/admin/jobs/per-app/enabled", json={"enabled": False}, headers=h).status_code == 200  # pausing is always allowed

@@ -524,8 +524,8 @@ export default function JobsList() {
                         return (
                     <JobRow key={job.id}>
                       <span className="named" title={job.id} data-job-name={job.id} {...clickable(access.edit ? () => navigate(`/nomaflow/jobs/${encodeURIComponent(job.id)}`) : undefined)}>
-                        <span className="name">{jobName(job)}</span>
-                        {jobName(job) !== job.id && <span className="sub">{job.id}</span>}
+                        <span className="name">{jobName(job, i18n.language)}</span>
+                        {jobName(job, i18n.language) !== job.id && <span className="sub">{job.id}</span>}
                       </span>
                       <span className="desc" title={job.description ?? ''}>{job.description}</span>
                       <span>

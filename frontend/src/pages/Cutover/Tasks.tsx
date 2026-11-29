@@ -47,7 +47,7 @@ export default function Tasks({ api, d, fr, people, picked, setPicked, reload }:
               ...g.tasks.map((x) => (
                 <tr key={x.id} className={`row${picked?.id === x.id ? ' pick' : ''}`} onClick={() => setPicked(x)} data-co-task={x.code}>
                   <td className={`mono${x.timeline?.critical ? ' crit' : ''}`}>{x.code}</td><td>{s.title(x)}</td><td className="muted">{x.team}{x.owner ? ` · ${x.owner}` : ''}</td>
-                  <td><Tag $tone={KIND_TONE[x.kind] ?? 'muted'}>{t(`cutover.kind.${x.kind}`)}</Tag></td><td className="num">{duration(x.minutes)}</td>
+                  <td><Tag $tone={KIND_TONE[x.kind] ?? 'muted'}>{t(`cutover.kind.${x.kind}`)}</Tag></td><td className="num">{duration(x.minutes, fr)}</td>
                   <td className="mono">{x.after}</td><td className={late(x) ? 'late' : 'muted'} style={{ whiteSpace: 'nowrap' }}>{planned(x)}</td>
                   <td><Tag $tone={STATUS_TONE[x.status] ?? 'muted'}>{t(`cutover.status.${x.status}`)}</Tag></td>
                 </tr>)),

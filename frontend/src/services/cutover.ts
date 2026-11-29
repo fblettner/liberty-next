@@ -33,10 +33,10 @@ export function fromPicker(v: string): string {
   return Number.isNaN(d.getTime()) ? '' : d.toISOString()
 }
 
-/** Minutes as ``2 h 05`` — ``3.5 d`` from two days. */
-export function duration(minutes: number | null | undefined): string {
+/** Minutes as ``2 h 05`` — ``3.5 d`` from two days (``3,5 j`` in French). */
+export function duration(minutes: number | null | undefined, fr = false): string {
   const m = Math.max(0, Math.round(minutes ?? 0))
-  if (m >= 2880) return `${Math.round(m / 144) / 10} d`
+  if (m >= 2880) return fr ? `${String(Math.round(m / 144) / 10).replace('.', ',')} j` : `${Math.round(m / 144) / 10} d`
   return `${Math.floor(m / 60)} h ${pad(m % 60)}`
 }
 

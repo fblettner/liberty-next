@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { baseParams, newScheduleName, paramValue, scheduleOf, scheduleProblem, withSchedule, withoutSchedule } from './jobSchedules'
+import { baseParams, newScheduleName, paramValue, scheduleMissing, scheduleOf, scheduleProblem, withSchedule, withoutSchedule } from './jobSchedules'
 import type { JobConfig } from '../pages/Nomaflow/types'
 
 const jobs: JobConfig[] = [
@@ -61,5 +61,17 @@ describe('jobSchedules', () => {
     expect(paramValue(' 3 ', 1)).toBe(3)
     expect(paramValue('1,3', 1)).toBe('1,3')
     expect(paramValue('all', 1)).toBe('all')
+  })
+
+  it('says the required parameters an active schedule leaves empty', () => {
+    const job: JobConfig = { id: 'audit', steps: [], params: { apps_id: '' }, user_params: [{ name: 'apps_id', label: 'Application', required: true }],
+      presets: [{ name: 'ten', params: { apps_id: 10 } }] }
+    const when = { name: 'every 15', schedule: '*/15 * * * *' }
+    expect(scheduleMissing(job, {})).toEqual(['Application'])
+    expect(scheduleMissing(job, { params: { apps_id: 11 } })).toEqual([])
+    expect(scheduleMissing(job, { preset: 'ten' })).toEqual([])
+    expect(scheduleMissing(job, { preset: 'ten', params: { apps_id: ' ' } })).toEqual(['Application'])
+    expect(scheduleProblem([job], 'audit', null, { ...when, enabled: true })).toBe('nomaflow.scheduleJob.needParam')
+    expect(scheduleProblem([job], 'audit', null, { ...when, enabled: false })).toBeNull()     // switched off: saved as it is
   })
 })

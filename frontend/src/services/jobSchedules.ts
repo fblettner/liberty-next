@@ -37,7 +37,27 @@ export function scheduleProblem(jobs: readonly JobConfig[], jobId: string, was: 
   if (!name) return 'nomaflow.scheduleJob.needName'
   if (name !== was && (job.schedules ?? []).some((s) => s.name === name)) return 'nomaflow.scheduleJob.nameTaken'
   if (!(values.schedule ?? '').trim()) return 'nomaflow.scheduleJob.needWhen'
+  if ((values.enabled ?? true) && scheduleMissing(job, values).length) return 'nomaflow.scheduleJob.needParam'
   return null
+}
+
+const blank = (v: unknown): boolean => v == null || (typeof v === 'string' && !v.trim()) || (Array.isArray(v) && v.length === 0)
+
+/** The required parameters (`user_params` with `required`) a fire of the schedule *values* would start without — the
+ *  value a run gets (the job's, the step's own, the preset's, the schedule's, the preset's for that step, each over the
+ *  one before, as the server layers them) is empty: their labels. The server refuses such an active schedule. */
+export function scheduleMissing(job: JobConfig, values: Pick<JobScheduleConfig, 'preset' | 'params'>): string[] {
+  const preset = values.preset ? (job.presets ?? []).find((p) => p.name === values.preset) : undefined
+  const out: string[] = []
+  for (const u of job.user_params ?? []) {
+    if (!u.required) continue
+    const step = u.step ? job.steps.find((st) => st.name === u.step) : undefined
+    const layers: unknown[] = [job.params?.[u.name], (step as { op_kwargs?: Record<string, unknown> } | undefined)?.op_kwargs?.[u.name],
+      preset?.params?.[u.name], values.params?.[u.name], u.step ? preset?.op_kwargs?.[u.step]?.[u.name] : undefined]
+    const value = [...layers].reverse().find((v) => v !== undefined && v !== null)
+    if (blank(value)) out.push((u.label ?? '').trim() || u.name)
+  }
+  return out
 }
 
 /** *jobs* with the schedule *was* of *jobId* replaced by *values* (added when *was* is null or not there). Its

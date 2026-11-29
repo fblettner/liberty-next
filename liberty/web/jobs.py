@@ -493,6 +493,10 @@ async def set_job_enabled(job_id: str, request: Request, principal: Editor, body
         job = comps.registry.get(job_id)
     except UnknownJobError:
         raise HTTPException(status.HTTP_404_NOT_FOUND, detail=f"unknown job {job_id!r}") from None
+    if enabled:
+        problems = job.model_copy(update={"schedules": [s.model_copy(update={"enabled": True}) for s in job.schedules]}).schedule_problems()
+        if problems:
+            raise HTTPException(status.HTTP_422_UNPROCESSABLE_CONTENT, detail="; ".join(problems))
     path = Path(request.app.state.settings.jobs.config_path)
     doc = tomlkit.parse(path.read_text(encoding="utf-8") if path.exists() else "")
     entry = next((j for j in doc.get("jobs", []) if j.get("id") == job_id), None)

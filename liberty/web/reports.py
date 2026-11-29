@@ -369,6 +369,10 @@ async def run_report(
         ) from exc
     except HTTPException:
         raise
+    except ValueError as exc:
+        # the report's own refusal (no application picked, a value it cannot use): its sentence, as it said it
+        _log.info("reports: run %s:%s by %s refused: %s", scope, report_id, principal.username, exc)
+        raise HTTPException(status.HTTP_422_UNPROCESSABLE_CONTENT, detail=str(exc)) from exc
     except Exception as exc:  # noqa: BLE001 — surface the failure cleanly
         _log.exception(
             "reports: run %s:%s by %s failed",

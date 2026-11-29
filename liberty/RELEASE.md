@@ -20,6 +20,20 @@
 - **A read-only record is titled "View", not "Edit".**
 - Help texts brought up to date: what an application upgrade keeps of a job, the jobs search (the name too), the
   dashboard's pause button (all of a job's schedules).
+- **Cutover plans: a comment on a task during a run.** The comparison of the runs lists the tasks' comments as
+  lessons, but the live board had nowhere to write one: each task of the run now has its comment, written while the
+  run is on. A comment alone leaves who did the task as it was.
+- **Cutover plans: a template's card names a data migration once**, not once per object.
+- **A report that refuses says why.** A report's own refusal (no application picked, a value it cannot use) is
+  answered with its sentence (422), not "report failed: ValueError: …".
+- The job editor's environment help names the SQL steps.
+- **A schedule that would start without a required parameter is refused.** A switched-on schedule whose run leaves
+  a required parameter (`user_params` with `required`) empty — from the job, the step, its preset and its own values
+  — failed at each fire. The save, the switch that resumes it and the *Schedule a job* dialog now say which; a
+  switched-off one is saved as it is, and a file saved before still loads.
+- French: Nomaflow says *tâche* (no more *job* / *traitement*) and *préréglage*, its statuses agree with it; the next
+  runs are dated in the reader's language; *Schedule a job* names the jobs in it; the cutover durations (*j*) and the
+  live board's wording; the *Pool* label of the environment picker is translated.
 
 ## 7.0.100 — 2026-11-29
 

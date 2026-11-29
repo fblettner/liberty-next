@@ -639,6 +639,35 @@ class Job(BaseModel):
     def preset_named(self, name: str | None) -> JobPreset | None:
         return next((p for p in self.presets if p.name == name), None) if name else None
 
+    def schedule_missing(self, schedule: JobSchedule) -> list[str]:
+        """The required user parameters (``user_params`` with ``required``) a fire of *schedule* would start without: the
+        value a run gets — the job's, the step's own (a step parameter), the preset's, the schedule's, the preset's for
+        that step, each over the one before (as the runner layers them) — is empty."""
+        preset = self.preset_named(schedule.preset)
+        missing: list[str] = []
+        for u in self.user_params:
+            if not u.required:
+                continue
+            layers: list[Any] = [self.params.get(u.name)]
+            step = next((st for st in self.steps if st.name == u.step), None) if u.step else None
+            if step is not None:
+                layers.append(step.op_kwargs.get(u.name))
+            layers += [preset.params.get(u.name) if preset else None, schedule.params.get(u.name)]
+            if preset is not None and u.step:
+                layers.append((preset.op_kwargs.get(u.step) or {}).get(u.name))
+            value = next((v for v in reversed(layers) if v is not None), None)
+            if value is None or (isinstance(value, str) and not value.strip()) or (isinstance(value, (list, tuple)) and not value):
+                missing.append(u.name)
+        return missing
+
+    def schedule_problems(self) -> list[str]:
+        """Why the job's active schedules cannot fire as they are: one sentence per schedule that leaves a required
+        parameter empty (it would fail at each fire). Asked on save and when a schedule is switched on — not on load:
+        a file saved before keeps loading."""
+        return [f"job {self.id!r}: the schedule {s.name!r} gives no value to {', '.join(m)} (required) — set it in the schedule "
+                f"(or its preset), or switch the schedule off"
+                for s in self.active_schedules() if (m := self.schedule_missing(s))]
+
     @model_validator(mode="after")
     def _for_each_names_a_param(self) -> "Job":
         if self.for_each and self.for_each not in self.params and not any(p.name == self.for_each for p in self.user_params):

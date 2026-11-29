@@ -100,7 +100,7 @@ export default function Timeline({ d, fr, onTask }: { d: any; fr: boolean; onTas
   }
   const height = y
 
-  const tip = (r: Task) => [`${r.code} ${s.title(r)}`, `${plus(r.timeline.start)} → ${plus(r.timeline.end)} · ${duration(r.timeline.end - r.timeline.start)}`,
+  const tip = (r: Task) => [`${r.code} ${s.title(r)}`, `${plus(r.timeline.start)} → ${plus(r.timeline.end)} · ${duration(r.timeline.end - r.timeline.start, fr)}`,
     r.timeline.start_at ? `${local(r.timeline.start_at)} → ${local(r.timeline.end_at)}` : '', [r.team, r.owner].filter(Boolean).join(' · '),
     r.after ? `${t('cutover.gantt.waitsFor')} ${r.after}` : '', t(`cutover.status.${r.status}`) + (r.timeline.critical ? ` · ${t('cutover.critical')}` : '')].filter(Boolean).join('\n')
 
@@ -181,7 +181,7 @@ export default function Timeline({ d, fr, onTask }: { d: any; fr: boolean; onTas
                 <Lab className="lab" title={`${r.task.code} ${s.title(r.task)}`}>
                   <span className="code">{r.task.code}</span><span className="txt">{s.title(r.task)}</span>
                   {critical && r.task.timeline.critical && <span className="crit" />}
-                  <span className="dur">{duration(r.task.timeline.end - r.task.timeline.start)}</span>
+                  <span className="dur">{duration(r.task.timeline.end - r.task.timeline.start, fr)}</span>
                   {(() => { const who = r.task.owner || r.task.team; return who
                     ? <span className="who" title={who} style={{ background: PEOPLE[tint(who, PEOPLE.length)] }}>{initials(who)}</span>
                     : <span className="who" /> })()}

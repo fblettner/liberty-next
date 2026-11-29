@@ -89,6 +89,7 @@ def test_templates_are_found_ordered_and_expanded(root) -> None:
     assert [s["label"] for s in t["phases"][2]["sections"]] == ["Migration — Items", "Migration — Customers"]
     s = e.template_summary(t, "fr")
     assert s["label"] == "Petite montée" and s["tasks"] == 9 and s["phases"] == 4
+    assert s["sections"].count("Reprise") == 1                                     # a migration's objects: its name once
 
 
 def test_a_plan_from_a_template(root) -> None:

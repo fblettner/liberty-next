@@ -152,6 +152,17 @@ async def put_jobs_parsed(body: JobsBody, request: Request, principal: JobsEdito
         JobsFile.model_validate(validate_payload)
     except ValidationError as exc:
         raise config_invalid("jobs", exc, validate_payload, JobsFile) from exc
+    # an active schedule that leaves a required parameter empty would fail at each fire: refused here, said by name —
+    # for the jobs this save changes (another job of the file, saved before, does not block it)
+    from liberty.jobs import load_jobs
+    from liberty.jobs.schema import Job
+
+    cfg_path = Path(request.app.state.settings.jobs.config_path)
+    on_file = {j.id: j for j in load_jobs(cfg_path).jobs()} if cfg_path.exists() else {}
+    submitted = [Job.model_validate(_drop_none(raw)) for raw in body.jobs]
+    problems = [p for job in submitted if on_file.get(job.id) != job for p in job.schedule_problems()]
+    if problems:
+        raise HTTPException(status.HTTP_422_UNPROCESSABLE_CONTENT, detail="; ".join(problems))
 
     path = Path(request.app.state.settings.jobs.config_path)
     text = path.read_text(encoding="utf-8") if path.exists() else ""

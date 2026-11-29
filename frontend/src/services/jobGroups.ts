@@ -11,7 +11,7 @@ export const NO_CATEGORY = ''
 /** The categories that open closed: what a user of the application does not start by hand every day. */
 export const CLOSED_BY_DEFAULT: readonly string[] = ['maintenance', 'demo']
 
-export interface Categorised { id: string; label?: string | null; category?: string | null }
+export interface Categorised { id: string; label?: string | null; category?: string | null; l?: Record<string, string> | null }
 
 /** A job's category as a key: trimmed, the framework's in lower case; '' when it names none. */
 export function categoryOf(job: Categorised): string {
@@ -29,8 +29,9 @@ function rank(category: string): number {
   return at < 0 ? JOB_CATEGORIES.length : at
 }
 
-/** What a job is called in the list: its name, else its id. */
-export const jobName = (job: Categorised): string => (job.label ?? '').trim() || job.id
+/** What a job is called in the list: its name in *lang* when it has one (``l``), else its name, else its id. */
+export const jobName = (job: Categorised, lang?: string): string =>
+  ((lang && job.l?.[lang.slice(0, 2)]) || '').trim() || (job.label ?? '').trim() || job.id
 
 /** *jobs* as the list shows them: one group per category, in order; inside, by name. */
 export function byCategory<T extends Categorised>(jobs: readonly T[]): { category: string; jobs: T[] }[] {

@@ -134,7 +134,7 @@ export default function ScheduleField({ value, timezone, onChange }: {
           {err && <ErrLine>{err}</ErrLine>}
           {!err && fires.length === 0 && <FireLine>{t('nomaflow.schedule.computing')}</FireLine>}
           {!err && fires.map((f) => (
-            <FireLine key={f}>{new Date(f).toLocaleString()}</FireLine>
+            <FireLine key={f}>{new Date(f).toLocaleString(i18n.language)}</FireLine>
           ))}
         </Preview>
       )}

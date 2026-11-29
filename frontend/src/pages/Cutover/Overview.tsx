@@ -37,9 +37,9 @@ export default function Overview({ d, fr, onTask }: { d: any; fr: boolean; onTas
         <Stat $tone="green"><div className="v">{(p.done ?? 0) + (p.skipped ?? 0)} / {p.total}</div><div className="l">{t('cutover.fig.done')}</div></Stat>
         <Stat $tone={(p.review ?? 0) + (p.failed ?? 0) ? 'orange' : 'green'}><div className="v">{(p.review ?? 0) + (p.failed ?? 0)}</div><div className="l">{t('cutover.fig.review')}</div></Stat>
         <Stat $tone={overdue ? 'red' : 'green'}><div className="v">{overdue}</div><div className="l">{t('cutover.fig.overdue')}</div></Stat>
-        <Stat $tone="blue"><div className="v">{duration(sum.minutes)}</div><div className="l">{t('cutover.fig.window')}</div></Stat>
-        {sum.allowed != null && <Stat $tone="blue"><div className="v">{duration(sum.allowed)}</div><div className="l">{t('cutover.fig.allowed')}</div></Stat>}
-        {sum.margin != null && <Stat $tone={sum.fits ? 'green' : 'red'}><div className="v">{duration(Math.abs(sum.margin))}</div><div className="l">{sum.fits ? t('cutover.fig.margin') : t('cutover.fig.over')}</div></Stat>}
+        <Stat $tone="blue"><div className="v">{duration(sum.minutes, fr)}</div><div className="l">{t('cutover.fig.window')}</div></Stat>
+        {sum.allowed != null && <Stat $tone="blue"><div className="v">{duration(sum.allowed, fr)}</div><div className="l">{t('cutover.fig.allowed')}</div></Stat>}
+        {sum.margin != null && <Stat $tone={sum.fits ? 'green' : 'red'}><div className="v">{duration(Math.abs(sum.margin), fr)}</div><div className="l">{sum.fits ? t('cutover.fig.margin') : t('cutover.fig.over')}</div></Stat>}
         <Stat $tone="red"><div className="v">{sum.critical}</div><div className="l">{t('cutover.fig.critical')}</div></Stat>
       </Stats>
       <Grid2>
@@ -59,7 +59,7 @@ export default function Overview({ d, fr, onTask }: { d: any; fr: boolean; onTas
         <Box data-co-ov="teams"><Head><span className="t">{t('cutover.ov.teams')}</span><span className="n" /></Head>
           <Table><thead><tr><th>{t('cutover.t.team')}</th><th className="num">{t('cutover.ov.tasks')}</th><th className="num">{t('cutover.ov.done')}</th><th className="num">{t('cutover.ov.alerts')}</th><th className="num">{t('cutover.ov.inWindow')}</th><th>{t('cutover.ov.progress')}</th></tr></thead>
             <tbody>{Array.from(teams.values()).sort((a, b) => a.team.localeCompare(b.team)).map((r) => (
-              <tr key={r.team}><td>{r.team}</td><td className="num">{r.tasks}</td><td className="num">{r.done}</td><td className="num">{r.alerts || ''}</td><td className="num">{r.window ? duration(r.window) : ''}</td>
+              <tr key={r.team}><td>{r.team}</td><td className="num">{r.tasks}</td><td className="num">{r.done}</td><td className="num">{r.alerts || ''}</td><td className="num">{r.window ? duration(r.window, fr) : ''}</td>
                 <td><Bar $pct={r.tasks ? (100 * r.done) / r.tasks : 0} /></td></tr>))}</tbody></Table></Box>
         <Box data-co-ov="attention"><Head><span className="t">{t('cutover.ov.attention')}</span><span className="n">{attention.length || ''}</span></Head>{lines(attention)}</Box>
         <Box data-co-ov="next"><Head><span className="t">{t('cutover.ov.next')}</span><span className="n" /></Head>{lines(next)}</Box>

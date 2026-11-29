@@ -19,6 +19,7 @@ const en = {
     apiDocs: 'API docs',
   },
   workspace: {
+    pool: 'Pool',
     app: 'Application',
     allApps: '(all apps)',
   },
@@ -1408,7 +1409,7 @@ const en = {
       fieldApplications: 'Applications',
       fieldEnvironment: 'Environment',
       environmentAny: "the page's, else the main database",
-      fieldEnvironmentHint: "The pool its function, report and API steps work on, unless a step names its own. Empty: the pool picked on the page the job is started from, else each connector's main database.",
+      fieldEnvironmentHint: "The pool its SQL (query, copy), function, report and API steps work on — when it is one of the step's connector's pools —, unless a step names its own. Empty: the pool picked on the page the job is started from, else each connector's main database.",
       applicationsPlaceholder: 'The licensed applications it belongs to — empty: always offered',
       tagsPlaceholder: 'Type to add a tag, or pick from existing…',
       tagsNoMatch: 'No matching tags.',
@@ -1665,7 +1666,7 @@ const en = {
       name: 'Name', namePlaceholder: 'Production nightly, Test weekly…', what: 'Run it with', asItIs: 'The job as it is',
       jobsEnvironment: "the job's own", active: 'Active', remove: 'Remove the schedule', openJob: 'Open the job',
       params: 'Parameters', paramsHint: "What this schedule runs with. A value left as the job's (or its preset's) follows it. Several values: separate them with commas, or type all.",
-      needJob: 'Pick a job.', needName: 'Give this schedule a name.', nameTaken: 'The job already has a schedule with this name.', needWhen: 'Say when it runs.',
+      needJob: 'Pick a job.', needName: 'Give this schedule a name.', nameTaken: 'The job already has a schedule with this name.', needWhen: 'Say when it runs.', needParam: 'Give a value to {{names}} (required), or switch the schedule off.',
       none: 'Run by hand only', count: '{{count}} schedules', add: 'Add a schedule', editorHint: 'When the job runs: each schedule has its name, the preset and the parameters it runs with, its environment.',
     },
     scheduleView: {
@@ -4296,6 +4297,7 @@ const en = {
       back: 'The plan', elapsed: 'since T0', behindBy: '{{d}} behind the plan', aheadBy: '{{d}} ahead of the plan', onTime: 'on the plan', expectedEnd: 'expected end {{at}}', mustEnd: 'must end {{at}}',
       fig: { done: 'done', running: 'running', review: 'waiting on a decision', ready: 'may start', todo: 'to come' },
       now: 'Now', nowDesc: 'what runs, what waits, what may start', all: 'Every task of the run', log: 'What happened', note: 'Write in the log…', addNote: 'Add',
+      comment: 'Comment on {{code}}', commentDesc: 'What this task taught: the comparison of the runs lists it as a lesson.',
       end: 'End the run', cancel: 'Cancel the run (no-go, rollback)', endConfirm: 'End “{{name}}”? Its tasks are then kept as they are.', cancelConfirm: 'Cancel “{{name}}”: a no-go or a rollback?',
       del: 'Delete the run', delConfirm: 'Delete “{{name}}”, its tasks and its log?',
       act: { in_progress: 'Start', done: 'Done', failed: 'Failed', review: 'Review', skipped: 'Skip', todo: 'Back to do' },

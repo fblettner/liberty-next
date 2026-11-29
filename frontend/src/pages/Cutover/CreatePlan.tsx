@@ -18,6 +18,7 @@ const Tpl = styled.button<{ $on: boolean; $tone: (typeof TONES)[number] }>`text-
 
 export default function CreatePlan({ api, onClose, onMade }: { api: CutoverApi; onClose: () => void; onMade: (id: number) => void }) {
   const { t, i18n } = useTranslation()
+  const fr = i18n.language.startsWith('fr')
   const [tpls, setTpls] = useState<any[] | null>(null)                                 // eslint-disable-line @typescript-eslint/no-explicit-any
   const [form, setForm] = useState({ template: '', name: '', t0: '', end_by: '' })
   const [state, setState] = useState<{ busy: boolean; error: string | null }>({ busy: false, error: null })
@@ -46,7 +47,7 @@ export default function CreatePlan({ api, onClose, onMade }: { api: CutoverApi; 
                 <p>{x.description}</p>
                 <ul>{(x.sections as string[]).map((s) => <li key={s}>{s}</li>)}</ul>
                 <div className="f"><Tag $tone="muted">{t('cutover.create.phases', { n: x.phases })}</Tag><Tag $tone="muted">{t('cutover.create.tasks', { n: x.tasks })}</Tag>
-                  <Tag $tone="muted">{t('cutover.create.window', { h: duration(x.window_minutes) })}</Tag></div>
+                  <Tag $tone="muted">{t('cutover.create.window', { h: duration(x.window_minutes, fr) })}</Tag></div>
               </Tpl>)
           })}</Tpls>}
           <Fields style={{ gridTemplateColumns: '1.2fr 1fr 1fr' }}>

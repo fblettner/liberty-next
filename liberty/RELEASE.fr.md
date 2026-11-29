@@ -23,6 +23,23 @@
 - **Une fiche en lecture seule s'intitule « Consulter », non « Modifier ».**
 - Aides mises à jour : ce qu'une mise à jour de l'application garde d'une tâche, la recherche des tâches (le nom
   aussi), le bouton pause du tableau de bord (toutes les planifications d'une tâche).
+- **Plans de bascule : un commentaire sur une tâche pendant une exécution.** La comparaison des exécutions liste les
+  commentaires des tâches comme leçons, mais le suivi en direct ne permettait pas d'en écrire : chaque tâche de
+  l'exécution a maintenant son commentaire, saisi pendant l'exécution. Un commentaire seul ne change pas qui a fait la
+  tâche.
+- **Plans de bascule : la carte d'un modèle nomme une reprise de données une fois**, et non une fois par objet.
+- **Un rapport qui refuse dit pourquoi.** Le refus d'un rapport (aucune application choisie, une valeur qu'il ne
+  peut pas utiliser) est rendu avec sa phrase (422), et non « report failed: ValueError: … ».
+- L'aide de l'environnement dans l'éditeur des tâches cite les étapes SQL.
+- **Une planification qui se lancerait sans un paramètre obligatoire est refusée.** Une planification active dont
+  l'exécution laisse vide un paramètre obligatoire (`user_params` avec `required`) — celui de la tâche, de l'étape, de
+  son préréglage et ses propres valeurs — échouait à chaque déclenchement. L'enregistrement, le bouton qui la reprend
+  et la fenêtre *Planifier une tâche* disent désormais lequel ; une planification désactivée est enregistrée telle
+  quelle, et un fichier enregistré avant se charge toujours.
+- Français : Nomaflow dit *tâche* (plus de *job* ni de *traitement*) et *préréglage*, ses statuts s'accordent ; les
+  prochaines exécutions sont datées dans la langue du lecteur ; *Planifier une tâche* nomme les tâches en français ;
+  les durées des plans de bascule (*j*) et les libellés du suivi en direct ; le libellé *Pool* du choix de
+  l'environnement est traduit.
 
 ## 7.0.100 — 2026-11-29
 

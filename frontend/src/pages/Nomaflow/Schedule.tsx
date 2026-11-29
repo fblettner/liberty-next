@@ -129,7 +129,7 @@ export default function Schedule() {
   const next24h = upcoming.filter((e) => new Date(e.nextRun!).getTime() - Date.now() < 86_400_000).length
 
   const open = (jobId: string) => navigate(`/nomaflow/jobs/${encodeURIComponent(jobId)}`)
-  const nameOf = (jobId: string) => { const j = (jobs ?? []).find((x) => x.id === jobId); return j ? jobName(j) : jobId }
+  const nameOf = (jobId: string) => { const j = (jobs ?? []).find((x) => x.id === jobId); return j ? jobName(j, i18n.language) : jobId }
   const human = (cron: string | null) => {
     const d = describeCron(cron, i18n.language)
     return d ? t(d.key, d.values) : null
@@ -143,7 +143,7 @@ export default function Schedule() {
       <Row key={e.key} data-schedule-row={e.key} onClick={() => setEditing({ jobId: e.jobId, name: e.preset })} title={e.nextRun ? new Date(e.nextRun).toLocaleString() : undefined}>
         <span className="time">{withTime && e.nextRun ? new Date(e.nextRun).toLocaleTimeString(i18n.language, { hour: '2-digit', minute: '2-digit' }) : '—'}</span>
         <span className="id" title={e.jobId} style={{ fontFamily: 'inherit' }}>
-          {jobName(e.job)}{e.preset && <PresetTag>{e.preset}</PresetTag>}
+          {jobName(e.job, i18n.language)}{e.preset && <PresetTag>{e.preset}</PresetTag>}
           <IconLink type="button" title={t('nomaflow.scheduleJob.openJob')} onClick={(ev) => { ev.stopPropagation(); open(e.jobId) }}><Pencil size={12} /></IconLink>
         </span>
         <span className="sched">
