@@ -419,3 +419,46 @@ async def test_upsert_mode_raises_with_helpful_message(registry) -> None:
     msg = str(exc.value).lower()
     assert "upsert" in msg
     assert "merge" in msg or "on conflict" in msg or "sql_query" in msg
+
+
+# --------------------------------------------------------------------------- #
+# the environment of the moment and the pool's schema names
+# --------------------------------------------------------------------------- #
+
+
+@pytest.mark.asyncio
+async def test_the_copy_follows_the_environment_and_its_schema_names(tmp_path) -> None:
+    """A source connector on several databases is read in the one the step runs in (``current_pool``, set by the
+    runner from the step / the job / the run), and ``#SCHEMA.<NAME>#`` is that pool's schema name."""
+    from liberty.connectors.api import current_pool
+
+    cfg = ConnectorsFile(
+        pools={
+            "prod": PoolConfig(url=f"sqlite+aiosqlite:///{tmp_path / 'prod.db'}", schemas={"CTL": "main"}),
+            "test": PoolConfig(url=f"sqlite+aiosqlite:///{tmp_path / 'test.db'}", schemas={"CTL": "main"}),
+            "target": PoolConfig(url=f"sqlite+aiosqlite:///{tmp_path / 'target.db'}"),
+        },
+        connectors={
+            "src": SqlConnectorConfig(type="sql", pool="prod", pools=["test"], queries=[]),
+            "tgt": SqlConnectorConfig(type="sql", pool="target", queries=[]),
+        },
+    )
+    reg = ConnectorRegistry(cfg)
+    try:
+        for pool, name in (("prod", "from prod"), ("test", "from test")):
+            async with reg.pools.engine(pool).begin() as conn:
+                await conn.execute(text("CREATE TABLE F0901 (UPMJ INTEGER, NAME VARCHAR(50), AMOUNT NUMERIC(10, 2))"))
+                await conn.execute(text("INSERT INTO F0901 VALUES (1, :n, 1.0)"), {"n": name})
+        executor = SqlCopyExecutor(reg)
+        token = current_pool.set("test")
+        try:
+            await executor.execute(_copy_step(source_schema="#SCHEMA.CTL#"), _ctx())
+        finally:
+            current_pool.reset(token)
+        assert [r[1] for r in await _read_target_rows(reg, "f0901")] == ["from test"]
+        await executor.execute(_copy_step(source_schema="#SCHEMA.CTL#"), _ctx())       # no environment: the main one
+        assert [r[1] for r in await _read_target_rows(reg, "f0901")] == ["from prod"]
+        with pytest.raises(StepFailed, match="no schema"):
+            await executor.execute(_copy_step(source_schema="#SCHEMA.DD#"), _ctx())
+    finally:
+        await reg.aclose()

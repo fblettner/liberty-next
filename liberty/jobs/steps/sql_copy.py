@@ -43,9 +43,21 @@ from liberty.jobs.coercion import (
     target_column_names,
 )
 from liberty.jobs.schema import CopyMode, DecimalMode, Step, StepType, SqlEndpoint
-from liberty.jobs.steps.base import RunContext, StepFailed, StepResult
+from liberty.jobs.steps.base import RunContext, StepFailed, StepResult, following_pool_of
 
 _log = logging.getLogger(__name__)
+
+
+def _schema_of(conn: SQLConnector, schema: str | None, step: str) -> str | None:
+    """*schema* with its ``#SCHEMA.<NAME>#`` placeholder replaced from *conn*'s pool (a name the pool lacks fails)."""
+    if not schema or "#" not in schema:
+        return schema
+    from liberty.connectors.sqltext import _apply_schema_placeholders
+
+    try:
+        return _apply_schema_placeholders(schema, conn.schemas(), connector=conn.name, query=step, pool=conn.pool_name)
+    except ConnectorError as exc:
+        raise StepFailed(str(exc)) from exc
 
 
 class SqlCopyExecutor:
@@ -61,6 +73,12 @@ class SqlCopyExecutor:
                 f"SqlCopyExecutor received a step of type {step.type.value!r}"
             )
         src_conn, tgt_conn, mode = self._validate_endpoints(step)
+        # a schema may be named as the pool names it (``#SCHEMA.CTL#``): the copy then follows the environment's
+        # own schema names instead of one installation's, written in the job
+        step = step.model_copy(update={
+            "source": step.source.model_copy(update={"schema_": _schema_of(src_conn, step.source.schema_, step.name)}),  # type: ignore[union-attr]
+            "target": step.target.model_copy(update={"schema_": _schema_of(tgt_conn, step.target.schema_, step.name)}),  # type: ignore[union-attr]
+        })
         self._guard_self_copy(src_conn, step.source, tgt_conn, step.target)
 
         type_coercion = step.type_coercion or JDE_COERCION
@@ -185,11 +203,12 @@ class SqlCopyExecutor:
                 f"is not a SQL connector (got {type(tgt).__name__})"
             )
         # Optional per-endpoint pool override — copy between specific DB/JDE instances
-        # (source.pool / target.pool) without new connectors. Falls back to each
-        # connector's default pool when unset.
+        # (source.pool / target.pool) without new connectors. Unset: the environment the step runs in (the step's,
+        # the job's, the one picked by whoever started the run) when it is one of the connector's pools — as a
+        # plugin function's connectors follow it —, else the connector's default pool.
         try:
-            src = src.for_pool(step.source.pool)
-            tgt = tgt.for_pool(step.target.pool)
+            src = src.for_pool(step.source.pool or following_pool_of(src))
+            tgt = tgt.for_pool(step.target.pool or following_pool_of(tgt))
         except ConnectorError as exc:
             raise StepFailed(str(exc)) from exc
         mode = step.mode or CopyMode.OVERWRITE

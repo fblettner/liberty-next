@@ -412,8 +412,15 @@ export default function JobEditor({ jobId }: { jobId?: string } = {}) {
   }
   const removePreset = async (idx: number) => {
     const name = job?.presets?.[idx]?.name ?? ''
-    if (!(await modals.confirm({ title: t('nomaflow.editor.presetDelete'), message: t('nomaflow.editor.presetDeleteConfirm', { name }), variant: 'danger', confirmLabel: t('common.delete') }))) return
-    setJob((j) => (j?.presets ? { ...j, presets: j.presets.filter((_, i) => i !== idx) } : j))
+    // the schedules that run with it go with it: a schedule naming a preset the job no longer has is refused on save
+    const using = (job?.schedules ?? []).filter((s) => s.preset === name).map((s) => s.name)
+    const message = using.length
+      ? t('nomaflow.editor.presetDeleteConfirmSchedules', { name, schedules: using.join(', ') })
+      : t('nomaflow.editor.presetDeleteConfirm', { name })
+    if (!(await modals.confirm({ title: t('nomaflow.editor.presetDelete'), message, variant: 'danger', confirmLabel: t('common.delete') }))) return
+    setJob((j) => (j?.presets
+      ? { ...j, presets: j.presets.filter((_, i) => i !== idx), schedules: (j.schedules ?? []).filter((s) => s.preset !== name) }
+      : j))
   }
   const save = useCallback(async () => {
     if (!job || !allJobs) return

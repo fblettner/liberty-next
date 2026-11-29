@@ -67,7 +67,8 @@ export default function ScheduleField({ value, timezone, onChange }: {
   const [typed, setTyped] = useState(() => cronToPlan(value).kind === 'custom')
   const plan: SchedulePlan = typed ? { kind: 'custom', cron: value ?? '' } : cronToPlan(value)
   const set = (next: SchedulePlan) => onChange(planToCron(next))
-  const kindOpts: SearchSelectOption[] = PLAN_KINDS.map((k) => ({ value: k, label: t(`nomaflow.schedule.plan.${k}`) }))
+  // a schedule always says when it runs: "only by hand" is the job without a schedule, not a choice here
+  const kindOpts: SearchSelectOption[] = PLAN_KINDS.filter((k) => k !== 'manual').map((k) => ({ value: k, label: t(`nomaflow.schedule.plan.${k}`) }))
   const said = describeCron(value, i18n.language)
   const num = (text: string, lo: number, hi: number) => Math.min(hi, Math.max(lo, Math.trunc(Number(text) || lo)))
 
@@ -76,8 +77,8 @@ export default function ScheduleField({ value, timezone, onChange }: {
       <Label>{t('nomaflow.editor.fieldSchedule')}</Label>
       <PlanRow>
         <div style={{ minWidth: 220 }} data-schedule-kind>
-          <SearchSelect value={plan.kind} options={kindOpts}
-            onChange={(k) => { const kind = (k || 'manual') as PlanKind; setTyped(kind === 'custom'); set(startPlan(kind, plan)) }} />
+          <SearchSelect value={plan.kind === 'manual' ? '' : plan.kind} options={kindOpts}
+            onChange={(k) => { if (!k) return; const kind = k as PlanKind; setTyped(kind === 'custom'); set(startPlan(kind, plan)) }} />
         </div>
         {plan.kind === 'minutes' && (
           <>
@@ -125,7 +126,7 @@ export default function ScheduleField({ value, timezone, onChange }: {
           <Hint>{t('nomaflow.schedule.customHint')}</Hint>
         </>
       )}
-      {!value && <Hint>{t('nomaflow.schedule.manualHint')}</Hint>}
+      {!value && <Hint>{t('nomaflow.scheduleJob.needWhen')}</Hint>}
       {value && said && <Hint data-schedule-said>{t(said.key, said.values)}</Hint>}
       {value && (
         <Preview>

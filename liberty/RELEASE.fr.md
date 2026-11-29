@@ -1,5 +1,29 @@
 # Liberty Next — Notes de version
 
+## 7.0.101 — non publiée
+
+- **Une tâche clonée ne tourne plus avec l'originale.** Ses planifications passaient à la copie, et une planification
+  se déclenche que la tâche soit activée ou non : la copie tournait en même temps que la tâche d'origine. Un clone n'a
+  désormais aucune planification.
+- **Supprimer un préréglage supprime les planifications qui l'utilisent**, et la confirmation les nomme. Elles
+  restaient, nommant un préréglage que la tâche n'avait plus, et la tâche ne pouvait plus être enregistrée.
+- **Planifier une tâche : « Seulement au lancement manuel » n'est plus proposé.** Une planification dit quand la tâche
+  tourne ; ce choix ne pouvait pas être enregistré. Une tâche lancée seulement à la main est une tâche sans
+  planification.
+- **La tâche du rapport d'utilisation de la licence reste celle du framework.** L'éditeur des tâches la liste avec les
+  autres, et enregistrer n'importe quelle tâche l'écrivait dans `jobs.toml`, une copie qui survivait ensuite à la
+  définition du framework. Elle n'est écrite que si elle a été modifiée (mise en pause, planification déplacée…).
+- **Les étapes SQL suivent l'environnement.** Une étape `sql_query` ou `sql_copy` dont le connecteur porte sur
+  plusieurs bases tourne désormais dans l'environnement de la tâche (celui de la tâche, ou choisi par qui a lancé
+  l'exécution) quand c'est l'un des pools du connecteur, comme les connecteurs d'une fonction le faisaient déjà ;
+  elles tournaient sur la base par défaut du connecteur quoi que dise la tâche. Le `pool` d'une étape l'emporte
+  toujours.
+- **`sql_copy` : un schéma tel que le pool le nomme.** `schema = "#SCHEMA.CTL#"` est le nom que lui donne le pool,
+  au lieu du nom d'une installation écrit dans la tâche.
+- **Une fiche en lecture seule s'intitule « Consulter », non « Modifier ».**
+- Aides mises à jour : ce qu'une mise à jour de l'application garde d'une tâche, la recherche des tâches (le nom
+  aussi), le bouton pause du tableau de bord (toutes les planifications d'une tâche).
+
 ## 7.0.100 — 2026-11-29
 
 - **Lancer avec des paramètres : une application cochée est lancée seule.** Une tâche dont la valeur enregistrée

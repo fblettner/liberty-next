@@ -88,11 +88,15 @@ def _restore_env_refs(new: Any, raw: Any) -> Any:
     return new
 
 
-def _merge_jobs(doc: Any, text: str, path: Path, submitted: list[dict[str, Any]]) -> Any:
+def _merge_jobs(doc: Any, text: str, path: Path, submitted: list[dict[str, Any]], builtins: dict[str, Any] | None = None) -> Any:
     """The ``jobs`` array to write: a submitted job identical to what the file loads to keeps its
     table as it is on disk (text, comments, ``${…}`` references, ``step_defaults``); a changed or new
     job is written from the submission with its ``${…}`` references restored. Order, additions and
-    deletions follow the submission."""
+    deletions follow the submission.
+
+    A framework built-in job (*builtins*, :mod:`liberty.jobs.builtin`) the file does not hold is written
+    only when it was changed: the editor lists it with the others, and saving any job put it in the file
+    as it is — a copy that then outlives the framework's own definition."""
     from liberty.jobs import load_jobs
     from liberty.jobs.registry import _merge_step_defaults
     from liberty.jobs.schema import Job
@@ -109,6 +113,8 @@ def _merge_jobs(doc: Any, text: str, path: Path, submitted: list[dict[str, Any]]
     out = tomlkit.aot()
     for job in submitted:
         jid = str(job.get("id"))
+        if jid not in old_tables and builtins and jid in builtins and Job.model_validate(_drop_none(job)) == builtins[jid]:
+            continue
         if jid in old_tables and jid in loaded and Job.model_validate(_drop_none(job)) == loaded[jid]:
             out.append(old_tables[jid])
         else:
@@ -154,7 +160,10 @@ async def put_jobs_parsed(body: JobsBody, request: Request, principal: JobsEdito
         # Only the jobs that changed are rewritten (``_merge_jobs``): the builder sends every job
         # loaded with ``${…}`` resolved, and writing them all back put one server's paths in the file.
         # TOML has no null: a cleared field (``null``) is dropped — the model's default takes over.
-        doc["jobs"] = _merge_jobs(doc, text, path, body.jobs)
+        from liberty.jobs.builtin import builtin_jobs
+
+        builtins = {j.id: j for j in builtin_jobs(request.app.state.settings)}
+        doc["jobs"] = _merge_jobs(doc, text, path, body.jobs, builtins)
     elif "jobs" in doc:
         del doc["jobs"]
     # Replace the [meta] block when one was submitted. Assigning a plain dict lets

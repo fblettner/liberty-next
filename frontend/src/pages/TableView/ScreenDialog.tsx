@@ -837,7 +837,7 @@ export function ScreenDialog({
         <ModalHeader>
           <FlexRow gap={8} style={{ justifyContent: 'space-between', alignItems: 'center' }}>
             <span style={{ flex: 1 }}>
-              {effMode === 'edit' ? t('dialog.editTitle', { title }) : t('dialog.addTitle', { title })}
+              {effMode !== 'edit' ? t('dialog.addTitle', { title }) : readOnly ? t('dialog.viewTitle', { title }) : t('dialog.editTitle', { title })}
             </span>
             {/* Fullscreen / restore — only meaningful for the top-level dialog (nested ones are
                 deliberately smaller so the parent's frame stays visible). Same affordance the

@@ -111,3 +111,13 @@ class StepExecutor(Protocol):
 
     async def execute(self, step: Step, ctx: RunContext) -> StepResult:  # pragma: no cover - interface
         ...
+
+
+def following_pool_of(connector: Any) -> str | None:
+    """The environment the step runs in (``current_pool``: the step's, the job's, the one picked by whoever started
+    the run — set by the runner) when *connector* runs on it, else None (its default database). What a SQL step
+    binds its connector to when the step names no ``pool`` — as a plugin function's connectors follow it."""
+    from liberty.connectors.api import current_pool
+
+    pool = current_pool.get()
+    return pool if pool and pool in (getattr(connector, "allowed_pools", None) or ()) else None

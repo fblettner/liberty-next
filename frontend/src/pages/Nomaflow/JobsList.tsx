@@ -342,7 +342,8 @@ export default function JobsList() {
       setBusyId(job.id)
       // Deep-clone via JSON round-trip — JobConfig is a pure JSON shape (no Dates /
       // functions / regex), so JSON.parse(JSON.stringify(...)) is safe + cheap.
-      const cloned = { ...JSON.parse(JSON.stringify(src)), id: newId, enabled: false, schedule: undefined }
+      // its schedules stay with the original: they fire whether the job is enabled or not, the copy would run with it
+      const cloned = { ...JSON.parse(JSON.stringify(src)), id: newId, enabled: false, schedule: undefined, schedules: [] }
       // a preset's own cron fires even on a disabled job: the clone's presets must not run twice
       if (Array.isArray(cloned.presets)) cloned.presets = cloned.presets.map((p: { schedule?: string | null; enabled?: boolean }) => ({ ...p, schedule: undefined, enabled: false }))
       await api.put('/admin/config/jobs/parsed', { jobs: [...parsed.jobs, cloned] })

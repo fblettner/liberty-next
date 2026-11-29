@@ -184,6 +184,21 @@ def test_the_editor_lists_the_built_in_job(tmp_path) -> None:
         assert jobs[-1]["id"] == USAGE_JOB_ID
 
 
+def test_saving_the_editor_list_leaves_the_untouched_built_in_job_out_of_the_file(tmp_path) -> None:
+    s = _settings(tmp_path)
+    app = create_app(s)
+    path = Path(s.jobs.config_path)
+    with TestClient(app) as client:
+        h = _h(client, "admin")
+        jobs = client.get("/admin/config/jobs/parsed", headers=h).json()["jobs"]
+        assert client.put("/admin/config/jobs/parsed", headers=h, json={"jobs": jobs}).status_code == 200
+        assert USAGE_JOB_ID not in path.read_text()                       # the framework's own definition stays the one used
+        jobs[-1]["timeout_seconds"] = 300                                  # changed: the installation's own copy
+        assert client.put("/admin/config/jobs/parsed", headers=h, json={"jobs": jobs}).status_code == 200
+        written = {j["id"]: j for j in tomllib.loads(path.read_text())["jobs"]}
+        assert written[USAGE_JOB_ID]["timeout_seconds"] == 300
+
+
 # -- what prevents a send ---------------------------------------------------------------
 
 

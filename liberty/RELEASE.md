@@ -1,5 +1,26 @@
 # Liberty Next — Release notes
 
+## 7.0.101 — unreleased
+
+- **A cloned job does not run with the original.** Its schedules stayed with the copy, and a schedule fires whether
+  the job is enabled or not: the copy ran at the same time as the job it came from. A clone now has no schedule.
+- **Deleting a preset deletes the schedules that run with it**, and the confirmation names them. They used to stay,
+  naming a preset the job no longer had, and the job could no longer be saved.
+- **Schedule a job: "Only when started by hand" is no longer offered.** A schedule says when the job runs; that
+  choice could not be saved. A job run only by hand is a job without a schedule.
+- **The licence usage report job stays the framework's own.** The jobs editor lists it with the others, and saving
+  any job wrote it into `jobs.toml`, a copy that then outlived the framework's definition. It is written only when it
+  was changed (paused, its schedule moved…).
+- **The SQL steps follow the environment.** A `sql_query` or `sql_copy` step whose connector runs on several
+  databases now runs in the environment the job runs in (the job's, the one picked by whoever started the run) when it
+  is one of the connector's pools, as a function's connectors already did; they used to run on the connector's
+  default database whatever the job said. A step's own `pool` still wins.
+- **`sql_copy`: a schema as the pool names it.** `schema = "#SCHEMA.CTL#"` is the pool's name for it, instead of
+  one installation's name written in the job.
+- **A read-only record is titled "View", not "Edit".**
+- Help texts brought up to date: what an application upgrade keeps of a job, the jobs search (the name too), the
+  dashboard's pause button (all of a job's schedules).
+
 ## 7.0.100 — 2026-11-29
 
 - **Run with parameters: a ticked application runs alone.** A job whose saved value was not one of the choices

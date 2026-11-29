@@ -190,3 +190,39 @@ async def test_wrong_step_type_raises_step_failed(registry) -> None:
     with pytest.raises(StepFailed) as exc:
         await executor.execute(bogus, _ctx())
     assert "python" in str(exc.value)
+
+
+@pytest.mark.asyncio
+async def test_the_step_follows_the_environment_unless_it_names_a_pool(tmp_path) -> None:
+    """No ``pool`` on the step: the environment it runs in (``current_pool``, set by the runner from the job / the
+    run) when it is one of the connector's databases, else the connector's default; the step's own pool wins."""
+    from liberty.connectors.api import current_pool
+
+    cfg = ConnectorsFile(
+        pools={p: PoolConfig(url=f"sqlite+aiosqlite:///{tmp_path / p}.db") for p in ("prod", "test", "other")},
+        connectors={"db": SqlConnectorConfig(type="sql", pool="prod", pools=["test"], queries=[
+            QueryDef(name="list_widgets", sql="SELECT id FROM widgets")])},
+    )
+    reg = ConnectorRegistry(cfg)
+    try:
+        for pool, n in (("prod", 1), ("test", 2), ("other", 3)):
+            async with reg.pools.engine(pool).begin() as conn:
+                await conn.execute(text("CREATE TABLE widgets (id INTEGER PRIMARY KEY)"))
+                for i in range(n):
+                    await conn.execute(text("INSERT INTO widgets VALUES (:i)"), {"i": i})
+        executor = SqlQueryExecutor(reg)
+
+        async def count(env: str | None, **step: object) -> int:
+            token = current_pool.set(env)
+            try:
+                result = await executor.execute(_step(connector="db", query="list_widgets", **step), _ctx())
+            finally:
+                current_pool.reset(token)
+            return result.rows_affected                     # one row per widget: which database was read
+
+        assert await count(None) == 1                       # no environment: the default database
+        assert await count("test") == 2                     # the environment of the run
+        assert await count("other") == 1                    # not one of the connector's: its default
+        assert await count("test", pool="prod") == 1        # the step's own pool wins
+    finally:
+        await reg.aclose()

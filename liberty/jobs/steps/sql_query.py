@@ -24,7 +24,7 @@ from liberty.connectors import (
 )
 from liberty.connectors.sql import SQLConnector
 from liberty.jobs.schema import Step, StepType
-from liberty.jobs.steps.base import RunContext, StepFailed, StepResult
+from liberty.jobs.steps.base import RunContext, StepFailed, StepResult, following_pool_of
 
 _log = logging.getLogger(__name__)
 
@@ -70,16 +70,17 @@ class SqlQueryExecutor:
                 f"sql_query step {step.name!r} targets connector {step.connector!r} "
                 f"which is not a SQL connector (got {type(connector).__name__})"
             )
-        # Optional pool override — run against a different DB/JDE instance in the connector's
-        # allowed set (ConnectorError → StepFailed if the pool isn't allowed).
+        # The database: the step's ``pool``, else the environment the step runs in (the job's, the one picked by
+        # whoever started the run — ``current_pool``, set by the runner) when it is one of the connector's pools,
+        # else the connector's default (ConnectorError → StepFailed if the step's pool isn't allowed).
         try:
-            connector = connector.for_pool(step.pool)
+            connector = connector.for_pool(step.pool or following_pool_of(connector))
         except ConnectorError as exc:
             raise StepFailed(str(exc)) from exc
 
         _log.info(
             "nomaflow.sql_query run=%s step=%r connector=%s pool=%s query=%s",
-            ctx.run_id, step.name, step.connector, step.pool or connector.pool_name, step.query,
+            ctx.run_id, step.name, step.connector, connector.pool_name, step.query,
         )
 
         try:
