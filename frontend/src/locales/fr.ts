@@ -1256,6 +1256,7 @@ const fr: Resources = {
     forbidden: 'Vous ne pouvez pas ouvrir cette page (permission page:{{app}}:{{page}}).',
     broken: 'La page {{app}}/{{page}} n\'a pas pu être dessinée',
   },
+  pagePivot: { groupBy: 'Regrouper par', measure: 'Mesure' },
   explorer: {
     publish: { button: 'Ajouter à un menu', hint: 'La publier comme entrée de menu : un clic l\'ouvre, son résultat aussitôt', title: 'Ajouter « {{name}} » à un menu', menu: 'Menu de', folder: 'Dossier', top: 'En haut du menu', label: 'Libellé dans le menu', add: 'Ajouter au menu', private: 'Elle est privée : partagez-la d\'abord (Enregistrer, visible par tous) — une entrée de menu est pour tous ceux qui peuvent utiliser le modèle.', done: '« {{label}} » est dans le menu de {{menu}}.', gone: 'L\'entrée de menu désigne « {{id}} », qui n\'existe plus ou n\'est plus partagée.' },
     show: { label: 'Libellé', both: 'Code + libellé', code: 'Code' },

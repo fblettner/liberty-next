@@ -32,7 +32,11 @@
     nombres entiers sur l'axe d'un comptage, un clic rendant la ligne ; la bibliothèque de graphiques n'est chargée
     que lorsqu'une page en dessine un ;
   - `sdk.Kpi` : un chiffre avec son évolution sur la période précédente, bonne ou mauvaise selon la page, ou `neutral` ;
-  - `sdk.useTitle` : la page nomme son onglet par ce qu'il montre (une facture par son numéro) plutôt que par son lien.
+  - `sdk.useTitle` : la page nomme son onglet par ce qu'il montre (une facture par son numéro) plutôt que par son lien ;
+  - `sdk.Pivot` : des lignes en tableau croisé de l'Explorateur (son propre PivotView : hiérarchie dépliable, une
+    dimension en colonnes, part du niveau au-dessus, totaux, Excel), le lecteur choisissant les dimensions de
+    regroupement et la mesure ; une valeur vide termine une ligne à son parent (un statut sans motif reste une ligne).
+    Dans le tableau croisé de l'Explorateur aussi, les valeurs d'une colonne s'alignent quelle que soit leur part.
 
 ## 7.0.105 — 2026-11-29
 

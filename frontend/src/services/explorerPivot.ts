@@ -34,8 +34,10 @@ function add(a: number | null, b: number | null): number | null {
 
 /** The pivot: rows grouped level by level on `rowKeys`, `colKey` (a dimension key, or null)
  *  spread as columns, `measureKey` summed into the cells. Non-additive measures keep leaf values
- *  only (a subtotal of averages is meaningless). */
-export function buildPivot(rows: Record<string, unknown>[], rowKeys: string[], pivotKey: string | null, measureKey: string, additive: boolean): Pivot {
+ *  only (a subtotal of averages is meaningless). `blankEnds`: a blank value ('' or none) ends the
+ *  row's path at its parent (a status without a reason stays one line, no empty child). */
+export function buildPivot(rows: Record<string, unknown>[], rowKeys: string[], pivotKey: string | null, measureKey: string, additive: boolean,
+  blankEnds = false): Pivot {
   const columns = new Set<string>()
   const root: PivotNode = { value: null, level: 0, children: [], cells: {}, total: null, path: [] }
   for (const r of rows) {
@@ -45,8 +47,15 @@ export function buildPivot(rows: Record<string, unknown>[], rowKeys: string[], p
     const num = typeof v === 'number' ? v : v === null || v === undefined ? null : Number(v)
     let node = root
     if (additive) { node.cells[c] = add(node.cells[c] ?? null, num); node.total = add(node.total, num) }
+    let ended = false
     rowKeys.forEach((k, i) => {
+      if (ended) return
       const val = r[k] ?? null
+      if (blankEnds && i > 0 && (val === null || val === '')) {
+        ended = true
+        if (!additive) { node.cells[c] = add(node.cells[c] ?? null, num); node.total = add(node.total, num) }   // the parent is this row's leaf
+        return
+      }
       let child = node.children.find((x) => x.value === val)
       if (!child) {
         child = { value: val, level: i + 1, children: [], cells: {}, total: null, path: [...node.path, val] }

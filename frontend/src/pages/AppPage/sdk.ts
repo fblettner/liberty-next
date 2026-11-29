@@ -28,6 +28,7 @@ import { Diagram } from '../../common/Diagram'
 import { PageRecord } from './PageRecord'
 import { PageImport } from './PageImport'
 import { PageChart, PageKpi } from './PageChart'
+import { PagePivot } from './PagePivot'
 import { useTabTitle } from '../../tabs/tabTitles'
 import { can } from '../../services/permissions'
 import { pageFacts, setPageContext } from '../../services/aiContext'
@@ -107,6 +108,10 @@ export interface PageSdk {
   Chart: typeof PageChart
   /** A figure with its change against the previous period, good or bad as the page says (PageChart.tsx). Since version 12. */
   Kpi: typeof PageKpi
+  /** Rows as the Data Explorer's pivot: the dimensions the reader picks as a foldable hierarchy, one spread as columns,
+   *  each value with its share of the level above, totals, Excel; the measure switched among the page's (PagePivot.tsx).
+   *  Since version 12. */
+  Pivot: typeof PagePivot
   /** The page names its tab (`useTitle('Invoice F-1')`): what it shows, rather than its menu entry or its link's values.
    *  Since version 12. */
   useTitle: (title: string | null | undefined) => void
@@ -176,6 +181,7 @@ export function buildSdk(app: string, page: string): PageSdk {
     useParams: () => useContext(PageParamsContext),
     Chart: PageChart,
     Kpi: PageKpi,
+    Pivot: PagePivot,
     useTitle: useTabTitle,
     useUser: () => {
       const { user } = useAuth()

@@ -29,7 +29,11 @@
     language, the legend in the page's order of the series, whole numbers on the axis of a count, a click handing back
     the row; the chart library is loaded only when a page draws one;
   - `sdk.Kpi`: a figure with its change against the previous period, good or bad as the page says, or `neutral`;
-  - `sdk.useTitle`: the page names its tab by what it shows (an invoice by its number) rather than by its link.
+  - `sdk.useTitle`: the page names its tab by what it shows (an invoice by its number) rather than by its link;
+  - `sdk.Pivot`: rows as the Data Explorer's pivot (its own PivotView: foldable hierarchy, one dimension as columns,
+    share of the level above, totals, Excel), the reader picking the grouping dimensions and the measure; a blank
+    value ends a line at its parent (a status without a reason stays one line). In the Data Explorer's pivot too, the
+    values of a column now line up whatever their share reads.
 
 ## 7.0.105 — 2026-11-29
 

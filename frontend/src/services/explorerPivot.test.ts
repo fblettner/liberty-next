@@ -17,6 +17,23 @@ const RES: AggregateResult = {
 }
 
 describe('pivot', () => {
+  it('ends a row at its parent on a blank value when asked (no empty child)', () => {
+    const rows = [
+      { status: '203', reason: '', type: 'B2B', n: 37 },
+      { status: '210', reason: 'AUTRE', type: 'B2B', n: 3 },
+      { status: '210', reason: 'CMD', type: 'B2C', n: 2 },
+      { status: '210', reason: null, type: 'B2B', n: 1 },
+    ]
+    const p = buildPivot(rows, ['status', 'reason'], 'type', 'n', true, true)
+    const [s203, s210] = p.root.children
+    expect(s203.children).toEqual([])
+    expect([s203.total, s203.cells.B2B]).toEqual([37, 37])
+    expect(s210.children.map((c) => c.value)).toEqual(['AUTRE', 'CMD'])
+    expect(s210.total).toBe(6)                                   // the blank reason counts in its status
+    expect(p.root.total).toBe(43)
+    // without the option the blank reason is a child of its own, as before
+    expect(buildPivot(rows, ['status', 'reason'], 'type', 'n', true).root.children[0].children.map((c) => c.value)).toEqual([''])
+  })
   it('builds the hierarchy with subtotals for an additive measure', () => {
     const p = buildPivot(RES.rows, ['company'], 'month', 'sum(sales.QTY)', true)
     expect(p.columns).toEqual(['2026-01', '2026-02', '2026-03'])

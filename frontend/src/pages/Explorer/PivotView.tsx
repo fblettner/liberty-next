@@ -26,13 +26,15 @@ const Table = styled.table`
   & tr.group td { font-weight: 600; background: var(--hover-subtle); }
   & tr.total td { font-weight: 700; border-top: 2px solid ${colors.border}; }
   & tr.leaf { cursor: pointer; } & tr.leaf:hover td { background: var(--hover-subtle); }
-  & .share { color: ${colors.text.muted}; font-size: ${fontSize.micro}; margin-left: 6px; }
+  /* the share in a box of its own width, right-aligned: the values above one another stay aligned whatever the share
+     reads ("100%" or "5.7%") */
+  & .share { display: inline-block; min-width: 46px; text-align: right; color: ${colors.text.muted}; font-size: ${fontSize.micro}; margin-left: 6px; }
   & .null { color: ${colors.text.muted}; }
 `
 const Toggle = styled.button`border: none; background: transparent; color: ${colors.text.muted}; cursor: pointer; display: inline-flex; vertical-align: middle; padding: 0 4px 0 0;`
 const Bar = styled.div`display: flex; align-items: center; gap: 6px; justify-content: flex-end;`
 
-export function PivotView({ result, measureKey, pivotKey, percent, lang, onDrill, shows }: {
+export function PivotView({ result, measureKey, pivotKey, percent, lang, onDrill, shows, exportName, blankEnds }: {
   result: AggregateResult
   measureKey: string | null
   pivotKey: string | null
@@ -41,6 +43,10 @@ export function PivotView({ result, measureKey, pivotKey, percent, lang, onDrill
   onDrill?: (values: Record<string, unknown>) => void
   /** a coded column shown as its label (the default), its code, or both */
   shows?: ShowModes
+  /** the Excel file's name, without extension (an application's page names its own: sdk.Pivot) */
+  exportName?: string
+  /** a blank value ends a row's path at its parent (buildPivot's blankEnds) */
+  blankEnds?: boolean
 }) {
   const { t } = useTranslation()
   const dimText = useDimText(result.columns, shows)
@@ -51,8 +57,8 @@ export function PivotView({ result, measureKey, pivotKey, percent, lang, onDrill
   const pivotCol = pivotKey ? dims.find((d) => d.key === pivotKey) ?? null : dims.length >= 2 ? dims[dims.length - 1] : null
   const rowDims = dims.filter((d) => d.key !== pivotCol?.key)
   const additive = isAdditive(measure?.aggregate)
-  const pivot = useMemo(() => (measure ? buildPivot(result.rows, rowDims.map((d) => d.key), pivotCol?.key ?? null, measure.key, additive) : null),
-    [result.rows, rowDims, pivotCol, measure, additive])
+  const pivot = useMemo(() => (measure ? buildPivot(result.rows, rowDims.map((d) => d.key), pivotCol?.key ?? null, measure.key, additive, blankEnds) : null),
+    [result.rows, rowDims, pivotCol, measure, additive, blankEnds])
   const nf = useMemo(() => new Intl.NumberFormat(lang, { maximumFractionDigits: 2 }), [lang])
   const pf = useMemo(() => new Intl.NumberFormat(lang, { style: 'percent', maximumFractionDigits: 1 }), [lang])
   if (!measure || !pivot) return null
@@ -72,7 +78,7 @@ export function PivotView({ result, measureKey, pivotKey, percent, lang, onDrill
     const ws = XLSX.utils.aoa_to_sheet(sheet)
     const wb = XLSX.utils.book_new()
     XLSX.utils.book_append_sheet(wb, ws, 'Pivot')
-    XLSX.writeFile(wb, 'explorer-pivot.xlsx')
+    XLSX.writeFile(wb, `${exportName || 'explorer-pivot'}.xlsx`)
   }
   const drill = (n: PivotNode, col: string | null) => {
     if (!onDrill) return

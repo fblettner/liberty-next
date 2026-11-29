@@ -1254,6 +1254,7 @@ const en = {
     forbidden: 'You may not open this page (permission page:{{app}}:{{page}}).',
     broken: 'The page {{app}}/{{page}} could not be drawn',
   },
+  pagePivot: { groupBy: 'Group by', measure: 'Measure' },
   explorer: {
     publish: { button: 'Add to a menu', hint: 'Publish it as a menu entry: one click opens it, its result at once', title: 'Add “{{name}}” to a menu', menu: 'Menu of', folder: 'Folder', top: 'At the top of the menu', label: 'Label in the menu', add: 'Add to the menu', private: 'It is private: share it first (Save, visible to everyone) — a menu entry is for everybody who may use the model.', done: '“{{label}}” is in the menu of {{menu}}.', gone: 'The menu entry points at “{{id}}”, which no longer exists or is no longer shared.' },
     show: { label: 'Label', both: 'Code + label', code: 'Code' },
