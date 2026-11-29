@@ -6,24 +6,20 @@
 // period instead — the shared DateRangeFilter (presets + calendar), sent as `<col>_from` / `<col>_to`
 // like a dashboard's period (services/serverFilters). Collapsible — open by default when the query
 // doesn't auto-load (you set filters first), collapsed when it does.
-import { useEffect, useMemo, useRef, useState } from 'react'
+import { useMemo, useState } from 'react'
 import styled from '@emotion/styled'
 import { useTranslation } from 'react-i18next'
-import { ChevronDown, ChevronRight, Check, Filter, FilterX } from 'lucide-react'
+import { ChevronDown, ChevronRight, Filter, FilterX } from 'lucide-react'
 import type { Column } from '../../types/connectors'
 import { DateRangeFilter, Input, SearchSelect, Field, Row, type SearchSelectOption } from '../../common'
+import { FilterOp, filterOpNeedsValue } from '../../common/FilterOp'
 import { lookupKey, useLookupTables, lookupOptions, lookupCellColumns, type LookupSpec } from '../../services/lookups'
-import { colors, radius, fontSize, fonts, shadow, media } from '../../theme'
+import { colors, radius, fontSize, fonts, media } from '../../theme'
 import { isActiveFilter, isDateColumn, type ServerFilter } from '../../services/serverFilters'
 
 type LookupRule = Extract<NonNullable<Column['rule']>, { kind: 'lookup' }>
 
 export type { ServerFilter }
-
-// the operators the migrated `SELECT * FROM (…) _flt WHERE …` wrapper understands (the `:<col>_op`
-// values it switches on) — a subset of the grid's, minus the numeric-range ones (those run client-side).
-const OPS = ['contains', 'equals', 'notEquals', 'startsWith', 'endsWith'] as const
-const OP_GLYPH: Record<string, string> = { contains: '~', equals: '=', notEquals: '≠', startsWith: '^', endsWith: '$' }
 
 const NUM_FORMATS = new Set(['number', 'integer', 'int', 'decimal', 'numeric', 'float', 'double', 'real', 'money', 'currency'])
 function inputTypeFor(c: Column): 'text' | 'number' {
@@ -56,67 +52,12 @@ const ClearBtn = styled.button`
   &:hover { color: ${colors.red.main}; border-color: ${colors.red.border}; }
 `
 const Body = styled.div`padding: 10px;`
-const OpWrap = styled.div`position: relative; flex-shrink: 0;`
-const OpBtn = styled.button<{ $open?: boolean }>`
-  display: inline-flex; align-items: center; justify-content: center; width: 30px; height: 32px;
-  border: 1px solid ${({ $open }) => ($open ? colors.blue.border : colors.border)}; border-radius: ${radius.sm};
-  background: ${({ $open }) => ($open ? colors.blue.bg : colors.bg.card)};
-  color: ${({ $open }) => ($open ? colors.blue.main : colors.text.secondary)};
-  font-size: ${fontSize.base}; font-family: ${fonts.sans}; cursor: pointer; line-height: 1; padding: 0;
-  &:hover { border-color: ${colors.blue.border}; color: ${colors.text.primary}; }
-`
-const OpDrop = styled.div`
-  position: absolute; top: calc(100% + 4px); left: 0; z-index: 200; min-width: 168px;
-  background: ${colors.bg.dropdown}; border: 1px solid ${colors.border}; border-radius: ${radius.lg};
-  padding: 4px; box-shadow: ${shadow.lg};
-`
-const OpItem = styled.button<{ $active?: boolean }>`
-  display: flex; align-items: center; gap: 8px; width: 100%; padding: 5px 8px;
-  border: none; border-radius: ${radius.md}; cursor: pointer; text-align: left;
-  background: ${({ $active }) => ($active ? colors.blue.bg : 'transparent')};
-  color: ${({ $active }) => ($active ? colors.blue.main : colors.text.secondary)};
-  font-size: ${fontSize.sm}; font-family: ${fonts.sans};
-  &:hover { background: var(--hover-subtle); color: ${colors.text.primary}; }
-  & .g { width: 16px; text-align: center; flex-shrink: 0; color: ${colors.text.muted}; }
-  & .n { flex: 1; }
-  & svg { flex-shrink: 0; }
-`
 const FieldRow = styled.div`display: flex; gap: 4px; align-items: stretch;`
 // One filter: a fixed minimum on a wide window (they sit side by side), the whole line on a phone.
 const FilterCell = styled.div`
   min-width: 210px;
   ${media.tablet} { flex: 1 0 100%; min-width: 0; }
 `
-
-function OpPicker({ value, onChange }: { value: string; onChange: (op: string) => void }) {
-  const { t } = useTranslation()
-  const [open, setOpen] = useState(false)
-  const ref = useRef<HTMLDivElement>(null)
-  useEffect(() => {
-    if (!open) return
-    const h = (e: MouseEvent) => { if (ref.current && !ref.current.contains(e.target as Node)) setOpen(false) }
-    document.addEventListener('mousedown', h)
-    return () => document.removeEventListener('mousedown', h)
-  }, [open])
-  return (
-    <OpWrap ref={ref}>
-      <OpBtn type="button" $open={open} onClick={() => setOpen((v) => !v)} title={`${t('table.filterOp')}: ${t(`table.op_${value}`, value)}`}>
-        {OP_GLYPH[value] ?? '~'}
-      </OpBtn>
-      {open && (
-        <OpDrop>
-          {OPS.map((op) => (
-            <OpItem key={op} type="button" $active={op === value} onClick={() => { onChange(op); setOpen(false) }}>
-              <span className="g">{OP_GLYPH[op]}</span>
-              <span className="n">{t(`table.op_${op}`, op)}</span>
-              {op === value && <Check size={12} />}
-            </OpItem>
-          ))}
-        </OpDrop>
-      )}
-    </OpWrap>
-  )
-}
 
 export function FilterPanel({ cols, values, onChange, onClearAll, autoLoad }: {
   cols: Column[]
@@ -184,7 +125,7 @@ export function FilterPanel({ cols, values, onChange, onClearAll, autoLoad }: {
             {cols.map((c) => {
               const isEnum = c.rule?.kind === 'enum'
               const isLookup = c.rule?.kind === 'lookup'
-              const isChoice = isEnum || isLookup  // a value-list dropdown (op is implicitly "equals")
+              const isChoice = isEnum || isLookup  // a value-list dropdown: its values included or excluded
               const isPeriod = !isChoice && isDateColumn(c)
               const cur = values[c.name] ?? { op: isChoice ? 'equals' : 'contains', val: '' }
               const opts = isEnum && c.rule?.kind === 'enum' ? c.rule.values.map((v) => ({ value: v.value, label: v.label, mono: v.value }))
@@ -193,8 +134,8 @@ export function FilterPanel({ cols, values, onChange, onClearAll, autoLoad }: {
                 <FilterCell key={c.name}>
                   <Field label={c.label ?? c.name}>
                     <FieldRow>
-                      {!isChoice && !isPeriod && <OpPicker value={cur.op} onChange={(op) => onChange(c.name, { ...cur, op })} />}
-                      {isPeriod ? (
+                      {!isPeriod && <FilterOp list={isChoice} value={cur.op} onChange={(op) => handleChange(c.name, { ...cur, op, val: filterOpNeedsValue(op) ? cur.val : '' })} />}
+                      {!isPeriod && !filterOpNeedsValue(cur.op) ? null : isPeriod ? (
                         // A period: a drill's single date (op ``equals``) shows as that one day.
                         <DateRangeFilter
                           block
@@ -205,7 +146,7 @@ export function FilterPanel({ cols, values, onChange, onClearAll, autoLoad }: {
                       ) : isChoice ? (
                         <SearchSelect
                           value={cur.val}
-                          onChange={(val) => handleChange(c.name, { op: 'equals', val })}
+                          onChange={(val) => handleChange(c.name, { op: cur.op === 'notEquals' ? 'notEquals' : 'equals', val })}
                           options={opts ?? []}
                           cellColumns={c.rule?.kind === 'lookup' ? lookupCellColumns(c.rule) : undefined}
                           anyLabel={t('table.filterAny')}

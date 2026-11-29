@@ -442,7 +442,9 @@ _TOKEN_RE = re.compile(r"""\{\{\s*([A-Za-z_]\w*)\s*\}\}""")
 # The migrator stored the alternative — every filter column's full operator wrap *always*
 # present — but that killed indexes (universal CAST AS VARCHAR(4000)) and made every
 # stored SELECT unreadable in a wizard.
-_FILTER_OPS_TEXT = ("contains", "equals", "notEquals", "startsWith", "endsWith")
+_FILTER_OPS_TEXT = ("contains", "equals", "notEquals", "startsWith", "endsWith", "empty", "notEmpty")
+#: the operators that test whether a column holds a value at all: they bind none
+_FILTER_OPS_PRESENCE = ("empty", "notEmpty")
 _DATE_ONLY = re.compile(r"\d{4}-\d{2}-\d{2}")
 # The binds a dashboard period hands every widget query (liberty/dashboards/config.py).
 _PERIOD_BINDS = ("PERIOD_FROM", "PERIOD_TO", "PREV_FROM", "PREV_TO")
@@ -1615,11 +1617,12 @@ class SQLConnector:
             if not col.filter:
                 continue
             v = (params or {}).get(col.name)
-            if v is None or v == "":
-                continue
             op = str((params or {}).get(f"{col.name}_op", "") or "").strip() or "contains"
             if op not in _FILTER_OPS_TEXT:
                 op = "contains"
+            # "is empty" / "is not empty" come with no value; every other operator needs one
+            if op not in _FILTER_OPS_PRESENCE and (v is None or v == ""):
+                continue
             # Effective format — hint's own wins, else the dictionary entry's. ``dd = ""``
             # opts out of dictionary lookup (parallels the SELECT-side hint resolver).
             fmt, dec = col.format, None
@@ -1633,7 +1636,8 @@ class SQLConnector:
             # is a no-op anyway). For number / date / boolean / jdedate the value flows
             # to asyncpg as a real Python int / date / bool — the SQL has no CAST so
             # asyncpg gets to send the column's native type code and the index applies.
-            coerced = v if (fmt or "").lower() in _TEXT_FORMATS or not fmt else _coerce_value(v, fmt, dec)
+            coerced = (None if op in _FILTER_OPS_PRESENCE
+                       else v if (fmt or "").lower() in _TEXT_FORMATS or not fmt else _coerce_value(v, fmt, dec))
             active.append((col.name, fmt, op, coerced))
             active_names.add(col.name.upper())
         # Declared query params (``QueryDef.params``) used as OPTIONAL equality filters — the v1
@@ -1681,7 +1685,9 @@ class SQLConnector:
         # Merge the coerced active-filter values into a fresh params dict so the
         # downstream ``_build_params`` picks them up (it reads the dict by bind name).
         new_params: dict[str, Any] = dict(params or {})
-        for name, fmt, _op, coerced in active:
+        for name, fmt, op, coerced in active:
+            if op in _FILTER_OPS_PRESENCE:
+                continue                                   # no bind: the predicate tests the column alone
             # Symmetric with the predicate's column side: when ``trim_strings`` wraps a text
             # column in ``TRIM()``, trim the *bind* too (both sides — Oracle TRIM is both-sided).
             # JDE codes are space-padded *and* sometimes right-justified, so a lookup value reads

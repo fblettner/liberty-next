@@ -134,3 +134,11 @@ def test_api_put_list_delete(client) -> None:
 def test_api_unknown_kind_404(client) -> None:
     assert client.get("/api/views/bogus", params={"key": "k"}).status_code == 404
     assert client.put("/api/views/bogus", json={"key": "k", "name": "V", "payload": {}}).status_code == 404
+
+
+def test_api_a_page_keeps_its_last_period(client) -> None:
+    # sdk.usePeriod: the period last picked on an application's page, per user (kind ``page``, name ``period``)
+    r = client.put("/api/views/page", json={"key": "nomaubl/operations", "name": "period", "payload": {"preset": "lastMonth", "basis": "issue"}})
+    assert r.status_code == 200
+    views = client.get("/api/views/page", params={"key": "nomaubl/operations"}).json()["views"]
+    assert [(v["name"], v["payload"]) for v in views] == [("period", {"preset": "lastMonth", "basis": "issue"})]

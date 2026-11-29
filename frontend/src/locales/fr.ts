@@ -563,6 +563,8 @@ const fr: Resources = {
     op_between: 'entre',
     op_empty: 'est vide',
     op_notEmpty: "n'est pas vide",
+    listOp_equals: 'inclure',
+    listOp_notEquals: 'exclure',
     edit: 'Modifier',
     bulkEdit: 'Modifier en lot',
     editTip: 'Modifier les lignes sur place ({{q}})',

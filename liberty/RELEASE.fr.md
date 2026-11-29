@@ -32,11 +32,27 @@
     nombres entiers sur l'axe d'un comptage, un clic rendant la ligne ; la bibliothèque de graphiques n'est chargée
     que lorsqu'une page en dessine un ;
   - `sdk.Kpi` : un chiffre avec son évolution sur la période précédente, bonne ou mauvaise selon la page, ou `neutral` ;
+    écrit en nombre, montant, pourcentage, ou par une fonction de la page (comme `sdk.Chart`) ;
+  - `sdk.usePeriod` : la période de la page telle que l'utilisateur l'a laissée, gardée par utilisateur sur le serveur
+    (une vue enregistrée de nature `page`), donc retrouvée sur un autre navigateur et en mode onglet unique ; pour un
+    utilisateur sans choix propre, l'entrée de menu de la page dit la période d'ouverture (« Ouvre sur », Paramètres →
+    Menus), sinon la période par défaut de l'application (Paramètres → Application), sinon celle de la page ;
   - `sdk.useTitle` : la page nomme son onglet par ce qu'il montre (une facture par son numéro) plutôt que par son lien ;
   - `sdk.Pivot` : des lignes en tableau croisé de l'Explorateur (son propre PivotView : hiérarchie dépliable, une
     dimension en colonnes, part du niveau au-dessus, totaux, Excel), le lecteur choisissant les dimensions de
     regroupement et la mesure ; une valeur vide termine une ligne à son parent (un statut sans motif reste une ligne).
     Dans le tableau croisé de l'Explorateur aussi, les valeurs d'une colonne s'alignent quelle que soit leur part.
+  - `sdk.useOpen` ouvre une page d'application PAR-DESSUS la page dans le même onglet quand l'application descend sur
+    place (`[app] drill_inline`, comme l'exploration d'un écran) ou quand l'appel dit `inline` : la page d'origine
+    reste derrière telle qu'elle a été laissée (sa vue, ses filtres, ses lignes), le fil d'Ariane au-dessus y ramène —
+    mode onglet unique compris ; `sdk.useBack` ferme une telle page depuis la page elle-même (après une suppression) ;
+  - `sdk.ui.FilterOp` : l'opérateur d'un champ de filtre, pour une page qui filtre par sa propre API.
+- **Les filtres d'un écran : une liste de valeurs incluse ou exclue, tout champ vide ou non.** Le choix d'opérateur
+  des champs texte se place aussi devant une liste (*inclure* / *exclure* / *est vide* / *n'est pas vide*), et un
+  texte reçoit *est vide* / *n'est pas vide* ; ces deux-là n'ont pas de valeur (un texte de blancs compte comme vide,
+  une date JD Edwards à 0 comme sans date). *Différent de* garde désormais les lignes sans valeur, sur toutes les
+  bases (il les écartait, et sur Oracle avec `trim_strings` une colonne remplie de blancs aussi). Le fil d'Ariane des
+  écrans et celui des pages sont un même composant.
 
 ## 7.0.105 — 2026-11-29
 

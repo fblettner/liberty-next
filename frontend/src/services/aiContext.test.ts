@@ -15,6 +15,7 @@ describe('aiContext', () => {
   it('folds the _op companions into the filter lines and skips blanks', () => {
     expect(filterLines(base.filters)).toEqual(['ULUSER startsWith JDE'])
     expect(filterLines({ CO: '00001', CO_op: 'eq' })).toEqual(['CO = 00001'])
+    expect(filterLines({ MCU_op: 'empty', CO: '1', CO_op: 'notEquals' })).toEqual(['MCU empty', 'CO notEquals 1'])
     expect(filterLines(undefined)).toEqual([])
   })
 

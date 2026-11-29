@@ -29,11 +29,26 @@
     language, the legend in the page's order of the series, whole numbers on the axis of a count, a click handing back
     the row; the chart library is loaded only when a page draws one;
   - `sdk.Kpi`: a figure with its change against the previous period, good or bad as the page says, or `neutral`;
+    written as a number, an amount, a percentage, or by the page's own function (as `sdk.Chart`);
+  - `sdk.usePeriod`: the page's period as the user left it, kept per user on the server (a saved view of kind
+    `page`), so it follows the user to another browser and survives single-tab mode; for a user without a pick of
+    their own, the page's menu entry says the period it opens on ("Opens on", Settings → Menus), else the app's
+    default period (Settings → App), else the page's own;
   - `sdk.useTitle`: the page names its tab by what it shows (an invoice by its number) rather than by its link;
   - `sdk.Pivot`: rows as the Data Explorer's pivot (its own PivotView: foldable hierarchy, one dimension as columns,
     share of the level above, totals, Excel), the reader picking the grouping dimensions and the measure; a blank
     value ends a line at its parent (a status without a reason stays one line). In the Data Explorer's pivot too, the
     values of a column now line up whatever their share reads.
+  - `sdk.useOpen` opens an application's page OVER the page in the same tab when the app drills in place
+    (`[app] drill_inline`, as a screen's drill) or when the call says `inline`: the opener stays as it was left behind
+    it (its view, filters, rows), the crumbs above lead back — single-tab mode included; `sdk.useBack` closes such a
+    page from the page itself (after a delete);
+  - `sdk.ui.FilterOp`: the operator of a filter field, for a page filtering through its own API.
+- **A screen's filters: a value list included or excluded, any field empty or not.** The operator picker the text
+  fields had now stands before a list too (*include* / *exclude* / *is empty* / *is not empty*), and a text gets
+  *is empty* / *is not empty*; these two need no value (a text of blanks counts as empty, a JD Edwards date of 0 as no
+  date). *Different from* now keeps the rows with no value, on every database (it used to drop them, and on Oracle
+  with `trim_strings` a blank-padded column as well). The screens' drill crumbs and the pages' share one component.
 
 ## 7.0.105 — 2026-11-29
 

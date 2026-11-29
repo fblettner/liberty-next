@@ -2178,6 +2178,28 @@ async def test_filter_wrap_strips_op_binds_from_sql(pools: PoolRegistry) -> None
     assert [r["name"] for r in rs] == ["b"]
 
 
+@pytest.mark.asyncio
+async def test_filter_wrap_empty_not_empty_and_exclude(pools: PoolRegistry) -> None:
+    """A filter's "is empty" / "is not empty" need no value (a text of blanks is empty), and "different from" keeps the
+    rows with no value — on a text column and on a number one alike (a list of codes excluded)."""
+    q = QueryDef(name="mixed", sql="SELECT 1 AS id, 'a' AS name, 10 AS code UNION ALL SELECT 2, NULL, NULL "
+                                   "UNION ALL SELECT 3, '  ', 20 UNION ALL SELECT 4, 'b', 10 ORDER BY id")
+    conn = _connector(pools, q)
+    hints = [ColumnHint(name="name", filter=True), ColumnHint(name="code", format="integer", filter=True)]
+
+    async def ids(**params: str) -> list[int]:
+        return [r["id"] for r in (await conn.execute("mixed", params, column_hints=hints)).rows]
+
+    assert await ids(name_op="empty") == [2, 3]
+    assert await ids(name_op="notEmpty") == [1, 4]
+    assert await ids(name="a", name_op="notEquals") == [2, 3, 4]
+    assert await ids(code_op="empty") == [2]
+    assert await ids(code_op="notEmpty") == [1, 3, 4]
+    assert await ids(code="10", code_op="notEquals") == [2, 3]
+    assert await ids(code="10", code_op="equals") == [1, 4]
+    assert await ids(name_op="equals") == [1, 2, 3, 4]          # an operator that needs a value, sent without one
+
+
 # --------------------------------------------------------------------------- #
 # JDE Julian date conversion on read (mirror of write-side `_coerce_value`).
 # --------------------------------------------------------------------------- #

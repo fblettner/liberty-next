@@ -561,6 +561,8 @@ const en = {
     op_between: 'between',
     op_empty: 'is empty',
     op_notEmpty: 'is not empty',
+    listOp_equals: 'include',
+    listOp_notEquals: 'exclude',
     edit: 'Edit',
     bulkEdit: 'Bulk edit',
     editTip: 'Edit rows in place ({{q}})',

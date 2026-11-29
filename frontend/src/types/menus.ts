@@ -17,6 +17,8 @@ export interface MenuNode {
    *  frontend route path (page — e.g. `/nomaflow`). */
   target?: string
   params?: Record<string, unknown>
+  /** A page leaf's "Opens on": the period it opens on for a user without a pick of their own (sdk.usePeriod). */
+  period?: string
   /** A leaf that runs something instead of opening a route — the Liberty Next workspace's screen
    *  assistant (a modal). Never sent by the server. */
   action?: 'assistant'

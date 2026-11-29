@@ -57,6 +57,8 @@ from pydantic import BaseModel, ConfigDict, Field, model_validator
 #  url       → an external address opened in a new tab — ``target`` is a URL template
 #              (``#LOGIN_USER#`` built-ins, ``#URL.NAME#`` = ``[app] external_urls``); http(s) or a path only.
 ItemType = Literal["screen", "query", "endpoint", "dashboard", "page", "job", "url"]
+#: the period presets a page may open on (the shared period picker's, as a dashboard's ``period.default``)
+PeriodPreset = Literal["all", "today", "yesterday", "last7", "last30", "thisMonth", "lastMonth", "thisQuarter", "thisYear", "lastYear", "last12"]
 
 
 class MenuItem(BaseModel):
@@ -109,6 +111,15 @@ class MenuItem(BaseModel):
         ),
         json_schema_extra={"x_group": "Advanced"},
     )
+    period: PeriodPreset | None = Field(
+        default=None,
+        title="Opens on",
+        description=(
+            "For a page with a period: the period it opens on for a user who has not picked one yet (a user's last pick "
+            "is kept and wins). Blank: the app's default period (Settings → App), else the page's own."
+        ),
+        json_schema_extra={"x_group": "Advanced"},
+    )
     roles: list[str] = Field(
         default_factory=list,
         description="Restrict to these roles. Leave empty to show whenever the user can run the target.",
@@ -131,8 +142,8 @@ class MenuItem(BaseModel):
     @model_validator(mode="after")
     def _check(self) -> MenuItem:
         if self.type is None:  # folder
-            if self.target is not None or self.connector is not None or self.params:
-                raise ValueError(f"menu item {self.id!r}: a folder (no `type`) cannot carry target/connector/params")
+            if self.target is not None or self.connector is not None or self.params or self.period:
+                raise ValueError(f"menu item {self.id!r}: a folder (no `type`) cannot carry target/connector/params/period")
         elif not self.target:  # leaf
             raise ValueError(f"menu item {self.id!r}: a {self.type!r} item needs a `target`")
         elif self.type == "dashboard" and self.connector is not None:
@@ -213,7 +224,7 @@ def build_menu_tree(
     *keep* is consulted for each **leaf** as ``keep(item, resolved_connector)`` (where the connector
     is ``item.connector`` or *app*); a folder survives iff ≥1 descendant does. When *keep* is ``None``
     nothing is pruned. Node dicts: ``id``, ``label``, ``icon`` (if set); a folder adds ``items``;
-    a leaf adds ``type``/``connector``/``target`` (and ``params`` when non-empty)."""
+    a leaf adds ``type``/``connector``/``target`` (and ``params`` / ``period`` when set)."""
     children: dict[str | None, list[MenuItem]] = {}
     for it in app_menu.items:
         children.setdefault(it.parent, []).append(it)
@@ -241,6 +252,8 @@ def build_menu_tree(
         d["target"] = it.target
         if it.params:
             d["params"] = it.params
+        if it.period:
+            d["period"] = it.period
         return d
 
     return [n for it in children.get(None, []) if (n := node(it)) is not None]

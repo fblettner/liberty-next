@@ -22,14 +22,17 @@ import { api, apiDownload, getCurrentPool } from '../../api/client'
 import { useAuth } from '../../auth/AuthContext'
 import { iconFor } from '../../components/SidebarMenu'
 import { colors, fontSize, fonts, radius, shadow } from '../../theme'
-import { callableRef } from '../../tabs/pageTabs'
 import { PageGrid } from './PageGrid'
 import { Diagram } from '../../common/Diagram'
 import { PageRecord } from './PageRecord'
 import { PageImport } from './PageImport'
 import { PageChart, PageKpi } from './PageChart'
 import { PagePivot } from './PagePivot'
-import { useTabTitle } from '../../tabs/tabTitles'
+import { usePagePeriod, type PagePeriodState } from './usePagePeriod'
+import { setTabTitle } from '../../tabs/tabTitles'
+import { TabIdContext } from '../../tabs/dirtyGuard'
+import { appPageOf, callableRef } from '../../tabs/pageTabs'
+import { useBranding } from '../../branding/BrandingContext'
 import { can } from '../../services/permissions'
 import { pageFacts, setPageContext } from '../../services/aiContext'
 
@@ -41,6 +44,20 @@ export const PAGE_SDK_VERSION = 12
 
 /** The values a page's link carries (``/app/<app>/<page>?doc=9012``), one per tab: what ``sdk.useParams`` reads. */
 export const PageParamsContext = createContext<Record<string, string>>({})
+
+/** Where a page is drawn (pages/AppPage/index.tsx): its tab's own page, or a page opened OVER another one in the same
+ *  tab (the in-place drill, as a screen's — the opener stays mounted behind it, its rows and filters kept). */
+export interface PageFrame {
+  /** this page is the one on screen: its tab is the active route and no drill covers it */
+  active: boolean
+  /** open an application's page over this one, in the same tab */
+  drill: (target: { app: string; page: string; params: Record<string, string> }) => void
+  /** close this page and show its opener again — null on the tab's own page */
+  back: (() => void) | null
+  /** the page's name in the crumbs of the pages drilled from it (its `useTitle`) */
+  setLabel: (label: string | null) => void
+}
+export const PageFrameContext = createContext<PageFrame | null>(null)
 
 export interface PageSdk {
   /** the contract's version (this file) */
@@ -112,13 +129,24 @@ export interface PageSdk {
    *  each value with its share of the level above, totals, Excel; the measure switched among the page's (PagePivot.tsx).
    *  Since version 12. */
   Pivot: typeof PagePivot
+  /** The page's period as the user left it (kept per user on the server), else its menu entry's "Opens on", else the
+   *  app's default period, else *own*: ``{ ready, preset, range, basis, set(preset, range), setBasis }`` — hand
+   *  ``preset`` / ``range`` / ``set`` to the DateRangeFilter and wait for ``ready`` before reading (usePagePeriod.ts).
+   *  Since version 12. */
+  usePeriod: (own?: string, basis?: string) => PagePeriodState
   /** The page names its tab (`useTitle('Invoice F-1')`): what it shows, rather than its menu entry or its link's values.
    *  Since version 12. */
   useTitle: (title: string | null | undefined) => void
+  /** hook: close this page when it was opened over another one (an in-place drill: `useOpen` with `inline`) and show
+   *  that one again, as it was left — null when the page is its tab's own. Since version 12. */
+  useBack: () => (() => void) | null
   /** hook: who is signed in */
   useUser: () => { username: string; is_superuser: boolean; permissions: string[] } | null
-  /** hook: a function that opens a route of the application in its tab ('/screen/<app>/<id>', '/explorer'…) */
-  useOpen: () => (path: string) => void
+  /** hook: a function that opens a route of the application in its tab ('/screen/<app>/<id>', '/explorer'…). An
+   *  application's page (`/app/<app>/<page>?…`) opens OVER this one in the same tab when `inline` says so, else when
+   *  the app's drill setting does (`[app] drill_inline`, as a screen's drill): this page stays as it is behind it, the
+   *  crumbs above lead back (inline since version 12). */
+  useOpen: () => (path: string, opts?: { inline?: boolean }) => void
   /** Give the user a FILE a route answers (a report as PDF, an export): `download('/api/reports/<scope>/<id>/run',
    *  'report.pdf', { format: 'pdf', params })` posts the body when there is one, else GETs; the file takes the name
    *  the server gives it, else the one passed. Rejects with the server's message. Since version 6. */
@@ -182,7 +210,26 @@ export function buildSdk(app: string, page: string): PageSdk {
     Chart: PageChart,
     Kpi: PageKpi,
     Pivot: PagePivot,
-    useTitle: useTabTitle,
+    usePeriod: (own?: string, basis?: string) => usePagePeriod(app, page, own, basis),
+    useTitle: (title) => {
+      // the tab's own page names its tab; a page drilled over another one leaves the tab to it — both name
+      // themselves in the crumbs of what is drilled from them
+      const frame = useContext(PageFrameContext)
+      const tabId = useContext(TabIdContext)
+      const own = !frame?.back
+      const setLabel = frame?.setLabel
+      React.useEffect(() => {
+        if (!own || !tabId) return
+        setTabTitle(tabId, title)
+        return () => setTabTitle(tabId, null)
+      }, [own, tabId, title])
+      React.useEffect(() => {
+        if (!setLabel) return
+        setLabel(title ?? null)
+        return () => setLabel(null)
+      }, [setLabel, title])
+    },
+    useBack: () => useContext(PageFrameContext)?.back ?? null,
     useUser: () => {
       const { user } = useAuth()
       return user ? { username: user.username, is_superuser: !!user.is_superuser, permissions: user.permissions ?? [] } : null
@@ -190,7 +237,13 @@ export function buildSdk(app: string, page: string): PageSdk {
     download: (path: string, name: string, body?: unknown) => apiDownload(path, name, body === undefined ? {} : { json: body }),
     useOpen: () => {
       const navigate = useNavigate()
-      return (path: string) => { void navigate(path) }
+      const frame = useContext(PageFrameContext)
+      const inlineDefault = useBranding().ui.drill_inline === true
+      return (path: string, opts?: { inline?: boolean }) => {
+        const target = appPageOf(path)
+        if (target && frame && (opts?.inline ?? inlineDefault)) frame.drill(target)
+        else void navigate(path)
+      }
     },
     useCan: () => {
       const { user } = useAuth()
@@ -198,8 +251,10 @@ export function buildSdk(app: string, page: string): PageSdk {
     },
     useAssistantContext: (title, facts) => {
       const { pathname } = useLocation()
-      // every open tab stays mounted: only the page on screen speaks, and it speaks again when the user comes back
-      const onScreen = pathname === `/app/${app}/${page}`
+      // every open tab stays mounted, and a drilled page covers its opener: only the page on screen speaks, and it
+      // speaks again when the user comes back
+      const frame = useContext(PageFrameContext)
+      const onScreen = frame ? frame.active : pathname === `/app/${app}/${page}`
       const said = JSON.stringify(pageFacts(facts))
       React.useEffect(() => {
         if (!onScreen) return

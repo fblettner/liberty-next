@@ -16,6 +16,13 @@ describe('serverFilters', () => {
     })
   })
 
+  it('sends "is empty" / "is not empty" as the operator alone, and counts them as filtering', () => {
+    expect(filterBinds({ a: { op: 'empty', val: '' }, b: { op: 'notEmpty', val: 'left over' }, c: { op: 'notEquals', val: '01' } }))
+      .toEqual({ a_op: 'empty', b_op: 'notEmpty', c: '01', c_op: 'notEquals' })
+    expect(isActiveFilter({ op: 'empty', val: '' })).toBe(true)
+    expect(isActiveFilter({ op: 'notEquals', val: '' })).toBe(false)
+  })
+
   it('a period with no bound filters nothing', () => {
     expect(filterBinds({ d: { op: 'period', val: '', to: '', preset: 'all' } })).toEqual({})
     expect(isActiveFilter({ op: 'period', val: '', to: '' })).toBe(false)

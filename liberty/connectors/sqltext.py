@@ -219,6 +219,17 @@ def _build_filter_predicate(
     column = ref or name
     col_ref = f"TRIM(lib_flt.{column})" if (text_format and trim_text) else f"lib_flt.{column}"
     b = bind or name
+    raw = f"lib_flt.{column}"
+    if op in ("empty", "notEmpty"):
+        # No value: whether the column holds one. A text of blanks is empty (JDE's CHAR(N) is blank-padded; TRIM of
+        # blanks is NULL on Oracle, '' elsewhere — both are tested); a JDE date of 0 is no date.
+        if text_format:
+            blank = f"(TRIM({raw}) IS NULL OR TRIM({raw}) = '')"
+        elif (fmt or "").lower() == "jdedate":
+            blank = f"({raw} IS NULL OR {raw} = 0)"
+        else:
+            blank = f"{raw} IS NULL"
+        return blank if op == "empty" else f"NOT {blank}"
     if op in ("gte", "lte", "lt"):
         # A range bound (a dashboard / filter-panel period on a date column): typed like the
         # column; a text date column (ISO strings) compares as text, which orders correctly.
@@ -234,7 +245,8 @@ def _build_filter_predicate(
         if op == "equals":
             return f"{col_ref} = {pv}"
         if op == "notEquals":
-            return f"{col_ref} <> {pv}"
+            # "different from" keeps the rows with no value: ``<>`` alone drops them (NULL compares to nothing)
+            return f"({col_ref} IS NULL OR {col_ref} <> {pv})"
         if dialect == "mssql":
             # SQL Server joins text with CONCAT, not ``||`` — the same three patterns, for it alone
             if op == "startsWith":
@@ -248,7 +260,9 @@ def _build_filter_predicate(
             return f"LOWER({col_ref}) LIKE LOWER('%' || {pv})"
         # default → "contains"
         return f"LOWER({col_ref}) LIKE LOWER('%' || {pv} || '%')"
-    # Non-text: equals-only. The bind is *Python-coerced* upstream (see
+    if op == "notEquals":
+        return f"({col_ref} IS NULL OR {col_ref} <> :{b})"
+    # Non-text: equals (and notEquals above). The bind is *Python-coerced* upstream (see
     # ``SQLConnector._apply_filter_wrap``) so asyncpg gets an actual int / float / date /
     # bool. No SQL CAST — letting the driver send the proper type code is what makes the
     # column's native btree index apply, *and* avoids asyncpg's strict-type rejection of

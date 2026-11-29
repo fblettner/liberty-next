@@ -30,7 +30,7 @@ import {
   Clock,
   Database,
   FileText,
-  Filter,
+  Filter, FilterX,
   LayoutDashboard,
   Compass,
   FileBarChart,
@@ -84,7 +84,7 @@ const ICONS: Record<string, LucideIcon> = {
   network: Network, package: Package, search: Search, settings: Settings,
   shield: Shield, table: Table, tag: Tag, trendingup: TrendingUp,
   user: User, usercheck: UserCheck, users: Users,
-  play: Play, upload: Upload, refreshcw: RefreshCw,
+  play: Play, upload: Upload, refreshcw: RefreshCw, filterx: FilterX,
   layoutdashboard: LayoutDashboard, compass: Compass, filebarchart: FileBarChart, code: Code2,
   rocket: Rocket, receipt: Receipt, wand: Wand2, gitcompare: GitCompare, sparkles: Sparkles, palette: Palette, history: History, book: BookOpen, shieldcheck: ShieldCheck, shieldalert: ShieldAlert, wrench: Wrench, workflow: Workflow,
 }

@@ -30,8 +30,10 @@ router = APIRouter(prefix="/api/views", tags=["views"])
 #   chat         — the assistant's conversations (key ``conversations``, one document each: the
 #                  title, the application, the messages as the user saw them);
 #   ai_note      — what the user asked the assistant to remember (key = the application, or
-#                  ``*``): added to the context of their questions (liberty/ai/routes.py).
-_KINDS = {"grid", "chart", "chat", "ai_note"}
+#                  ``*``): added to the context of their questions (liberty/ai/routes.py);
+#   page         — what an application's page keeps of the user's last visit (key ``<app>/<page>``, name
+#                  ``period``: the period last picked — sdk.usePeriod, frontend pages/AppPage/usePagePeriod.ts).
+_KINDS = {"grid", "chart", "chat", "ai_note", "page"}
 
 
 class ViewBody(BaseModel):

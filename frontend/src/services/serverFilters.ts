@@ -1,7 +1,8 @@
 // The data screen's advanced filters (no React): the value of each filter field, the binds a run
 // sends for them, which columns filter by a period, and the periods a screen opens on.
 //
-// A field is ``{op, val}`` — sent as ``<col>`` + ``<col>_op`` (the server's filter wrap) — or, on
+// A field is ``{op, val}`` — sent as ``<col>`` + ``<col>_op`` (the server's filter wrap; "is empty" / "is not
+// empty" as ``<col>_op`` alone) — or, on
 // a date column, a period ``{op: 'period', val: from, to, preset}`` sent as ``<col>_from`` /
 // ``<col>_to`` (the server bounds the column with ``>=`` / ``<=``, a date-only end on a date-time
 // column covering its whole day — the same binds a dashboard's period sends).
@@ -37,6 +38,8 @@ export function filterBinds(filters: Record<string, ServerFilter>): Record<strin
     if (f.op === 'period') {
       if (f.val) sent[`${name}_from`] = f.val
       if (f.to) sent[`${name}_to`] = f.to
+    } else if (f.op === 'empty' || f.op === 'notEmpty') {
+      sent[`${name}_op`] = f.op                       // whether the column holds a value: no value goes with it
     } else if (f.val !== '') {
       sent[name] = f.val
       sent[`${name}_op`] = f.op
@@ -55,8 +58,9 @@ export function seededFilter(c: Typed | undefined, value: string): ServerFilter 
   return { op: 'equals', val: value }
 }
 
-/** A field that filters (a period with either bound, or a value). */
-export const isActiveFilter = (f: ServerFilter | undefined): boolean => !!f && (f.val !== '' || !!f.to)
+/** A field that filters (a period with either bound, a value, or "is empty" / "is not empty"). */
+export const isActiveFilter = (f: ServerFilter | undefined): boolean =>
+  !!f && (f.val !== '' || !!f.to || f.op === 'empty' || f.op === 'notEmpty')
 
 /** The period each date filter opens on (its column's ``filter_period``), as of *today*. */
 export function defaultPeriods(cols: Column[], today: Date = new Date()): Record<string, ServerFilter> {

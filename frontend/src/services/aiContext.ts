@@ -61,7 +61,13 @@ export function filterLines(filters: Record<string, string> | undefined): string
   if (!filters) return []
   const out: string[] = []
   for (const [k, v] of Object.entries(filters)) {
-    if (k.endsWith('_op') || v === '') continue
+    if (k.endsWith('_op')) {
+      // "is empty" / "is not empty" come with no value
+      const col = k.slice(0, -3)
+      if ((v === 'empty' || v === 'notEmpty') && !filters[col]) out.push(`${col} ${v}`)
+      continue
+    }
+    if (v === '') continue
     const op = filters[`${k}_op`]
     out.push(`${k} ${op && op !== 'eq' ? op : '='} ${v}`)
   }

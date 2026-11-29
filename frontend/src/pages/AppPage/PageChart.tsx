@@ -78,7 +78,8 @@ export interface PageKpiProps {
   previous?: number | null
   /** words after the change ("vs the previous period") */
   previousLabel?: string
-  format?: ChartFormat
+  /** how the figure is written: number, integer, currency, percent, or a function (as sdk.Chart's) */
+  format?: ChartFormat | ((value: number) => string)
   currency?: string
   /** a rise is bad (a queue to correct, rejections) */
   lowerIsBetter?: boolean
@@ -97,13 +98,14 @@ export function PageKpi(props: PageKpiProps) {
   const ch = props.previous !== undefined ? change(props.value ?? 0, props.previous, props.lowerIsBetter) : null
   const arrow = ch ? (ch.direction === 'up' ? '▲' : ch.direction === 'down' ? '▼' : '=') : ''
   const cls = !ch || ch.good === null || props.neutral ? 'flat' : ch.good ? 'good' : 'bad'
+  const written = (v: number) => (typeof props.format === 'function' ? props.format(Number(v)) : formatValue(v, props.format ?? 'number', lang, props.currency ?? 'EUR'))
   return (
     <Tile type="button" $click={!!props.onClick} $tone={props.tone ? TONE[props.tone] ?? props.tone : undefined} onClick={props.onClick}>
       <div className="l">{props.label}</div>
-      <div className="v">{formatValue(props.value ?? 0, props.format ?? 'number', lang, props.currency ?? 'EUR')}</div>
+      <div className="v">{written(props.value ?? 0)}</div>
       {ch && (
         <div className="c"><span className={cls}>{arrow} {ch.ratio === null ? '' : formatValue(Math.abs(ch.ratio), 'percent', lang)}</span>
-          {props.previousLabel && <span>{props.previousLabel} {formatValue(props.previous ?? 0, props.format ?? 'number', lang, props.currency ?? 'EUR')}</span>}</div>
+          {props.previousLabel && <span>{props.previousLabel} {written(props.previous ?? 0)}</span>}</div>
       )}
       {props.hint && <div className="h">{props.hint}</div>}
     </Tile>

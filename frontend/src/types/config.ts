@@ -74,6 +74,7 @@ export interface MenuItem {
   connector?: string
   target?: string
   params?: Record<string, unknown>
+  period?: string
   roles?: string[]
 }
 

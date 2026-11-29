@@ -156,3 +156,15 @@ def test_url_leaf_type() -> None:
             MenuItem(id="jde", label="x", type="url", target=bad)
     tree = build_menu_tree(AppMenu(label="demo", items=[it]), app="nomajde", language=None, keep=lambda item, connector: True)
     assert tree[0]["type"] == "url" and tree[0]["target"].startswith("https://") and "connector" not in tree[0]
+
+
+def test_a_page_entry_says_the_period_it_opens_on() -> None:
+    # "Opens on": the page's period for a user who has not picked one yet (sdk.usePeriod); a folder carries none
+    menu = AppMenu(items=[MenuItem(id="ops", label="Operations", type="page", target="/app/nomaubl/operations", period="lastMonth"),
+                          MenuItem(id="inv", label="Invoices", type="page", target="/app/nomaubl/invoices")])
+    tree = build_menu_tree(menu, app="nomaubl")
+    assert tree[0]["period"] == "lastMonth" and "period" not in tree[1]
+    with pytest.raises(ValueError, match="period"):
+        MenuItem(id="f", label="Folder", period="last30")
+    with pytest.raises(ValueError):
+        MenuItem(id="p", label="Page", type="page", target="/app/x/y", period="someday")
