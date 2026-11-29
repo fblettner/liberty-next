@@ -1998,3 +1998,22 @@ def test_order_like_keeps_the_files_order_at_every_level() -> None:
     out = _order_like(new, old)
     assert list(out) == ["b", "a", "l", "c"] and list(out["a"]) == ["y", "x", "z"] and list(out["l"][0]) == ["q", "p"]
     assert out == new
+
+
+def test_app_parsed_shows_the_accounts_backend_of_the_environment(env, tmp_path, monkeypatch) -> None:
+    """A pip / pipx install: no app.toml, LIBERTY_AUTH_BACKEND=db. The App page shows `db` — the backend in force —
+    so saving it (the licence, say) writes `db`, not the default `toml` that sent everyone to an empty accounts file
+    at the next reload. No secret of the environment comes back to the browser."""
+    app, _conn_toml, _db_url = env
+    app_toml = tmp_path / "absent-app.toml"
+    monkeypatch.setenv("LIBERTY_APP_CONFIG", str(app_toml))
+    with TestClient(app) as client:
+        h = _h(client, "admin")
+        monkeypatch.setenv("LIBERTY_AUTH_BACKEND", "db")
+        monkeypatch.setenv("LIBERTY_JWT_SECRET", "env-jwt-secret-0123456789abcdef0123456789")
+        got = client.get("/admin/config/app/parsed", headers=h).json()
+        assert got["auth"]["backend"] == "db"
+        assert "jwt_secret" not in got["auth"]
+        r = client.put("/admin/config/app/parsed", json={"license": {"key": ""}, "auth": got["auth"]}, headers=h)
+        assert r.status_code == 200, r.text
+        assert 'backend = "db"' in app_toml.read_text(encoding="utf-8")

@@ -1,5 +1,30 @@
 # Liberty Next — Notes de version
 
+## 7.0.100 — 2026-11-29
+
+- **Lancer avec des paramètres : une application cochée est lancée seule.** Une tâche dont la valeur enregistrée
+  n'était pas parmi les choix (`apps_id = 1` sur une installation dont les applications sont 10 et 11) gardait cette
+  valeur cachée dans la sélection : cocher l'application 10 envoyait `[10, 1]`, et la tâche tournait pour 10, puis
+  échouait pour 1. Une valeur sans case n'est plus comptée ni envoyée dès qu'une case est cochée.
+- **Enregistrer Administrer → Application ne bascule plus les comptes sur le fichier.** Sur une installation dont le
+  stockage des comptes vient de l'environnement (`LIBERTY_AUTH_BACKEND=db`, pas de `[auth] backend` dans `app.toml` —
+  une installation pip / pipx), la page affichait la valeur par défaut `toml` ; l'enregistrer (la licence, par exemple)
+  écrivait `backend = "toml"` dans `app.toml`, qui l'emporte sur l'environnement : au rechargement suivant, tous les
+  comptes étaient lus dans un `auth.toml` vide et plus personne ne pouvait se connecter. La page affiche maintenant le
+  stockage en vigueur, celui de l'environnement compris, et un enregistrement le conserve.
+- **Plans de bascule : un nouveau planning.** Chaque section un titre avec son étendue en barre à crochets et le
+  nombre de ses tâches faites ; chaque tâche une barre — fait, la part en cours, le reste à faire (revue et échec dans
+  leur couleur) — avec sa durée et son responsable (ou son équipe) en initiales ; les liens vers ce qu'une tâche
+  attend en flèches à angle droit ; un jalon en losange avec son moment ; les jours en bandes sous un axe à l'heure du
+  navigateur ; *maintenant* en trait pointillé et la fin à tenir, ce qui la dépasse grisé ; une légende. *Mettre en
+  évidence le chemin critique* estompe le reste. Resserrer / Ajuster / Élargir changent l'échelle (mémorisée) ; une
+  barre ouvre sa tâche.
+- **`liberty-ops backup` / `upgrade` ne s'arrêtent plus sur une demande de mot de passe.** Sur une installation
+  PostgreSQL, la sauvegarde lançait `pg_dump` avec l'URL du pool par défaut, qui ne contient jamais le mot de passe
+  (conservé à part, chiffré) : `pg_dump` le demandait et la mise à jour attendait. La sauvegarde transmet maintenant
+  le mot de passe du pool (déchiffré avec la clé maître) et `pg_dump` ne demande plus rien — un mauvais mot de passe
+  fait échouer la sauvegarde avec son message.
+
 ## 7.0.99 — 2026-11-29
 
 - **Le framework seul s'ouvre sur son propre espace.** Sans application installée (une installation pip / pipx avant

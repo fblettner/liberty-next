@@ -15,9 +15,16 @@ export function isPicked(value: MultiValue, choice: string): boolean {
   return value === 'all' || value.includes(choice)
 }
 
-/** Tick / untick one choice. Unticking one while "All" is on keeps every other choice. */
+/** Tick / untick one choice. Unticking one while "All" is on keeps every other choice. A value that is not one of
+ *  the choices (a saved default no longer offered — an application id of another install) is dropped: it has no box,
+ *  so it would be sent without anyone seeing it. */
 export function toggleChoice(value: MultiValue, choice: string, all: string[]): MultiValue {
   const picked = value === 'all' ? [...all] : [...value]
   const next = picked.includes(choice) ? picked.filter((c) => c !== choice) : [...picked, choice]
-  return all.filter((c) => next.includes(c)).concat(next.filter((c) => !all.includes(c)))
+  return all.length ? all.filter((c) => next.includes(c)) : next
+}
+
+/** The picked values that are among the choices (what the boxes show). */
+export function shown(value: MultiValue, all: string[]): MultiValue {
+  return value === 'all' || !all.length ? value : value.filter((c) => all.includes(c))
 }

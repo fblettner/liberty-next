@@ -54,6 +54,9 @@ export function late(x: Task, now: string = new Date().toISOString()): boolean {
 /** When a task is to happen: its planned start in the window, else its due date. */
 export const when = (x: Task): string => x.timeline?.start_at ?? x.due ?? ''
 
+/** The codes a task waits for (its ``after``: separated by spaces, commas or semicolons — as the server reads it). */
+export const codesOf = (after: string | null | undefined): string[] => (after ?? '').split(/[\s,;]+/).filter(Boolean)
+
 /** A task's / section's / phase's text in the session's language — the other one when it has none. */
 export function say(fr: boolean) {
   return {

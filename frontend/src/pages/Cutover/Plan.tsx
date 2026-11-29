@@ -6,7 +6,7 @@ import { BarChart3, LayoutDashboard, Play, Table as TableIcon } from 'lucide-rea
 import { Banner, Button, Centered, DateTimePicker, SearchSelect, useModals, ViewCards } from '../../common'
 import { colors, fontSize, fonts } from '../../theme'
 import { fromPicker, local, plus, say, STATES, toPicker, type CutoverApi, type Task } from '../../services/cutover'
-import { Box, errorOf, Lab, Wrap } from './parts'
+import { errorOf, Lab, Wrap } from './parts'
 import Live from './Live'
 import Overview from './Overview'
 import Runs from './Runs'
@@ -77,7 +77,7 @@ export default function Plan({ api, fr, id, run, onBack }: { api: CutoverApi; fr
       <div data-co-tab={tab} style={{ flexShrink: 0 }}><ViewCards compact value={tab} onChange={pick} items={items} /></div>
       {tab === 'overview' && <Overview d={d} fr={fr} onTask={(x) => { setPicked(x); pick('tasks') }} />}
       {tab === 'tasks' && <Tasks api={api} d={d} fr={fr} people={people} picked={picked} setPicked={setPicked} reload={reload} />}
-      {tab === 'timeline' && <Box style={{ flex: 1 }}><div style={{ overflow: 'auto', padding: 8 }}><Timeline d={d} fr={fr} /></div></Box>}
+      {tab === 'timeline' && <Timeline d={d} fr={fr} onTask={(x) => { setPicked(x); pick('tasks') }} />}
       {tab === 'runs' && <Runs api={api} d={d} fr={fr} onOpen={setLive} onPlanChanged={() => reload(picked?.id)} />}
     </Wrap>
   )

@@ -4285,6 +4285,7 @@ const en = {
     save: 'Save', remove: 'Remove', close: 'Close', newTask: 'New task', pick: 'Pick a task to see and change it.', critical: 'critical path',
     confirmPlan: 'Delete the plan “{{name}}”, its {{n}} tasks and its runs?', confirmTask: 'Remove task {{code}}? The tasks that wait for it will wait for what it waited for.',
     cycle: 'These tasks wait for each other and are left out of the timeline: {{codes}}', noWindow: 'No task in the window yet.', endLine: 'must end', noT0: 'Set T0 to see the times.',
+    gantt: { criticalOnly: 'Highlight the critical path', fit: 'Fit', wider: 'Wider', narrower: 'Narrower', now: 'now', open: 'Open the task', waitsFor: 'waits for', dependency: 'Waits for', phase: 'Section', milestone: 'Milestone', toDo: 'Still to do' },
     run: {
       rehearsal: 'Start a rehearsal', golive: 'Start the go-live', kinds: { rehearsal: 'Rehearsal', golive: 'Go-live' }, states: { running: 'Running', done: 'Done', cancelled: 'Cancelled' },
       start: 'Start', name: 'Name', target: 'Environment', targetHint: 'e.g. PY920, PP — dress rehearsal', t0: 'Real T0 (blank: now)', none: 'No run yet: start a rehearsal on a lower environment.',

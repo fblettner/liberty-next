@@ -21,11 +21,13 @@ class FakeRunner:
     def __init__(self, responses: dict[tuple[str, ...], tuple[int, str]] | None = None) -> None:
         self.calls: list[list[str]] = []
         self.stdins: list[str | None] = []
+        self.envs: list[dict[str, str] | None] = []
         self.responses = responses or {}
 
     def __call__(self, cmd, *, check=False, capture=True, env=None, stdin=None):
         self.calls.append([str(c) for c in cmd])
         self.stdins.append(stdin)
+        self.envs.append(env)
         key_cmd = [Path(c).name if "/" in str(c) else str(c) for c in cmd]
         if key_cmd and key_cmd[0].startswith("python"):  # sys.executable may be python3.12
             key_cmd[0] = "python"
@@ -297,3 +299,24 @@ def test_ready_never_goes_through_the_shells_proxy(tmp_path, monkeypatch) -> Non
         assert ops_cli.ready(env) == (True, '{"status":"ok"}')
     finally:
         server.shutdown()
+
+
+def test_backup_hands_the_pools_password_to_pg_dump(env, monkeypatch) -> None:
+    """The default pool keeps its password apart from its url, encrypted: pg_dump gets it in PGPASSWORD and
+    never prompts (a backup run by liberty-ops upgrade waited on a Password: prompt)."""
+    from liberty.crypto import encrypt
+    (env.apps_dir / "connectors.toml").write_text(
+        '[pools.default]\nurl = "postgresql+asyncpg://liberty@db:5432/liberty"\n'
+        f'password = "{encrypt("pg-secret", "y" * 32)}"\n')
+    monkeypatch.setattr(ops_cli.shutil, "which", lambda name: "/usr/bin/" + name)
+    class Dumps(FakeRunner):
+        def __call__(self, cmd, **kw):
+            if cmd[0] == "pg_dump":
+                Path(cmd[cmd.index("--file") + 1]).write_bytes(b"dump")
+            return super().__call__(cmd, **kw)
+
+    env.runner = Dumps()
+    do_backup(env, env.apps_dir.parent / "bk", keep_days=None)
+    i = next(n for n, c in enumerate(env.runner.calls) if c[0] == "pg_dump")
+    assert "--no-password" in env.runner.calls[i] and env.runner.calls[i][-1] == "postgresql://liberty@db:5432/liberty"
+    assert env.runner.envs[i] == {"PGPASSWORD": "pg-secret"}

@@ -297,6 +297,18 @@ def default_pool_url(env: Env) -> str | None:
         return None
 
 
+def default_pool_password(env: Env) -> str:
+    """The default pool's password, decrypted (``ENC:`` with the master key) — '' when it has none."""
+    try:
+        from liberty.config import substitute_env
+        from liberty.crypto import decrypt, is_encrypted
+
+        pw = substitute_env(str(_effective_pools(env).get("default", {}).get("password", "") or ""))
+        return decrypt(pw, env.settings.crypto.master_key) if is_encrypted(pw) else pw
+    except Exception:  # noqa: BLE001
+        return ""
+
+
 # ── commands ──────────────────────────────────────────────────────────────────────────────
 def cmd_status(env: Env, args: argparse.Namespace) -> int:
     fw, apps = dist_version(FRAMEWORK_DIST), dist_version(APPS_DIST, env.apps_dir or env.config_dir)
@@ -533,7 +545,9 @@ def do_backup(env: Env, dest: Path, keep_days: int | None) -> Path:
     if url.startswith("postgresql") and shutil.which("pg_dump"):
         sync_url = url.replace("postgresql+asyncpg://", "postgresql://").replace("postgresql+psycopg://", "postgresql://")
         out = target / "default-pool.dump"
-        r = env.runner(["pg_dump", "--format=custom", "--file", str(out), sync_url])
+        # the password is the pool's (never in its url): handed over, and pg_dump never prompts for one
+        pw = default_pool_password(env)
+        r = env.runner(["pg_dump", "--no-password", "--format=custom", "--file", str(out), sync_url], env={"PGPASSWORD": pw} if pw else None)
         if r.returncode == 0:
             manifest["items"]["postgres"] = {"file": out.name, "bytes": out.stat().st_size}
             print(f"  {'postgres':<14} ← default pool (pg_dump custom)  ({out.stat().st_size // 1024} KB)")

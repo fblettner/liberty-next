@@ -6,9 +6,12 @@ import styled from '@emotion/styled'
 import { Minus, Plus } from 'lucide-react'
 import { colors, fontSize, fonts, radius } from '../theme'
 
+/** The flows' dotted background (a service's or a job's steps, the cutover timeline). */
+export const dotted = `background-image: radial-gradient(${colors.border} 1px, transparent 1px); background-size: 18px 18px;`
+
 const Frame = styled.div`
   position: relative; flex: 1 1 auto; min-height: 0; display: flex; border: 1px solid ${colors.border}; border-radius: ${radius.lg}; overflow: hidden;
-  background-image: radial-gradient(${colors.border} 1px, transparent 1px); background-size: 18px 18px;
+  ${dotted}
 `
 const Scroll = styled.div`flex: 1 1 auto; min-width: 0; overflow: auto; padding: 28px 24px 24px;`
 const Bar = styled.div`

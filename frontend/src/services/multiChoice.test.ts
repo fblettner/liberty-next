@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { isPicked, toggleChoice, toMulti } from './multiChoice'
+import { isPicked, shown, toggleChoice, toMulti } from './multiChoice'
 
 describe('multiChoice', () => {
   it('reads the shapes a form may hold', () => {
@@ -17,5 +17,11 @@ describe('multiChoice', () => {
     expect(toggleChoice('all', '2', all)).toEqual(['1', '3'])
     expect(isPicked('all', '2')).toBe(true)
     expect(isPicked(['1'], '2')).toBe(false)
+  })
+  it('drops a saved value that is not a choice: ticking 10 over a saved 1 sends 10 alone', () => {
+    const apps = ['10', '11']
+    expect(toggleChoice(toMulti(1), '10', apps)).toEqual(['10'])
+    expect(shown(toMulti(1), apps)).toEqual([])
+    expect(shown('all', apps)).toBe('all')
   })
 })

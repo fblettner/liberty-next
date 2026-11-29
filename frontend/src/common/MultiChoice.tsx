@@ -4,7 +4,7 @@ import styled from '@emotion/styled'
 import { useTranslation } from 'react-i18next'
 import { Checkbox } from './Checkbox'
 import { colors, fontSize } from '../theme'
-import { isPicked, toggleChoice, type MultiValue } from '../services/multiChoice'
+import { isPicked, shown, toggleChoice, type MultiValue } from '../services/multiChoice'
 
 const Wrap = styled.div`
   display: flex; flex-wrap: wrap; gap: 6px 16px; align-items: center; padding: 6px 0;
@@ -22,7 +22,8 @@ export function MultiChoice({ value, choices, onChange, disabled, emptyHint }: {
 }) {
   const { t } = useTranslation()
   const all = choices.map((c) => c.value)
-  const some = value !== 'all' && value.length > 0
+  const seen = shown(value, all)   // a saved value that is not a choice has no box: neither ticked nor counted
+  const some = seen !== 'all' && seen.length > 0
   return (
     <Wrap>
       <span className="all">
@@ -33,7 +34,7 @@ export function MultiChoice({ value, choices, onChange, disabled, emptyHint }: {
         <Checkbox key={c.value} label={c.label} checked={isPicked(value, c.value)} disabled={disabled}
           onChange={() => onChange(toggleChoice(value, c.value, all))} />
       ))}
-      {value !== 'all' && value.length === 0 && emptyHint && <span className="hint">{emptyHint}</span>}
+      {seen !== 'all' && seen.length === 0 && emptyHint && <span className="hint">{emptyHint}</span>}
     </Wrap>
   )
 }

@@ -22,6 +22,7 @@ from liberty.config import (
     NotifySettings,
     OIDCSettings,
     ReportsBrandingSettings,
+    from_environment,
     load_settings,
     resolve_app_config_path,
 )
@@ -122,7 +123,9 @@ async def get_app_parsed(request: Request, _: Superuser) -> dict[str, Any]:
         license_model = LicenseSettings.model_validate(raw.get("license") or {})
         oidc_model = OIDCSettings.model_validate(raw.get("oidc") or {})
         notify_model = NotifySettings.model_validate(raw.get("notify") or {})
-        auth_model = AuthSettings.model_validate(raw.get("auth") or {})
+        # the accounts backend in force: app.toml's, else the environment's (LIBERTY_AUTH_BACKEND) — shown as it runs,
+        # so a save never writes the default over it (the secrets it also fills are not in the safe keys)
+        auth_model = AuthSettings.model_validate(from_environment({"auth": raw.get("auth") or {}})["auth"])
         jobs_model = JobsSettings.model_validate(raw.get("jobs") or {})
         changesets_model = ChangeSetsSettings.model_validate(raw.get("changesets") or {})
     except ValidationError as exc:

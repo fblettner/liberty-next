@@ -4279,6 +4279,7 @@ const fr: Resources = {
     save: 'Enregistrer', remove: 'Retirer', close: 'Fermer', newTask: 'Nouvelle tâche', pick: 'Choisissez une tâche pour la voir et la modifier.', critical: 'chemin critique',
     confirmPlan: 'Supprimer le plan « {{name}} », ses {{n}} tâches et ses exécutions ?', confirmTask: 'Retirer la tâche {{code}} ? Les tâches qui l\'attendent attendront ce qu\'elle attendait.',
     cycle: 'Ces tâches s\'attendent l\'une l\'autre et sont hors du planning : {{codes}}', noWindow: 'Aucune tâche dans la fenêtre pour l\'instant.', endLine: 'doit finir', noT0: 'Renseignez T0 pour voir les heures.',
+    gantt: { criticalOnly: 'Mettre en évidence le chemin critique', fit: 'Ajuster', wider: 'Élargir', narrower: 'Resserrer', now: 'maintenant', open: 'Ouvrir la tâche', waitsFor: 'attend', dependency: 'Attend', phase: 'Section', milestone: 'Jalon', toDo: 'Reste à faire' },
     run: {
       rehearsal: 'Lancer une répétition', golive: 'Lancer la bascule', kinds: { rehearsal: 'Répétition', golive: 'Bascule' }, states: { running: 'En cours', done: 'Terminée', cancelled: 'Annulée' },
       start: 'Lancer', name: 'Nom', target: 'Environnement', targetHint: 'ex. PY920, PP — répétition générale', t0: 'T0 réel (vide : maintenant)', none: 'Aucune exécution : lancez une répétition sur un environnement inférieur.',

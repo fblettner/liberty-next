@@ -1,5 +1,27 @@
 # Liberty Next — Release notes
 
+## 7.0.100 — 2026-11-29
+
+- **Run with parameters: a ticked application runs alone.** A job whose saved value was not one of the choices
+  (`apps_id = 1` on an install whose applications are 10 and 11) kept that value hidden in the selection: ticking
+  application 10 sent `[10, 1]`, and the job ran for 10, then failed for 1. A value that has no box is no longer
+  counted nor sent once something is ticked.
+- **Saving Administer → App no longer switches the accounts to the file.** On an install whose accounts backend comes
+  from the environment (`LIBERTY_AUTH_BACKEND=db`, no `[auth] backend` in `app.toml` — a pip / pipx install), the App
+  page showed the default `toml`; saving it (the licence, say) wrote `backend = "toml"` into `app.toml`, which wins over
+  the environment: at the next reload every account was read from an empty `auth.toml` and nobody could sign in. The
+  page now shows the backend in force, the environment's included, and a save keeps it.
+- **Cutover plans: a new timeline.** Each section a heading with its span as a capped bar and how many of its tasks
+  are done; each task a bar — done, the part in progress, what is still to do (review and failed in their colour) —
+  with its duration and its owner (or team) as initials; the links to what a task waits for as right-angle arrows; a
+  milestone as a diamond with its moment; the days as bands under an axis in the browser's clock; *now* as a dashed
+  line and the end the plan must reach, what runs past it shaded; a legend. *Highlight the critical path* dims the
+  rest. Narrower / Fit / Wider change the scale (remembered); a bar opens its task.
+- **`liberty-ops backup` / `upgrade` no longer stop on a password prompt.** On a PostgreSQL install the backup ran
+  `pg_dump` with the default pool's url, which never holds the password (it is kept apart, encrypted): `pg_dump`
+  asked for it and the upgrade waited. The backup now hands the pool's password over (decrypted with the master key)
+  and `pg_dump` never prompts — a wrong password fails the backup with its message instead.
+
 ## 7.0.99 — 2026-11-29
 
 - **The framework alone opens on its own workspace.** With no application installed (a pip / pipx install before the
