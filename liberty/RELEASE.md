@@ -28,7 +28,7 @@
     rounded bars, light grid, round legend markers), colours named from the theme, values written in the reader's
     language, the legend in the page's order of the series, whole numbers on the axis of a count, a click handing back
     the row; the chart library is loaded only when a page draws one;
-  - `sdk.Kpi`: a figure with its change against the previous period, good or bad as the page says;
+  - `sdk.Kpi`: a figure with its change against the previous period, good or bad as the page says, or `neutral`;
   - `sdk.useTitle`: the page names its tab by what it shows (an invoice by its number) rather than by its link.
 
 ## 7.0.105 — 2026-11-29

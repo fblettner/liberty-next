@@ -82,6 +82,8 @@ export interface PageKpiProps {
   currency?: string
   /** a rise is bad (a queue to correct, rejections) */
   lowerIsBetter?: boolean
+  /** the change is neither good nor bad (VAT collected, a volume): shown in the muted colour */
+  neutral?: boolean
   /** a line under the figure */
   hint?: ReactNode
   /** a coloured edge (a theme colour name) */
@@ -94,7 +96,7 @@ export function PageKpi(props: PageKpiProps) {
   const lang = i18n.language || 'en'
   const ch = props.previous !== undefined ? change(props.value ?? 0, props.previous, props.lowerIsBetter) : null
   const arrow = ch ? (ch.direction === 'up' ? '▲' : ch.direction === 'down' ? '▼' : '=') : ''
-  const cls = !ch || ch.good === null ? 'flat' : ch.good ? 'good' : 'bad'
+  const cls = !ch || ch.good === null || props.neutral ? 'flat' : ch.good ? 'good' : 'bad'
   return (
     <Tile type="button" $click={!!props.onClick} $tone={props.tone ? TONE[props.tone] ?? props.tone : undefined} onClick={props.onClick}>
       <div className="l">{props.label}</div>

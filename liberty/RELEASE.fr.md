@@ -31,7 +31,7 @@
     d'après le thème, valeurs écrites dans la langue du lecteur, la légende dans l'ordre des séries de la page, des
     nombres entiers sur l'axe d'un comptage, un clic rendant la ligne ; la bibliothèque de graphiques n'est chargée
     que lorsqu'une page en dessine un ;
-  - `sdk.Kpi` : un chiffre avec son évolution sur la période précédente, bonne ou mauvaise selon la page ;
+  - `sdk.Kpi` : un chiffre avec son évolution sur la période précédente, bonne ou mauvaise selon la page, ou `neutral` ;
   - `sdk.useTitle` : la page nomme son onglet par ce qu'il montre (une facture par son numéro) plutôt que par son lien.
 
 ## 7.0.105 — 2026-11-29
