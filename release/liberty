@@ -533,6 +533,12 @@ cmd_upgrade() {
     env_set LIBERTY_ROLLBACK_FROM_TAG "$oldtag"
     ok "image kept as ${repo}:rollback-${stamp}"
     steps+=("keep-image=ok:${repo}:rollback-${stamp}")
+    # only this one is kept: a rollback goes back one upgrade (LIBERTY_ROLLBACK_TAG), the older images only filled the disk
+    local old dropped=0
+    for old in $(docker images "$repo" --format '{{.Tag}}' | grep '^rollback-' | grep -vx "rollback-${stamp}"); do
+      docker rmi "${repo}:${old}" >/dev/null 2>&1 && dropped=$((dropped + 1))
+    done
+    if [ "$dropped" -gt 0 ]; then ok "${dropped} older rollback image(s) removed"; fi
   else
     warn "no running container — nothing to keep for a rollback"
     steps+=("keep-image=skipped:no running container")

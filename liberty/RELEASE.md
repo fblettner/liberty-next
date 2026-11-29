@@ -1,5 +1,11 @@
 # Liberty Next — Release notes
 
+## 7.0.102 — unreleased
+
+- **`./liberty upgrade` keeps one rollback image.** Each upgrade tagged the image that ran before it
+  (`rollback-<stamp>`) and never removed the older ones: a server upgraded every week filled its disk with them, and
+  an upgrade then failed to pull. Only the newest stays — the one `./liberty rollback` goes back to.
+
 ## 7.0.101 — 2026-11-29
 
 - **A cloned job does not run with the original.** Its schedules stayed with the copy, and a schedule fires whether

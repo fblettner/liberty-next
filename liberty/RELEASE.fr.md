@@ -1,5 +1,12 @@
 # Liberty Next — Notes de version
 
+## 7.0.102 — non publiée
+
+- **`./liberty upgrade` garde une seule image de retour arrière.** Chaque mise à jour étiquetait l'image qui tournait
+  avant elle (`rollback-<stamp>`) sans jamais retirer les anciennes : un serveur mis à jour chaque semaine en
+  remplissait son disque, et une mise à jour ne pouvait plus télécharger. Seule la plus récente reste — celle vers
+  laquelle `./liberty rollback` revient.
+
 ## 7.0.101 — 2026-11-29
 
 - **Une tâche clonée ne tourne plus avec l'originale.** Ses planifications passaient à la copie, et une planification
