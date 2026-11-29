@@ -84,3 +84,26 @@ def test_install_levels_and_paths(tmp_path) -> None:
         apply_levels({"x": "LOUD"})
     settings.app.log_file = ""
     assert log_path(settings) is None and install(settings) is None
+
+
+def test_a_record_reaching_the_file_through_two_loggers_is_written_once(tmp_path) -> None:
+    """The file sits on the ``liberty`` and the root loggers; a ``liberty.*`` record that propagates (uvicorn started
+    directly, no ``propagate = False``) reaches it twice — one line, no "repeated" line."""
+    settings = SimpleNamespace(
+        app=SimpleNamespace(log_file=str(tmp_path / "liberty.log"), log_file_max_mb=1, log_file_backups=1, log_levels={}),
+        connectors=SimpleNamespace(config_path=str(tmp_path / "connectors.toml")),
+    )
+    lib = logging.getLogger("liberty")
+    was = lib.propagate
+    lib.propagate = True
+    h = install(settings)
+    try:
+        logging.getLogger("liberty.test.twice").warning("said once")
+        logging.getLogger("liberty.test.twice").warning("said once")      # a real repeat still counts
+        logging.getLogger("liberty.test.twice").warning("then another")
+    finally:
+        uninstall(h)
+        lib.propagate = was
+    lines = [json.loads(x)["msg"] if "msg" in json.loads(x) else json.loads(x).get("message") for x in (tmp_path / "liberty.log").read_text().splitlines()]
+    mine = [m for m in lines if m and ("said once" in m or "repeated" in m or "then another" in m)]
+    assert mine == ["said once", "(previous message repeated 1 times)", "then another"]

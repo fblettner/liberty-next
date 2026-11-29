@@ -39,6 +39,11 @@ class RepeatCollapser:
         self._count = 0
 
     def process(self, record: logging.LogRecord, emit: Callable[[logging.LogRecord], None]) -> None:
+        # The same record a second time: the handler sits on the ``liberty`` and the root loggers, and a
+        # ``liberty.*`` record propagates to both when nothing stops it (uvicorn started directly — start.sh, the
+        # image — where ``main.run`` never sets ``propagate = False``). Written once, not counted as a repeat.
+        if record is self._last:
+            return
         try:
             msg = record.getMessage()
         except Exception:  # noqa: BLE001 — a broken format still gets written as it is

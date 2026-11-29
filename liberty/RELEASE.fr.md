@@ -46,7 +46,13 @@
     place (`[app] drill_inline`, comme l'exploration d'un écran) ou quand l'appel dit `inline` : la page d'origine
     reste derrière telle qu'elle a été laissée (sa vue, ses filtres, ses lignes), le fil d'Ariane au-dessus y ramène —
     mode onglet unique compris ; `sdk.useBack` ferme une telle page depuis la page elle-même (après une suppression) ;
-  - `sdk.ui.FilterOp` : l'opérateur d'un champ de filtre, pour une page qui filtre par sa propre API.
+  - `sdk.ui.FilterOp` : l'opérateur d'un champ de filtre, pour une page qui filtre par sa propre API ;
+  - `sdk.Grid` `selection` : des lignes que l'utilisateur coche, une case par ligne et une dans l'en-tête pour toutes
+    les lignes que la recherche et les filtres laissent ; la page garde les clés choisies, donc une sélection survit à
+    un tri ou un filtre (common/selectColumn).
+- **Le journal du serveur écrit chaque ligne une fois.** Démarré par `start.sh` ou l'image (uvicorn directement),
+  chaque ligne `liberty.*` était écrite deux fois, la seconde en « (previous message repeated 1 times) » : le fichier
+  est sur le logger `liberty` et sur la racine, et l'enregistrement lui arrivait par les deux.
 - **Les filtres d'un écran : une liste de valeurs incluse ou exclue, tout champ vide ou non.** Le choix d'opérateur
   des champs texte se place aussi devant une liste (*inclure* / *exclure* / *est vide* / *n'est pas vide*), et un
   texte reçoit *est vide* / *n'est pas vide* ; ces deux-là n'ont pas de valeur (un texte de blancs compte comme vide,

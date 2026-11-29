@@ -10,6 +10,7 @@ import { Centered } from '../../common'
 import type { DataTableProps } from '../../common/DataTable'
 import type { FilterMeta } from '../../common/DataTableFilter'
 import { filterPropsFor } from '../TableView/resultColumns'
+import { selectColumn } from '../../common/selectColumn'
 import { colors, fonts } from '../../theme'
 
 // the grid is heavy (the table library, the export): loaded with the first page that draws one
@@ -58,6 +59,10 @@ export interface PageGridProps<R extends PageGridRow = PageGridRow> {
   /** what a row shows when it is opened: every row gets a chevron, and this is drawn under the row
    *  (its dependencies, a nested list…). Since version 3 of the contract. */
   detail?: (row: R) => ReactNode
+  /** rows the user ticks: a box per row and one in the heading (every row the search and filters leave). The page
+   *  holds the selected keys — `key` names a row, `selected` / `onChange` the keys, `selectable` which rows may be
+   *  ticked (default: all). Since version 12. */
+  selection?: { key: (row: R) => string; selected: ReadonlySet<string> | string[]; onChange: (keys: string[]) => void; selectable?: (row: R) => boolean }
 }
 
 // the grid fills the box the page gives it (a height, or a flex child with min-height: 0)
@@ -72,8 +77,8 @@ const Cell = styled.span<{ $mono?: boolean; $muted?: boolean; $right?: boolean }
   text-align: ${({ $right }) => ($right ? 'right' : 'inherit')};
 `
 
-export function PageGrid<R extends PageGridRow = PageGridRow>({ columns, rows, id, onRowClick, rowClassName, exportName, pageSize, toolbar, toolbarEnd, noExport, bare, detail }: PageGridProps<R>) {
-  const { i18n } = useTranslation()
+export function PageGrid<R extends PageGridRow = PageGridRow>({ columns, rows, id, onRowClick, rowClassName, exportName, pageSize, toolbar, toolbarEnd, noExport, bare, detail, selection }: PageGridProps<R>) {
+  const { i18n, t } = useTranslation()
   const nf = useMemo(() => new Intl.NumberFormat(i18n.language || 'en', { maximumFractionDigits: 2 }), [i18n.language])
   const defs = useMemo<ColumnDef<R, unknown>[]>(() => columns.map((c) => {
     const num = c.type === 'number'
@@ -95,12 +100,17 @@ export function PageGrid<R extends PageGridRow = PageGridRow>({ columns, rows, i
       },
     }
   }), [columns, nf])
+  const picked = useMemo(() => (selection ? new Set(selection.selected) : null), [selection])
+  const all = useMemo<ColumnDef<R, unknown>[]>(() => (selection && picked
+    ? [selectColumn<R>({ keyOf: selection.key, selected: picked, onChange: (n) => selection.onChange([...n]), selectable: selection.selectable,
+                         titles: { all: t('table.selectAll'), none: t('table.selectNone'), row: t('table.selectRow') } }), ...defs]
+    : defs), [selection, picked, defs, t])
   // another set of columns is another table: its sort, filters and grouping start again
   const shape = defs.map((d) => d.id).join('|')
   return (
     <Box>
       <Suspense fallback={<Centered />}>
-        <DataTable<R> key={shape} columns={defs} data={rows} tableId={id} onRowClick={onRowClick} rowClassName={rowClassName}
+        <DataTable<R> key={shape} columns={all} data={rows} tableId={id} onRowClick={onRowClick} rowClassName={rowClassName}
           exportFilename={exportName ?? 'export'} initialPageSize={pageSize} toolbar={toolbar} toolbarEnd={toolbarEnd} noExport={noExport} chromeless={bare} renderDetail={detail} />
       </Suspense>
     </Box>

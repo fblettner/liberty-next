@@ -43,7 +43,12 @@
     (`[app] drill_inline`, as a screen's drill) or when the call says `inline`: the opener stays as it was left behind
     it (its view, filters, rows), the crumbs above lead back — single-tab mode included; `sdk.useBack` closes such a
     page from the page itself (after a delete);
-  - `sdk.ui.FilterOp`: the operator of a filter field, for a page filtering through its own API.
+  - `sdk.ui.FilterOp`: the operator of a filter field, for a page filtering through its own API;
+  - `sdk.Grid` `selection`: rows the user ticks, a box per row and one in the heading for every row the search and
+    filters leave; the page holds the selected keys, so a selection outlives a sort or a filter (common/selectColumn).
+- **The server log writes each line once.** Started by `start.sh` or the image (uvicorn directly), every `liberty.*`
+  line was written twice, the second as "(previous message repeated 1 times)": the file sits on the `liberty` and
+  the root loggers and the record reached it through both.
 - **A screen's filters: a value list included or excluded, any field empty or not.** The operator picker the text
   fields had now stands before a list too (*include* / *exclude* / *is empty* / *is not empty*), and a text gets
   *is empty* / *is not empty*; these two need no value (a text of blanks counts as empty, a JD Edwards date of 0 as no
