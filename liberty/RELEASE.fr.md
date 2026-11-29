@@ -1,6 +1,6 @@
 # Liberty Next — Notes de version
 
-## 7.0.101 — non publiée
+## 7.0.101 — 2026-11-29
 
 - **Une tâche clonée ne tourne plus avec l'originale.** Ses planifications passaient à la copie, et une planification
   se déclenche que la tâche soit activée ou non : la copie tournait en même temps que la tâche d'origine. Un clone n'a

@@ -1,6 +1,6 @@
 # Liberty Next — Release notes
 
-## 7.0.101 — unreleased
+## 7.0.101 — 2026-11-29
 
 - **A cloned job does not run with the original.** Its schedules stayed with the copy, and a schedule fires whether
   the job is enabled or not: the copy ran at the same time as the job it came from. A clone now has no schedule.
