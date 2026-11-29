@@ -394,9 +394,11 @@ export default function JobsList() {
   const [scheduling, setScheduling] = useState<{ jobId: string; create?: boolean } | null>(null)      // the job whose schedule is being set (create: a new one)
   useEffect(() => { try { localStorage.setItem(FILTER_KEY, JSON.stringify({ q, status, app: appFilter, tag: tagFilter })) } catch { /* ignore */ } }, [q, status, appFilter, tagFilter])
   const { connectors: wsConnectors } = useWorkspace()
-  // The application a job belongs to: its first tag naming a connector (nomasx1, nomajde…), else
-  // the prefix of its id; framework jobs (no app) land in "Framework".
+  // The application a job belongs to: the first it names (its Applications field), else its first tag naming a
+  // connector (nomasx1, nomajde…), else the prefix of its id; framework jobs (no app) land in "Framework".
   const appOf = useCallback((j: JobSummary): string => {
+    const named = (j.applications ?? []).find((a) => a.trim())
+    if (named) return named
     const names = new Set((wsConnectors ?? []).map((c) => c.name))
     const tagged = j.tags.find((tg) => names.has(tg))
     if (tagged) return tagged

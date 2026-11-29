@@ -301,12 +301,14 @@ def test_list_jobs_returns_catalogue_with_operational_flags(env) -> None:
         assert r.status_code == 200
         body = r.json()
         ids = {j["id"]: j for j in body["jobs"]}
-        assert set(ids) == {"ping", "manual-only", "disabled", "echo-kwargs", "load-file", "pick-app", "per-app", "shared-params"}
+        assert set(_own(ids)) == {"ping", "manual-only", "disabled", "echo-kwargs", "load-file", "pick-app", "per-app", "shared-params"}
         # Only the enabled+scheduled job is registered with the scheduler
         assert ids["ping"]["registered_with_scheduler"] is True
         # a job's short name and its category; a job without a name is called by its id
         assert (ids["ping"]["label"], ids["ping"]["category"]) == ("Ping the database", "maintenance")
         assert (ids["manual-only"]["label"], ids["manual-only"]["category"]) == ("manual-only", None)
+        # the applications it names: the Jobs page lists it under the first (none: by its tags, its id)
+        assert ids["manual-only"]["applications"] == []
         french = {j["id"]: j for j in client.get("/admin/jobs", headers={**_h(client, "admin"), "X-Liberty-Lang": "fr"}).json()["jobs"]}
         assert french["ping"]["label"] == "Tester la base"
         assert ids["manual-only"]["registered_with_scheduler"] is False
@@ -446,7 +448,7 @@ def test_get_jobs_parsed_returns_catalogue(env) -> None:
         body = r.json()
         assert body["path"].endswith("jobs.toml")
         ids = {j["id"] for j in body["jobs"]}
-        assert ids == {"ping", "manual-only", "disabled", "echo-kwargs", "load-file", "pick-app", "per-app", "shared-params"}
+        assert set(_own(ids)) == {"ping", "manual-only", "disabled", "echo-kwargs", "load-file", "pick-app", "per-app", "shared-params"}
 
 
 def test_get_jobs_parsed_requires_superuser(env) -> None:
@@ -474,7 +476,7 @@ def test_put_jobs_parsed_round_trip(env) -> None:
         assert r.status_code == 200 and r.json()["saved"] is True
 
         back = client.get("/admin/config/jobs/parsed", headers=h).json()
-        assert [j["id"] for j in back["jobs"]] == ["added-via-put"]
+        assert _own(j["id"] for j in back["jobs"]) == ["added-via-put"]
         # The file on disk really changed
         assert "added-via-put" in jobs_toml.read_text()
 
@@ -603,8 +605,8 @@ def test_missed_status_and_check(env) -> None:
         body = client.get("/admin/jobs/missed", headers=h).json()
         assert body["policy"]["grace_minutes"] == 10 and body["last_check"] is None
         report = client.post("/admin/jobs/missed/check", headers=h).json()
-        assert report["missed"] == [] and report["triggers"] == 1
-        assert client.get("/admin/jobs/missed", headers=h).json()["last_check"]["triggers"] == 1
+        assert report["missed"] == [] and report["triggers"] == 2          # the file's ping and the built-in snapshot
+        assert client.get("/admin/jobs/missed", headers=h).json()["last_check"]["triggers"] == 2
         assert client.get("/admin/jobs/missed", headers=_h(client, "reader")).status_code == 403
 
 
@@ -1076,8 +1078,8 @@ def test_admin_reload_includes_nomaflow_state(env) -> None:
         assert "nomaflow" in body
         nf = body["nomaflow"]
         assert nf["enabled"] is True
-        assert set(nf["jobs"]) == {"ping", "manual-only", "disabled", "echo-kwargs", "load-file", "pick-app", "per-app", "shared-params"}
-        assert nf["scheduled_jobs"] == ["ping"]
+        assert set(_own(nf["jobs"])) == {"ping", "manual-only", "disabled", "echo-kwargs", "load-file", "pick-app", "per-app", "shared-params"}
+        assert _own(nf["scheduled_jobs"]) == ["ping"]
 
 
 def test_admin_reload_picks_up_new_job_into_scheduler(env, tmp_path) -> None:
@@ -1088,7 +1090,7 @@ def test_admin_reload_picks_up_new_job_into_scheduler(env, tmp_path) -> None:
         h = _h(client, "admin")
         # Initial state — only "ping" is scheduled
         before = client.post("/admin/reload", headers=h).json()
-        assert before["nomaflow"]["scheduled_jobs"] == ["ping"]
+        assert _own(before["nomaflow"]["scheduled_jobs"]) == ["ping"]
 
         # Append a new job to jobs.toml
         jobs_toml.write_text(jobs_toml.read_text() + textwrap.dedent("""
@@ -1105,7 +1107,7 @@ def test_admin_reload_picks_up_new_job_into_scheduler(env, tmp_path) -> None:
 
         after = client.post("/admin/reload", headers=h).json()
         scheduled = set(after["nomaflow"]["scheduled_jobs"])
-        assert scheduled == {"ping", "new-cron-job"}
+        assert set(_own(scheduled)) == {"ping", "new-cron-job"}
 
 
 def test_admin_reload_removes_dropped_jobs_from_scheduler(env, tmp_path) -> None:
@@ -1135,7 +1137,7 @@ def test_admin_reload_removes_dropped_jobs_from_scheduler(env, tmp_path) -> None
         """))
 
         after = client.post("/admin/reload", headers=h).json()
-        assert after["nomaflow"]["scheduled_jobs"] == []  # nothing scheduled now
+        assert _own(after["nomaflow"]["scheduled_jobs"]) == []  # nothing of the file scheduled now
         assert "ping" not in after["nomaflow"]["jobs"]
 
 
@@ -1552,3 +1554,11 @@ def test_saving_or_resuming_a_schedule_without_a_required_parameter_is_refused(e
         r = client.post("/admin/jobs/per-app/enabled", json={"enabled": True}, headers=h)
         assert r.status_code == 422 and "apps_id" in r.json()["detail"]
         assert client.post("/admin/jobs/per-app/enabled", json={"enabled": False}, headers=h).status_code == 200  # pausing is always allowed
+
+
+def _own(ids):
+    """The jobs of the test's own file: the framework's built-in jobs (on every installation) left out."""
+    from liberty.jobs.builtin import DATABASES_JOB_ID, USAGE_JOB_ID
+
+    builtin = {DATABASES_JOB_ID, USAGE_JOB_ID}
+    return [i for i in ids if i not in builtin]

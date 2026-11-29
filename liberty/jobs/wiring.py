@@ -122,6 +122,8 @@ def build_executors(
     "no executor registered" failure (suitable default for tests that don't
     touch call_job).
     """
+    from liberty.jobs.steps.interface_step import InterfaceStepExecutor
+
     out: dict[StepType, StepExecutor] = {
         StepType.SQL_QUERY: SqlQueryExecutor(connectors),
         StepType.SQL_COPY: SqlCopyExecutor(connectors),
@@ -130,6 +132,7 @@ def build_executors(
         StepType.HTTP: HttpStepExecutor(),
         StepType.FILE_LOAD: FileLoadExecutor(connectors, settings=settings),
         StepType.FILE_EXPORT: FileExportExecutor(connectors, settings=settings),
+        StepType.INTERFACE: InterfaceStepExecutor(connectors, settings=settings),
     }
     if state is not None:
         from liberty.jobs.steps.notify_step import NotifyStepExecutor

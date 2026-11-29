@@ -68,17 +68,18 @@ def lms(monkeypatch):
 
 
 def test_the_job_exists_only_where_there_is_something_to_report(tmp_path) -> None:
-    (job,) = builtin_jobs(_settings(tmp_path))
-    assert job.id == USAGE_JOB_ID and [(s.schedule, s.enabled) for s in job.schedules] == [("17 4 * * *", True)]
+    usage = lambda settings: [j for j in builtin_jobs(settings) if j.id == USAGE_JOB_ID]   # noqa: E731
+    (job,) = usage(_settings(tmp_path))
+    assert [(s.schedule, s.enabled) for s in job.schedules] == [("17 4 * * *", True)]
     assert job.steps[0].callable == "liberty.licensing.usage:send_usage_report"
-    assert builtin_jobs(_settings(tmp_path, key="", seed=False)) == []      # the open framework: no key, no report, no job
-    assert builtin_jobs(_settings(tmp_path, key="   ", seed=False)) == []
-    assert builtin_jobs(_settings(tmp_path, url="", seed=False)) == []      # the address blanked: nothing is sent
+    assert usage(_settings(tmp_path, key="", seed=False)) == []             # the open framework: no key, no report, no job
+    assert usage(_settings(tmp_path, key="   ", seed=False)) == []
+    assert usage(_settings(tmp_path, url="", seed=False)) == []             # the address blanked: nothing is sent
 
 
 def test_load_jobs_adds_a_built_in_unless_the_file_has_it(tmp_path) -> None:
     s = _settings(tmp_path)
-    builtins = builtin_jobs(s)
+    builtins = [j for j in builtin_jobs(s) if j.id == USAGE_JOB_ID]
     ids = [j.id for j in load_jobs(s.jobs.config_path, builtins=builtins).jobs()]
     assert ids[-1] == USAGE_JOB_ID and len(ids) == len(load_jobs(s.jobs.config_path).jobs()) + 1    # after the file's jobs
     # written into the file (paused, another hour): the file's version is the job
@@ -181,7 +182,7 @@ def test_the_editor_lists_the_built_in_job(tmp_path) -> None:
     app = create_app(_settings(tmp_path))
     with TestClient(app) as client:
         jobs = client.get("/admin/config/jobs/parsed", headers=_h(client, "admin")).json()["jobs"]
-        assert jobs[-1]["id"] == USAGE_JOB_ID
+        assert USAGE_JOB_ID in [j["id"] for j in jobs]
 
 
 def test_saving_the_editor_list_leaves_the_untouched_built_in_job_out_of_the_file(tmp_path) -> None:
@@ -193,7 +194,7 @@ def test_saving_the_editor_list_leaves_the_untouched_built_in_job_out_of_the_fil
         jobs = client.get("/admin/config/jobs/parsed", headers=h).json()["jobs"]
         assert client.put("/admin/config/jobs/parsed", headers=h, json={"jobs": jobs}).status_code == 200
         assert USAGE_JOB_ID not in path.read_text()                       # the framework's own definition stays the one used
-        jobs[-1]["timeout_seconds"] = 300                                  # changed: the installation's own copy
+        next(j for j in jobs if j["id"] == USAGE_JOB_ID)["timeout_seconds"] = 300   # changed: the installation's own copy
         assert client.put("/admin/config/jobs/parsed", headers=h, json={"jobs": jobs}).status_code == 200
         written = {j["id"]: j for j in tomllib.loads(path.read_text())["jobs"]}
         assert written[USAGE_JOB_ID]["timeout_seconds"] == 300

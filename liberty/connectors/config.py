@@ -751,6 +751,50 @@ class CrudSlot(BaseModel):
         return _validate_sql_field(v)
 
 
+#: the kinds of column a declared table may have — written in each database's own type by liberty.connectors.ddl
+COLUMN_TYPES = ("text", "integer", "bigint", "number", "date", "datetime", "boolean", "clob")
+
+
+class ColumnDef(BaseModel):
+    """One column of a table the application owns (:class:`TableStructure`)."""
+
+    model_config = ConfigDict(extra="forbid")
+
+    name: str = Field(min_length=1, description="The column's name in the database.")
+    type: Literal["text", "integer", "bigint", "number", "date", "datetime", "boolean", "clob"] = Field(
+        default="text", description="What the column holds: text (with a size), whole number, decimal number, date, moment, yes / no, long text.")
+    size: int | None = Field(default=None, ge=1, le=4000, description="text: the most characters it holds (255 when not said).")
+    precision: int | None = Field(default=None, ge=1, le=38, description="number: the digits in all (none: as the database allows).")
+    scale: int | None = Field(default=None, ge=0, le=38, description="number: the digits after the decimal point.")
+    nullable: bool = Field(default=True, description="Whether the column may be left empty (a key never is).")
+    key: bool = Field(default=False, description="Part of the table's primary key.")
+    default: str | None = Field(default=None, description="A fixed value written when a row gives none (text as it is, a number as digits).")
+    dd: str | None = Field(default=None, description="The dictionary item that names and formats it in the screens.")
+
+
+class IndexDef(BaseModel):
+    """An index of a table the application owns."""
+
+    model_config = ConfigDict(extra="forbid")
+
+    name: str = Field(min_length=1, description="The index's name in the database.")
+    columns: list[str] = Field(min_length=1, description="The columns it is made of, in order.")
+    unique: bool = Field(default=False, description="No two rows may have the same values.")
+
+
+class TableStructure(BaseModel):
+    """The structure of a table the application owns — declared here, created and kept up to date in the database by
+    the framework (:mod:`liberty.connectors.ddl`: a missing table, column or index is created, a text or a number
+    widened; nothing is ever dropped or narrowed by itself). A table without one (a JD Edwards table) is never touched."""
+
+    model_config = ConfigDict(extra="forbid")
+
+    table: str | None = Field(default=None, description="Its name in the database (empty: the table's own name).")
+    schema_: str | None = Field(default=None, alias="schema", description="The database schema it is in (empty: the connection's own).")
+    columns: list[ColumnDef] = Field(default_factory=list, description="Its columns, in order.")
+    indexes: list[IndexDef] = Field(default_factory=list, description="Its indexes.")
+
+
 class TableDef(BaseModel):
     """A first-class CRUD table — one operator-facing entity with its own metadata + up
     to four executable slots (``get`` / ``put`` / ``post`` / ``delete``).
@@ -799,6 +843,11 @@ class TableDef(BaseModel):
         default=None,
         json_schema_extra={"x_group": "Delete"},
         description="The DELETE slot. Synthesised name ``<name>_delete``.",
+    )
+    structure: TableStructure | None = Field(
+        default=None,
+        json_schema_extra={"x_group": "Structure"},
+        description="The table's columns and indexes when the application owns it: the framework creates and widens it.",
     )
 
     def slots(self) -> list[tuple[str, CrudSlot]]:

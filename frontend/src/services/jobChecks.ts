@@ -56,6 +56,7 @@ const REQUIRED: Record<string, string[]> = {
   report: ['report'],
   notify: ['recipients', 'subject'],
   file_export: ['connector', 'query'],
+  interface: ['interface'],
   file_load: ['target'],
 }
 

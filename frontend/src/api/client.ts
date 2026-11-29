@@ -220,8 +220,9 @@ export async function apiDownload(
 }
 
 /** POST *file* as multipart (form field *field*) and return the JSON answer; an ApiError when it fails. */
-export async function apiUpload<T>(path: string, file: File, field = "file"): Promise<T> {
+export async function apiUpload<T>(path: string, file: File, field = "file", fields: Record<string, string> = {}): Promise<T> {
   const form = new FormData();
+  for (const [k, v] of Object.entries(fields)) form.append(k, v);
   form.append(field, file);
   const res = await apiFetch(path, { method: "POST", body: form });
   if (!res.ok) throw await parseError(res);

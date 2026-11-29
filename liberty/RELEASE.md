@@ -1,5 +1,51 @@
 # Liberty Next — Release notes
 
+## 7.0.104 — 2026-11-29
+
+- **Databases, in Liberty Next → Operate.** The analysis of the PostgreSQL databases the pools point at — size and
+  growth, largest tables, autovacuum, connections, the jobs of the last days, and what a rule says of each — is a
+  page of the framework (`GET /admin/databases`, `liberty.databases`), on every installation; it was the nomaflow
+  application's "Liberty databases". Its daily snapshot is the framework's own job `liberty-databases-snapshot`; the
+  history already taken is kept (same table). A **Backup** button per database downloads a `pg_dump` of it (custom
+  format, `GET /admin/databases/{pool}/backup`), where the server has `pg_dump`; in the Docker image `./liberty backup`
+  stays the way. A **Drop** button drops a database from its server, its name typed to confirm, the sessions on it
+  ended (`POST /admin/databases/{pool}/drop`); its accounts and its pools are kept. Liberty's own databases — those of
+  the `default` pool and of the accounts, the job history, the notifications and the change packages — are never
+  offered, and the server refuses them.
+- **A new database from Settings → Pools.** *New database…* creates, on a PostgreSQL server reached through an
+  existing pool, the database, its owner account and, if asked, a read-only account (connect, read every table, the
+  tables to come included), then adds the pool to the draft with its password encrypted
+  (`POST /admin/config/pools/create-database`, `liberty.connectors.provision`). An existing account or database is
+  kept, its password set.
+- **A table declared in the configuration.** A table of a connector may carry its `structure` (columns: type, size,
+  key, required, default, dictionary item; indexes), edited in the table's new *Structure* stage: *Check* says what
+  the database lacks, *Apply* creates the table or adds what is missing — a column, a wider size, an optional column,
+  an index — and refuses, saying why, what would lose data (a narrower column, a type changed, a key changed); a column
+  the database has and the structure does not is kept. *Read from the database* fills the structure from a table that
+  exists. `liberty-admin migrate` (and so `liberty-ops upgrade`) applies the declared tables too. A file (xlsx / csv)
+  can be loaded into the table from the same stage: all its rows or none. A table an application owns — declared in
+  its models (`plugins/<app>/db`, nomasx1 / nomajde) — shows those columns there, read-only, with the application
+  named: its upgrade changes them (`GET /admin/config/tables/owned`, `liberty.app_schemas`).
+- **A long query can be stopped.** A data screen's read shows a *Stop* button while it runs; closing the tab or leaving
+  the page stops it too: the server now cancels the query in the database when the browser goes away (it ran on
+  before, until its end).
+- **Interfaces: a small ETL in Liberty Next → Build.** An interface reads a source — a table with its joins, the
+  columns and rows to take, or a query of one's own — from one pool, transforms each column by a rule or not at all
+  (trim, case, fixed value, default, columns joined, part of a text, replace, values mapped, JD Edwards date, implied
+  decimals, number or date from text) and writes it to a table of another pool: added, replacing its rows, merged on
+  keys — in one transaction, the table created from the mapping when it is missing — or dropped and created anew at
+  each run (never one of Liberty's own tables nor one an application's models declare). A table is picked by its schema —
+  the pool's own `#SCHEMA.<KEY>#` first, so a JD Edwards interface follows the environment as a query does — with what
+  a connector on the pool says of it; the source's columns are offered as soon as it is complete, and *Auto map* pairs
+  the columns of the same name. Each value is written as its column takes it (a number into a text column as its
+  text; a text kept as read, leading spaces included); a table created for a plain copy takes its column types from
+  the rows read. The studio draws it as a flow
+  (source → joins → transform → target), previews the transformed rows without writing, and runs it
+  (`interfaces.toml`, `[interfaces] config_path`; `/admin/config/interfaces/parsed`, `/admin/interfaces/preview|run`;
+  `liberty.etl.interfaces`). A nomaflow job runs interfaces on a schedule with the new step type **interface**.
+- **The Jobs page lists a job under the application it names.** Its *Applications* field now decides; the tags and
+  the id's prefix only when it names none (a job given an application after its creation stayed under Framework).
+
 ## 7.0.103 — 2026-11-29
 
 - **A table reloaded by a job is analysed at once (PostgreSQL).** `liberty.etl.copy_query_to_table` — the bulk copy

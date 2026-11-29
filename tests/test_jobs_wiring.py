@@ -82,6 +82,7 @@ def test_build_executors_covers_implemented_step_types(connectors) -> None:
         StepType.HTTP,
         StepType.FILE_LOAD,
         StepType.FILE_EXPORT,
+        StepType.INTERFACE,
     }
 
 
@@ -163,7 +164,7 @@ query = "q"
     try:
         assert isinstance(components, NomaflowComponents)
         assert components.scheduler.is_started
-        assert components.scheduler.scheduled_job_ids == ["scheduled-job"]
+        assert _own(components.scheduler.scheduled_job_ids) == ["scheduled-job"]
         assert "scheduled-job" in {j.id for j in components.registry.jobs()}
     finally:
         await shutdown_nomaflow(components)
@@ -193,7 +194,7 @@ query = "q"
     components = await build_nomaflow(settings, connectors)
     try:
         assert not components.scheduler.is_started
-        assert {j.id for j in components.registry.jobs()} == {"wouldnt-start"}
+        assert set(_own(j.id for j in components.registry.jobs())) == {"wouldnt-start"}
     finally:
         await shutdown_nomaflow(components)
 
@@ -231,7 +232,7 @@ query = "q"
 
     components = await build_nomaflow(_settings(jobs_toml), connectors)
     try:
-        assert set(components.scheduler.scheduled_job_ids) == {"keeps", "gets-dropped"}
+        assert set(_own(components.scheduler.scheduled_job_ids)) == {"keeps", "gets-dropped"}
 
         # Rewrite: drop "gets-dropped", add "added"
         jobs_toml.write_text("""
@@ -254,8 +255,8 @@ connector = "db"
 query = "q"
 """)
         new_registry = await hot_reload_registry(components, _settings(jobs_toml))
-        assert set(components.scheduler.scheduled_job_ids) == {"keeps", "added"}
-        assert {j.id for j in new_registry.jobs()} == {"keeps", "added"}
+        assert set(_own(components.scheduler.scheduled_job_ids)) == {"keeps", "added"}
+        assert set(_own(j.id for j in new_registry.jobs())) == {"keeps", "added"}
         # components.registry was swapped in place
         assert components.registry is new_registry
     finally:
@@ -369,3 +370,11 @@ async def test_runner_cancel_for_unknown_run_returns_false(connectors) -> None:
     runner = JobRunner(db, {})
     assert runner.cancel("never-existed") is False
     assert runner.active_run_ids == frozenset()
+
+
+def _own(ids):
+    """The jobs of the test's own file: the framework's built-in jobs (on every installation) left out."""
+    from liberty.jobs.builtin import DATABASES_JOB_ID, USAGE_JOB_ID
+
+    builtin = {DATABASES_JOB_ID, USAGE_JOB_ID}
+    return [i for i in ids if i not in builtin]

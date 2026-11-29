@@ -15,6 +15,7 @@ const editor = (C: Entry['C']): Entry => ({ C, reload: true })
 const PAGES: Record<LibertyPage, Entry> = {
   overview: { C: lazy(() => import('../Settings/LibertyOverview')) },
   studio: { C: lazy(() => import('../Settings/StudioHome')) },
+  interfaces: { C: lazy(() => import('./Interfaces')) },
   screens: editor(lazy(() => import('../Settings/ScreensBuilder'))),
   connectors: editor(lazy(() => import('../Settings/ConnectorsBuilder'))),
   dictionary: editor(lazy(() => import('../Settings/DictionaryBuilder'))),
@@ -22,6 +23,7 @@ const PAGES: Record<LibertyPage, Entry> = {
   actions: editor(lazy(() => import('../Settings/ActionsBuilder'))),
   tests: { C: lazy(() => import('../Settings/TestsBuilder')) },
   'test-results': { C: lazy(() => import('../Settings/TestResults')) },
+  databases: { C: lazy(() => import('./Databases')) },
   charts: editor(lazy(() => import('../Settings/ChartsBuilder'))),
   dashboards: editor(lazy(() => import('../Settings/DashboardsBuilder'))),
   explorer: editor(lazy(() => import('../Settings/ExplorerBuilder'))),

@@ -47,9 +47,9 @@ const TextArea = styled.textarea`
 `
 
 const STEP_TONE: Record<StepType, 'blue' | 'green' | 'orange' | 'purple' | 'neutral' | 'yellow'> = {
-  sql_copy: 'blue', sql_query: 'green', python: 'purple', ldap_sync: 'orange', http: 'neutral', call_job: 'yellow', file_load: 'green', report: 'purple', notify: 'blue', file_export: 'orange',
+  sql_copy: 'blue', sql_query: 'green', python: 'purple', ldap_sync: 'orange', http: 'neutral', call_job: 'yellow', file_load: 'green', report: 'purple', notify: 'blue', file_export: 'orange', interface: 'blue',
 }
-const STEP_TYPES: StepType[] = ['sql_copy', 'sql_query', 'python', 'ldap_sync', 'http', 'call_job', 'file_load', 'file_export', 'report', 'notify']
+const STEP_TYPES: StepType[] = ['interface', 'sql_copy', 'sql_query', 'python', 'ldap_sync', 'http', 'call_job', 'file_load', 'file_export', 'report', 'notify']
 
 /** A fresh blank step of *type* — the "+ Add" buttons append one of these. */
 function blankStep(type: StepType): StepConfig {
@@ -74,6 +74,8 @@ function blankStep(type: StepType): StepConfig {
       return { type, name: '', recipients: [], subject: '', attach: ['*'], channels: ['portal', 'email'] }
     case 'file_export':
       return { type, name: '', connector: '', query: '', format: 'xlsx' }
+    case 'interface':
+      return { type, name: '', interface: '' }
   }
 }
 
@@ -94,6 +96,7 @@ function stepSummary(s: StepConfig): string {
     case 'report': return `${String(f.report ?? '')} → ${String(f.format ?? 'xlsx')}${f.as_user ? ` as ${f.as_user}` : f.as_role ? ` as role ${f.as_role}` : ''}`
     case 'notify': return `${((f.recipients as string[] | undefined) ?? []).join(', ') || '?'} · ${String(f.subject ?? '')}`
     case 'file_export': return `${f.connector ?? '?'}.${f.query ?? '?'} → ${String(f.filename || f.query || '?')}.${String(f.format ?? 'xlsx')}`
+    case 'interface': return String(f.interface ?? '?')
     default: return ''
   }
 }
@@ -394,6 +397,27 @@ function HttpForm({ step, patch }: FormProps) {
   )
 }
 
+// ── interface: an interface of interfaces.toml (Liberty Next → Build → Interfaces) ───────────────
+function InterfaceForm({ step, patch }: FormProps) {
+  const { t } = useTranslation()
+  const [list, setList] = useState<SearchSelectOption[] | null>(null)
+  useEffect(() => {
+    api.get<{ interfaces: Record<string, { label?: string; source?: { pool?: string }; target?: { pool?: string; table?: string } }> }>('/admin/config/interfaces/parsed')
+      .then((r) => setList(Object.entries(r.interfaces).map(([id, x]) => ({ value: id, label: `${x.label || id} — ${x.source?.pool ?? '?'} → ${x.target?.pool ?? '?'}.${x.target?.table ?? '?'}`, mono: id }))))
+      .catch(() => setList([]))
+  }, [])
+  const value = String((step as Record<string, unknown>).interface ?? '')
+  return (
+    <Grid>
+      <Field $span={3}>
+        <FieldLabel>{t('nomaflow.steps.interface')}</FieldLabel>
+        <SearchSelect sort value={value} onChange={(v) => patch({ interface: v } as Partial<StepConfig>)} options={list ?? []} placeholder="—" />
+        <Hint>{t('nomaflow.steps.interfaceHint')}</Hint>
+      </Field>
+    </Grid>
+  )
+}
+
 // ── call_job: pick another job from the catalog ───────────────────────────────────
 //
 // Reuses the same module-level cache pattern as the PythonForm callable
@@ -567,6 +591,7 @@ function StepCard({ step, index, count, sqlConnectors, onPatch, turnedOff, onTur
           {step.type === 'ldap_sync' && <LdapSyncForm step={step} patch={onPatch} sqlConnectors={sqlConnectors} />}
           {step.type === 'http' && <HttpForm step={step} patch={onPatch} sqlConnectors={sqlConnectors} />}
           {step.type === 'call_job' && <CallJobForm step={step} patch={onPatch} sqlConnectors={sqlConnectors} />}
+          {step.type === 'interface' && <InterfaceForm step={step} patch={onPatch} sqlConnectors={sqlConnectors} />}
           {step.type === 'file_load' && <FileLoadForm step={step} patch={onPatch} sqlConnectors={sqlConnectors} />}
           {step.type === 'report' && <ReportForm step={step} patch={onPatch} sqlConnectors={sqlConnectors} />}
           {step.type === 'file_export' && <FileExportForm step={step} patch={onPatch} sqlConnectors={sqlConnectors} />}

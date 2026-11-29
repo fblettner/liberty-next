@@ -154,6 +154,7 @@ def _job_summary(
         "scheduled": bool(job.active_schedules()),
         "schedules": schedules,
         "tags": list(job.tags),
+        "applications": list(job.applications or []),     # the Jobs page lists the job under the first
         "label": job.label_for(language),
         "category": (job.category or "").strip() or None,
         "step_count": len(job.steps),

@@ -24,6 +24,8 @@ import {
   DIALECTS, DIALECT_LABELS, NOT_A_DATABASE, accountInUrl, accountShown, composeUrl, driversFor, kindOf, optionOf, plainPassword, poolFigures, targetField, urlParts, withDialect, withOption, type UrlParts,
 } from '../../services/poolUrl'
 import { FindUsagesModal, type FindUsagesTarget } from './FindUsagesModal'
+import NewDatabaseModal from './NewDatabaseModal'
+import { postgresPools } from '../../services/newDatabase'
 import StageStrip, { type StageView } from './StageStrip'
 import { colors, fontSize, fonts, radius } from '../../theme'
 import { BuilderShell as Shell } from '../../common/builderShell'
@@ -108,6 +110,7 @@ export default function PoolsBuilder() {
   const [stage, setStage] = useState<PoolStage>('database')
   const [tests, setTests] = useState<Record<string, TestResult | 'running'>>({})
   const [advanced, setAdvanced] = useState(false)
+  const [newDatabase, setNewDatabase] = useState(false)
 
   const load = () => {
     setError(null); setStatus(null)
@@ -384,6 +387,9 @@ export default function PoolsBuilder() {
         <Button $variant="ghost" $size="sm" onClick={addPool} disabled={busy}>
           <Plus size={13} /> {t('settings.pools.add')}
         </Button>
+        <Button $variant="ghost" $size="sm" onClick={() => setNewDatabase(true)} disabled={busy || !pools} data-new-database-open>
+          <Database size={13} /> {t('settings.pools.newDatabase.button')}
+        </Button>
         <Button $variant="ghost" $size="sm" onClick={discard} disabled={busy || !dirty}>
           <Undo2 size={13} /> {t('common.discard')}
         </Button>
@@ -391,6 +397,11 @@ export default function PoolsBuilder() {
           {busy ? <SpinnerRing size={13} thickness={2} /> : <Save size={13} />} {t('common.save')}
         </Button>
       </HeaderActions>
+      {newDatabase && pools && (
+        <NewDatabaseModal adminPools={postgresPools(JSON.parse(original || '{}'))} existing={Object.keys(pools)}
+          onCreated={({ name, pool }) => { setPools((p) => ({ ...(p ?? {}), [name]: pool })); setSel(name); setStatus(null) }}
+          onClose={() => setNewDatabase(false)} />
+      )}
       {status && <Banner $tone="ok">{status}</Banner>}
       {error && <Banner $tone="error">{error}</Banner>}
       <SaveProblems failure={failure} opener={problemOpener} />

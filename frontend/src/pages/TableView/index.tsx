@@ -6,7 +6,7 @@ import { lazy, Suspense, useCallback, useEffect, useMemo, useRef, useState } fro
 import styled from '@emotion/styled'
 import { useTranslation } from 'react-i18next'
 import { useLocation, useSearchParams } from 'react-router-dom'
-import { Table as TableIcon, Play, BarChart3, Network, LayoutList } from 'lucide-react'
+import { Table as TableIcon, Play, BarChart3, Network, LayoutList, Square } from 'lucide-react'
 import { api, ApiError, streamNDJSON } from '../../api/client'
 import type { Column, ConnectorMeta, QueryResult, SqlQueryMeta } from '../../types/connectors'
 import { PageLayout, Input, Field, Banner, Centered, Tag, Mono, Row, Stack, ParamInput, SpinnerRing, useModals } from '../../common'
@@ -264,6 +264,8 @@ export default function TableView({ connector, query, screenApp, screenId, embed
   // AbortController for the in-flight stream — cancelled when the user navigates away or
   // kicks off a new run. The fetch reader's `cancel()` releases the server-side cursor too.
   const streamAbortRef = useRef<AbortController | null>(null)
+  // a read the user stopped: the rows received so far stay, a line says it was stopped (the server cancels the query)
+  const [stopped, setStopped] = useState<number | null>(null)
 
   const run = useCallback(async () => {
     if (!meta) return
@@ -279,6 +281,7 @@ export default function TableView({ connector, query, screenApp, screenId, embed
     // side cursor + lets the next run's `meta` event swap columns cleanly.
     streamAbortRef.current?.abort()
     setBusy(true)
+    setStopped(null)
     setRunErr(null)
     setStreamCount(null)
     const sent: Record<string, string> = {}
@@ -532,11 +535,17 @@ export default function TableView({ connector, query, screenApp, screenId, embed
         ? t('table.runningRows', { count: streamCount })
         : t('common.running'))
     : t('common.run')
+  const stop = () => { setStopped(streamCount ?? 0); streamAbortRef.current?.abort() }
   const runBtn = (
-    <RunBtn onClick={run} disabled={busy}>
-      {busy ? <SpinnerRing size={13} thickness={2} /> : <Play size={13} />}
-      {runLabel}
-    </RunBtn>
+    <>
+      <RunBtn onClick={run} disabled={busy}>
+        {busy ? <SpinnerRing size={13} thickness={2} /> : <Play size={13} />}
+        {runLabel}
+      </RunBtn>
+      {busy && meta?.statement_type === 'SELECT' && (
+        <RunBtn onClick={stop} title={t('table.stopHint')} data-run-stop><Square size={12} /> {t('table.stop')}</RunBtn>
+      )}
+    </>
   )
   // The standalone control bar carries the param form; it also carries Run + Max-rows until the
   // first SELECT result lands — after that those two move into the grid's own toolbar (see below),
@@ -629,6 +638,7 @@ export default function TableView({ connector, query, screenApp, screenId, embed
         )}
 
         {runErr && <Banner $tone="error">{runErr}</Banner>}
+        {stopped != null && !busy && <Banner $tone="info" data-run-stopped>{t('table.stopped', { count: stopped })}</Banner>}
 
         {effectiveResult && effectiveResult.statement_type === 'SELECT' && (
           // The inner Stack is the one that wraps ResultMeta + ResultTable. It must also

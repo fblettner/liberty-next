@@ -1,5 +1,56 @@
 # Liberty Next — Notes de version
 
+## 7.0.104 — 2026-11-29
+
+- **Bases de données, dans Liberty Next → Exploiter.** L'analyse des bases PostgreSQL vers lesquelles pointent les
+  pools — taille et croissance, plus grosses tables, autovacuum, connexions, les tâches des derniers jours, et ce
+  qu'une règle dit de chacune — est une page du framework (`GET /admin/databases`, `liberty.databases`), sur chaque
+  installation ; c'était la page « Bases de Liberty » de l'application nomaflow. Son relevé quotidien est la tâche
+  propre au framework `liberty-databases-snapshot` ; l'historique déjà pris est conservé (même table). Un bouton
+  **Sauvegarder** par base en télécharge un `pg_dump` (format custom, `GET /admin/databases/{pool}/backup`), là où le
+  serveur dispose de `pg_dump` ; dans l'image Docker, `./liberty backup` reste le moyen. Un bouton **Supprimer**
+  supprime une base de son serveur, son nom tapé pour confirmer, les sessions ouvertes dessus terminées
+  (`POST /admin/databases/{pool}/drop`) ; ses comptes et ses pools sont conservés. Les bases propres à Liberty — celles
+  du pool `default` et des comptes, de l'historique des tâches, des notifications et des paquets de modifications — ne
+  sont jamais proposées, et le serveur les refuse.
+- **Une nouvelle base depuis Paramètres → Pools.** *Nouvelle base…* crée, sur un serveur PostgreSQL atteint par un pool
+  existant, la base, son compte propriétaire et, si demandé, un compte en lecture seule (connexion, lecture de toutes
+  les tables, celles à venir comprises), puis ajoute le pool au brouillon avec son mot de passe chiffré
+  (`POST /admin/config/pools/create-database`, `liberty.connectors.provision`). Un compte ou une base existants sont
+  conservés, leur mot de passe mis à jour.
+- **Une table déclarée dans la configuration.** Une table d'un connecteur peut porter sa `structure` (colonnes : type,
+  taille, clé, obligatoire, valeur par défaut, élément du dictionnaire ; index), éditée dans la nouvelle étape
+  *Structure* de la table : *Vérifier* dit ce qui manque à la base, *Appliquer* crée la table ou ajoute ce qui manque —
+  une colonne, une taille plus grande, une colonne rendue facultative, un index — et refuse, en disant pourquoi, ce qui
+  perdrait des données (une colonne réduite, un type changé, une clé changée) ; une colonne que la base a et que la
+  structure n'a pas est conservée. *Lire depuis la base* remplit la structure d'une table existante. `liberty-admin
+  migrate` (et donc `liberty-ops upgrade`) applique aussi les tables déclarées. Un fichier (xlsx / csv) peut être chargé
+  dans la table depuis la même étape : toutes ses lignes ou aucune. Une table qu'une application possède — déclarée
+  dans ses modèles (`plugins/<app>/db`, nomasx1 / nomajde) — y montre ces colonnes, en lecture seule, l'application
+  nommée : sa mise à jour les modifie (`GET /admin/config/tables/owned`, `liberty.app_schemas`).
+- **Une longue requête peut être arrêtée.** La lecture d'un écran de données affiche un bouton *Arrêter* pendant
+  qu'elle tourne ; fermer l'onglet ou quitter la page l'arrête aussi : le serveur annule désormais la requête dans la
+  base quand le navigateur s'en va (elle continuait jusqu'à sa fin).
+- **Interfaces : un petit ETL dans Liberty Next → Construire.** Une interface lit une source — une table et ses
+  jointures, les colonnes et lignes à prendre, ou une requête à soi — dans un pool, transforme chaque colonne par une
+  règle ou pas du tout (espaces, casse, valeur fixe, valeur par défaut, colonnes jointes, partie d'un texte,
+  remplacement, valeurs transposées, date JD Edwards, décimales implicites, nombre ou date lus d'un texte) et l'écrit
+  dans une table d'un autre pool : ajoutée, en remplaçant ses lignes, fusionnée sur des clés — en une transaction, la
+  table créée à partir de la correspondance si elle manque — ou supprimée et recréée à chaque exécution (jamais une
+  table propre à Liberty ni une table que déclarent les modèles d'une application). Une table se choisit par son schéma — ceux du pool
+  d'abord, `#SCHEMA.<CLÉ>#`, si bien qu'une interface JD Edwards suit l'environnement comme une requête — avec ce
+  qu'un connecteur du pool en dit ; les colonnes de la source sont proposées dès qu'elle est complète, et la
+  *Correspondance automatique* associe les colonnes de même nom. Chaque valeur est écrite comme sa colonne la prend
+  (un nombre dans une colonne texte sous forme de texte ; un texte gardé tel que lu, espaces de tête compris) ; une
+  table créée pour une simple copie prend ses types de colonnes des lignes lues. Le studio la dessine en flux (source → jointures →
+  transformation → cible), donne un aperçu des lignes transformées sans rien écrire, et l'exécute (`interfaces.toml`,
+  `[interfaces] config_path` ; `/admin/config/interfaces/parsed`, `/admin/interfaces/preview|run` ;
+  `liberty.etl.interfaces`). Une tâche nomaflow exécute des interfaces selon un planning avec le nouveau type d'étape
+  **interface**.
+- **La page des tâches range une tâche sous l'application qu'elle nomme.** Son champ *Applications* décide désormais ;
+  les étiquettes et le préfixe de l'id seulement quand elle n'en nomme aucune (une tâche à qui l'on donnait une
+  application après sa création restait sous Framework).
+
 ## 7.0.103 — 2026-11-29
 
 - **Une table rechargée par une tâche est analysée aussitôt (PostgreSQL).** `liberty.etl.copy_query_to_table` — la

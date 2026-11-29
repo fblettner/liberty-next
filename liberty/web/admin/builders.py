@@ -135,6 +135,39 @@ async def probe_pool_connection(body: PoolTestBody, request: Request, _: Superus
     return await try_pool(cfg, master_key=settings.crypto.master_key, oracle_thick=settings.app.oracle_thick)
 
 
+class CreateDatabaseBody(BaseModel):
+    admin_pool: str
+    database: str
+    owner: str
+    password: str
+    readonly: str | None = None
+    readonly_password: str | None = None
+
+
+@router.post("/config/pools/create-database", summary="Create a database")
+async def create_database(body: CreateDatabaseBody, request: Request, _: Superuser) -> dict[str, Any]:
+    """Create the account and the database it owns — and a read-only account when asked — on the PostgreSQL server
+    of *admin_pool* (:mod:`liberty.connectors.provision`). Returns ``{steps, pool}``: what was done, and the pool that
+    reaches the new database (its password already ``ENC:``), for the editor to add and save. Nothing is saved here."""
+    from liberty.connectors.provision import ProvisionError, create_postgres_database
+
+    settings = request.app.state.settings
+    registry = request.app.state.connectors
+    if body.admin_pool not in registry.pools.names():
+        raise HTTPException(status.HTTP_404_NOT_FOUND, detail=f"no pool {body.admin_pool!r}")
+    try:
+        done = await create_postgres_database(registry.pools.engine(body.admin_pool), database=body.database, owner=body.owner,
+                                              password=body.password, readonly=body.readonly or None,
+                                              readonly_password=body.readonly_password or None)
+    except ProvisionError as exc:
+        raise HTTPException(status.HTTP_422_UNPROCESSABLE_CONTENT, detail=str(exc)) from exc
+    except Exception as exc:  # noqa: BLE001 — the server's own words (a missing CREATEDB right, an unreachable host)
+        raise HTTPException(status.HTTP_422_UNPROCESSABLE_CONTENT, detail=str(getattr(exc, "orig", exc)).splitlines()[0][:400]) from exc
+    pool = _encrypt_secret_fields({"url": done["url"], "password": body.password, "dialect": "postgresql"}, _POOL_PASSWORD_FIELDS,
+                                  settings.crypto.master_key, context=f"pool {body.database}")
+    return {"steps": done["steps"], "pool": pool}
+
+
 # Password-shaped fields on each config kind that must be encrypted before they land on disk
 # (the UI fetches the ENC: value, edits whatever, sends back; the user typing a new plaintext
 # password is the case that matters). ``encrypt`` is idempotent so re-encrypting an already

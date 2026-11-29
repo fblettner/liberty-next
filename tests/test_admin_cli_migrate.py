@@ -195,3 +195,23 @@ def test_nothing_pending_still_runs_the_upgrade_as_a_repair(env, capsys) -> None
     app = out["apps"][0]
     assert rc == 0 and app["status"] == "up-to-date" and app["pending"] == []
     assert [c["fn"] for c in _calls(plugins)][-2:] == ["pending_revisions", "upgrade_schema"]
+
+
+def test_the_tables_the_connectors_declare_are_applied(tmp_path, capsys) -> None:
+    """migrate creates / completes the tables a connector declares (TableDef.structure); --dry-run lists them."""
+    db_url = f"sqlite+aiosqlite:///{tmp_path / 'app.db'}"
+    app_toml = tmp_path / "app.toml"
+    app_toml.write_text('[auth]\nbackend = "toml"\n' f'toml_path = "{tmp_path / "auth.toml"}"\n')
+    conn_toml = tmp_path / "connectors.toml"
+    conn_toml.write_text(
+        f'[pools.default]\nurl = "{db_url}"\n\n[connectors.myapp]\ntype = "sql"\npool = "default"\n\n'
+        '[[connectors.myapp.tables]]\nname = "items"\n[connectors.myapp.tables.structure]\n'
+        'columns = [{name = "id", type = "integer", key = true}, {name = "label", type = "text", size = 40}]\n')
+    base = ["--config-app", str(app_toml), "--config-connectors", str(conn_toml)]
+    (tmp_path / "plugins").mkdir()
+    rc, out = _run(base, tmp_path / "plugins", "--dry-run", capsys=capsys)
+    assert rc == 2 and out["tables"][0]["status"] == "pending" and out["tables"][0]["table"] == "items"
+    rc, out = _run(base, tmp_path / "plugins", capsys=capsys)
+    assert rc == 0 and out["tables"][0]["status"] == "applied"
+    rc, out = _run(base, tmp_path / "plugins", capsys=capsys)
+    assert rc == 0 and out["tables"][0]["status"] == "up-to-date"

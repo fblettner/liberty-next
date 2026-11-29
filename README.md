@@ -46,16 +46,17 @@ the query it runs.
 
 | | |
 |---|---|
-| **Connectors** | SQL on PostgreSQL and Oracle — and SQL Server, Db2 and IBM i (AS/400) through optional drivers — (named queries, tables with their read and write statements, sequences, audit mirrors), and HTTP APIs with five kinds of authentication. One connector can serve several environments. Secrets are encrypted at rest, never plain text. |
+| **Connectors** | SQL on PostgreSQL and Oracle — and SQL Server, Db2 and IBM i (AS/400) through optional drivers — (named queries, tables with their read and write statements, sequences, audit mirrors; a table declared with its columns is created and kept up to date, a file loaded into it), and HTTP APIs with five kinds of authentication. One connector can serve several environments. Secrets are encrypted at rest, never plain text. |
 | **Screens** | Grids that stream large results, record forms with tabs and nested tables, cascading filters, row and toolbar actions, bulk edit, Excel import and export, summary, tree and chart views, saved views, record locks. |
 | **Dictionary and menus** | One dictionary of data items — labels in every language, formats, lists of values, rules — shared by every screen. A menu per application, a start page per role. |
 | **Dashboards and Data Explorer** | KPIs, charts and tables with a period compared with the one before. Explore a model without SQL: rows, measures, filters, pivots, charts, drill to the detail, calculated fields, saved analyses, Excel and PDF. |
-| **Jobs** | Steps that run a query, copy a table between databases, load a spreadsheet, call an API, sync from LDAP, run Python, render a report and send it. Schedules, retries, alerts, missed-run detection, a history with logs and files. |
+| **Interfaces** | A small ETL drawn as a flow: a source table with its joins (or a query) read from one database, each column transformed by a rule or copied, written to a table of another — added, replaced, merged on keys, or created anew. Previewed before it runs; a job runs it on a schedule. |
+| **Jobs** | Steps that run a query, copy a table between databases, run an interface, load a spreadsheet, call an API, sync from LDAP, run Python, render a report and send it. Schedules, retries, alerts, missed-run detection, a history with logs and files. |
 | **Services and tests** | Chain queries, endpoints and conditions into a service, run it, expose it as an API endpoint. Write non-regression tests as a flow of calls, record a reference run, compare. |
 | **Notifications** | Rules on screen, job and action events, delivered to the inbox, by e-mail or through a connector. |
 | **AI assistant and MCP** | Anthropic-backed, in a drawer over every page: reads with the user's permissions and data scope, writes through a screen as a card you apply, follows the procedures your applications ship. The same tools over MCP for Claude Desktop, claude.ai and Claude Code. |
 | **Access** | Local users or OpenID Connect, roles with permissions, row-level data scope from user attributes, login throttling, password reset by mail. |
-| **Operations** | Version history with diff and restore, integrity checks, deployment packages, promotion to another instance, monitoring, server log, retention, health and readiness endpoints. |
+| **Operations** | The PostgreSQL databases at a glance (size, growth, autovacuum, connections; a new database with its accounts, a backup, a drop), version history with diff and restore, integrity checks, deployment packages, promotion to another instance, monitoring, server log, retention, health and readiness endpoints. |
 
 ## How an application is built
 
@@ -159,6 +160,7 @@ history and hot reload.
 | `notifications.toml` | Notification rules on screen, job and action events | Logic → Notifications |
 | `ai.toml` | What the applications ship for the assistant: starter questions, playbooks, tools | Logic → AI |
 | `theme.toml` / `reports.toml` | Branding; operator report templates | Administer → Theme · Insight → Report templates |
+| `interfaces.toml` | Interfaces: a source, its transformation, a target | Build → Interfaces |
 | `jobs.toml` | Jobs, schedules, presets, retention and missed-schedule policies | Operate → Jobs |
 | `auth.toml` | Local users and roles (or the database backend) | Administer → Access |
 

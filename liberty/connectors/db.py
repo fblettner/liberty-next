@@ -352,6 +352,12 @@ class PoolRegistry:
         """Inject a pre-built engine (used by tests against in-memory SQLite)."""
         self._engines[name] = engine
 
+    async def release(self, name: str) -> None:
+        """Close pool *name*'s connections (its engine is made anew at the next use) — before its database is dropped."""
+        engine = self._engines.pop(name, None)
+        if engine is not None:
+            await engine.dispose()
+
     async def dispose(self) -> None:
         """Dispose every materialised engine and mark the registry **closed**.
 

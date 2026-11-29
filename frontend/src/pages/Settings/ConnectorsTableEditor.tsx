@@ -12,12 +12,14 @@
 // "Open in Screens" link in this editor's header jumps to the matching screen.
 import { useState, type ReactNode } from 'react'
 import styled from '@emotion/styled'
-import { ArrowRightLeft, Copy, Edit3, ExternalLink, GitBranch, Plus, Shuffle, Trash2, Search, Tag } from 'lucide-react'
+import { ArrowRightLeft, Columns3, Copy, Edit3, ExternalLink, GitBranch, Plus, Shuffle, Trash2, Search, Tag } from 'lucide-react'
 import { useTranslation } from 'react-i18next'
 import { Button, Row, SchemaForm, SqlConnectorContext, SqlStatementContext, Stack, useModals, type JsonSchema } from '../../common'
 import { SubNav } from '../../common/SubNav'
 import { colors, fontSize, fonts } from '../../theme'
 import StageStrip, { type StageTone } from './StageStrip'
+import TableStructureEditor from './TableStructureEditor'
+import { useOwnedTables } from './ownedTables'
 import { tableSlots } from '../../services/connectorFigures'
 import {
   CRUD_KINDS,
@@ -36,7 +38,7 @@ const Empty = styled.div`color: ${colors.text.muted}; font-size: ${fontSize.sm};
 const Sub = styled.div`color: ${colors.text.muted}; font-size: ${fontSize.sm}; margin-bottom: 10px;`
 
 // ── tabs ──────────────────────────────────────────────────────────────────────
-type TabKey = 'general' | CrudKind
+type TabKey = 'general' | 'structure' | CrudKind
 
 const SLOT_ICON: Record<CrudKind, ReactNode> = {
   get: <Search size={15} />, put: <Edit3 size={15} />, post: <Plus size={15} />, delete: <Trash2 size={15} />,
@@ -101,6 +103,9 @@ export default function ConnectorsTableEditor({
   const { t } = useTranslation()
   const modals = useModals()
   const filledSlots = CRUD_KINDS.filter((c) => table[c])
+  const owned = useOwnedTables(connectorName)
+  const physical = ((table.structure as { table?: string | null } | undefined)?.table || table.name).toLowerCase()
+  const model = owned?.app ? owned.tables[physical] : undefined
   const [tab, setTab] = useState<TabKey>('general')
 
   const setSlot = (crud: CrudKind, slot: CrudSlotEntry | undefined) => {
@@ -210,6 +215,7 @@ export default function ConnectorsTableEditor({
         </>
       )
     }
+    if (tab === 'structure') return <TableStructureEditor table={table} connectorName={connectorName} onChange={onChange} />
     return renderSlot(TAB_TO_CRUD[tab]!)
   }
 
@@ -271,6 +277,10 @@ export default function ConnectorsTableEditor({
           { id: 'general', tone: 'blue', icon: <Tag size={15} />, title: t('settings.tables.tab.general'),
             what: (typeof table.label === 'string' && table.label) || table.name,
             more: typeof table.description === 'string' ? table.description : '' },
+          { id: 'structure', tone: 'blue', icon: <Columns3 size={15} />, title: t('settings.tables.tab.structure'),
+            what: table.structure ? t('settings.tables.stage.columns', { count: ((table.structure as { columns?: unknown[] }).columns ?? []).length })
+              : model ? t('settings.tables.stage.columns', { count: model.columns.length }) : t('settings.tables.stage.notOwned'),
+            more: table.structure ? t('settings.tables.stage.owned') : model ? t('settings.tables.stage.ownedBy', { app: owned?.app }) : '' },
           ...tableSlots(table).map((sl) => ({
             id: sl.crud, tone: (sl.crud === 'get' ? 'green' : 'purple') as StageTone, icon: SLOT_ICON[sl.crud], title: t(`settings.tables.tab.${sl.crud}`),
             what: !sl.set ? t('settings.tables.stage.notSet') : sl.blank ? t('settings.tables.stage.blank') : t('settings.tables.stage.set'),

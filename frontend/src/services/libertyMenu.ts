@@ -11,13 +11,13 @@ export const isLibertyApp = (app: string | null | undefined): boolean => app ===
 
 /** The pages served at `/liberty/<page>`, in menu order. */
 export const LIBERTY_PAGES = [
-  'overview', 'studio',
+  'overview', 'studio', 'interfaces',
   'connectors', 'dictionary',
   'screens', 'menus',
   'actions', 'tests', 'notifications', 'ai',
   'dashboards', 'charts', 'explorer', 'report-templates',
   'app', 'pools', 'access', 'theme',
-  'test-results',
+  'test-results', 'databases',
   'integrity', 'package', 'changes', 'versions',
   'reports', 'release-notes',
 ] as const
@@ -65,6 +65,8 @@ export function libertyMenu(t: T): AppMenuTree {
       { id: 'build', label: t('liberty.build'), icon: 'wrench', items: [
         // the Studio: an application as a whole, edited in place — and the assistant that starts a screen
         page('studio', t('studio.title'), 'workflow'),
+        // the small ETL: a source read, transformed, written to a target (a nomaflow job runs them on a schedule)
+        page('interfaces', t('interfaces.title'), 'layers'),
         { id: 'assistant', label: t('nav.assistant'), action: 'assistant', icon: 'wand' },
       ] },
       { id: 'data', label: t('liberty.data'), icon: 'database', items: [
@@ -100,6 +102,7 @@ export function libertyMenu(t: T): AppMenuTree {
       { id: 'operate', label: t('liberty.operate'), icon: 'activity', items: [
         page('test-results', t('testResults.title'), 'shieldcheck'),
         route('monitoring', t('nav.monitoring'), '/monitoring', 'activity'),
+        page('databases', t('databases.title'), 'database'),
         route('jobs', t('liberty.jobs'), '/nomaflow', 'clock'),
       ] },
       { id: 'deploy', label: t('liberty.deploy'), icon: 'rocket', items: [

@@ -50,6 +50,8 @@ class StepType(str, Enum):
     # A named read query → an xlsx / csv file in the run's work area (attached by ``notify``),
     # optionally copied to a folder.
     FILE_EXPORT = "file_export"
+    # An interface of interfaces.toml (liberty.etl.interfaces): a source read, transformed, written to a target.
+    INTERFACE = "interface"
 
 
 class CopyMode(str, Enum):
@@ -268,6 +270,8 @@ class Step(BaseModel):
     # preset such as ``lastMonth``) or ``window_from`` / ``window_to``; the file lands in the
     # run's work area as ``filename`` (default: the object's id).
     report: str | None = None
+    # interface: the id of the interface run (Liberty Next → Build → Interfaces)
+    interface: str | None = None
     app: str | None = None
     model: str | None = None
     format: Literal["xlsx", "pdf", "csv"] | None = None   # report: xlsx | pdf; file_export: xlsx | csv
@@ -324,6 +328,8 @@ class Step(BaseModel):
             self._require("url")
         elif self.type is StepType.CALL_JOB:
             self._require("target_job_id")
+        elif self.type is StepType.INTERFACE:
+            self._require("interface")
         elif self.type is StepType.REPORT:
             self._require("report")
             kind, _, rest = (self.report or "").partition(":")

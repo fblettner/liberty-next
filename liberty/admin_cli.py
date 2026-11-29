@@ -537,6 +537,35 @@ def _record_schema_upgrade(ctx: _Context, app: str, out: dict) -> None:
         print(f"warning: could not record the upgrade in history: {exc}", file=sys.stderr)
 
 
+async def _declared_tables(ctx: _Context, *, dry_run: bool) -> list[dict]:
+    """Every table a SQL connector declares a structure for, planned (``dry_run``) or applied on each of the connector's
+    databases: ``{connector, pool, table, status, statements, refused}`` — ``status`` applied | up-to-date | pending |
+    error. One table failing does not stop the others."""
+    from liberty.connectors import ddl
+    from liberty.connectors.sql import SQLConnector
+
+    out: list[dict] = []
+    for name in sorted(ctx.registry.names()):
+        try:
+            conn = ctx.registry.get(name)
+        except Exception:  # noqa: BLE001 — a connector that is not loaded (unlicensed) is not migrated
+            continue
+        if not isinstance(conn, SQLConnector):
+            continue
+        for td in [t for t in (getattr(conn.config, "tables", None) or []) if t.structure is not None]:
+            for pool in sorted(conn.allowed_pools):
+                row: dict = {"connector": name, "pool": pool, "table": ddl.table_name(td)}
+                try:
+                    engine = ctx.registry.pools.engine(pool)
+                    done = await (ddl.plan(engine, td) if dry_run else ddl.apply(engine, td))
+                    row.update(statements=done["statements"], refused=done["refused"],
+                               status=("pending" if dry_run else "applied") if done["statements"] else "up-to-date")
+                except Exception as exc:  # noqa: BLE001
+                    row.update(status="error", reason=f"{type(exc).__name__}: {str(exc).splitlines()[0][:300]}")
+                out.append(row)
+    return out
+
+
 async def _cmd_migrate(ctx: _Context, args: argparse.Namespace) -> int:
     """Apply (or, with ``--dry-run``, list) every app's pending schema migrations.
 
@@ -570,10 +599,13 @@ async def _cmd_migrate(ctx: _Context, args: argparse.Namespace) -> int:
             ))
         except Exception as exc:  # noqa: BLE001 — report per app, keep going
             results.append({"app": app, "status": "error", "reason": f"{type(exc).__name__}: {exc}"})
-    pending_total = sum(len(r.get("pending") or []) for r in results)
-    errors = [r for r in results if r["status"] == "error"]
+    # the tables the applications declare in their connectors (TableDef.structure): created / completed on each of the
+    # connector's databases — not when one application is named (a repair of its revisions)
+    tables = [] if wanted else await _declared_tables(ctx, dry_run=args.dry_run)
+    pending_total = sum(len(r.get("pending") or []) for r in results) + sum(1 for r in tables if r.get("statements") and args.dry_run)
+    errors = [r for r in results if r["status"] == "error"] + [r for r in tables if r["status"] == "error"]
     _print({
-        "plugins_dir": str(plugins_dir), "dry_run": args.dry_run, "apps": results,
+        "plugins_dir": str(plugins_dir), "dry_run": args.dry_run, "apps": results, "tables": tables,
         "pending_total": pending_total, "errors": len(errors),
     })
     if errors:

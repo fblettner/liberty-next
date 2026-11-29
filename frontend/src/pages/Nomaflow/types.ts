@@ -30,6 +30,8 @@ export interface JobSummary {
   /** Its schedules, each with its next fire. */
   schedules: ScheduleSummary[]
   tags: string[]
+  /** The applications it belongs to (`applications`): the Jobs page lists it under the first. */
+  applications?: string[]
   step_count: number
   registered_with_scheduler: boolean
   in_flight: boolean
@@ -85,7 +87,7 @@ export interface JobAlerts {
   recipients: string[]
 }
 
-export type StepType = 'sql_copy' | 'sql_query' | 'python' | 'ldap_sync' | 'http' | 'call_job' | 'file_load' | 'report' | 'notify' | 'file_export'
+export type StepType = 'sql_copy' | 'sql_query' | 'python' | 'ldap_sync' | 'http' | 'call_job' | 'file_load' | 'report' | 'notify' | 'file_export' | 'interface'
 
 /** One step. Typed loosely — the per-type forms (increment 4–5) narrow it; the
  *  list view only needs `type` + `name`. */

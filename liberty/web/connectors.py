@@ -17,9 +17,12 @@ and the caller's permission. (The OpenAPI docs at ``/docs`` describe all of this
 from __future__ import annotations
 
 import asyncio
+import contextlib
+
+import anyio
 import json
 import logging
-from typing import Annotated, Any, AsyncIterator, Callable
+from typing import Annotated, Any, AsyncIterator, Awaitable, Callable
 
 from fastapi import APIRouter, Depends, HTTPException, Request, status
 from fastapi.responses import StreamingResponse
@@ -670,6 +673,52 @@ def select_events(
     return conn, events
 
 
+#: how often a streamed query checks that the browser is still there
+DISCONNECT_POLL_S = 0.5
+
+
+async def _while_connected(agen: AsyncIterator[Any], disconnected: Callable[[], Awaitable[bool]] | None,
+                           what: str) -> AsyncIterator[Any]:
+    """*agen*'s items for as long as the browser is there. While the database works (no row yet: nothing is written,
+    so a closed connection goes unnoticed), whether the client left is checked every :data:`DISCONNECT_POLL_S`; when it
+    has — a Cancel, a closed tab, a new run — the pending database call is cancelled (asyncpg then asks PostgreSQL to
+    stop the statement) instead of running on for nobody."""
+    if disconnected is None:
+        async for item in agen:
+            yield item
+        return
+    it = agen.__aiter__()
+    nxt: asyncio.Future[Any] | None = None
+    try:
+        while True:
+            nxt = asyncio.ensure_future(it.__anext__())
+            while True:
+                done, _pending = await asyncio.wait({nxt}, timeout=DISCONNECT_POLL_S)
+                if done:
+                    break
+                if await disconnected():
+                    _log.info("query %s cancelled: the client left", what)
+                    return
+            try:
+                item = nxt.result()
+            except StopAsyncIteration:
+                return
+            nxt = None
+            yield item
+    finally:
+        # every way out — the client gone, the response cancelled by the server, an error — stops the database call
+        # still running: cancelled, asyncpg asks PostgreSQL to stop the statement
+        # shielded: the server cancels the response inside an anyio cancel scope, which cancels every await at once —
+        # the database call would be left half-cancelled and the statement run on. Given a few seconds to stop.
+        with anyio.CancelScope(shield=True):
+            if nxt is not None and not nxt.done():
+                nxt.cancel()
+                with contextlib.suppress(BaseException):
+                    await asyncio.wait({nxt}, timeout=5)
+            with contextlib.suppress(BaseException):
+                await it.aclose()       # type: ignore[attr-defined]
+
+
 def _stream_sql_ndjson(
     connectors: ConnectorRegistry, connector: str, query: str, params: dict[str, Any], *,
     language: str | None = None, max_rows: int | None = None, user: str | None = None,
@@ -678,6 +727,7 @@ def _stream_sql_ndjson(
     pool: str | None = None,
     verbose_errors: bool = False,
     scope: DataScope | None = None,
+    disconnected: Callable[[], Awaitable[bool]] | None = None,
 ) -> StreamingResponse:
     """Stream *query*'s rows as NDJSON (``application/x-ndjson``). Same per-screen prep as
     :func:`_run_sql` — column hints, ``screen_max_rows``, dictionary scope — except writes are
@@ -707,7 +757,7 @@ def _stream_sql_ndjson(
         Wraps the connector's async generator with an exception handler so a mid-stream
         failure becomes a terminal ``error`` event instead of a hung connection."""
         try:
-            async for ev in events():
+            async for ev in _while_connected(events(), disconnected, f"{connector}.{query}"):
                 # The three concrete event types render to plain dicts; ``json.dumps`` with
                 # ``default=str`` handles dates / datetimes / Decimals the same way the
                 # non-streaming response does (FastAPI uses jsonable_encoder which falls back
@@ -917,7 +967,8 @@ async def sql_query_get(
                   "screens": screens, "chunk_size": chunk_size, "screen_hint": (sapp, sid) if (sid and sapp) else None,
                   "pool": _request_pool(request)}
         if stream:
-            return _stream_sql_ndjson(connectors, connector, query, qp, verbose_errors=principal.is_superuser, **kwargs)
+            return _stream_sql_ndjson(connectors, connector, query, qp, verbose_errors=principal.is_superuser,
+                                      disconnected=request.is_disconnected, **kwargs)
         return await _api_rows_result(connectors, connector, query, qp, **kwargs)
     require_permission(principal, f"sql:{connector}:{query}")
     # GET must not mutate — only SELECTs are allowed here; everything else uses POST.
@@ -957,7 +1008,7 @@ async def sql_query_get(
         return _stream_sql_ndjson(
             connectors, connector, query, qp,
             language=request_language(request), max_rows=limit, user=principal.username,
-            scope=principal.data_scope,
+            scope=principal.data_scope, disconnected=request.is_disconnected,
             verbose_errors=principal.is_superuser,
             screens=screens, chunk_size=chunk_size, screen_hint=screen_hint,
             pool=_request_pool(request),
@@ -1191,7 +1242,7 @@ async def sql_query_post(
         return _stream_sql_ndjson(
             connectors, connector, query, params,
             language=request_language(request), max_rows=limit, user=principal.username,
-            scope=principal.data_scope,
+            scope=principal.data_scope, disconnected=request.is_disconnected,
             verbose_errors=principal.is_superuser,
             screens=screens, chunk_size=chunk_size,
             pool=_request_pool(request),
