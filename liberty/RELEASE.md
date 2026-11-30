@@ -2,6 +2,7 @@
 
 ## 7.0.106 — unreleased
 
+- **A `pause` icon** among those a menu or an application's page can name (`sdk.icon('pause')`).
 - **Fixed: saving a pool that is written with `${VAR}` references.** An environment saved by its address alone (its
   pool kept as the file holds it) was refused when the pool wrote a boolean as a reference (`verify_ssl =
   "${X_VERIFY_SSL:-true}"`: not a boolean until resolved) — the pool is now checked with its references resolved; and

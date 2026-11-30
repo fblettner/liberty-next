@@ -2,6 +2,7 @@
 
 ## 7.0.106 — non publiée
 
+- **Une icône `pause`** parmi celles qu'un menu ou la page d'une application peut nommer (`sdk.icon('pause')`).
 - **Corrigé : l'enregistrement d'un pool écrit avec des références `${VAR}`.** Un environnement enregistré par sa seule
   adresse (son pool gardé tel que le fichier le tient) était refusé quand le pool écrivait un booléen en référence
   (`verify_ssl = "${X_VERIFY_SSL:-true}"` : pas un booléen tant qu'il n'est pas résolu) — le pool est maintenant
