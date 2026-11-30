@@ -117,6 +117,8 @@
   comme avant son adresse et ses secrets. Retirer détache (et supprime les pools au choix). Une page peut l'ouvrir sur
   un nouvel environnement, prérempli (`prefill`), ou montrer ce formulaire seul dans son propre panneau (`formOnly`,
   `onSaved`) — nomahub attache un environnement du hub sur place.
+- **`sdk.ui.TickCards`** : des cartes à cocher à plusieurs (les sections d'un rapport, les parties d'un export) — une case
+  sur chacune, combien sont cochées, Tout / Aucune ; les cartes de `PickCards`, leur description sur plusieurs lignes.
 - **Une grille dans le détail d'une ligne garde l'espacement de ses cellules** (le `padding: 0` de la ligne de détail
   atteignait toutes les cellules dedans : un `sdk.Grid` d'une page d'application dans le `detail` d'une autre grille
   avait ses colonnes collées).

@@ -415,6 +415,8 @@ const en = {
     any: '(any)',
     add: 'Add',
     all: 'All',
+    noneOf: 'None',
+    tickedOf: '{{n}} of {{total}} ticked',
   },
   password: {
     forgotLink: 'Forgot password?',
