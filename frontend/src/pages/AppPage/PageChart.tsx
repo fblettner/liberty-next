@@ -85,6 +85,10 @@ export interface PageKpiProps {
   lowerIsBetter?: boolean
   /** the change is neither good nor bad (VAT collected, a volume): shown in the muted colour */
   neutral?: boolean
+  /** how the change is written: ``'points'`` for a rate (80 % → 90 % is "+10 pts", not "+12.5 %") */
+  changeIn?: 'points'
+  /** what is written in place of the formatted value (a net shown without its sign: the change still follows *value*) */
+  shown?: ReactNode
   /** a line under the figure */
   hint?: ReactNode
   /** a coloured edge (a theme colour name) */
@@ -93,7 +97,7 @@ export interface PageKpiProps {
 }
 
 export function PageKpi(props: PageKpiProps) {
-  const { i18n } = useTranslation()
+  const { t, i18n } = useTranslation()
   const lang = i18n.language || 'en'
   const ch = props.previous !== undefined ? change(props.value ?? 0, props.previous, props.lowerIsBetter) : null
   const arrow = ch ? (ch.direction === 'up' ? '▲' : ch.direction === 'down' ? '▼' : '=') : ''
@@ -102,9 +106,11 @@ export function PageKpi(props: PageKpiProps) {
   return (
     <Tile type="button" $click={!!props.onClick} $tone={props.tone ? TONE[props.tone] ?? props.tone : undefined} onClick={props.onClick}>
       <div className="l">{props.label}</div>
-      <div className="v">{written(props.value ?? 0)}</div>
+      <div className="v">{props.shown ?? written(props.value ?? 0)}</div>
       {ch && (
-        <div className="c"><span className={cls}>{arrow} {ch.ratio === null ? '' : formatValue(Math.abs(ch.ratio), 'percent', lang)}</span>
+        <div className="c"><span className={cls}>{arrow} {props.changeIn === 'points'
+          ? `${formatValue(Math.abs(Number(props.value ?? 0) - Number(props.previous ?? 0)) * 100, 'number', lang)} ${t('common.points')}`
+          : ch.ratio === null ? '' : formatValue(Math.abs(ch.ratio), 'percent', lang)}</span>
           {props.previousLabel && <span>{props.previousLabel} {written(props.previous ?? 0)}</span>}</div>
       )}
       {props.hint && <div className="h">{props.hint}</div>}

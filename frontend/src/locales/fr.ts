@@ -417,6 +417,7 @@ const fr: Resources = {
     any: '(indifférent)',
     add: 'Ajouter',
     all: 'Tout',
+    points: 'pts',
     noneOf: 'Aucune',
     tickedOf: '{{n}} sur {{total}} cochée(s)',
   },

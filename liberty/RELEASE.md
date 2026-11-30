@@ -2,6 +2,9 @@
 
 ## 7.0.106 — unreleased
 
+- **App pages: a figure's change in points, and a value written its own way** — `sdk.Kpi` takes `changeIn="points"` (a
+  rate going from 80 % to 90 % reads "10 pts", not "12.5 %") and `shown` (what is written in place of the formatted
+  value: a net shown without its sign, its change still computed on the signed figure).
 - **An application on an API alone can let its users pick the environment.** An API connector with a server per
   environment (its `pool` and `targets`) now says its environments, and the picker under the application list offers
   them like a SQL connector's pools; the calls follow the pick (`X-Liberty-Pool`), as they already did.

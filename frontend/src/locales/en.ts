@@ -415,6 +415,7 @@ const en = {
     any: '(any)',
     add: 'Add',
     all: 'All',
+    points: 'pts',
     noneOf: 'None',
     tickedOf: '{{n}} of {{total}} ticked',
   },

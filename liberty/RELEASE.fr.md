@@ -2,6 +2,9 @@
 
 ## 7.0.106 — non publiée
 
+- **Pages d'application : l'évolution d'un chiffre en points, et une valeur écrite à sa façon** — `sdk.Kpi` prend
+  `changeIn="points"` (un taux passant de 80 % à 90 % se lit « 10 pts », pas « 12,5 % ») et `shown` (ce qui est écrit à
+  la place de la valeur formatée : un solde affiché sans son signe, son évolution restant calculée sur le chiffre signé).
 - **Une application sur une seule API peut laisser ses utilisateurs choisir l'environnement.** Un connecteur API avec
   un serveur par environnement (son `pool` et ses `targets`) dit désormais ses environnements, et le sélecteur sous
   la liste des applications les propose comme les pools d'un connecteur SQL ; les appels suivent le choix
