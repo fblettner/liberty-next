@@ -199,3 +199,30 @@ async def test_an_endpoint_that_declares_it_receives_the_readers_language() -> N
     await _read(conn, "labels")
     await _read(conn, "plain", language="fr")
     assert sent == [{"lang": "fr"}, {"lang": "en"}, {"lang": ""}]
+
+
+@pytest.mark.asyncio
+async def test_a_jobs_parameter_takes_its_choices_from_an_endpoint_that_answers_rows() -> None:
+    """``choices_from = "query:<api connector>/<endpoint>:<value>:<label>"``: an application whose data is an API offers
+    its job parameters the same way one on SQL does — never from a writable endpoint."""
+    from liberty.jobs.choices import query_choices
+
+    cfg = ApiConnectorConfig(type="api", base_url="https://ubl.test", endpoints=[
+        EndpointDef(name="jobs", path="/jobs", rows_field="rows"),
+        EndpointDef(name="change", path="/jobs", method="POST", rows_field="rows", writable=True)])
+
+    def handler(request: httpx.Request) -> httpx.Response:
+        return httpx.Response(200, json={"rows": [{"id": "retention", "name": "Retention"}, {"id": "usage", "name": "usage"}, {"name": "no id"}]})
+
+    conn = APIConnector("ubl", cfg, client=httpx.AsyncClient(transport=httpx.MockTransport(handler)))
+
+    class Registry:
+        def get(self, name: str) -> APIConnector:
+            if name != "ubl":
+                raise KeyError(name)
+            return conn
+
+    assert await query_choices(Registry(), "ubl/jobs:ID:NAME") == [{"value": "retention", "label": "Retention (retention)"}, {"value": "usage", "label": "usage"}]
+    assert await query_choices(Registry(), "ubl/change:id:name") == []           # a writable endpoint is never read for a list
+    assert await query_choices(Registry(), "ubl/unknown:id:name") == []
+    await conn.aclose()

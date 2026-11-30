@@ -2,6 +2,7 @@
 
 ## 7.0.106 — unreleased
 
+- **A job's parameter takes its choices from an API endpoint too**: `choices_from = "query:<connector>/<query>:<value>:<label>"` now reads an API connector's endpoint that answers rows as it reads a SQL query (never a writable one) — an application whose data is an API offers its job parameters the same way.
 - **A `pause` icon** among those a menu or an application's page can name (`sdk.icon('pause')`).
 - **Fixed: saving a pool that is written with `${VAR}` references.** An environment saved by its address alone (its
   pool kept as the file holds it) was refused when the pool wrote a boolean as a reference (`verify_ssl =

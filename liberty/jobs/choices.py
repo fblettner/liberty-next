@@ -16,24 +16,39 @@ from liberty.jobs.schema import UserParam
 _log = logging.getLogger(__name__)
 
 
+async def _rows(connectors: Any, connector: str, query: str) -> list[dict[str, Any]]:
+    """The rows of a read query, or of an API connector's endpoint that answers rows (never a writable one)."""
+    from liberty.connectors.api_rows import answer_rows, api_connector, rows_endpoint
+
+    api = api_connector(connectors, connector)
+    if api is not None:
+        endpoint = rows_endpoint(api, query)
+        if endpoint is None or endpoint.writable:
+            return []
+        result = await api.call(query, {})
+        return answer_rows(endpoint, result.json) if result.success else []
+    conn = connectors.sql(connector)
+    if conn.get_query(query).writable:
+        return []
+    return list((await conn.execute(query, {})).rows)
+
+
 async def query_choices(connectors: Any, spec: str) -> list[dict[str, str]]:
     """``<connector>/<query>:<value column>:<label column>`` → ``[{value, label}]`` (columns
-    matched without case); [] when the query is missing, writable or fails (logged)."""
+    matched without case) — the query of a SQL connector, or an API connector's endpoint that answers rows; []
+    when it is missing, writable or fails (logged)."""
     target, _, cols = spec.partition(":")
     connector, _, query = target.partition("/")
     value_col, _, label_col = cols.partition(":")
     if not (connector and query and value_col) or connectors is None:
         return []
     try:
-        conn = connectors.sql(connector)
-        if conn.get_query(query).writable:
-            return []
-        res = await conn.execute(query, {})
+        rows = await _rows(connectors, connector, query)
     except Exception as exc:  # noqa: BLE001 — a choice list never breaks the page
         _log.warning("nomaflow job choices %s: %s", spec, exc)
         return []
     out: list[dict[str, str]] = []
-    for row in res.rows:
+    for row in rows:
         low = {str(k).lower(): v for k, v in row.items()}
         v = low.get(value_col.lower())
         if v is None:

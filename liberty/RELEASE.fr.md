@@ -2,6 +2,7 @@
 
 ## 7.0.106 — non publiée
 
+- **Le paramètre d'une tâche prend aussi ses choix d'un point d'accès d'API** : `choices_from = "query:<connecteur>/<requête>:<valeur>:<libellé>"` lit maintenant un point d'accès d'un connecteur API qui répond des lignes comme il lit une requête SQL (jamais un point d'accès en écriture) — une application dont les données sont une API propose les paramètres de ses tâches de la même façon.
 - **Une icône `pause`** parmi celles qu'un menu ou la page d'une application peut nommer (`sdk.icon('pause')`).
 - **Corrigé : l'enregistrement d'un pool écrit avec des références `${VAR}`.** Un environnement enregistré par sa seule
   adresse (son pool gardé tel que le fichier le tient) était refusé quand le pool écrivait un booléen en référence
