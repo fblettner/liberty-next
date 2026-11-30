@@ -7,7 +7,7 @@ import { createPortal } from 'react-dom'
 import { useTranslation } from 'react-i18next'
 import type { ColumnDef } from '@tanstack/react-table'
 import { BookOpen, Search } from 'lucide-react'
-import { Banner, Button, Centered, Tag, type Tone } from '../../common'
+import { Banner, Button, Centered, Facts, Tag, type Tone } from '../../common'
 import { DataTable } from '../../common/DataTable'
 import { Overlay, Modal, ModalHeader, ModalBody, ModalFooter } from '../../common/Modal'
 import styled from '@emotion/styled'
@@ -16,7 +16,7 @@ import { ApiError, resolveApiPath } from '../../api/client'
 import { apiGroups, filterRoutes, getApiReference } from '../../services/devref'
 import type { ApiReference, ApiRoute } from '../../types/devref'
 import { Doc } from './Doc'
-import { Body, Facts, Head, Label, Main, Mono, Side, SideCat, SideItem, SideList, SideSearch } from './styled'
+import { Body, Head, Label, Main, Mono, Side, SideCat, SideItem, SideList, SideSearch } from './styled'
 
 const METHOD_TONE: Record<string, Tone> = { GET: 'green', POST: 'blue', PUT: 'orange', PATCH: 'yellow', DELETE: 'red' }
 const ACCESS_TONE: Record<string, Tone> = { public: 'green', 'signed-in': 'neutral', superuser: 'red', permission: 'blue', role: 'purple' }
@@ -113,7 +113,7 @@ function RouteDetail({ r, onClose }: { r: ApiRoute; onClose: () => void }) {
         <ModalBody style={{ overflowY: 'auto', fontSize: fontSize.sm }}>
           <div style={{ color: colors.text.primary, marginBottom: 6 }}>{r.summary}</div>
           {r.description && <div style={{ marginBottom: 12 }}><Doc text={r.description} /></div>}
-          <Facts>
+          <Facts labelWidth="110px">
             <span className="k">{t('developer.colAccess')}</span><span className="v"><AccessTag r={r} /></span>
             <span className="k">{t('developer.colGroup')}</span><span className="v">{r.category} · {r.group}{r.tag ? ` (${r.tag})` : ''}</span>
             <span className="k">{t('developer.handler')}</span><span className="v mono" style={{ color: colors.blue.main }}>{r.file}:{r.line}</span>

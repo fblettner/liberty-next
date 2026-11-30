@@ -46,6 +46,26 @@
   - `sdk.ui.FilterOp`: the operator of a filter field, for a page filtering through its own API;
   - `sdk.Grid` `selection`: rows the user ticks, a box per row and one in the heading for every row the search and
     filters leave; the page holds the selected keys, so a selection outlives a sort or a filter (common/selectColumn).
+- **An API endpoint may wait longer, and take a file as its body.** An endpoint's own `timeout` replaces the
+  connector's for its calls (a server that answers when its work is done: a processing run of minutes). A body that is
+  one placeholder whose value is bytes (a file a plugin hands over) is sent as it is, raw — a server taking the file
+  itself as its body (`application/octet-stream`).
+- **A menu entry may open an application's page on one of its parts.** A page entry's `params` become its route's
+  values (`/app/<app>/<page>?view=jobs`, read with `sdk.useParams`), as a screen's do: several entries share one page,
+  each named in its tab by its own label, and only the open one is marked in the sidebar.
+- **Pages draw their tasks as the editors do:** `sdk.ui.StageStrip` (a thing as its stages, the screen designer's and
+  the pool editor's) and `sdk.ui.FlowCanvas` / `FlowRows` (the flows' dotted canvas) are shared components now.
+- **One list to pick from, everywhere:** `common/NavList` — `sdk.ui.NavList` / `NavPanel` / `NavSplit`: grouped lines (icon,
+  title, what it holds, a dot for unread, something at the end) and the picked one in a panel with its heading, the App
+  settings' look; the App settings builder uses it.
+- **The pages' small pieces are the framework's:** `sdk.ui.Chip` / `Chips` (a filter's pill with its count, the scope
+  bar's look), `sdk.ui.Facts` (label → value as a list, a grid, tiles or one line), `sdk.ui.FieldGrid` / `GridField`
+  (the App settings' field grid: labels, controls and explanations aligned), `sdk.ui.Refresh` (the refresh icon and
+  "Updated 10:11"), `sdk.ui.PickCards` (cards to pick one thing from, filtered when there are many), `sdk.ui.Toolbar`
+  (a page's bar) and `StageStrip`'s `end` (the task's action at the end of its stages). The builders use them too: the
+  scope bar, the integrity checks, the App and Pools editors, the Explorer builder and the Developer pages.
+- **`sdk.Markdown`** (page contract 12): a page draws markdown text as the framework does (release notes, a flow's
+  description); the markdown library is loaded with the first page that draws some.
 - **The server log writes each line once.** Started by `start.sh` or the image (uvicorn directly), every `liberty.*`
   line was written twice, the second as "(previous message repeated 1 times)": the file sits on the `liberty` and
   the root loggers and the record reached it through both.

@@ -30,12 +30,6 @@ export const Head = styled(Card)`display: flex; align-items: center; gap: 12px; 
 export const Mono = styled.span`font-family: ${fonts.mono};`
 export const Tags = styled.span`display: inline-flex; gap: 4px; flex-wrap: nowrap; overflow: hidden; max-width: 100%;`
 export const TAGS_SHOWN = 3
-export const Facts = styled.div`
-  display: grid; grid-template-columns: 110px minmax(0, 1fr); gap: 6px 14px; align-items: baseline; font-size: ${fontSize.sm};
-  & .k { color: ${colors.text.muted}; }
-  & .v { color: ${colors.text.primary}; overflow-wrap: anywhere; }
-  & .mono { font-family: ${fonts.mono}; }
-`
 export const RefRow = styled.div`
   display: grid; grid-template-columns: 110px minmax(0, 1fr); gap: 14px; padding: 6px 0; border-bottom: 1px solid ${colors.border};
   &:last-child { border-bottom: none; }

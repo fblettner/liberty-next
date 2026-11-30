@@ -27,7 +27,7 @@ import { useWorkspace } from '../../workspace/WorkspaceContext'
 import { FlowCanvas, FlowRows } from './flowKit'
 import { Activity, ChevronDown, ChevronRight, Plus, RefreshCw, Trash2, Wand2, Tag, LogIn, LogOut, Send, Globe, KeyRound, Server, Layers, Bell, Play, Maximize2 } from 'lucide-react'
 import { EditorModalShell } from '../../common/EditorModalShell'
-import StageStrip from './StageStrip'
+import StageStrip from '../../common/StageStrip'
 import { apiFigures } from '../../services/connectorFigures'
 import { api, ApiError } from '../../api/client'
 import {

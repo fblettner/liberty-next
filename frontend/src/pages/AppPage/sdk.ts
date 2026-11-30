@@ -28,6 +28,7 @@ import { PageRecord } from './PageRecord'
 import { PageImport } from './PageImport'
 import { PageChart, PageKpi } from './PageChart'
 import { PagePivot } from './PagePivot'
+import { PageMarkdown } from './PageMarkdown'
 import { usePagePeriod, type PagePeriodState } from './usePagePeriod'
 import { setTabTitle } from '../../tabs/tabTitles'
 import { TabIdContext } from '../../tabs/dirtyGuard'
@@ -129,6 +130,9 @@ export interface PageSdk {
    *  each value with its share of the level above, totals, Excel; the measure switched among the page's (PagePivot.tsx).
    *  Since version 12. */
   Pivot: typeof PagePivot
+  /** Markdown text drawn as the framework draws it (`<Markdown>{text}</Markdown>`, `compact` for a side panel); the
+   *  markdown library is loaded with the first page that draws some (PageMarkdown.tsx). Since version 12. */
+  Markdown: typeof PageMarkdown
   /** The page's period as the user left it (kept per user on the server), else its menu entry's "Opens on", else the
    *  app's default period, else *own*: ``{ ready, preset, range, basis, set(preset, range), setBasis }`` — hand
    *  ``preset`` / ``range`` / ``set`` to the DateRangeFilter and wait for ``ready`` before reading (usePagePeriod.ts).
@@ -210,6 +214,7 @@ export function buildSdk(app: string, page: string): PageSdk {
     Chart: PageChart,
     Kpi: PageKpi,
     Pivot: PagePivot,
+    Markdown: PageMarkdown,
     usePeriod: (own?: string, basis?: string) => usePagePeriod(app, page, own, basis),
     useTitle: (title) => {
       // the tab's own page names its tab; a page drilled over another one leaves the tab to it — both name

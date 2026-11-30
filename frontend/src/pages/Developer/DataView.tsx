@@ -6,14 +6,14 @@ import { useEffect, useMemo, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import type { ColumnDef } from '@tanstack/react-table'
 import { KeyRound, Search } from 'lucide-react'
-import { Banner, Centered, Tag, type Tone } from '../../common'
+import { Banner, Centered, Facts, Tag, type Tone } from '../../common'
 import { DataTable } from '../../common/DataTable'
 import { colors } from '../../theme'
 import { ApiError } from '../../api/client'
 import { filterTables, getDataModel, tableGroups } from '../../services/devref'
 import type { DataColumn, DataModel } from '../../types/devref'
 import { Doc } from './Doc'
-import { Body, Facts, Head, Main, Mono, Side, SideCat, SideItem, SideList, SideSearch, TAGS_SHOWN, Tags } from './styled'
+import { Body, Head, Main, Mono, Side, SideCat, SideItem, SideList, SideSearch, TAGS_SHOWN, Tags } from './styled'
 
 const USE_TONE: Record<string, Tone> = { screen: 'blue', dashboard: 'green', chart: 'yellow', job: 'orange', explorer: 'purple', framework: 'neutral' }
 
@@ -95,7 +95,7 @@ export default function DataView() {
                 </Tags>
               )}
               {table.description && <Doc text={table.description} />}
-              <Facts>
+              <Facts labelWidth="110px">
                 <span className="k">{t('developer.physical')}</span><span className="v mono" title={table.physical_raw}>{table.physical || '—'}</span>
                 <span className="k">{t('developer.key')}</span><span className="v mono">{table.key.join(' + ') || '—'}</span>
                 {table.slots.length > 0 && (<><span className="k">{t('developer.slots')}</span>

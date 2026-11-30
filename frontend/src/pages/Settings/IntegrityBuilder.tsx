@@ -8,7 +8,7 @@ import { useTranslation } from 'react-i18next'
 import { useNavigate } from 'react-router-dom'
 import styled from '@emotion/styled'
 import { AlertTriangle, ArrowRight, CheckCircle2, RefreshCw, Search, XCircle } from 'lucide-react'
-import { Banner, Button, Centered, Row, SpinnerRing, Stack } from '../../common'
+import { Banner, Button, Centered, Row, SpinnerRing, Stack, Chip, Chips } from '../../common'
 import { api, ApiError } from '../../api/client'
 import { colors, fontSize, fonts, radius } from '../../theme'
 import { deepLinkToUrl } from './FindUsagesModal'
@@ -31,15 +31,6 @@ const Counts = styled.div`
   & b { font-weight: 600; }
   & .err { color: ${colors.red.main}; }
   & .warn { color: ${colors.orange.main}; }
-`
-const Chips = styled.div`display: inline-flex; gap: 4px;`
-const Chip = styled.button<{ $active?: boolean }>`
-  height: 28px; padding: 0 12px; border-radius: ${radius.sm}; cursor: pointer; font-size: ${fontSize.sm};
-  font-family: ${fonts.sans};
-  border: 1px solid ${({ $active }) => ($active ? colors.blue.border : colors.border)};
-  background: ${({ $active }) => ($active ? colors.blue.bg : 'transparent')};
-  color: ${({ $active }) => ($active ? colors.blue.main : colors.text.secondary)};
-  &:hover { color: ${colors.text.primary}; }
 `
 const FilterBox = styled.div`
   display: inline-flex; align-items: center; gap: 6px; height: 30px; padding: 0 10px; flex: 1; min-width: 160px; max-width: 320px;
@@ -118,9 +109,9 @@ export default function IntegrityBuilder() {
         </Counts>
         <Row gap={8} style={{ alignItems: 'center', flexWrap: 'wrap' }}>
           <Chips>
-            <Chip $active={sev === 'all'} onClick={() => setSev('all')}>{t('common.all')}</Chip>
-            <Chip $active={sev === 'error'} onClick={() => setSev('error')}>{t('settings.integrity.errorsOnly')}</Chip>
-            <Chip $active={sev === 'warning'} onClick={() => setSev('warning')}>{t('settings.integrity.warningsOnly')}</Chip>
+            <Chip on={sev === 'all'} onClick={() => setSev('all')}>{t('common.all')}</Chip>
+            <Chip on={sev === 'error'} onClick={() => setSev('error')}>{t('settings.integrity.errorsOnly')}</Chip>
+            <Chip on={sev === 'warning'} onClick={() => setSev('warning')}>{t('settings.integrity.warningsOnly')}</Chip>
           </Chips>
           <FilterBox>
             <Search size={13} />

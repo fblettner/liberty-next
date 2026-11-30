@@ -337,6 +337,8 @@ const fr: Resources = {
     save: 'Enregistrer',
     reload: 'Recharger',
     refresh: 'Actualiser',
+    updatedAt: 'Mis à jour à {{time}}',
+    filterPlaceholder: 'Filtrer…',
     working: '…',
     done: 'Terminé',
     cancel: 'Annuler',

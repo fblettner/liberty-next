@@ -335,6 +335,8 @@ const en = {
     save: 'Save',
     reload: 'Reload',
     refresh: 'Refresh',
+    updatedAt: 'Updated {{time}}',
+    filterPlaceholder: 'Filter…',
     working: '…',
     done: 'Done',
     cancel: 'Cancel',

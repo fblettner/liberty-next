@@ -50,6 +50,30 @@
   - `sdk.Grid` `selection` : des lignes que l'utilisateur coche, une case par ligne et une dans l'en-tête pour toutes
     les lignes que la recherche et les filtres laissent ; la page garde les clés choisies, donc une sélection survit à
     un tri ou un filtre (common/selectColumn).
+- **Un point d'accès API peut attendre plus longtemps, et prendre un fichier pour corps.** Le `timeout` propre d'un
+  point d'accès remplace celui du connecteur pour ses appels (un serveur qui répond quand son travail est fait : un
+  traitement de plusieurs minutes). Un corps fait d'un seul paramètre dont la valeur est des octets (un fichier transmis
+  par un plugin) est envoyé tel quel, brut — un serveur qui prend le fichier lui-même pour corps
+  (`application/octet-stream`).
+- **Une entrée de menu peut ouvrir une page d'application sur l'une de ses parties.** Les `params` d'une entrée de
+  type page deviennent les valeurs de sa route (`/app/<app>/<page>?view=jobs`, lues par `sdk.useParams`), comme pour
+  un écran : plusieurs entrées partagent une page, chacune nommée dans son onglet par son libellé, et seule celle
+  ouverte est marquée dans le menu.
+- **Les pages présentent leurs tâches comme les éditeurs :** `sdk.ui.StageStrip` (une chose vue par ses étapes, celle
+  du concepteur d'écrans et de l'éditeur de pools) et `sdk.ui.FlowCanvas` / `FlowRows` (le canevas pointillé des
+  flux) sont désormais des composants partagés.
+- **Une seule liste où choisir, partout :** `common/NavList` — `sdk.ui.NavList` / `NavPanel` / `NavSplit` : des lignes
+  groupées (icône, titre, ce qu'elle contient, un point pour le non-lu, un détail en bout de ligne) et l'élément choisi
+  dans un panneau avec son en-tête, l'aspect des paramètres de l'application ; le constructeur App l'utilise.
+- **Les petits éléments des pages sont ceux du framework :** `sdk.ui.Chip` / `Chips` (la pastille d'un filtre avec son
+  nombre, l'aspect de la barre de périmètre), `sdk.ui.Facts` (libellé → valeur en liste, en grille, en tuiles ou sur une
+  ligne), `sdk.ui.FieldGrid` / `GridField` (la grille de champs des paramètres de l'application : libellés, contrôles et
+  explications alignés), `sdk.ui.Refresh` (l'icône d'actualisation et « Mis à jour à 10:11 »), `sdk.ui.PickCards` (des
+  cartes où choisir une chose, filtrées quand elles sont nombreuses), `sdk.ui.Toolbar` (la barre d'une page) et `end` de
+  `StageStrip` (l'action de la tâche au bout de ses étapes). Les constructeurs les utilisent aussi : la barre de
+  périmètre, les contrôles d'intégrité, les éditeurs App et Pools, le constructeur de l'Explorer et les pages Développeur.
+- **`sdk.Markdown`** (contrat des pages 12) : une page affiche du texte markdown comme le cadre le fait (notes de
+  version, description d'un flux) ; la bibliothèque markdown est chargée avec la première page qui en affiche.
 - **Le journal du serveur écrit chaque ligne une fois.** Démarré par `start.sh` ou l'image (uvicorn directement),
   chaque ligne `liberty.*` était écrite deux fois, la seconde en « (previous message repeated 1 times) » : le fichier
   est sur le logger `liberty` et sur la racine, et l'enregistrement lui arrivait par les deux.

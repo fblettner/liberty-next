@@ -717,6 +717,8 @@ class APIConnector:
             return ApiResult(connector=self.name, endpoint=endpoint_name, success=False, status_code=0,
                              url=url, error=f"{type(exc).__name__}: {exc}")
 
+        if endpoint.timeout:
+            request_kwargs["timeout"] = endpoint.timeout             # this endpoint's own, over the connector's
         started = time.perf_counter()
         try:
             resp = await self._client.request(
@@ -729,6 +731,8 @@ class APIConnector:
                     headers.update(self._auth_headers(new_token))
                     # File-stream bodies were consumed; rebuild before the retry.
                     request_kwargs = self._build_body(endpoint, merged, headers, untrusted=untrusted)
+                    if endpoint.timeout:
+                        request_kwargs["timeout"] = endpoint.timeout
                     resp = await self._client.request(
                         endpoint.method.upper(), url, params=query or None, headers=headers, **request_kwargs
                     )
@@ -927,6 +931,12 @@ class APIConnector:
             return {"data": data, "files": files} if files else {"data": data}
         if content_type.startswith("application/x-www-form-urlencoded"):
             return {"content": substitute_form(endpoint.body, params)}
+        # A body that is one placeholder whose value is bytes (a file a plugin hands over): sent as they are — a
+        # server taking the raw file as its body (``Content-Type: application/octet-stream``).
+        whole = re.fullmatch(r"\s*\{\{\s*([\w.-]+)\s*\}\}\s*", endpoint.body)
+        if whole and isinstance(params.get(whole.group(1)), (bytes, bytearray)):
+            headers.setdefault("Content-Type", endpoint.content_type or "application/octet-stream")
+            return {"content": bytes(params[whole.group(1)])}
         # JSON (the default): a value placed inside a string cannot leave it
         rendered = substitute_json(endpoint.body, params) if "json" in content_type else substitute(endpoint.body, params)
         # application/json (default) and anything else: send verbatim.

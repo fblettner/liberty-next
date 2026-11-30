@@ -7,7 +7,7 @@ import { useTranslation } from 'react-i18next'
 import styled from '@emotion/styled'
 import { Database, Download, FileInput, Table, Tag, Workflow } from 'lucide-react'
 import { colors, fontSize, fonts, radius } from '../../theme'
-import StageStrip, { type StageTone } from './StageStrip'
+import StageStrip, { type StageTone } from '../../common/StageStrip'
 import { SCREEN_STAGES, type ScreenStageId, type ScreenTab, screenFigures, stageOf } from '../../services/screenStages'
 
 const LOOK: Record<ScreenStageId, { tone: StageTone; icon: ReactNode }> = {

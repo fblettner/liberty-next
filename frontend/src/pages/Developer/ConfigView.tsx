@@ -6,7 +6,7 @@ import { createPortal } from 'react-dom'
 import { useTranslation } from 'react-i18next'
 import type { ColumnDef } from '@tanstack/react-table'
 import { Search } from 'lucide-react'
-import { Banner, Button, Centered, SearchSelect, Tag } from '../../common'
+import { Banner, Button, Centered, Facts, SearchSelect, Tag } from '../../common'
 import { DataTable } from '../../common/DataTable'
 import { Overlay, Modal, ModalHeader, ModalBody, ModalFooter } from '../../common/Modal'
 import { colors, fontSize } from '../../theme'
@@ -14,7 +14,7 @@ import { ApiError } from '../../api/client'
 import { filterKeys, getConfigReference, keyLabel, keyStatus, readerModules, sectionCounts, statusCounts, type KeyStatus } from '../../services/devref'
 import type { ConfigKey, ConfigReference } from '../../types/devref'
 import { Doc } from './Doc'
-import { Body, Facts, Head, Label, Main, Mono, RefRow, Side, SideItem, SideList, SideSearch, TAGS_SHOWN, Tags } from './styled'
+import { Body, Head, Label, Main, Mono, RefRow, Side, SideItem, SideList, SideSearch, TAGS_SHOWN, Tags } from './styled'
 
 const ALL = ''
 
@@ -130,7 +130,7 @@ function KeyDetail({ k, onClose }: { k: ConfigKey; onClose: () => void }) {
         <ModalHeader><Mono>{k.key}</Mono>{keyLabel(k, t) && <span style={{ fontWeight: 400, color: colors.text.secondary, marginLeft: 10 }}>{keyLabel(k, t)}</span>}</ModalHeader>
         <ModalBody style={{ overflowY: 'auto', fontSize: fontSize.sm }}>
           {k.description && <div style={{ marginBottom: 10 }}><Doc text={k.description} /></div>}
-          <Facts>
+          <Facts labelWidth="110px">
             <span className="k">{t('developer.colType')}</span><span className="v mono">{k.type}</span>
             <span className="k">{t('developer.default')}</span>
             <span className="v mono">{k.default === null || k.default === undefined ? t('developer.none') : JSON.stringify(k.default)}</span>

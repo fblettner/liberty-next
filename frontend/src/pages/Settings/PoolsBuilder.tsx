@@ -14,8 +14,7 @@ import { useTranslation } from 'react-i18next'
 import { api, ApiError } from '../../api/client'
 import { failureOf, targetOf, type SaveFailure, type SaveProblem } from '../../services/saveProblems'
 import {
-  Button, Banner, Centered, Card, FieldLabel, HeaderActions, Input, SaveProblems, SearchSelect, SpinnerRing, SchemaForm, FrameworkEnumsContext, useModals,
-  type FrameworkEnums, type JsonSchema,
+  Button, Banner, Centered, Card, FieldLabel, HeaderActions, Input, SaveProblems, SearchSelect, SpinnerRing, SchemaForm, FrameworkEnumsContext, useModals, type FrameworkEnums, type JsonSchema, FieldGrid, GridField,
 } from '../../common'
 import type { ConfigSchemas, PoolsDoc } from '../../types/config'
 import { renameKey } from '../../services/keyRename'
@@ -26,7 +25,7 @@ import {
 import { FindUsagesModal, type FindUsagesTarget } from './FindUsagesModal'
 import NewDatabaseModal from './NewDatabaseModal'
 import { postgresPools } from '../../services/newDatabase'
-import StageStrip, { type StageView } from './StageStrip'
+import StageStrip, { type StageView } from '../../common/StageStrip'
 import { colors, fontSize, fonts, radius } from '../../theme'
 import { BuilderShell as Shell } from '../../common/builderShell'
 import { useDirtyGuard } from '../../tabs/dirtyGuard'
@@ -69,12 +68,6 @@ const SideHead = styled.div`
 const SideBody = styled.div`flex: 1; min-height: 0; overflow-y: auto; padding: 14px; display: flex; flex-direction: column; gap: 12px;`
 const StageBody = styled.div`display: flex; flex-direction: column; gap: 12px; max-width: 1120px;`
 // the address's parts on one grid: a label above, the input as wide as its column, the note under it
-const Fields = styled.div`display: grid; grid-template-columns: repeat(auto-fill, minmax(210px, 1fr)); gap: 12px 14px;`
-const Cell = styled.div<{ $wide?: boolean }>`
-  display: grid; grid-template-rows: subgrid; grid-row: span 3; row-gap: 4px; min-width: 0; grid-column: ${(p) => (p.$wide ? 'span 2' : 'auto')};
-  & > label { align-self: end; margin: 0; }
-  & > .help { font-size: ${fontSize.sm}; color: ${colors.text.muted}; font-family: ${fonts.sans}; }
-`
 const Hint = styled.div`font-size: ${fontSize.sm}; color: ${colors.text.muted}; font-family: ${fonts.sans};`
 const Fold = styled.button`
   display: inline-flex; align-items: center; gap: 6px; align-self: flex-start; padding: 2px 0; border: none; background: transparent; cursor: pointer;
@@ -84,13 +77,7 @@ const Fold = styled.button`
 const Empty = styled.div`color: ${colors.text.muted}; font-size: ${fontSize.sm}; padding: 24px 4px; text-align: center;`
 
 function Part({ label, help, wide, children }: { label: string; help?: string; wide?: boolean; children: ReactNode }) {
-  return (
-    <Cell $wide={wide}>
-      <FieldLabel>{label}</FieldLabel>
-      <div>{children}</div>
-      <div className="help">{help ?? ''}</div>
-    </Cell>
-  )
+  return <GridField label={label} help={help} wide={wide}>{children}</GridField>
 }
 
 export default function PoolsBuilder() {
@@ -271,7 +258,7 @@ export default function PoolsBuilder() {
       return (
         <StageBody>
           {/* only what this kind of database needs: its address, and the one name that tells which database */}
-          <Fields>
+          <FieldGrid>
             <Part label={t('settings.pools.kind')}>
               <div data-part="dialect">
                 <SearchSelect value={picked} onChange={(d) => { if (d) onFormChange(name, { ...value, dialect: d }) }}
@@ -295,7 +282,7 @@ export default function PoolsBuilder() {
                 <Input value={parts.database ?? ''} data-part="database" onChange={(e) => setParts({ database: e.target.value })} style={{ fontFamily: fonts.mono }} />
               </Part>
             )}
-          </Fields>
+          </FieldGrid>
           {!parts && url && <Banner $tone="info">{t('settings.pools.urlAsIs')}</Banner>}
           {!parts && !url && <Hint>{t('settings.pools.urlEmptyHelp')}</Hint>}
           {/* the rest is rarely touched: folded, unless the URL is one the page shows as it is */}
@@ -305,7 +292,7 @@ export default function PoolsBuilder() {
           {(advanced || (!parts && !!url)) && (
             <>
               {parts && (
-                <Fields>
+                <FieldGrid>
                   <Part label={t('settings.pools.driver')}>
                     <div data-part="scheme">
                       <SearchSelect value={parts.scheme} allowCustom onChange={(d) => { if (d) setParts({ scheme: d.trim() }) }}
@@ -315,7 +302,7 @@ export default function PoolsBuilder() {
                   <Part label={t('settings.pools.options')} help={t('settings.pools.optionsHelp')} wide>
                     <Input value={parts.options ?? ''} data-part="options" onChange={(e) => setParts({ options: e.target.value === '' ? null : e.target.value })} style={{ fontFamily: fonts.mono }} />
                   </Part>
-                </Fields>
+                </FieldGrid>
               )}
               <div>
                 <FieldLabel>{t('settings.pools.url')}</FieldLabel>
@@ -330,7 +317,7 @@ export default function PoolsBuilder() {
     if (stage === 'account') return (
       <StageBody>
         {parts && kind !== 'sqlite' && (
-          <Fields>
+          <FieldGrid>
             {kind === 'http'
               // a server's account, typed as it is; none when the server takes a token (the password field holds it)
               ? <Part label={t('settings.pools.serverUser')} help={t('settings.pools.serverUserHelp')} wide><Input value={accountShown(parts.user)} data-part="user" onChange={(e) => setParts({ user: accountInUrl(e.target.value) })} /></Part>
@@ -338,7 +325,7 @@ export default function PoolsBuilder() {
               // a directory's account is a bind DN or `user@domain`: typed as it is, escaped in the URL
               ? <Part label={t('settings.pools.bindUser')} wide><Input value={accountShown(parts.user)} data-part="user" placeholder="cn=liberty,ou=services,dc=example,dc=com" onChange={(e) => setParts({ user: accountInUrl(e.target.value) })} /></Part>
               : <Part label={t('settings.pools.user')}><Input value={parts.user} data-part="user" onChange={(e) => setParts({ user: e.target.value })} /></Part>}
-          </Fields>
+          </FieldGrid>
         )}
         {parts?.password != null && (
           <Banner $tone="warning">

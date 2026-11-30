@@ -9,7 +9,7 @@ import styled from '@emotion/styled'
 import { Plus, Trash2, Edit3, Database, Link2, Save, Boxes, Star, ArrowLeft } from 'lucide-react'
 import { useTranslation } from 'react-i18next'
 import { api, ApiError } from '../../api/client'
-import { Banner, Button, Card, Centered, Checkbox, Field, Input, SaveProblems, SearchSelect, SpinnerRing, Tag, useModals, type SearchSelectOption, HeaderActions } from '../../common'
+import { Banner, Button, Card, Centered, Checkbox, Facts, Field, HeaderActions, Input, SaveProblems, SearchSelect, SpinnerRing, Tag, type SearchSelectOption, useModals } from '../../common'
 import { failureOf, targetOf, type SaveFailure, type SaveProblem } from '../../services/saveProblems'
 import type { ExplorerDoc, ExplorerEntityBody, ExplorerModelBody, ExplorerRelationBody } from '../../types/config'
 import type { QueryResult } from '../../types/connectors'
@@ -42,12 +42,6 @@ const SideHead = styled.div`
   & .name { flex: 1; min-width: 80px; font-weight: 600; color: ${colors.text.primary}; font-family: ${fonts.mono}; font-size: ${fontSize.sm}; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 `
 const SideBody = styled.div`flex: 1; min-height: 0; overflow-y: auto; padding: 14px; display: flex; flex-direction: column; gap: 12px;`
-const Facts = styled.div`
-  display: grid; grid-template-columns: auto minmax(0, 1fr); gap: 5px 12px; font-size: ${fontSize.sm}; font-family: ${fonts.sans};
-  & .k { color: ${colors.text.muted}; }
-  & .v { color: ${colors.text.primary}; overflow-wrap: anywhere; }
-  & .v.mono { font-family: ${fonts.mono}; }
-`
 const SubTitle = styled.div`font-size: ${fontSize.micro}; font-weight: 600; letter-spacing: 0.06em; text-transform: uppercase; color: ${colors.text.muted};`
 const RelLink = styled.button`
   display: flex; align-items: center; gap: 8px; width: 100%; padding: 6px 10px; text-align: left; cursor: pointer; font-family: ${fonts.mono}; font-size: ${fontSize.sm};

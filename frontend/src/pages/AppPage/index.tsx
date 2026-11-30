@@ -57,7 +57,9 @@ export default function AppPage({ app, page, params = {}, embedded }: { app: str
   const tabActive = embedded ? embedded.active : pathname === `/app/${app}/${page}`
   const back = embedded?.onBack ?? null
   const frame = useMemo<PageFrame>(() => ({ active: tabActive && !drill, drill: setDrill, back, setLabel }), [tabActive, drill, back])
-  const here = label ?? findMenuLabel(menus, { kind: 'page', connector: '', target: `/app/${app}/${page}` }) ?? page
+  const search = new URLSearchParams(params).toString()
+  const here = label ?? findMenuLabel(menus, { kind: 'page', connector: '', target: `/app/${app}/${page}${search ? `?${search}` : ''}` })
+    ?? findMenuLabel(menus, { kind: 'page', connector: '', target: `/app/${app}/${page}` }) ?? page
   const [loaded, setLoaded] = useState<{ key: string; value: Loaded } | null>(null)
   useEffect(() => {
     let cancelled = false

@@ -7,21 +7,12 @@
 import type { ReactNode } from 'react'
 import styled from '@emotion/styled'
 import { Plus } from 'lucide-react'
+import { Chip } from '../../common'
 import { useTranslation } from 'react-i18next'
-import { colors, fontSize, fonts } from '../../theme'
+import { colors, fontSize } from '../../theme'
 
 const Bar = styled.div`display: flex; flex-wrap: wrap; gap: 4px; align-items: center; flex-shrink: 0;`
 const Label = styled.span`font-size: ${fontSize.sm}; color: ${colors.text.muted}; font-weight: 600; margin-right: 2px;`
-const Chip = styled.button<{ $active?: boolean }>`
-  display: inline-flex; align-items: center; gap: 5px; height: 26px; padding: 0 10px; border-radius: 999px; cursor: pointer;
-  border: 1px solid ${({ $active }) => ($active ? colors.blue.border : colors.border)};
-  background: ${({ $active }) => ($active ? colors.blue.bg : 'transparent')};
-  color: ${({ $active }) => ($active ? colors.blue.main : colors.text.secondary)};
-  font-size: ${fontSize.sm}; font-family: ${fonts.sans};
-  & svg { color: ${({ $active }) => ($active ? colors.blue.main : colors.text.muted)}; }
-  &:hover { color: ${colors.text.primary}; }
-  &:disabled { opacity: 0.4; cursor: not-allowed; }
-`
 const Empty = styled.span`font-size: ${fontSize.sm}; color: ${colors.text.muted};`
 const Right = styled.span`margin-left: auto; display: inline-flex; align-items: center; gap: 6px; flex-wrap: wrap;`
 
@@ -56,10 +47,10 @@ export function ScopeBar({
       {scopes.length === 0
         ? <Empty>{emptyHint ?? t('settings.scopeEmpty')}</Empty>
         : scopes.map((s) => (
-            <Chip key={s.value || '_'} type="button" $active={s.value === value} onClick={() => onChange(s.value)}>{s.label}</Chip>
+            <Chip key={s.value || '_'} on={s.value === value} onClick={() => onChange(s.value)}>{s.label}</Chip>
           ))}
       {onAddScope && (
-        <Chip type="button" disabled={addScopeDisabled} title={addScopeTitle}
+        <Chip disabled={addScopeDisabled} title={addScopeTitle}
           onClick={() => { if (!addScopeDisabled) onAddScope() }}>
           <Plus size={12} /> {t('settings.addScope')}
         </Chip>

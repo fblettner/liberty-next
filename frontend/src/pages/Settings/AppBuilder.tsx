@@ -7,7 +7,7 @@
 // don't take effect live — app.toml is loaded once at startup — so a restart banner is shown.
 // The sections are a list on the left, in the order an installation is set up (services/appSections.ts), each
 // line saying its state; the picked one's fields are beside.
-import { Fragment, useCallback, useEffect, useMemo, useState, type ReactNode } from 'react'
+import { useCallback, useEffect, useMemo, useState, type ReactNode } from 'react'
 import { useTranslation } from 'react-i18next'
 import styled from '@emotion/styled'
 import {
@@ -18,11 +18,12 @@ import {
 import { api, ApiError } from '../../api/client'
 import { failureOf, type SaveFailure } from '../../services/saveProblems'
 import {
-  Banner, Button, Card, HeaderActions, Checkbox, FieldLabel, Input, PasswordInput, SaveProblems, SearchSelect, SpinnerRing, Tag, Textarea,
+  Banner, Button, HeaderActions, Checkbox, Input, PasswordInput, SaveProblems, SearchSelect, SpinnerRing, Tag, Textarea, FieldGrid, GridField,
 } from '../../common'
 import { colors, fontSize, fonts, radius } from '../../theme'
 import { AiStartersEditor, ModelsPicker } from './AiStartersEditor'
 import { groupedSections, pickedSection, splitLabel, type AppSectionKey } from '../../services/appSections'
+import { NavList, NavPanel, NavSplit } from '../../common/NavList'
 import { useDirtyGuard } from '../../tabs/dirtyGuard'
 
 interface AppSection {
@@ -171,31 +172,16 @@ interface BrandingResponse {
 }
 
 const Shell = styled.div`display: flex; flex-direction: column; gap: 12px; flex: 1; min-height: 0;`
-const PanelBody = styled.div`padding: 14px; display: flex; flex-direction: column; gap: 12px;`
 const Hint = styled.div`font-size: ${fontSize.sm}; color: ${colors.text.muted}; font-family: ${fonts.sans};`
 const Chips = styled.div`display: flex; flex-wrap: wrap; gap: 6px; align-items: center; min-height: 32px;`
 const RowFlex = styled.div`display: flex; gap: 10px; align-items: center; flex-wrap: wrap;`
 // The fields of a section sit on one grid: the same columns in every row, and — in each row — three lines shared
 // by its fields: the labels, the controls, the explanations. So the controls line up from one field to the next
 // whatever a label or an explanation takes, and from one section to the next.
-const Fields = styled.div`display: grid; grid-template-columns: repeat(auto-fill, minmax(210px, 1fr)); gap: 12px 14px;`
-const Cell = styled.div`
-  display: grid; grid-template-rows: subgrid; grid-row: span 3; row-gap: 4px; min-width: 0;
-  & > label { align-self: end; margin: 0; }
-  & > .help { font-size: ${fontSize.sm}; color: ${colors.text.muted}; font-family: ${fonts.sans}; }
-`
-const Wide = styled.div`grid-column: span 2; grid-row: span 3; display: grid; grid-template-rows: subgrid; min-width: 0;`
-
 /** A field of the page: its label above (short — what it carried in parentheses is the line under the control). */
-function Field({ label, children }: { label: string; children: ReactNode }) {
+function Field({ label, wide, children }: { label: string; wide?: boolean; children: ReactNode }) {
   const { label: short, help } = splitLabel(label)
-  return (
-    <Cell>
-      <FieldLabel>{short}</FieldLabel>
-      <div>{children}</div>
-      <div className="help">{help}</div>
-    </Cell>
-  )
+  return <GridField label={short} help={help} wide={wide}>{children}</GridField>
 }
 const ColorRow = styled.div`display: flex; align-items: center; gap: 8px;`
 const ColorSwatch = styled.span<{ $color: string }>`
@@ -415,15 +401,15 @@ export default function AppBuilder() {
           <SettingsIcon size={14} />,
           `${app.name} · :${app.port} · ${app.log_level}`,
           <>
-            <Fields>
+            <FieldGrid>
               <Field label={t('settings.app.name')}>
                 <Input value={app.name} onChange={(e) => setApp({ ...app, name: e.target.value })} />
               </Field>
               <Field label={t('settings.app.environment')}>
                 <Input value={app.environment ?? ''} onChange={(e) => setApp({ ...app, environment: e.target.value })} placeholder="production" />
               </Field>
-            </Fields>
-            <Fields>
+            </FieldGrid>
+            <FieldGrid>
               <Field label={t('settings.app.host')}>
                 <Input value={app.host} onChange={(e) => setApp({ ...app, host: e.target.value })} />
               </Field>
@@ -431,28 +417,28 @@ export default function AppBuilder() {
                 <Input type="number" min={1} max={65535} value={app.port}
                   onChange={(e) => setApp({ ...app, port: Number(e.target.value) || 0 })} />
               </Field>
-            </Fields>
-            <Fields>
+            </FieldGrid>
+            <FieldGrid>
               <Field label={t('settings.app.logLevel')}>
                 <div>
                   <SearchSelect value={app.log_level} options={choices.log_levels.map((l) => ({ value: l, label: l }))} onChange={(v) => setApp({ ...app, log_level: v })} />
                 </div>
               </Field>
-            </Fields>
+            </FieldGrid>
             <Checkbox label={t('settings.app.hotReload')}
               checked={app.hot_reload} onChange={(c) => setApp({ ...app, hot_reload: c })} />
             <Checkbox label={t('settings.app.oracleThick')}
               checked={app.oracle_thick} onChange={(c) => setApp({ ...app, oracle_thick: c })} />
-            <Fields>
+            <FieldGrid>
               <Field label={t('settings.app.basePath')}>
                 <Input value={app.base_path} onChange={(e) => setApp({ ...app, base_path: e.target.value })}
                   placeholder="/liberty" style={{ fontFamily: fonts.mono }} />
               </Field>
-              <Wide><Field label={t('settings.app.publicUrl')}>
+              <Field wide label={t('settings.app.publicUrl')}>
                 <Input value={app.public_url ?? ''} onChange={(e) => setApp({ ...app, public_url: e.target.value })}
                   placeholder="https://liberty.example.com" style={{ fontFamily: fonts.mono }} />
-              </Field></Wide>
-            </Fields>
+              </Field>
+            </FieldGrid>
           </>,
         ),
 
@@ -462,13 +448,13 @@ export default function AppBuilder() {
           <Monitor size={14} />,
           `${app.default_language} · ${t(`period.${app.default_period}`)} · ${app.default_page_size}`,
           <>
-            <Fields>
+            <FieldGrid>
               <Field label={t('settings.app.defaultLanguage')}>
                 <Input value={app.default_language}
                   onChange={(e) => setApp({ ...app, default_language: e.target.value })} />
               </Field>
-            </Fields>
-            <Fields>
+            </FieldGrid>
+            <FieldGrid>
               <Field label={t('settings.app.defaultPeriod')}>
                 <div>
                   <SearchSelect value={app.default_period} onChange={(v) => setApp({ ...app, default_period: v })}
@@ -483,17 +469,17 @@ export default function AppBuilder() {
                 <Input type="number" min={0} max={3600} value={app.dashboard_cache_seconds}
                   onChange={(e) => setApp({ ...app, dashboard_cache_seconds: Math.max(0, Number(e.target.value) || 0) })} />
               </Field>
-            </Fields>
+            </FieldGrid>
             <Checkbox label={t('settings.app.tabsMulti')}
               checked={app.tabs_multi} onChange={(c) => setApp({ ...app, tabs_multi: c })} />
             <Checkbox label={t('settings.app.tabsCloseOnSwitch')}
               checked={app.tabs_close_on_app_switch} onChange={(c) => setApp({ ...app, tabs_close_on_app_switch: c })} />
-            <Fields>
+            <FieldGrid>
               <Field label={t('settings.app.tabsMax')}>
                 <Input type="number" min={1} max={50} value={app.tabs_max} disabled={!app.tabs_multi}
                   onChange={(e) => setApp({ ...app, tabs_max: Math.min(50, Math.max(1, Number(e.target.value) || 5)) })} />
               </Field>
-            </Fields>
+            </FieldGrid>
             <Checkbox label={t('settings.app.drillInline')}
               checked={app.drill_inline} onChange={(c) => setApp({ ...app, drill_inline: c })} />
           </>,
@@ -517,14 +503,14 @@ export default function AppBuilder() {
           <ScrollText size={14} />,
           `${app.log_format} · ${app.log_file === '' ? '—' : `${app.log_file_max_mb} MB × ${app.log_file_backups}`} · ${t('settings.app.restartSection')}`,
           <>
-            <Fields>
+            <FieldGrid>
               <Field label={t('settings.app.logFormat')}>
                 <div>
                   <SearchSelect value={app.log_format} onChange={(v) => setApp({ ...app, log_format: v || 'text' })}
                     options={[{ value: 'text', label: 'text' }, { value: 'json', label: 'json' }]} />
                 </div>
               </Field>
-            </Fields>
+            </FieldGrid>
             <Checkbox label={t('settings.app.logKeep')} checked={app.log_file !== ''}
               onChange={(c) => setApp({ ...app, log_file: c ? null : '' })} />
             {app.log_file !== '' && (
@@ -533,7 +519,7 @@ export default function AppBuilder() {
                   <Input value={app.log_file ?? ''} onChange={(e) => setApp({ ...app, log_file: e.target.value || null })}
                     style={{ fontFamily: fonts.mono }} />
                 </Field>
-                <Fields>
+                <FieldGrid>
                   <Field label={t('settings.app.logMaxMb')}>
                     <Input type="number" min={1} max={1024} value={app.log_file_max_mb}
                       onChange={(e) => setApp({ ...app, log_file_max_mb: Math.max(1, Number(e.target.value) || 10) })} />
@@ -542,7 +528,7 @@ export default function AppBuilder() {
                     <Input type="number" min={0} max={100} value={app.log_file_backups}
                       onChange={(e) => setApp({ ...app, log_file_backups: Math.max(0, Number(e.target.value) || 0) })} />
                   </Field>
-                </Fields>
+                </FieldGrid>
               </>
             )}
           </>,
@@ -554,7 +540,7 @@ export default function AppBuilder() {
           <ShieldCheck size={14} />,
           `${auth.backend === 'db' ? t('settings.app.authBackendDb') : t('settings.app.authBackendToml')} · ${t('settings.app.restartSection')}`,
           <>
-            <Fields>
+            <FieldGrid>
               <Field label={t('settings.app.authBackend')}>
                 <div>
                   <SearchSelect value={auth.backend} onChange={(v) => setAuth({ ...auth, backend: v || 'toml' })}
@@ -566,20 +552,20 @@ export default function AppBuilder() {
                   <PoolSelect value={auth.pool} pools={choices.pools} onChange={(v) => setAuth({ ...auth, pool: v })} />
                 </Field>
               )}
-            </Fields>
+            </FieldGrid>
             <Hint>{t('settings.app.authBackendHint')}</Hint>
-            <Fields>
+            <FieldGrid>
               <Field label={t('settings.app.authIssuer')}>
                 <Input value={auth.jwt_issuer} onChange={(e) => setAuth({ ...auth, jwt_issuer: e.target.value })} />
               </Field>
               <NumField label={t('settings.app.authAccessTtl')} value={auth.access_token_ttl} min={60} onChange={(v) => setAuth({ ...auth, access_token_ttl: v })} />
               <NumField label={t('settings.app.authRefreshTtl')} value={auth.refresh_token_ttl} min={300} onChange={(v) => setAuth({ ...auth, refresh_token_ttl: v })} />
               <NumField label={t('settings.app.authGrace')} value={auth.refresh_reuse_grace} min={0} onChange={(v) => setAuth({ ...auth, refresh_reuse_grace: v })} />
-            </Fields>
-            <Fields>
+            </FieldGrid>
+            <FieldGrid>
               <NumField label={t('settings.app.authMaxFailures')} value={auth.login_max_failures} min={1} onChange={(v) => setAuth({ ...auth, login_max_failures: v })} />
               <NumField label={t('settings.app.authWindow')} value={auth.login_window_seconds} min={10} onChange={(v) => setAuth({ ...auth, login_window_seconds: v })} />
-            </Fields>
+            </FieldGrid>
           </>,
         ),
 
@@ -590,13 +576,13 @@ export default function AppBuilder() {
           `${jobs.enabled ? jobs.pool : t('settings.app.oidcDisabled')} · ${t('settings.app.restartSection')}`,
           <>
             <Checkbox label={t('settings.app.jobsEnabled')} checked={jobs.enabled} onChange={(c) => setJobs({ ...jobs, enabled: c })} />
-            <Fields>
+            <FieldGrid>
               <Field label={t('settings.app.jobsPool')}>
                 <PoolSelect value={jobs.pool} pools={choices.pools} onChange={(v) => setJobs({ ...jobs, pool: v })} />
               </Field>
               <NumField label={t('settings.app.jobsLogLines')} value={jobs.run_log_max_lines} min={100} onChange={(v) => setJobs({ ...jobs, run_log_max_lines: v })} />
               <NumField label={t('settings.app.jobsMaxUpload')} value={jobs.max_upload_mb} min={1} onChange={(v) => setJobs({ ...jobs, max_upload_mb: v })} />
-            </Fields>
+            </FieldGrid>
             <Field label={t('settings.app.jobsFilesDir')}>
               <Input value={jobs.files_dir ?? ''} onChange={(e) => setJobs({ ...jobs, files_dir: e.target.value || null })} style={{ fontFamily: fonts.mono }} />
             </Field>
@@ -610,12 +596,12 @@ export default function AppBuilder() {
           `${changesets.enabled ? changesets.pool : t('settings.app.oidcDisabled')} · ${t('settings.app.restartSection')}`,
           <>
             <Checkbox label={t('settings.app.changesetsEnabled')} checked={changesets.enabled} onChange={(c) => setChangesets({ ...changesets, enabled: c })} />
-            <Fields>
+            <FieldGrid>
               <Field label={t('settings.app.changesetsPool')}>
                 <PoolSelect value={changesets.pool} pools={choices.pools} onChange={(v) => setChangesets({ ...changesets, pool: v })} />
               </Field>
               <NumField label={t('settings.app.changesetsRetention')} value={changesets.retention_days} min={0} onChange={(v) => setChangesets({ ...changesets, retention_days: v })} />
-            </Fields>
+            </FieldGrid>
           </>,
         ),
 
@@ -663,7 +649,7 @@ export default function AppBuilder() {
                 style={{ fontFamily: fonts.mono }} />
             </Field>
 
-            <Fields>
+            <FieldGrid>
               <Field label={t('settings.app.aiModel')}>
                 {/* The dropdown always includes the saved value, even when it isn't in the
                     canonical list — useful for experimental / legacy ids the operator may
@@ -687,8 +673,8 @@ export default function AppBuilder() {
                     anyLabel={t('settings.app.aiEffortDefault')} onChange={(v) => setAi({ ...ai, effort: v })} />
                 </div>
               </Field>
-            </Fields>
-            <Fields>
+            </FieldGrid>
+            <FieldGrid>
               <Field label={t('settings.app.aiMaxTokens')}>
                 <Input type="number" min={1} value={ai.max_tokens}
                   onChange={(e) => setAi({ ...ai, max_tokens: Number(e.target.value) || 0 })} />
@@ -701,7 +687,7 @@ export default function AppBuilder() {
                 <Input type="number" min={1} value={ai.request_timeout}
                   onChange={(e) => setAi({ ...ai, request_timeout: Number(e.target.value) || 0 })} />
               </Field>
-            </Fields>
+            </FieldGrid>
             <Checkbox label={t('settings.app.aiThinking')}
               checked={ai.thinking} onChange={(c) => setAi({ ...ai, thinking: c })} />
             <Field label={t('settings.app.aiSystemPrompt')}>
@@ -712,7 +698,7 @@ export default function AppBuilder() {
             <Hint>{t('settings.app.aiTools')}</Hint>
             <Checkbox label={t('settings.app.aiConnectorTools')}
               checked={ai.connector_tools} onChange={(c) => setAi({ ...ai, connector_tools: c })} />
-            <Fields>
+            <FieldGrid>
               <Field label={t('settings.app.aiSqlMaxRows')}>
                 <Input type="number" min={1} max={10000} value={ai.sql_max_rows}
                   onChange={(e) => setAi({ ...ai, sql_max_rows: Number(e.target.value) || 200 })} />
@@ -725,7 +711,7 @@ export default function AppBuilder() {
                 <Input type="number" min={0} value={ai.usage_retention_days}
                   onChange={(e) => setAi({ ...ai, usage_retention_days: Math.max(0, Number(e.target.value) || 0) })} />
               </Field>
-            </Fields>
+            </FieldGrid>
             <Checkbox label={t('settings.app.aiApiTool')}
               checked={ai.api_tool} onChange={(c) => setAi({ ...ai, api_tool: c })} />
             <Checkbox label={t('settings.app.aiScaffoldTools')}
@@ -746,12 +732,12 @@ export default function AppBuilder() {
               checked={ai.mcp_enabled} onChange={(c) => setAi({ ...ai, mcp_enabled: c })} />
             <Checkbox label={t('settings.app.aiMcpChanges')}
               checked={ai.mcp_changes} onChange={(c) => setAi({ ...ai, mcp_changes: c })} />
-            <Fields>
+            <FieldGrid>
               <Field label={t('settings.app.aiMcpTokenDays')}>
                 <Input type="number" min={1} value={ai.mcp_token_max_days}
                   onChange={(e) => setAi({ ...ai, mcp_token_max_days: Math.max(1, Number(e.target.value) || 1) })} />
               </Field>
-            </Fields>
+            </FieldGrid>
 
             <Field label={t('settings.app.aiAllowedConnectors')}>
               <ConnectorPicker
@@ -777,12 +763,12 @@ export default function AppBuilder() {
                 placeholder="example.com"
               />
             </Field>
-            <Fields>
+            <FieldGrid>
               <Field label={t('settings.app.aiWebMaxUses')}>
                 <Input type="number" min={1} value={ai.web_fetch_max_uses}
                   onChange={(e) => setAi({ ...ai, web_fetch_max_uses: Number(e.target.value) || 0 })} />
               </Field>
-            </Fields>
+            </FieldGrid>
           </>,
         ),
 
@@ -794,7 +780,7 @@ export default function AppBuilder() {
           <>
             <Checkbox label={t('settings.app.notifyEnabled')} checked={notify.enabled} onChange={(c) => setNotify({ ...notify, enabled: c })} />
             <Hint>{t('settings.app.smtpServer')}</Hint>
-            <Fields>
+            <FieldGrid>
               <Field label={t('settings.app.smtpHost')}>
                 <Input value={notify.smtp_host} onChange={(e) => setNotify({ ...notify, smtp_host: e.target.value })} placeholder="smtp.example.com" />
               </Field>
@@ -816,18 +802,18 @@ export default function AppBuilder() {
               <Field label={t('settings.app.smtpTimeout')}>
                 <Input type="number" min={1} value={notify.smtp_timeout} onChange={(e) => setNotify({ ...notify, smtp_timeout: Number(e.target.value) || 20 })} />
               </Field>
-            </Fields>
+            </FieldGrid>
             <Hint>{t('settings.app.smtpAccount')}</Hint>
-            <Fields>
+            <FieldGrid>
               <Field label={t('settings.app.smtpUser')}>
                 <Input value={notify.smtp_user} onChange={(e) => setNotify({ ...notify, smtp_user: e.target.value })} />
               </Field>
               <Field label={t('settings.app.smtpPassword')}>
                 <PasswordInput value={notify.smtp_password} onChange={(e) => setNotify({ ...notify, smtp_password: e.target.value })} placeholder="…" style={{ fontFamily: fonts.mono }} />
               </Field>
-            </Fields>
+            </FieldGrid>
             <Hint>{t('settings.app.smtpSending')}</Hint>
-            <Fields>
+            <FieldGrid>
               <Field label={t('settings.app.smtpFrom')}>
                 <Input value={notify.smtp_from} onChange={(e) => setNotify({ ...notify, smtp_from: e.target.value })} placeholder="liberty@example.com" />
               </Field>
@@ -837,7 +823,7 @@ export default function AppBuilder() {
               <Field label={t('settings.app.notifyPool')}>
                 <PoolSelect value={notify.pool} pools={choices.pools} onChange={(v) => setNotify({ ...notify, pool: v })} />
               </Field>
-            </Fields>
+            </FieldGrid>
           </>,
         ),
 
@@ -860,7 +846,7 @@ export default function AppBuilder() {
                 onChange={(e) => setOidc({ ...oidc, discovery_url: e.target.value })}
                 placeholder="https://keycloak.example/realms/liberty/.well-known/openid-configuration" />
             </Field>
-            <Fields>
+            <FieldGrid>
               <Field label={t('settings.app.oidcClientId')}>
                 <Input value={oidc.client_id}
                   onChange={(e) => setOidc({ ...oidc, client_id: e.target.value })} />
@@ -869,7 +855,7 @@ export default function AppBuilder() {
                 <Input value={oidc.scopes}
                   onChange={(e) => setOidc({ ...oidc, scopes: e.target.value })} />
               </Field>
-            </Fields>
+            </FieldGrid>
             <Field label={t('settings.app.oidcClientSecret')}>
               <PasswordInput value={oidc.client_secret}
                 onChange={(e) => setOidc({ ...oidc, client_secret: e.target.value })}
@@ -878,7 +864,7 @@ export default function AppBuilder() {
             </Field>
 
             <Hint>{t('settings.app.oidcClaims')}</Hint>
-            <Fields>
+            <FieldGrid>
               <Field label={t('settings.app.oidcUsernameClaim')}>
                 <Input value={oidc.username_claim}
                   onChange={(e) => setOidc({ ...oidc, username_claim: e.target.value })} />
@@ -891,7 +877,7 @@ export default function AppBuilder() {
                 <Input value={oidc.name_claim}
                   onChange={(e) => setOidc({ ...oidc, name_claim: e.target.value })} />
               </Field>
-            </Fields>
+            </FieldGrid>
 
             <Hint>{t('settings.app.oidcRedirects')}</Hint>
             <Field label={t('settings.app.oidcRedirectUrl')}>
@@ -929,7 +915,7 @@ export default function AppBuilder() {
                 <RefreshCw size={13} /> {t('settings.reports.resetDefaults')}
               </Button>
             </InlineActions>
-            <Fields>
+            <FieldGrid>
               <Field label={t('settings.reports.fields.author')}>
                 <Input value={branding.author}
                   onChange={(e) => setBranding({ ...branding, author: e.target.value })}
@@ -940,8 +926,8 @@ export default function AppBuilder() {
                   onChange={(e) => setBranding({ ...branding, cover_eyebrow: e.target.value })}
                   placeholder={brandingDefaults.cover_eyebrow} />
               </Field>
-            </Fields>
-            <Fields>
+            </FieldGrid>
+            <FieldGrid>
               <Field label={t('settings.reports.fields.primaryColor')}>
                 <ColorRow>
                   <Input value={branding.primary_color}
@@ -960,8 +946,8 @@ export default function AppBuilder() {
                   <ColorSwatch $color={branding.primary_color_light} />
                 </ColorRow>
               </Field>
-            </Fields>
-            <Fields>
+            </FieldGrid>
+            <FieldGrid>
               <Field label={t('settings.reports.fields.coverRef')}>
                 <Input value={branding.cover_ref}
                   onChange={(e) => setBranding({ ...branding, cover_ref: e.target.value })}
@@ -972,7 +958,7 @@ export default function AppBuilder() {
                   onChange={(e) => setBranding({ ...branding, footer_left: e.target.value })}
                   placeholder={brandingDefaults.footer_left} />
               </Field>
-            </Fields>
+            </FieldGrid>
           </>,
         ),
 
@@ -1003,60 +989,17 @@ export default function AppBuilder() {
 
 interface AppSectionView { key: SectionKey; title: string; icon: ReactNode; badge: string; body: ReactNode }
 
-const Split = styled.div`display: flex; gap: 14px; flex: 1; min-height: 0; align-items: flex-start;`
-const SectionList = styled(Card)`
-  flex: 0 0 min(300px, 34%); min-width: 0; padding: 0 10px 10px; display: flex; flex-direction: column; gap: 4px; position: sticky; top: 0; overflow: hidden;
-`
-const GroupTitle = styled.div`
-  padding: 12px 4px 4px; font-family: ${fonts.sans}; font-size: ${fontSize.sm}; font-weight: 600; color: ${colors.text.muted};
-`
-const SectionLine = styled.button<{ $on: boolean }>`
-  display: flex; align-items: center; gap: 9px; width: 100%; padding: 8px 10px; text-align: left; cursor: pointer; font-family: ${fonts.sans};
-  border: 1px solid ${(p) => (p.$on ? colors.blue.main : colors.border)}; border-radius: ${radius.md};
-  background: ${(p) => (p.$on ? colors.blue.bg : colors.bg.input)};
-  & .icon { flex-shrink: 0; display: inline-flex; color: ${colors.blue.main}; }
-  & .text { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 1px; }
-  & .title { font-size: ${fontSize.sm}; font-weight: 600; color: ${colors.text.primary}; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-  & .badge { font-size: ${fontSize.micro}; color: ${colors.text.muted}; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-  &:hover { border-color: ${(p) => (p.$on ? colors.blue.main : colors.blue.border)}; }
-`
-const SectionSide = styled(Card)`flex: 1; min-width: 0; padding: 0; display: flex; flex-direction: column; overflow: hidden;`
-const SideHead = styled.div`
-  display: flex; align-items: center; gap: 8px; padding: 12px 14px; border-bottom: 1px solid ${colors.border}; background: ${colors.bg.input};
-  font-family: ${fonts.sans}; font-size: ${fontSize.sm}; font-weight: 600; color: ${colors.text.primary}; text-transform: uppercase; letter-spacing: 0.06em;
-  & .icon { color: ${colors.blue.main}; display: inline-flex; }
-  & .title { flex: 1; }
-  & .badge { font-weight: 500; text-transform: none; letter-spacing: 0; color: ${colors.text.muted}; }
-`
-// a readable width for a form; the read-only list (long paths, three columns) takes the whole panel
-const SideBody = styled(PanelBody)<{ $wide?: boolean }>`max-width: ${(p) => (p.$wide ? 'none' : '1120px')};`
-
 function SectionsSplit({ sections, remembered, onPick }: { sections: AppSectionView[]; remembered: string | null; onPick: (k: SectionKey) => void }) {
   const { t } = useTranslation()
   const picked = pickedSection(sections, remembered)
   const current = sections.find((x) => x.key === picked)
   return (
-    <Split>
-      <SectionList>
-        {groupedSections(sections).map((g) => (
-          <Fragment key={g.id}>
-            <GroupTitle>{t(`settings.app.group.${g.id}`)}</GroupTitle>
-            {g.sections.map((x) => (
-              <SectionLine key={x.key} type="button" $on={x.key === picked} data-section={x.key} onClick={() => onPick(x.key)}>
-                <span className="icon">{x.icon}</span>
-                <span className="text"><span className="title">{x.title}</span><span className="badge">{x.badge}</span></span>
-              </SectionLine>
-            ))}
-          </Fragment>
-        ))}
-      </SectionList>
-      {current && (
-        <SectionSide>
-          <SideHead><span className="icon">{current.icon}</span><span className="title">{current.title}</span><span className="badge">{current.badge}</span></SideHead>
-          <SideBody data-section-body={current.key} $wide={current.key === 'readonly'}>{current.body}</SideBody>
-        </SectionSide>
-      )}
-    </Split>
+    <NavSplit>
+      <NavList value={picked} onPick={(k) => onPick(k as SectionKey)}
+        groups={groupedSections(sections).map((g) => ({ id: g.id, title: t(`settings.app.group.${g.id}`),
+          items: g.sections.map((x) => ({ id: x.key, title: x.title, sub: x.badge, icon: x.icon })) }))} />
+      {current && <NavPanel icon={current.icon} title={current.title} badge={current.badge} wide={current.key === 'readonly'}>{current.body}</NavPanel>}
+    </NavSplit>
   )
 }
 

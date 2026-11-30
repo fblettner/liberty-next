@@ -32,6 +32,9 @@ describe('appOfPath', () => {
     expect(leafRoute({ type: 'query', target: 'q', connector: 'c', params: { N: 5, blank: '', none: null, nested: { a: 1 } } }, 'x')).toBe('/sql/c/q?N=5')
     expect(leafRoute({ type: 'endpoint', target: 'e', connector: 'c', params: { A: 'a b' } }, 'x')).toBe('/http/c/e?A=a+b')
     expect(leafRoute({ type: 'screen', target: 'f0005', params: {} }, 'nomajde')).toBe('/screen/nomajde/f0005')
+    // an application's page opened on its parts by several entries (``?view=…``); another page keeps its route
+    expect(leafRoute({ type: 'page', target: '/app/nomaubl/sync', params: { view: 'jobs' } }, 'nomaubl')).toBe('/app/nomaubl/sync?view=jobs')
+    expect(leafRoute({ type: 'page', target: '/nomaflow', params: { view: 'x' } }, 'nomaflow')).toBe('/nomaflow')
     // a job's params are its preset (in its route); a page and a dashboard take none; a folder leads nowhere
     expect(leafRoute({ type: 'job', target: 'collect', params: { preset: 'Security' } }, 'x')).toBe(leafPath({ type: 'job', target: 'collect', params: { preset: 'Security' } }, 'x'))
     expect(leafRoute({ type: 'page', target: '/nomaflow', params: { a: 1 } }, 'x')).toBe('/nomaflow')

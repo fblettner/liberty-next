@@ -10,7 +10,7 @@
 // this is pure rendering. A menu node's optional `icon` field is resolved against
 // a small lucide whitelist (so the bundle doesn't have to ship all 1500 icons).
 import { useMemo, useState, type ComponentType } from 'react'
-import { NavLink, useLocation } from 'react-router-dom'
+import { Link, NavLink, useLocation } from 'react-router-dom'
 import { leafPath, leafRoute } from '../services/menuPath'
 import { fillUrlTemplate, safeUrl } from '../services/urlTemplate'
 import { resolveSource } from '../pages/TableView/actionRunner'
@@ -141,7 +141,7 @@ const FolderRow = styled.button`
   &:hover { color: ${colors.text.primary}; background: var(--hover-subtle); }
 `
 
-const Leaf = styled(NavLink)`
+const leafCss = `
   ${rowBase}
   color: ${colors.text.muted};
   padding: 7px 8px 7px ${CHEVRON_W + 8}px;
@@ -155,6 +155,10 @@ const Leaf = styled(NavLink)`
     & svg { opacity: 1; }
   }
 `
+const Leaf = styled(NavLink)`${leafCss}`
+// An entry opening a page on fixed values (``?view=jobs``): the router's link matches the path alone, so this one
+// says itself whether it is the active entry (several entries may share one page).
+const FixedLeaf = styled(Link)`${leafCss}`
 
 // A ``url`` leaf — an external address opened in a new tab; looks like any other leaf.
 const UrlLeaf = styled.a`
@@ -218,12 +222,20 @@ function ancestorsOfActive(nodes: MenuNode[], activePath: string, app: string): 
   return out
 }
 
+/** Two routes alike: the same path and the same values, in any order. */
+function sameRoute(a: string, b: string): boolean {
+  const [pa, qa = ''] = a.split('?'), [pb, qb = ''] = b.split('?')
+  const norm = (q: string) => [...new URLSearchParams(q).entries()].sort(([x], [y]) => x.localeCompare(y)).map(([k, v]) => `${k}=${v}`).join('&')
+  return pa === pb && norm(qa) === norm(qb)
+}
+
 function NodeIcon({ node, fallback }: { node: MenuNode; fallback?: ComponentType<{ size?: number }> }) {
   const Icon = iconFor(node.icon) ?? fallback
   return Icon ? <Icon size={14} /> : null
 }
 
 function Node({ node, openIds, app, onAction }: { node: MenuNode; openIds: Set<string>; app: string; onAction?: OnAction }) {
+  const location = useLocation()
   const [open, setOpen] = useState(() => openIds.has(node.id))  // collapsed by default; the path to the active screen auto-opens
   if (node.items) {
     const Chev = open ? ChevronDown : ChevronRight
@@ -254,6 +266,12 @@ function Node({ node, openIds, app, onAction }: { node: MenuNode; openIds: Set<s
     // the built-ins (``#LOGIN_USER#``) filled in; only http(s) or a path of this server is linked
     const href = safeUrl(fillUrlTemplate(node.target ?? '', (n) => resolveSource(n, { INPUT: {} }, {})))
     if (href) return <UrlLeaf href={href} target="_blank" rel="noopener noreferrer" title={node.label}>{inner}</UrlLeaf>
+  }
+  // an entry opening a page on fixed values (``?view=jobs``) is the active one only on those values — the router
+  // matches the path alone, and several entries may share one page
+  if (to?.includes('?')) {
+    const on = sameRoute(`${location.pathname}${location.search}`, to)
+    return <FixedLeaf to={to} title={node.label} className={on ? 'active' : undefined} aria-current={on ? 'page' : undefined}>{inner}</FixedLeaf>
   }
   return to ? (
     <Leaf to={to} end title={node.label}>{inner}</Leaf>
