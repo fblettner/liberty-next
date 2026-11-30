@@ -22,6 +22,7 @@ const en = {
     pool: 'Pool',
     app: 'Application',
     allApps: '(all apps)',
+    administration: 'Administration',
   },
   jobrun: {
     run: 'Run',
@@ -2555,6 +2556,9 @@ const en = {
       app: {
         name: 'Application name',
         nameHint: 'The name shown for the application in the list at the top of the menu. Blank shows "{{id}}".',
+        order: 'Order',
+        group: 'Group',
+        orderHint: 'Where the application sits in the list of applications (lower first; blank: after them, by name) and the heading it sits under.',
         tag: 'application',
         open: 'The application\'s own settings',
         add: 'Add app',

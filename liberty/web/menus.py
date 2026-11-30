@@ -283,7 +283,9 @@ def _app_tree(
     if not items or not app_is_theirs(principal, app, app_menu, keep, dashboards, explorer):
         return None  # nothing of the caller's → no menu for this app
     show_in_switcher, home = _app_settings(connectors, app, tuple(principal.roles))
-    out: dict[str, Any] = {"app": app, "label": app_menu.label or app, "items": items, "show_in_switcher": show_in_switcher}
+    lang = (language or "").split("-")[0].lower()
+    out: dict[str, Any] = {"app": app, "label": app_menu.l.get(lang) or app_menu.label or app, "items": items, "show_in_switcher": show_in_switcher,
+                           "order": app_menu.order, "group": (app_menu.group_l.get(lang) or app_menu.group) if app_menu.group else None}
     home_path = _home_path(app, app_menu, home, keep=keep)
     if home_path:
         out["home_path"] = home_path

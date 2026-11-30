@@ -18,7 +18,7 @@ import { api, ApiError } from '../../api/client'
 import { failureOf, targetOf, type SaveFailure, type SaveProblem } from '../../services/saveProblems'
 import { checkMenus, cleanMenus } from '../../services/menuChecks'
 import { targetParamNames } from '../../services/freeMap'
-import { Button, Banner, Card, Centered, Field, HeaderActions, Input, SaveProblems, Stack, SpinnerRing, SchemaForm, FrameworkEnumsContext, useModals, type FrameworkEnums, type JsonSchema } from '../../common'
+import { Button, Banner, Card, Centered, Field, HeaderActions, Input, LocalizedTexts, SaveProblems, Stack, SpinnerRing, SchemaForm, FrameworkEnumsContext, useModals, type FrameworkEnums, type JsonSchema } from '../../common'
 import type { AppMenu, ConfigSchemas, ConnectorsDoc, DashboardsDoc, MenuItem, MenusDoc, ScreensDoc } from '../../types/config'
 import { AddScopeModal } from './AddScopeModal'
 import { FindUsagesModal, type FindUsagesTarget } from './FindUsagesModal'
@@ -221,6 +221,23 @@ function freshId(items: MenuItem[], seed: string): string {
 }
 
 // ── component ────────────────────────────────────────────────────────────────
+// an application's name and group in the other languages: kept flat in menus.toml (l = {fr = "…"}, group_l = {fr =
+// "…"}), shown by LocalizedTexts as {fr: {label, group}}
+function appTexts(app: AppMenu): Record<string, Record<string, unknown>> | undefined {
+  const out: Record<string, Record<string, unknown>> = {}
+  for (const [lang, v] of Object.entries(app.l ?? {})) (out[lang] ??= {}).label = v
+  for (const [lang, v] of Object.entries(app.group_l ?? {})) (out[lang] ??= {}).group = v
+  return Object.keys(out).length ? out : undefined
+}
+function appTextsBack(next: Record<string, Record<string, unknown>> | undefined): Pick<AppMenu, 'l' | 'group_l'> {
+  const l: Record<string, string> = {}, group: Record<string, string> = {}
+  for (const [lang, v] of Object.entries(next ?? {})) {
+    if (typeof v.label === 'string' && v.label) l[lang] = v.label
+    if (typeof v.group === 'string' && v.group) group[lang] = v.group
+  }
+  return { l: Object.keys(l).length ? l : undefined, group_l: Object.keys(group).length ? group : undefined }
+}
+
 export default function MenusBuilder({ app: openOn }: { app?: string | null } = {}) {
   const { t } = useTranslation()
   const modals = useModals()
@@ -788,6 +805,24 @@ export default function MenusBuilder({ app: openOn }: { app?: string | null } = 
                               onChange={(e) => updateApp(selApp, { ...currentApp, label: e.target.value || undefined })} />
                           </Field>
                           <AppHint>{t('settings.menus.app.nameHint', { id: selApp })}</AppHint>
+                          <div style={{ display: 'grid', gridTemplateColumns: '120px 1fr', gap: 12 }}>
+                            <Field label={t('settings.menus.app.order')}>
+                              <Input data-app-order type="number" value={currentApp.order ?? ''} placeholder="—"
+                                onChange={(e) => updateApp(selApp, { ...currentApp, order: e.target.value === '' ? undefined : Number(e.target.value) })} />
+                            </Field>
+                            <Field label={t('settings.menus.app.group')}>
+                              <Input data-app-group value={currentApp.group ?? ''} placeholder="JD Edwards"
+                                onChange={(e) => updateApp(selApp, { ...currentApp, group: e.target.value || undefined })} />
+                            </Field>
+                          </div>
+                          <AppHint>{t('settings.menus.app.orderHint')}</AppHint>
+                          {/* the name and the group in the other languages: the menu keeps them flat ({fr: "…"}), the shared
+                              component works on {fr: {label, group}} */}
+                          <LocalizedTexts
+                            value={appTexts(currentApp)}
+                            onChange={(next) => updateApp(selApp, { ...currentApp, ...appTextsBack(next) })}
+                            fields={[{ key: 'label', label: t('settings.menus.app.name'), base: currentApp.label ?? selApp },
+                              ...(currentApp.group ? [{ key: 'group', label: t('settings.menus.app.group'), base: currentApp.group }] : [])]} />
                           <AppHint>{items.length ? t('settings.menus.inspector.pickOne') : t('settings.menus.inspector.empty')}</AppHint>
                         </InspectorInner>
                       </InspectorBody>

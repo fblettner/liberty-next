@@ -32,6 +32,9 @@ export interface AppMenuTree {
    *  `show_in_switcher`; default true). Off → the menu/screens still resolve for direct links
    *  but the app isn't offered in the picker. */
   show_in_switcher?: boolean
+  /** Where the application sits in the switcher (lower first) and the heading it sits under (AppMenu `order`, `group`). */
+  order?: number | null
+  group?: string | null
   /** Default landing path for this app (e.g. ``/dashboard/nomasx1_overview``). Set by the
    *  operator via ``AppMenu.home`` in menus.toml; emitted only when the caller can read the
    *  target (so a non-permitted user just falls back to the connector index). Picking this

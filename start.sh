@@ -24,7 +24,9 @@
 # To serve the static files from elsewhere, set [app] static_dir in config/app.toml.
 #
 # Env overrides:
-#   HOST, PORT, VENV         e.g. PORT=9000 ./start.sh
+#   HOST, PORT, VENV         e.g. PORT=9000 ./start.sh — unset, HOST and PORT are app.toml's [app] host / port (what
+#                            Liberty → App settings shows: 0.0.0.0 = every address of the machine, so another
+#                            machine — a Tailscale peer — reaches it; 127.0.0.1 = this machine only)
 #   LIBERTY_APPS_DIR         path to the liberty-apps repo's `config/` dir; when set,
 #                            every per-section TOML (connectors / dictionary / menus /
 #                            screens / charts / dashboards) is loaded from there instead
@@ -41,8 +43,6 @@ set -euo pipefail
 cd "$(dirname "$0")"
 
 VENV="${VENV:-.venv}"
-HOST="${HOST:-127.0.0.1}"
-PORT="${PORT:-8000}"
 PY="$VENV/bin/python"
 if [ -z "${LIBERTY_APP_CONFIG:-}" ] && [ -f config/app-dev.toml ]; then
   export LIBERTY_APP_CONFIG=config/app-dev.toml
@@ -52,6 +52,13 @@ die() { echo "error: $*" >&2; exit 1; }
 
 [ -x "$PY" ] || die "no virtualenv at '$VENV/' — create it:
   python3.12 -m venv $VENV && $VENV/bin/pip install -e '.[dev]'"
+
+# the address and port: HOST / PORT when given, else app.toml's [app] host / port as Liberty reads them
+if [ -z "${HOST:-}" ] || [ -z "${PORT:-}" ]; then
+  read -r CFG_HOST CFG_PORT < <("$PY" -c 'from liberty.config import load_settings; a = load_settings().app; print(a.host, a.port)' 2>/dev/null || echo "127.0.0.1 8000")
+  HOST="${HOST:-$CFG_HOST}"
+  PORT="${PORT:-$CFG_PORT}"
+fi
 
 build_frontend() {
   [ -d frontend ] || { echo "(no frontend/ directory — running API-only)"; return 0; }

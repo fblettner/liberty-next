@@ -86,6 +86,23 @@
   application naming its users: the attribute the connector reads — `GET /admin/access/user-accounts`); empty, his
   Liberty user name.
   Set in the API connector editor (Sign-in → Acting user) and on each endpoint.
+- **An application's environments, set up from one form** (`liberty.environments`, `/admin/environments`): an
+  application ships what ONE of its environments is made of (`plugins/<app>/environment.toml`: its parts — a database,
+  the servers it calls —, each a pool bound to some of its connectors); `GET /admin/environments` lists, per
+  application, the environments set up (read from the connectors: a SQL connector's `pools`, an API connector's
+  `targets`) with each part's pool (address without secret, user, password / key set); `PUT /admin/environments/{app}`
+  adds or updates one — its pools written where the Pools editor writes them, their secrets encrypted, the database
+  added to the SQL connectors' pools, each server a target of the API connectors (connectors.toml: comments kept,
+  checked as the runtime reads it), the config snapshotted, the runtime rebuilt; `DELETE …/{app}/{name}` unbinds one
+  (its pools removed when asked). The Pools editor and this service share one writer.
+- **A pool's signing key is encrypted when saved** (the key that signs a token per user — JD Edwards AIS, NomaUBL's
+  acting-user secret): it was written as typed.
+- **The application switcher is ordered and grouped**: an application's menu says its `order` and the `group` it sits
+  under (with its name and group per language: `l`, `group_l` — set in the Menus editor); the switcher shows each
+  application under its menu's name, in that order, under its heading, Liberty Next last under Administration.
+- **`./start.sh` listens where App settings says**: without `HOST` / `PORT` it takes `[app] host` / `port` as Liberty
+  reads them (`0.0.0.0` = every address: another machine — a Tailscale peer — reaches it; `127.0.0.1` = this machine
+  only); it always listened on 127.0.0.1, whatever the setting said.
 - **A free application whose connector names it stays offered** — an unlicensed connector with `applications =
   ["<itself>"]` (an administration application such as nomahub) was left out as if it served no offered application.
 - **Pools: an HTTP server says it is one** — its first stage is *Server*, and its *Account* stage says "token set" when

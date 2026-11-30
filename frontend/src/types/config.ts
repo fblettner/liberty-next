@@ -82,6 +82,12 @@ export interface MenuItem {
  *  (`[connectors.<app>]`), not here. */
 export interface AppMenu {
   label?: string
+  /** the name in the other languages ({fr: "…"}) */
+  l?: Record<string, string>
+  /** where the application sits in the switcher (lower first) and the heading it sits under */
+  order?: number
+  group?: string
+  group_l?: Record<string, string>
   items: MenuItem[]
 }
 

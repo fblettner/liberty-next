@@ -24,6 +24,7 @@ const fr: Resources = {
     pool: 'Pool',
     app: 'Application',
     allApps: '(toutes les apps)',
+    administration: 'Administration',
   },
   jobrun: {
     run: 'Lancer',
@@ -2553,6 +2554,9 @@ const fr: Resources = {
       app: {
         name: 'Nom de l\'application',
         nameHint: 'Le nom affiché pour l\'application dans la liste en haut du menu. Vide : « {{id}} ».',
+        order: 'Ordre',
+        group: 'Groupe',
+        orderHint: 'La place de l’application dans la liste des applications (plus petit d’abord ; vide : après, par nom) et le titre sous lequel elle se range.',
         tag: 'application',
         open: 'Les réglages de l\'application elle-même',
         add: 'Ajouter une application',

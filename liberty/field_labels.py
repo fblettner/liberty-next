@@ -211,6 +211,10 @@ LABELS.update({
     },
     "AppMenu": {
         "label": ("Application name", "The name shown for the application; blank shows its technical name."),
+        "l": ("Name in other languages", "The application's name per language."),
+        "order": ("Order", "Where the application sits in the list of applications; lower first."),
+        "group": ("Group", "The heading the application sits under in the list of applications."),
+        "group_l": ("Group in other languages", "The heading per language."),
         "items": ("Entries", "The folders and the entries of the menu."),
     },
     "MenuItem": {

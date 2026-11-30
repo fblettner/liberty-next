@@ -170,6 +170,10 @@ class AppMenu(BaseModel):
     model_config = ConfigDict(extra="forbid")
 
     label: str | None = None  # the app's display name (defaults to the app / connector name)
+    l: dict[str, str] = Field(default_factory=dict, description="The app's display name per language.")
+    order: int | None = Field(default=None, description="Where the application sits in the application switcher (lower first; none: after the ordered ones, by name).")
+    group: str | None = Field(default=None, description="The switcher's heading the application sits under (JD Edwards, E-invoicing, Administration…).")
+    group_l: dict[str, str] = Field(default_factory=dict, description="The heading per language.")
     items: list[MenuItem] = Field(default_factory=list)
 
     @model_validator(mode="after")

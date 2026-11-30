@@ -97,6 +97,25 @@
   Accès → Utilisateurs (« Comptes sur les applications », un champ par application qui nomme ses utilisateurs :
   l'attribut que lit le connecteur — `GET /admin/access/user-accounts`) ; vide, son nom d'utilisateur Liberty. Réglé dans l'éditeur de connecteur API (Connexion →
   Utilisateur représenté) et sur chaque point d'accès.
+- **Les environnements d'une application, montés depuis un formulaire** (`liberty.environments`,
+  `/admin/environments`) : une application livre ce dont UN de ses environnements est fait
+  (`plugins/<app>/environment.toml` : ses parties — une base, les serveurs qu'elle appelle —, chacune un pool lié à
+  certains de ses connecteurs) ; `GET /admin/environments` liste, par application, les environnements en place (lus
+  dans les connecteurs : les `pools` d'un connecteur SQL, les `targets` d'un connecteur API) avec le pool de chaque
+  partie (adresse sans secret, utilisateur, mot de passe / clé renseignés) ; `PUT /admin/environments/{app}` en ajoute
+  ou en met un à jour — ses pools écrits là où l'éditeur des pools les écrit, leurs secrets chiffrés, la base ajoutée
+  aux pools des connecteurs SQL, chaque serveur une cible des connecteurs API (connectors.toml : commentaires gardés,
+  vérifié comme le lit l'exécution), la configuration versionnée, l'exécution reconstruite ; `DELETE …/{app}/{nom}` en
+  détache un (ses pools supprimés sur demande). L'éditeur des pools et ce service partagent un seul écrivain.
+- **La clé de signature d'un pool est chiffrée à l'enregistrement** (la clé qui signe un jeton par utilisateur — AIS
+  JD Edwards, le secret d'utilisateur représenté de NomaUBL) : elle était écrite telle que saisie.
+- **Le sélecteur d'applications est ordonné et groupé** : le menu d'une application dit son `order` et le `group` sous
+  lequel elle se range (avec son nom et son groupe par langue : `l`, `group_l` — réglés dans l'éditeur des menus) ; le
+  sélecteur montre chaque application sous le nom de son menu, dans cet ordre, sous son titre, Liberty Next en dernier
+  sous Administration.
+- **`./start.sh` écoute là où le disent les réglages de l'application** : sans `HOST` / `PORT` il prend `[app] host`
+  / `port` comme Liberty les lit (`0.0.0.0` = toutes les adresses : une autre machine — un pair Tailscale — le joint ;
+  `127.0.0.1` = cette machine seulement) ; il écoutait toujours sur 127.0.0.1, quel que soit le réglage.
 - **Une application libre dont le connecteur la nomme reste offerte** — un connecteur sans licence avec `applications =
   ["<lui-même>"]` (une application d'administration comme nomahub) était écarté comme s'il ne servait aucune
   application offerte.

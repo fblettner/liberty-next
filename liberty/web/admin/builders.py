@@ -172,7 +172,7 @@ async def create_database(body: CreateDatabaseBody, request: Request, _: Superus
 # (the UI fetches the ENC: value, edits whatever, sends back; the user typing a new plaintext
 # password is the case that matters). ``encrypt`` is idempotent so re-encrypting an already
 # ENC: value is a no-op — safe to apply on every save.
-_POOL_PASSWORD_FIELDS = ("password",)
+_POOL_PASSWORD_FIELDS = ("password", "signing_key")   # the key that signs a token per user is a secret too
 _API_CONNECTOR_PASSWORD_FIELDS = ("auth_password", "auth_token")
 
 
@@ -213,45 +213,54 @@ async def put_pools_config(body: PoolsBody, request: Request, _: Superuser) -> d
     With ``[connectors] pools_path`` set the pools are written to that file instead, connectors.toml
     untouched. A value the editor got back resolved from a ``${VAR}`` reference and didn't change is
     written as the reference again (else a save would pin the host it pointed at)."""
+    path = save_pool_tables(request, body.pools, replace_all=True)
+    return {"saved": True, "path": str(path)}
+
+
+def save_pool_tables(request: Request, pools: dict[str, dict[str, Any]], *, replace_all: bool = False, remove: tuple[str, ...] = ()) -> Path:
+    """Write pools where the Pools editor saves them (``[connectors] pools_path`` when set, else connectors.toml), each
+    validated against :class:`PoolConfig`, its secrets (password, signing key) encrypted with the master key, a value
+    still equal to the ``${VAR}`` it came from written as the reference again; the file snapshotted first, only its
+    ``[pools.*]`` tables rewritten (tomlkit: comments kept). *replace_all*: the pools given are all the pools (the
+    others removed — the Pools editor); else they are added / updated, and *remove* names pools to take out. Returns
+    the file written. Does not reload."""
     settings = request.app.state.settings
     master_key = settings.crypto.master_key
     path = _pools_file(request)
     # the raw pools on disk: the target file's, else (first save to a pools_path) connectors.toml's
     raw_pools = {**read_raw_pools(settings.connectors.config_path), **read_raw_pools(path)}
-    # validate + normalise (drop default-valued keys so the file stays terse)
     new_pools: dict[str, dict[str, Any]] = {}
-    for name, raw in body.pools.items():
+    for name, raw in pools.items():
         try:
             normalised = PoolConfig.model_validate(raw).model_dump(exclude_defaults=True)
         except ValidationError as exc:
             raise config_invalid("pools", exc, raw, PoolConfig, prefix=("pools", name), prefix_where=f'Pool "{name}"') from exc
         normalised = keep_env_refs(normalised, raw_pools.get(name) or {})
-        new_pools[name] = _encrypt_secret_fields(
-            normalised, _POOL_PASSWORD_FIELDS, master_key, context=f"pool {name!r}",
-        )
+        new_pools[name] = _encrypt_secret_fields(normalised, _POOL_PASSWORD_FIELDS, master_key, context=f"pool {name!r}")
 
     text = path.read_text(encoding="utf-8") if path.exists() else ""
     doc = tomlkit.parse(text) if text.strip() else tomlkit.document()
-    pools = doc.get("pools")
-    if pools is None:
-        pools = tomlkit.table(is_super_table=True)
-        doc["pools"] = pools
-    for stale in [n for n in list(pools.keys()) if n not in new_pools]:
-        del pools[stale]
+    table = doc.get("pools")
+    if table is None:
+        table = tomlkit.table(is_super_table=True)
+        doc["pools"] = table
+    stale = [n for n in list(table.keys()) if n not in new_pools] if replace_all else [n for n in remove if n in table]
+    for n in stale:
+        del table[n]
     for name, vals in new_pools.items():
-        if name in pools:                       # update in place — preserve any comments on the table
-            existing = pools[name]
+        if name in table:                       # update in place — preserve any comments on the table
+            existing = table[name]
             for k in [k for k in list(existing.keys()) if k not in vals]:
                 del existing[k]
             for k, v in vals.items():
                 existing[k] = v
         else:
-            pools[name] = vals                  # tomlkit renders a fresh [pools.<name>] table
+            table[name] = vals                  # tomlkit renders a fresh [pools.<name>] table
 
     path.parent.mkdir(parents=True, exist_ok=True)
     _snapshot_config(request, path)
     path.write_text(tomlkit.dumps(doc), encoding="utf-8")
-    return {"saved": True, "path": str(path)}
+    return path
 
 
 @router.get("/config/integrity", summary="Config integrity check")

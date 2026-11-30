@@ -176,6 +176,8 @@ class AppMenu(_Closed):
     label: str
     items: list[MenuNode]
     show_in_switcher: bool
+    order: int | None = Field(default=None, description="Where the application sits in the switcher (lower first).")
+    group: str | None = Field(default=None, description="The switcher's heading it sits under, in the caller's language.")
     home_path: str | None = Field(default=None, description="The route of the app's home item, when the caller may see it.")
 
 
