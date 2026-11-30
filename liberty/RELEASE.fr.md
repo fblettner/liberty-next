@@ -97,6 +97,11 @@
   Accès → Utilisateurs (« Comptes sur les applications », un champ par application qui nomme ses utilisateurs :
   l'attribut que lit le connecteur — `GET /admin/access/user-accounts`) ; vide, son nom d'utilisateur Liberty. Réglé dans l'éditeur de connecteur API (Connexion →
   Utilisateur représenté) et sur chaque point d'accès.
+- **Une application libre dont le connecteur la nomme reste offerte** — un connecteur sans licence avec `applications =
+  ["<lui-même>"]` (une application d'administration comme nomahub) était écarté comme s'il ne servait aucune
+  application offerte.
+- **Pools : un serveur HTTP se dit tel** — sa première étape est *Serveur*, et son étape *Compte* indique « jeton
+  renseigné » quand il n'a pas d'utilisateur (un serveur qui prend un jeton : le champ mot de passe le porte).
 - **`sdk.Markdown`** (contrat des pages 12) : une page affiche du texte markdown comme le cadre le fait (notes de
   version, description d'un flux) ; la bibliothèque markdown est chargée avec la première page qui en affiche.
 - **Le journal du serveur écrit chaque ligne une fois.** Démarré par `start.sh` ou l'image (uvicorn directement),

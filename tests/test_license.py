@@ -184,6 +184,18 @@ def test_a_key_for_one_application_loads_its_parts_and_what_it_reads(tmp_path, k
         assert set(reg.names()) == {"free", "admin", "admin_services", "audit"} and not ({"audit", "admin"} & reg.unlicensed)
 
 
+def test_a_free_application_naming_itself_stays_with_or_without_a_key(tmp_path, keypair) -> None:
+    from liberty.connectors import load_connectors
+    from liberty.licensing import offered
+
+    p = tmp_path / "connectors.toml"
+    p.write_text(_SUITE_TOML + '\n[connectors.hub]\ntype = "sql"\npool = "default"\napplications = ["hub"]      # an administration application: not licensed\n')
+    priv, pub = keypair
+    lic = verify_license(_make_token(priv, {"customer": "Acme", "plan": "x", "apps": ["audit"]}), public_key_pem=pub)
+    for reg in (load_connectors(p), load_connectors(p, license=lic)):
+        assert "hub" in reg.names() and "hub" not in reg.gated and offered(reg, "hub")
+
+
 def test_without_a_key_a_part_of_a_licensed_application_is_not_loaded(tmp_path) -> None:
     from liberty.connectors import load_connectors
     p = tmp_path / "connectors.toml"

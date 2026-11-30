@@ -2847,6 +2847,7 @@ const fr: Resources = {
       testFailed: "Connexion impossible : {{error}}",
       stage: {
         database: "Base de données",
+        server: "Serveur",
         account: "Compte",
         schemas: "Schémas",
         dblinks: "Liens de base",
@@ -2854,6 +2855,8 @@ const fr: Resources = {
       },
       noUrl: "pas encore d'adresse",
       noUser: "pas d'utilisateur",
+      tokenSet: "jeton renseigné",
+      noToken: "ni jeton ni mot de passe",
       noAccount: "un fichier : pas de compte",
       passwordSet: "mot de passe réglé",
       noPassword: "pas de mot de passe",

@@ -201,7 +201,9 @@ def load_connectors(
         if name in licensed:
             if name in unlicensed and not serves_one:
                 gated.add(name)
-        elif getattr(c, "applications", None) and not serves_one:
+        elif getattr(c, "applications", None) and not any(a not in unlicensed for a in c.applications):
+            # an unlicensed connector stays when one of its applications is offered — its own included (an
+            # administration application whose connector names it: `nomahub`, applications = ["nomahub"])
             gated.add(name)
     if gated:
         _log.warning(

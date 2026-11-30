@@ -86,6 +86,10 @@
   application naming its users: the attribute the connector reads — `GET /admin/access/user-accounts`); empty, his
   Liberty user name.
   Set in the API connector editor (Sign-in → Acting user) and on each endpoint.
+- **A free application whose connector names it stays offered** — an unlicensed connector with `applications =
+  ["<itself>"]` (an administration application such as nomahub) was left out as if it served no offered application.
+- **Pools: an HTTP server says it is one** — its first stage is *Server*, and its *Account* stage says "token set" when
+  it has no user (a server that takes a token: the password field holds it).
 - **`sdk.Markdown`** (page contract 12): a page draws markdown text as the framework does (release notes, a flow's
   description); the markdown library is loaded with the first page that draws some.
 - **The server log writes each line once.** Started by `start.sh` or the image (uvicorn directly), every `liberty.*`

@@ -329,11 +329,13 @@ export default function PoolsBuilder() {
   const stagesOf = (value: Record<string, unknown>): StageView[] => {
     const f = poolFigures(value)
     return [
-      { id: 'database', tone: 'blue', icon: <Database size={15} />, title: t('settings.pools.stage.database'),
+      { id: 'database', tone: 'blue', icon: <Database size={15} />, title: t(f.dialect === 'http' ? 'settings.pools.stage.server' : 'settings.pools.stage.database'),
         what: f.where ? `${f.dialect} · ${f.where}` : t('settings.pools.noUrl'), more: f.scheme, warn: !value.url },
       { id: 'account', tone: 'blue', icon: <KeyRound size={15} />, title: t('settings.pools.stage.account'),
         what: f.user || (f.dialect === 'sqlite' ? t('settings.pools.noAccount') : t('settings.pools.noUser')),
-        more: f.passwordInUrl ? t('settings.pools.passwordInUrlShort') : f.passwordSet ? t('settings.pools.passwordSet') : t('settings.pools.noPassword'), warn: f.passwordInUrl },
+        // an HTTP server without a user takes a token: the password field holds it
+        more: f.passwordInUrl ? t('settings.pools.passwordInUrlShort') : f.dialect === 'http' && !f.user ? t(f.passwordSet ? 'settings.pools.tokenSet' : 'settings.pools.noToken')
+          : f.passwordSet ? t('settings.pools.passwordSet') : t('settings.pools.noPassword'), warn: f.passwordInUrl },
       // a directory runs no SQL: it has no schema, no database link and no connections to tune
       ...(NOT_A_DATABASE.includes(f.dialect) ? [] : [
       { id: 'schemas', tone: 'green' as const, icon: <Layers size={15} />, title: t('settings.pools.stage.schemas'),

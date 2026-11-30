@@ -2849,6 +2849,7 @@ const en = {
       testFailed: "Could not connect: {{error}}",
       stage: {
         database: "Database",
+        server: "Server",
         account: "Account",
         schemas: "Schemas",
         dblinks: "Database links",
@@ -2856,6 +2857,8 @@ const en = {
       },
       noUrl: "no address yet",
       noUser: "no user",
+      tokenSet: "token set",
+      noToken: "no token or password",
       noAccount: "a file: no account",
       passwordSet: "password set",
       noPassword: "no password",
