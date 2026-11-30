@@ -321,6 +321,8 @@ export function NestedFormView({
                 onChange={onFieldChange}
                 disabled={st.disabled || parentReadOnly}
                 required={st.required}
+                fileKeys={refScreen.key_columns}
+                fileRow={result?.rows[0] ?? null}
               />
             )
           })}

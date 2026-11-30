@@ -51,6 +51,8 @@ FRAMEWORK_ENUMS: dict[str, dict[str, Any]] = {
             {"value": "text", "label": "Text"},
             {"value": "textarea", "label": "Long Text"},
             {"value": "pairs", "label": "Name = value list"},
+            {"value": "xml", "label": "XML text (shown as code, laid out, downloadable)"},
+            {"value": "code", "label": "Code or log text (shown as code, downloadable)"},
             {"value": "password", "label": "Password"},
             {"value": "email", "label": "Email"},
             {"value": "url", "label": "URL"},

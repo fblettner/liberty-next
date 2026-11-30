@@ -969,6 +969,11 @@ const en = {
     remove: 'Remove this line',
   },
   dialog: {
+    codeCopy: 'Copy',
+    codeCopied: 'Copied',
+    codeDownload: 'Download',
+    codeEmpty: 'Nothing here.',
+    codeSize: '{{lines}} lines · {{kb}} KB',
     requiredMissing: 'Please fill the required fields: {{fields}}',
     editTitle: 'Edit · {{title}}',
     viewTitle: 'View · {{title}}',

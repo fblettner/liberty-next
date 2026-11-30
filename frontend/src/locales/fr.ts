@@ -971,6 +971,11 @@ const fr: Resources = {
     remove: 'Retirer cette ligne',
   },
   dialog: {
+    codeCopy: 'Copier',
+    codeCopied: 'Copié',
+    codeDownload: 'Télécharger',
+    codeEmpty: 'Rien ici.',
+    codeSize: '{{lines}} lignes · {{kb}} Ko',
     requiredMissing: 'Renseignez les champs obligatoires : {{fields}}',
     editTitle: 'Modifier · {{title}}',
     viewTitle: 'Consulter · {{title}}',

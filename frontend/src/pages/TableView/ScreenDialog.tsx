@@ -908,6 +908,7 @@ export function ScreenDialog({
                             formValues={formValues}
                             onChange={onFieldChange}
                             connector={connector}
+                            fileKeys={keyColumns}
                             // Foreign-lock wins over per-field rules: every input is
                             // disabled when someone else holds the row's lock. The
                             // banner above the body explains why.

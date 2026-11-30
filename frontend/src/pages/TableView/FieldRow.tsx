@@ -6,6 +6,8 @@
 // from the parent (they fold both the static flag and the per-condition rule). Values are
 // kept in the parent's `formValues` map by column name (the read result's case — which is
 // what the row already uses).
+import { CodeField } from './CodeField'
+import { codeFileName, codeFormat } from '../../services/codeText'
 import { useMemo } from 'react'
 import { useTranslation } from 'react-i18next'
 import styled from '@emotion/styled'
@@ -49,8 +51,12 @@ function isDateish(fmt: string, typ: string) { return /^(date|datetime|timestamp
 export function isPassword(c: Column | null): boolean { return (c?.format ?? '').toLowerCase() === 'password' }
 
 export function FieldRow({
-  field, column, formValues, onChange, disabled, required, suppressLookup = false, onLookupPick, connector,
+  field, column, formValues, onChange, disabled, required, suppressLookup = false, onLookupPick, connector, fileKeys, fileRow,
 }: {
+  /** Where the key values are when the form does not hold them (a nested form shows its own fields only). */
+  fileRow?: Row | null
+  /** The record's key columns: a text shown as code (format `xml` / `code`) is downloaded under their values. */
+  fileKeys?: string[]
   /** The screen's connector — where a `pairs` column finds the endpoint whose parameters it holds (`params_of`). */
   connector?: string
   field: ScreenField
@@ -122,8 +128,19 @@ export function FieldRow({
     return endpoints.find((e) => e.name === endpointName)?.params ?? null
   }, [connectors, connector, endpointField, endpointName])
 
+  const asCode = codeFormat(column?.format)
   let widget: React.ReactNode
-  if (isPairs) {
+  if (asCode) {
+    // a long text shown as code, read-only or not: the editor, Copy, Download
+    const low = new Map(Object.entries({ ...(fileRow ?? {}), ...formValues }).map(([k, v]) => [k.toLowerCase(), v]))
+    widget = (
+      <CodeField
+        value={textValue} format={asCode} disabled={disabled}
+        fileName={codeFileName((fileKeys ?? []).map((k) => low.get(k.toLowerCase())), field.name, asCode)}
+        onChange={(text) => onChange(field.name, text)}
+      />
+    )
+  } else if (isPairs) {
     widget = (
       <PairsField
         value={textValue} disabled={disabled} required={required}
