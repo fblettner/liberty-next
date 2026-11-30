@@ -104,6 +104,8 @@
   or signing key left blank keeps the one stored), or as before its address and secrets. Remove unbinds (and deletes
   the pools when chosen). A page may open it on a new environment, filled in (`prefill`), or show that form alone in
   its own panel (`formOnly`, `onSaved`) — nomahub attaches a hub environment in place.
+- **A grid inside a row's detail keeps its cells' padding** (the detail row's `padding: 0` reached every cell inside
+  it: an application page's `sdk.Grid` in another grid's `detail` had its columns run together).
 - **A menu entry about several applications follows the licence of any of them** (`MenuItem.applications`: shown when
   the licence offers one — JD Edwards environments for nomasx1 or nomajde); an application's own database is an
   environment model with `single = true` (changed, never added); `GET /admin/environments/{app}`.

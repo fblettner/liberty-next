@@ -445,7 +445,8 @@ const RowExpandBtn = styled.button`
   color: ${colors.text.secondary}; font-size: ${fontSize.sm}; font-family: ${fonts.sans}; padding: 0; text-align: left;
   & svg { color: ${colors.text.muted}; flex-shrink: 0; }
 `
-const DetailTr = styled.tr` td { background: ${colors.bg.card}; padding: 0; } `
+// its own cell only (`> td`): a grid or a table inside the detail keeps its cells' padding
+const DetailTr = styled.tr` & > td { background: ${colors.bg.card}; padding: 0; } `
 // The row's action handle (``rowMenuButton``): barely there until the row is hovered, then a
 // clear affordance; blue under the pointer.
 const CardMoreBtn = styled.button`

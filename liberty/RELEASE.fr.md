@@ -117,6 +117,9 @@
   comme avant son adresse et ses secrets. Retirer détache (et supprime les pools au choix). Une page peut l'ouvrir sur
   un nouvel environnement, prérempli (`prefill`), ou montrer ce formulaire seul dans son propre panneau (`formOnly`,
   `onSaved`) — nomahub attache un environnement du hub sur place.
+- **Une grille dans le détail d'une ligne garde l'espacement de ses cellules** (le `padding: 0` de la ligne de détail
+  atteignait toutes les cellules dedans : un `sdk.Grid` d'une page d'application dans le `detail` d'une autre grille
+  avait ses colonnes collées).
 - **Une entrée de menu qui concerne plusieurs applications suit la licence de l'une d'elles** (`MenuItem.applications` :
   affichée quand la licence en offre une — les environnements JD Edwards pour nomasx1 ou nomajde) ; la base propre d'une
   application est un modèle d'environnement `single = true` (modifié, jamais ajouté) ; `GET /admin/environments/{app}`.
