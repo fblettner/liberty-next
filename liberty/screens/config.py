@@ -504,9 +504,19 @@ class NavigateAction(_PromptableMixin, _ActionBase):
             "Blank = the application's ``[app] drill_inline`` default (Liberty Next → Administer → App)."
         ),
     )
+    record: bool = Field(
+        default=False,
+        description=(
+            "Open the target screen's RECORD FORM over this screen, on the record the values handed over find "
+            "(a new record when none is found), instead of its list — to edit one related record in one step. "
+            "Needs ``screen``."
+        ),
+    )
 
     @model_validator(mode="after")
     def _check_target(self) -> NavigateAction:
+        if self.record and not self.screen:
+            raise ValueError(f"navigate action {self.id!r}: `record` opens a screen's form — set `screen`")
         if not self.to and not self.screen:
             raise ValueError(f"navigate action {self.id!r}: needs a target — set `to` (a query) or `screen` (a screen id)")
         return self

@@ -263,23 +263,19 @@ export function ResultTable({
     // feel the operator wants without re-architecting URL↔tab coupling.
     navigate(url, { state: { from: location.pathname, fromTabId: activeId } })
   }, [rowClickRoute, navigate, location.pathname, activeId])
-  const openProxyForRow = useCallback(async (row: Record<string, unknown>) => {
-    if (!screen?.row_click_screen) return
+  // Another screen's record form opened over this one, on the record *bound* finds: a row click's proxy
+  // (``row_click_screen``) and a navigate step that asks for the form (``record``).
+  const openRecord = useCallback(async (app: string, target: string, fallbackConn: string, bound: Record<string, string>) => {
     setProxyOpen(true); setProxyLoading(true); setProxyError(null)
     try {
-      // Effective connector + app of the target screen. ``row_click_connector`` is only set
-      // when it differs from the parent — same convention the migrator uses.
-      const targetConn = screen.row_click_connector || screen.connector || connector
       const detail = await api.get<ScreenDetail>(
-        `/api/screens/${encodeURIComponent(screen.app)}/${encodeURIComponent(screen.row_click_screen)}`,
+        `/api/screens/${encodeURIComponent(app)}/${encodeURIComponent(target)}`,
       )
-      // Resolve the row_click binds against the clicked row. The dialog needs both the row
-      // (matching its own columns) AND the binds to set up :ORIGINAL keys on save.
-      const bound = resolveBindList(screen.row_click_binds, row)
+      const targetConn = detail.connector || fallbackConn
       // A key handed to another screen: matched exactly (a text filter column defaults to
       // "contains" on the server, and the form takes the first row — the record of another key
       // that contains this one), and read with the settings of the screen that is opened.
-      const qs = bindsToQuery(bound, { app: screen.app, screen: screen.row_click_screen })
+      const qs = bindsToQuery(bound, { app, screen: target })
       const url = `/api/sql/${encodeURIComponent(targetConn)}/${encodeURIComponent(detail.read_query)}${qs}`
       const res = await api.get<QueryResult>(url)
       setProxyScreen(detail)
@@ -297,7 +293,16 @@ export function ResultTable({
     } finally {
       setProxyLoading(false)
     }
-  }, [screen, connector])
+  }, [])
+  const openProxyForRow = useCallback(async (row: Record<string, unknown>) => {
+    if (!screen?.row_click_screen) return
+    // Effective connector + app of the target screen. ``row_click_connector`` is only set when it differs
+    // from the parent — same convention the migrator uses. The binds are resolved against the clicked row:
+    // the dialog needs both the row (matching its own columns) AND the binds to set up :ORIGINAL keys on save.
+    await openRecord(screen.app, screen.row_click_screen, screen.row_click_connector || screen.connector || connector,
+      resolveBindList(screen.row_click_binds, row) as Record<string, string>)
+  }, [screen, connector, openRecord])
+  const openRecordOf = useCallback((app: string, target: string, params: Record<string, string>) => { void openRecord(app, target, app, params) }, [openRecord])
   // The app's default for a drill whose action does not say (`[app] drill_inline`).
   const drillInlineDefault = useBranding().ui.drill_inline === true
   // The action prompt (``prompt_fields``): ``requestPrompt`` for the action runner, the dialog it opens.
@@ -340,7 +345,8 @@ export function ResultTable({
       requestPrompt,
       confirm: confirmStep,
       sharedActions: sharedActions ?? undefined,
-      navigate: (to, conn, params, screen, inline) => {
+      navigate: (to, conn, params, screen, inline, record) => {
+        if (record && screen) { openRecordOf(conn, screen, params); return }
         if ((inline ?? drillInlineDefault) && onDrill) { onDrill({ connector: conn, query: to, screen: screen ?? null, params }); return }
         const qs = new URLSearchParams()
         for (const [k, v] of Object.entries(params)) {
@@ -363,7 +369,7 @@ export function ResultTable({
     const msg = result.warnings.length > 0 ? result.warnings.join(' · ') : `${a.label || a.id} · ${t('common.done')}`
     setActionStatus({ message: msg, tone: 'ok' })
     onSaved?.()
-  }, [connector, onSaved, navigate, requestPrompt, confirmStep, sharedActions, onDrill, drillInlineDefault])
+  }, [connector, onSaved, navigate, requestPrompt, confirmStep, sharedActions, onDrill, drillInlineDefault, openRecordOf])
 
   // the columns to actually show: drop any whose `visible_when` filter doesn't match right now
   // (TableView passes a memoized `activeFilters`, so this stays referentially stable across
@@ -390,7 +396,7 @@ export function ResultTable({
   // The row context menu (right-click / the row's handle) — its state, runner and popup.
   const { rowMenu, openRowMenu, runRowAction, rowMenuHandle, rowMenuPopup } = useRowMenu({
     screen, connector, editMode, requestPrompt, confirmStep, sharedActions, drillInlineDefault, navigate, onCurrentRow, onSaved, onDrill,
-    onMessage: showRowMessage,
+    onMessage: showRowMessage, onRecord: openRecordOf,
   })
 
 

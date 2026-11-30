@@ -519,6 +519,7 @@ LABELS.update({
         "screen": ("Screen opened", "The screen to open."),
         "param_binds": ("Values handed over", "Which values of the row fill the filters of what is opened."),
         "inline": ("Open in place", "Open over this grid with a Back button instead of in a new tab."),
+        "record": ("Open its form", "Open the screen's record form on the record found, instead of its list."),
     },
     "OpenUrlAction": {
         "type": _STEP_TYPE,

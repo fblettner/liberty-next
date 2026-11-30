@@ -75,7 +75,7 @@ export interface ActionRunnerDeps {
    *  when the action pins a specific screen). When unset, ``navigate`` actions land a soft
    *  warning (ScreenDialog has no navigation target; row-menu / toolbar do). */
   /** `inline`: the action's own choice; undefined = follow the app's `drill_inline` default. */
-  navigate?: (to: string, connector: string, params: Record<string, string>, screen?: string | null, inline?: boolean) => void
+  navigate?: (to: string, connector: string, params: Record<string, string>, screen?: string | null, inline?: boolean, record?: boolean) => void
   /** Opens an ``open_url`` action's URL — ``window.open`` when unset (injected by the tests). */
   openUrl?: (url: string, newTab: boolean) => void
   /** Shared-action catalog (actions.toml, via ``GET /api/actions``), keyed by id — the runner
@@ -654,7 +654,10 @@ async function runOneAction(
         if (deps.navigate) {
           const target = a.connector || deps.defaultConnector
           const bound = resolveBinds(a.param_binds, ctx, formCtx)
-          deps.navigate(a.to ?? '', target, bound, a.screen, a.inline == null ? undefined : a.inline)
+          const inline = a.inline == null ? undefined : a.inline
+          // `record`: the target screen's record form, opened over this one — said only when asked
+          if (a.record) deps.navigate(a.to ?? '', target, bound, a.screen, inline, true)
+          else deps.navigate(a.to ?? '', target, bound, a.screen, inline)
           // The route change will unmount the firing surface — abort the rest of the chain.
           return { abort: true }
         }

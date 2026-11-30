@@ -279,6 +279,7 @@ export type Action =
       screen?: string | null  // target screen id → opens /screen/<connector>/<screen>
       param_binds?: ParamBind[]
       inline?: boolean | null // open the target inside the current tab (the in-place drill); blank = the app's drill_inline
+      record?: boolean        // open the target screen's record form on the record found, instead of its list
     })
   | (ActionCommon & PromptableAction & {
       /** Open an external URL — ``{NAME}`` placeholders from the row / form / chain, ``#LOGIN_USER#``

@@ -37,8 +37,10 @@ const RowMenuErr = styled.div`
 `
 
 export function useRowMenu({
-  screen, connector, editMode, requestPrompt, confirmStep, sharedActions, drillInlineDefault, navigate, onCurrentRow, onSaved, onDrill, onMessage,
+  screen, connector, editMode, requestPrompt, confirmStep, sharedActions, drillInlineDefault, navigate, onCurrentRow, onSaved, onDrill, onMessage, onRecord,
 }: {
+  /** A navigate step that opens a screen's record form (`record`): the grid opens it over itself. */
+  onRecord?: (app: string, screen: string, params: Record<string, string>) => void
   screen?: ScreenDetail | null
   connector: string
   /** The grid's batch edit: no row menu while it is on. */
@@ -95,7 +97,8 @@ export function useRowMenu({
       requestPrompt,
       confirm: confirmStep,
       sharedActions: sharedActions ?? undefined,
-      navigate: (to, conn, params, screen, inline) => {
+      navigate: (to, conn, params, screen, inline, record) => {
+        if (record && screen && onRecord) { setMenuBusy(null); closeMenu(); onRecord(conn, screen, params); return }
         if ((inline ?? drillInlineDefault) && onDrill) {
           // the in-place drill: the parent TableView opens the target over this grid
           setMenuBusy(null); closeMenu()
@@ -125,7 +128,7 @@ export function useRowMenu({
     // Notify-action messages collect on ``result.warnings``: shown in the grid's status banner,
     // as a toolbar action's are.
     if (result.warnings.length > 0) onMessage?.(result.warnings.join(' · '))
-  }, [connector, onSaved, closeMenu, navigate, requestPrompt, confirmStep, sharedActions, onDrill, drillInlineDefault, onMessage])
+  }, [connector, onSaved, closeMenu, navigate, requestPrompt, confirmStep, sharedActions, onDrill, drillInlineDefault, onMessage, onRecord])
   // The row's action handle (the grid's leading cell): a single navigate action fires at once —
   // a drill — the handle showing the action's label; several actions open the row menu.
   const rowMenuHandle = useMemo(() => {
