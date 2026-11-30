@@ -73,6 +73,15 @@ export type Endpoint = {
   /** The server's refusals that mean "no rows" (part of its error, or its HTTP status). */
   empty_on?: string[] | null
   limit_param?: string | null
+  /** What the server can do with a list: say its total, sort, take a filter's operator. */
+  total_field?: string | null
+  sort_param?: string | null
+  sort_dir_param?: string | null
+  sort_asc?: string
+  sort_desc?: string
+  sort_map?: Record<string, string> | null
+  filter_op_suffix?: string | null
+  filter_ops?: Record<string, string> | null
   skip_blank_query?: boolean
   /** The call names the signed-in user in the connector's acting-user header. */
   acting_user?: boolean
@@ -1032,8 +1041,10 @@ const KeyChip = styled.button`
   font-family: ${fonts.mono}; font-size: ${fontSize.sm}; padding: 3px 8px; cursor: pointer;
   &:hover { border-color: ${colors.blue.border}; color: ${colors.text.primary}; }
 `
-function RowMapEditor({ value, onChange, rowsField, onTry }: {
+function RowMapEditor({ value, onChange, rowsField, onTry, heads }: {
   value?: Record<string, string>; onChange: (m: Record<string, string> | undefined) => void; rowsField: string; onTry?: () => Promise<unknown>
+  /** The two fields' own placeholders, for another name → name map (no hint, no reading of the answer). */
+  heads?: [string, string]
 }) {
   const { t } = useTranslation()
   // kept as lines while they are typed (a half-written line must not vanish); the map follows every change
@@ -1063,8 +1074,8 @@ function RowMapEditor({ value, onChange, rowsField, onTry }: {
         <MapGrid>
           {lines.map((l, i) => (
             <Fragment key={i}>
-              <Input value={l.name} placeholder={t('settings.api.endpoint.rowMapColumn')} onChange={(e) => put(lines.map((x, k) => (k === i ? { ...x, name: e.target.value } : x)))} />
-              <Input value={l.key} placeholder={t('settings.api.endpoint.rowMapKey')} style={{ fontFamily: fonts.mono }} onChange={(e) => put(lines.map((x, k) => (k === i ? { ...x, key: e.target.value } : x)))} />
+              <Input value={l.name} placeholder={heads?.[0] ?? t('settings.api.endpoint.rowMapColumn')} onChange={(e) => put(lines.map((x, k) => (k === i ? { ...x, name: e.target.value } : x)))} />
+              <Input value={l.key} placeholder={heads?.[1] ?? t('settings.api.endpoint.rowMapKey')} style={{ fontFamily: fonts.mono }} onChange={(e) => put(lines.map((x, k) => (k === i ? { ...x, key: e.target.value } : x)))} />
               <Button $variant="ghost" $size="sm" title={t('common.delete')} onClick={() => put(lines.filter((_x, k) => k !== i))}><Trash2 size={13} /></Button>
             </Fragment>
           ))}
@@ -1087,7 +1098,7 @@ function RowMapEditor({ value, onChange, rowsField, onTry }: {
           </span>
         </Hint>
       )}
-      {lines.length === 0 && !offered && <Hint>{t('settings.api.endpoint.rowMapHint')}</Hint>}
+      {lines.length === 0 && !offered && !heads && <Hint>{t('settings.api.endpoint.rowMapHint')}</Hint>}
     </Stack>
   )
 }
@@ -1407,6 +1418,64 @@ export function EndpointEditor({ value, onChange, sourceLabel, onRefresh, onModi
               title={t('settings.api.endpoint.moreFieldHint')}
             />
           </FieldRow>
+          <FieldRow>
+            <label title={t('settings.api.endpoint.totalFieldHint')}>{t('settings.api.endpoint.totalField')}</label>
+            <Input
+              value={value.total_field ?? ''}
+              onChange={(e) => set({ total_field: e.target.value || undefined })}
+              placeholder="data.total"
+              title={t('settings.api.endpoint.totalFieldHint')}
+            />
+          </FieldRow>
+          <FieldRow>
+            <label title={t('settings.api.endpoint.sortParamHint')}>{t('settings.api.endpoint.sortParam')}</label>
+            <SearchSelect
+              value={value.sort_param ?? ''}
+              onChange={(v) => set(v ? { sort_param: v } : { sort_param: undefined, sort_dir_param: undefined, sort_map: undefined })}
+              options={[{ value: '', label: t('settings.api.endpoint.limitParamNone') }, ...(value.params ?? []).map((p) => ({ value: p.name, label: p.label ? `${p.name} — ${p.label}` : p.name }))]}
+            />
+          </FieldRow>
+          {value.sort_param && (
+            <>
+              <FieldRow>
+                <label title={t('settings.api.endpoint.sortDirParamHint')}>{t('settings.api.endpoint.sortDirParam')}</label>
+                <SearchSelect
+                  value={value.sort_dir_param ?? ''}
+                  onChange={(v) => set({ sort_dir_param: v || undefined })}
+                  options={[{ value: '', label: t('settings.api.endpoint.limitParamNone') }, ...(value.params ?? []).map((p) => ({ value: p.name, label: p.label ? `${p.name} — ${p.label}` : p.name }))]}
+                />
+              </FieldRow>
+              {value.sort_dir_param && (
+                <FieldRow>
+                  <label title={t('settings.api.endpoint.sortWordsHint')}>{t('settings.api.endpoint.sortWords')}</label>
+                  <Row gap={8} style={{ width: '100%' }}>
+                    <Input value={value.sort_asc ?? 'asc'} onChange={(e) => set({ sort_asc: e.target.value || undefined })} placeholder="asc" title={t('settings.api.endpoint.sortWordsHint')} />
+                    <Input value={value.sort_desc ?? 'desc'} onChange={(e) => set({ sort_desc: e.target.value || undefined })} placeholder="desc" title={t('settings.api.endpoint.sortWordsHint')} />
+                  </Row>
+                </FieldRow>
+              )}
+              <FieldRow>
+                <label title={t('settings.api.endpoint.sortMapHint')}>{t('settings.api.endpoint.sortMap')}</label>
+                <RowMapEditor value={value.sort_map ?? undefined} onChange={(m) => set({ sort_map: m })} rowsField="" heads={[t('settings.api.endpoint.rowMapColumn'), t('settings.api.endpoint.sortMapName')]} />
+              </FieldRow>
+            </>
+          )}
+          <FieldRow>
+            <label title={t('settings.api.endpoint.opSuffixHint')}>{t('settings.api.endpoint.opSuffix')}</label>
+            <Input
+              value={value.filter_op_suffix ?? ''}
+              onChange={(e) => set(e.target.value ? { filter_op_suffix: e.target.value } : { filter_op_suffix: undefined, filter_ops: undefined })}
+              placeholder="__op"
+              style={{ fontFamily: fonts.mono }}
+              title={t('settings.api.endpoint.opSuffixHint')}
+            />
+          </FieldRow>
+          {value.filter_op_suffix && (
+            <FieldRow>
+              <label title={t('settings.api.endpoint.opWordsHint')}>{t('settings.api.endpoint.opWords')}</label>
+              <RowMapEditor value={value.filter_ops ?? undefined} onChange={(m) => set({ filter_ops: m })} rowsField="" heads={['notEquals', 'ne']} />
+            </FieldRow>
+          )}
           <FieldRow>
             <label title={t('settings.api.endpoint.emptyOnHint')}>{t('settings.api.endpoint.emptyOn')}</label>
             <Input

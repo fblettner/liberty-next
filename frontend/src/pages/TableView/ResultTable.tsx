@@ -107,7 +107,7 @@ const DrillLink = styled.button`
 `
 
 export function ResultTable({
-  result, connector, query, updateQuery, insertQuery, deleteQuery, keyColumns, onSaved, runControl, maxRowsControl, activeFilters, screen, addSeed, saveContext, nestedDialog, renderDetail, embedded, getSubRows, onRowExpand, subRowCount, tableId: tableIdOverride, onCurrentRow, onDrill,
+  result, connector, query, updateQuery, insertQuery, deleteQuery, keyColumns, onSaved, runControl, maxRowsControl, activeFilters, screen, addSeed, saveContext, nestedDialog, renderDetail, embedded, getSubRows, onRowExpand, subRowCount, tableId: tableIdOverride, onCurrentRow, onDrill, onSort,
 }: {
   result: QueryResult
   connector: string
@@ -119,6 +119,8 @@ export function ResultTable({
   onSaved?: () => void
   /** An inline `navigate` action (`inline = true`): the parent opens the target as a panel in this tab. */
   onDrill?: (target: DrillTarget) => void
+  /** The grid's sort, said to the screen (a server that sorts is asked again in that order). */
+  onSort?: (sorting: { id: string; desc: boolean }[]) => void
   runControl?: React.ReactNode    // the Run button — sits just right of the grid's search box
   maxRowsControl?: React.ReactNode  // the Max-rows input — sits at the far right, before the Filters button
   activeFilters?: Record<string, string>  // current server-filter values — drives `visible_when` columns
@@ -1062,6 +1064,7 @@ export function ResultTable({
       <DataTable<DataRow>
         columns={columns}
         data={data}
+        onSort={onSort}
         // Persist column visibility/order PER SCREEN, not per query: several screens can share one
         // read_query (a copy with different hidden columns), so a query-only key made them collide
         // — hiding a column on one bled into the others. Fall back to the query when there's no

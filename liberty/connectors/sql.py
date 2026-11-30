@@ -1034,6 +1034,8 @@ class StreamMeta:
     columns: list[Column]
     cap: int
     chunk_size: int
+    # an endpoint whose server sorts (``sort_param``): the grid asks it for the order instead of sorting what it holds
+    server_sort: bool = False
 
 
 @dataclass(slots=True, frozen=True)
@@ -1057,6 +1059,8 @@ class StreamDone:
     truncated: bool
     duration_ms: float
     rowcount: int = -1
+    # the rows the source HOLDS for the request, when it says so (an endpoint's ``total_field``): "300 of 12 480"
+    available: int | None = None
 
 
 # Union type for the events yielded by :meth:`SQLConnector.execute_stream` — one Meta, then N

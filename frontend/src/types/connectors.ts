@@ -263,6 +263,10 @@ export interface QueryResult {
   rowcount: number
   truncated: boolean
   duration_ms: number
+  /** The rows the source HOLDS for the request, when it says so (an endpoint's `total_field`). */
+  available?: number | null
+  /** An endpoint whose server sorts (`sort_param`): the grid's sort is asked of it. */
+  server_sort?: boolean
 }
 
 export interface ApiResult {

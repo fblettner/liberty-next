@@ -204,6 +204,57 @@ def sensitive_names(dictionary: DictionaryFile, names: list[str], hints: list[Co
 
 
 _TEXT_OPS = ("contains", "equals", "notEquals", "startsWith", "endsWith")
+#: the operators a filter may carry to a server that takes them (``filter_op_suffix``)
+SERVER_OPS = (*_TEXT_OPS, "empty", "notEmpty")
+#: the grid's sort, asked of the server: the column and its direction (``asc`` / ``desc``)
+SORT_PARAM, DIR_PARAM = "_sort", "_dir"
+
+
+def operator_params(endpoint: EndpointDef, params: dict[str, Any] | None) -> dict[str, Any]:
+    """The operators of the request's filters, for a server that takes them (``filter_op_suffix``): for each parameter
+    of the endpoint the request filters (``<NAME>_op`` beside ``<NAME>``), its operator under ``<NAME><suffix>`` — in
+    the server's words (``filter_ops``) — when the endpoint declares that parameter. *empty* / *notEmpty* go without
+    a value. Nothing for a server that takes plain values."""
+    suffix = endpoint.filter_op_suffix
+    if not suffix:
+        return {}
+    names = {p.name.lower(): p.name for p in endpoint.params}
+    given = {str(k).lower(): v for k, v in (params or {}).items()}
+    out: dict[str, Any] = {}
+    for low, actual in names.items():
+        op = str(given.get(low + "_op") or "").strip()
+        target = names.get((actual + suffix).lower())
+        if op not in SERVER_OPS or target is None:
+            continue
+        if op in ("empty", "notEmpty") or given.get(low) not in (None, ""):
+            out[target] = endpoint.filter_ops.get(op, op)
+    return out
+
+
+def sort_params(endpoint: EndpointDef, params: dict[str, Any] | None) -> dict[str, Any]:
+    """The grid's sort (``_sort`` = a column, ``_dir`` = asc / desc) as the endpoint's own parameters, when its server
+    sorts (``sort_param``): the column under the name the server knows it by (``sort_map``, else the record's key of
+    ``row_map``, else the column's name)."""
+    name = next((p.name for p in endpoint.params if endpoint.sort_param and p.name.lower() == endpoint.sort_param.lower()), None)
+    column = str((params or {}).get(SORT_PARAM) or "").strip()
+    if name is None or not column:
+        return {}
+    known = {str(k).lower(): v for k, v in {**endpoint.row_map, **endpoint.sort_map}.items()}
+    out: dict[str, Any] = {name: known.get(column.lower(), column)}
+    direction = next((p.name for p in endpoint.params if endpoint.sort_dir_param and p.name.lower() == endpoint.sort_dir_param.lower()), None)
+    if direction is not None:
+        out[direction] = endpoint.sort_desc if str((params or {}).get(DIR_PARAM) or "").strip().lower() == "desc" else endpoint.sort_asc
+    return out
+
+
+def _total(endpoint: EndpointDef, answer: Any) -> int | None:
+    """How many rows the server holds for the request, where the endpoint says it tells (``total_field``)."""
+    if not endpoint.total_field or answer is None:
+        return None
+    try:
+        return int(extract_path(answer, endpoint.total_field))
+    except (TypeError, ValueError):
+        return None
 
 
 def _as_number(value: Any) -> float | None:
@@ -219,7 +270,8 @@ def filter_rows(rows: list[dict[str, Any]], params: dict[str, Any] | None, hints
     ``WHERE`` around a query. A column flagged ``filter`` that IS a parameter of the endpoint was
     filtered by the server; any other is filtered here, on what came back: its value (``<COL>``)
     with its operator (``<COL>_op``: contains — the default — equals, notEquals, startsWith,
-    endsWith; without regard to case, numbers compared as numbers on an equals), and
+    endsWith; without regard to case, numbers compared as numbers on an equals; empty / notEmpty,
+    which take no value), and
     ``<COL>_from`` / ``<COL>_to`` bounds on any hinted column.
 
     An endpoint whose server caps the rows (``limit_param``) is filtered within what it returned."""
@@ -249,6 +301,13 @@ def filter_rows(rows: list[dict[str, Any]], params: dict[str, Any] | None, hints
                 return left >= right if above else left <= right
             tests.append(within)
         wanted = given.get(low)
+        presence = str(given.get(low + "_op") or "").strip()
+        if h.filter and low not in served and presence in ("empty", "notEmpty"):
+            def blank(row: dict[str, Any], name: str = h.name, empty: bool = presence == "empty") -> bool:
+                value = cell(row, name)
+                return (value is None or str(value).strip() == "") is empty
+            tests.append(blank)
+            continue
         if not h.filter or low in served or wanted in (None, ""):
             continue
         op = str(given.get(low + "_op") or "contains").strip()
@@ -335,7 +394,8 @@ async def api_row_events(
     if endpoint is None:
         raise ApiRowsError(f"{conn.name}.{endpoint_name}: not an endpoint a screen can read (no rows_field)")
     started = time.perf_counter()
-    sent_params = endpoint_params(endpoint, params)
+    # the filters' values, their operators for a server that takes them, the grid's sort for a server that sorts
+    sent_params = {**endpoint_params(endpoint, params), **operator_params(endpoint, params), **sort_params(endpoint, params)}
     limit = max_rows if max_rows is not None else screen_max_rows
     limit_name = next((p.name for p in endpoint.params if endpoint.limit_param and p.name.lower() == endpoint.limit_param.lower()), None)
     if limit_name is not None and limit is not None:
@@ -361,15 +421,16 @@ async def api_row_events(
         dd_of = {h.name.lower(): (h.dd or h.name) for h in column_hints or [] if h.dd != ""}
         rows = [r for r in rows if scope.allows_row(r, dd_of, connector=conn.name)]
     cap = max(1, min(max_rows or screen_max_rows or DEFAULT_MAX_ROWS, 100_000))
-    truncated = more or len(rows) > cap
+    available = _total(endpoint, answer)
+    truncated = more or len(rows) > cap or (available is not None and available > len(rows))
     columns = _columns(endpoint, answer, rows, column_hints, dictionary, language, dictionary_scope)
     # a limit of 0 asks for the columns only (the screen editor's column list), as for a query
     rows = [] if max_rows == 0 else rows[:cap]
     size = max(1, min(chunk_size or DEFAULT_CHUNK_SIZE, 5000))
-    yield StreamMeta(columns=columns, cap=cap, chunk_size=size)
+    yield StreamMeta(columns=columns, cap=cap, chunk_size=size, server_sort=bool(sort_params(endpoint, {SORT_PARAM: "x"})))
     sent = 0
     for start in range(0, len(rows), size):
         chunk = rows[start:start + size]
         sent += len(chunk)
         yield StreamRows(rows=chunk, sent=sent)
-    yield StreamDone(total=sent, truncated=truncated, duration_ms=(time.perf_counter() - started) * 1000.0)
+    yield StreamDone(total=sent, truncated=truncated, duration_ms=(time.perf_counter() - started) * 1000.0, available=available)

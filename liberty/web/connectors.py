@@ -582,19 +582,21 @@ async def _api_rows_result(
     columns: list[Any] = []
     rows: list[dict[str, Any]] = []
     truncated, duration = False, 0.0
+    available: int | None = None
+    server_sort = False
     try:
         async for ev in events():
             if isinstance(ev, StreamMeta):
-                columns = ev.columns
+                columns, server_sort = ev.columns, ev.server_sort
             elif isinstance(ev, StreamRows):
                 rows.extend(ev.rows)
             elif isinstance(ev, StreamDone):
-                truncated, duration = ev.truncated, ev.duration_ms
+                truncated, duration, available = ev.truncated, ev.duration_ms, ev.available
     except ApiRowsError as exc:
         raise HTTPException(status.HTTP_502_BAD_GATEWAY, detail=str(exc)) from exc
     return {"connector": connector, "query": query, "statement_type": "SELECT", "columns": [c.to_dict() for c in columns],
             "rows": rows, "row_count": len(rows), "rowcount": -1, "truncated": truncated, "duration_ms": round(duration, 3),
-            "resolved_binds": {}}
+            "resolved_binds": {}, "available": available, "server_sort": server_sort}
 
 
 def select_events(
@@ -768,6 +770,7 @@ def _stream_sql_ndjson(
                         "columns": [c.to_dict() for c in ev.columns],
                         "cap": ev.cap,
                         "chunk_size": ev.chunk_size,
+                        "server_sort": ev.server_sort,
                     }
                 elif isinstance(ev, StreamRows):
                     payload = {"kind": "rows", "rows": ev.rows, "sent": ev.sent}
@@ -778,6 +781,7 @@ def _stream_sql_ndjson(
                         "truncated": ev.truncated,
                         "duration_ms": round(ev.duration_ms, 3),
                         "rowcount": ev.rowcount,
+                        "available": ev.available,
                     }
                 else:
                     # Defensive — keeps a future StreamEvent variant from silently breaking
@@ -961,8 +965,8 @@ async def sql_query_get(
         stream = _streaming_requested(qp)
         limit, chunk_size = _as_int(qp.pop("_limit", None)), _as_int(qp.pop("_chunk_size", None))
         sid, sapp = qp.pop("_screen", None), qp.pop("_app", None)
-        for reserved in [k for k in qp if k.startswith("_")]:
-            qp.pop(reserved)                       # _stream, _summary, _group…: a query's own options
+        for reserved in [k for k in qp if k.startswith("_") and k not in ("_sort", "_dir")]:
+            qp.pop(reserved)                       # _stream, _summary, _group…: a query's own options (the grid's sort stays: the endpoint's server may do it)
         kwargs = {"language": request_language(request), "max_rows": limit, "user": principal.username, "scope": principal.data_scope,
                   "screens": screens, "chunk_size": chunk_size, "screen_hint": (sapp, sid) if (sid and sapp) else None,
                   "pool": _request_pool(request)}

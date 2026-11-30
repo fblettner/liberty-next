@@ -22,6 +22,7 @@ import { Meta } from './styled'
 import { ResultTable } from './ResultTable'
 import { FilterPanel, type ServerFilter } from './FilterPanel'
 import { defaultPeriods, filterBinds, seededFilter } from '../../services/serverFilters'
+import { heldMore, sortBinds } from '../../services/serverSort'
 // ChartView pulls in Recharts (~75 kB gz) — split into its own chunk so the table view's
 // initial load stays tight. The chunk only fetches when the operator toggles to Chart mode.
 const ChartView = lazy(() => import('./ChartView').then((m) => ({ default: m.ChartView })))
@@ -61,7 +62,7 @@ const MaxRowsBox = styled.label`
 export default function TableView({ connector, query, screenApp, screenId, embedded }: { connector: string; query: string; screenApp?: string; screenId?: string
   /** Set when this view is an in-place drill opened by a parent grid: its binds, the crumbs above it, Back. */
   embedded?: EmbeddedDrill }) {
-  const { t } = useTranslation()
+  const { t, i18n } = useTranslation()
   const modals = useModals()
   const { menus, findScreen, findScreenById } = useWorkspace()
   // URL search params seed the param form / filter panel on initial load — that's how the
@@ -264,6 +265,7 @@ export default function TableView({ connector, query, screenApp, screenId, embed
     const sent: Record<string, string> = {}
     for (const [k, v] of Object.entries(params)) if (v !== '') sent[k] = v
     Object.assign(sent, filterBinds(filters))   // a value → <col> + <col>_op, a period → <col>_from / <col>_to
+    Object.assign(sent, sortBinds(gridSort.current))   // a server that sorts is asked for the grid's order (ignored by any other)
     const limit = maxRows.trim()  // `_limit=N` overrides the connector/pool/query row cap for this run
     try {
       if (meta.statement_type === 'SELECT') {
@@ -290,7 +292,8 @@ export default function TableView({ connector, query, screenApp, screenId, embed
         let lastFlush = startedAt
         let streamErr: string | null = null
 
-        const flush = (finalEvent?: { truncated: boolean; duration_ms: number }) => {
+        let serverSort = false
+        const flush = (finalEvent?: { truncated: boolean; duration_ms: number; available?: number | null }) => {
           const dur = finalEvent ? finalEvent.duration_ms : (performance.now() - startedAt)
           // Copy `allRows` so React sees a new array reference (and TanStack's row model
           // picks up the new rows). The Column array is replaced on every flush too — it's
@@ -304,18 +307,21 @@ export default function TableView({ connector, query, screenApp, screenId, embed
             row_count: allRows.length,
             duration_ms: dur,
             truncated: finalEvent?.truncated ?? false,
+            available: finalEvent?.available ?? null,
+            server_sort: serverSort,
           })
         }
 
         await streamNDJSON(path, { method: 'GET', signal: ctrl.signal }, (data) => {
           const ev = data as
-            | { kind: 'meta'; columns: Column[]; cap: number; chunk_size: number }
+            | { kind: 'meta'; columns: Column[]; cap: number; chunk_size: number; server_sort?: boolean }
             | { kind: 'rows'; rows: Record<string, unknown>[]; sent: number }
-            | { kind: 'done'; total: number; truncated: boolean; duration_ms: number; rowcount: number }
+            | { kind: 'done'; total: number; truncated: boolean; duration_ms: number; rowcount: number; available?: number | null }
             | { kind: 'error'; detail: string }
             | { kind: 'unknown' }
           if (ev.kind === 'meta') {
             cols = ev.columns
+            serverSort = !!ev.server_sort
             allRows = []
             // Seed the grid with the columns immediately — empty rows yet, but the headers
             // + filter row paint right away while the first chunk is still in flight.
@@ -332,7 +338,7 @@ export default function TableView({ connector, query, screenApp, screenId, embed
               flush()
             }
           } else if (ev.kind === 'done') {
-            flush({ truncated: ev.truncated, duration_ms: ev.duration_ms })
+            flush({ truncated: ev.truncated, duration_ms: ev.duration_ms, available: ev.available })
           } else if (ev.kind === 'error') {
             streamErr = ev.detail
           }
@@ -356,6 +362,20 @@ export default function TableView({ connector, query, screenApp, screenId, embed
       setStreamCount(null)
     }
   }, [meta, params, filters, maxRows, connector, query, t, modals])
+
+  // The grid's sort. A server that sorts (an endpoint's `sort_param`) and returned only its first rows is asked
+  // again in that order — else the sort would only reorder the rows in hand. With every row in hand, or a
+  // source that does not sort, the grid's own sort is the whole answer and nothing is asked.
+  const gridSort = useRef<{ id: string; desc: boolean }[]>([])
+  const [sortAsked, setSortAsked] = useState(0)
+  const partial = !!result?.server_sort && !!result.truncated
+  const onGridSort = useCallback((sorting: { id: string; desc: boolean }[]) => {
+    gridSort.current = sorting
+    if (partial) setSortAsked((n) => n + 1)
+  }, [partial])
+  const runRef = useRef(run)
+  useEffect(() => { runRef.current = run }, [run])
+  useEffect(() => { if (sortAsked) void runRef.current() }, [sortAsked])
 
   // Abort the in-flight stream when the screen unmounts (tab close / route change). Without
   // this the server keeps the cursor open until the client connection drops — wasteful, and
@@ -620,7 +640,9 @@ export default function TableView({ connector, query, screenApp, screenId, embed
                 {t(effectiveResult.row_count === 1 ? 'table.rows_one' : 'table.rows_other', { count: effectiveResult.row_count })} ·{' '}
                 {effectiveResult.duration_ms.toFixed(1)} {t('common.ms')}
                 {effectiveResult.truncated && (
-                  <span style={{ color: colors.red.main }}> · {t('table.truncatedTo', { n: effectiveResult.rows.length })}</span>
+                  <span style={{ color: colors.red.main }}> · {heldMore(effectiveResult)
+                    ? t('table.shownOf', { n: effectiveResult.rows.length.toLocaleString(i18n.language), total: (effectiveResult.available ?? 0).toLocaleString(i18n.language) })
+                    : t('table.truncatedTo', { n: effectiveResult.rows.length })}</span>
                 )}
               </Meta>
               {effectiveResult.columns.length > 0 && (
@@ -690,6 +712,7 @@ export default function TableView({ connector, query, screenApp, screenId, embed
                 onSaved={run}
                 onCurrentRow={setCurrentRow}
                 onDrill={setDrill}
+                onSort={onGridSort}
                 runControl={runBtn}
                 maxRowsControl={maxRowsField}
                 activeFilters={activeFilters}

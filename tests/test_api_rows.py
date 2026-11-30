@@ -11,7 +11,7 @@ import pytest
 
 from liberty.auth.scope import DataScope
 from liberty.connectors.api import APIConnector
-from liberty.connectors.api_rows import ApiRowsError, api_row_events, endpoint_params, rows_endpoint
+from liberty.connectors.api_rows import ApiRowsError, api_row_events, endpoint_params, operator_params, rows_endpoint, sort_params
 from liberty.connectors.config import ApiConnectorConfig, ColumnHint, EndpointDef, ParamDef
 from liberty.connectors.dictionary import DictionaryEntry, DictionaryFile
 from liberty.connectors.sql import StreamDone, StreamMeta, StreamRows
@@ -226,3 +226,66 @@ async def test_a_jobs_parameter_takes_its_choices_from_an_endpoint_that_answers_
     assert await query_choices(Registry(), "ubl/change:id:name") == []           # a writable endpoint is never read for a list
     assert await query_choices(Registry(), "ubl/unknown:id:name") == []
     await conn.aclose()
+
+
+# ---- a list level with the server's own: its total, its sort, its operators
+
+PAGED = EndpointDef(
+    name="invoices", path="/invoices?customer={{CUSTOMER}}&customerOp={{CUSTOMER__op}}&sort={{sort}}&dir={{dir}}", rows_field="items", total_field="page.total", row_map={"NUMBER": "docNumber", "CUSTOMER": "buyer.name", "STATUS": "status"},
+    params=[ParamDef(name="CUSTOMER"), ParamDef(name="CUSTOMER__op"), ParamDef(name="STATUS"), ParamDef(name="STATUS__op"),
+            ParamDef(name="NUMBER"), ParamDef(name="sort"), ParamDef(name="dir")],
+    sort_param="sort", sort_dir_param="dir", sort_desc="DESC", sort_asc="ASC", sort_map={"CUSTOMER": "buyerName"},
+    filter_op_suffix="__op", filter_ops={"notEquals": "ne"})
+
+
+def test_the_filters_operator_goes_to_a_server_that_takes_it() -> None:
+    # the operator beside the value, in the server's words; empty / not empty without a value
+    assert operator_params(PAGED, {"CUSTOMER": "acme", "CUSTOMER_op": "startsWith", "STATUS": "x", "STATUS_op": "notEquals"}) == {
+        "CUSTOMER__op": "startsWith", "STATUS__op": "ne"}
+    assert operator_params(PAGED, {"status_op": "empty"}) == {"STATUS__op": "empty"}
+    # no value, an operator the framework does not know, a parameter without its operator parameter (NUMBER): nothing
+    assert operator_params(PAGED, {"CUSTOMER_op": "equals", "STATUS": "x", "STATUS_op": "like", "NUMBER": "1", "NUMBER_op": "equals"}) == {}
+    # a server that takes plain values
+    assert operator_params(CFG.endpoints[0], {"AT1": "C", "AT1_op": "equals"}) == {}
+
+
+def test_the_grids_sort_goes_to_a_server_that_sorts() -> None:
+    # the column as the server knows it: sort_map, else the record's key, else the column's name
+    assert sort_params(PAGED, {"_sort": "CUSTOMER", "_dir": "desc"}) == {"sort": "buyerName", "dir": "DESC"}
+    assert sort_params(PAGED, {"_sort": "number"}) == {"sort": "docNumber", "dir": "ASC"}
+    assert sort_params(PAGED, {"_sort": "OTHER", "_dir": "asc"}) == {"sort": "OTHER", "dir": "ASC"}
+    assert sort_params(PAGED, {}) == {} and sort_params(CFG.endpoints[0], {"_sort": "AN8"}) == {}
+
+
+@pytest.mark.asyncio
+async def test_a_server_that_holds_more_than_it_returns_says_how_many_and_sorts_them_itself() -> None:
+    asked: list = []
+
+    def handler(request: httpx.Request) -> httpx.Response:
+        asked.append(dict(request.url.params))
+        return httpx.Response(200, json={"items": [{"docNumber": "F1", "buyer": {"name": "Acme"}, "status": ""},
+                                                   {"docNumber": "F2", "buyer": {"name": "Zed"}, "status": "SENT"}],
+                                         "page": {"total": 12480}})
+
+    cfg = ApiConnectorConfig(type="api", base_url="https://pa.test", endpoints=[PAGED, EndpointDef(name="plain", path="/list", rows_field="items")])
+    conn = APIConnector("pa", cfg, client=httpx.AsyncClient(transport=httpx.MockTransport(handler)))
+    hints = [ColumnHint(name="NUMBER", filter=True), ColumnHint(name="CUSTOMER", filter=True), ColumnHint(name="STATUS", filter=True)]
+    meta, rows, done = await _read(conn, "invoices", {"CUSTOMER": "a", "CUSTOMER_op": "startsWith", "_sort": "CUSTOMER", "_dir": "desc"}, column_hints=hints)
+    assert asked[-1] == {"customer": "a", "customerOp": "startsWith", "sort": "buyerName", "dir": "DESC"}
+    # what the server did is not done again on the rows; the screen knows the server sorts and how many it holds
+    assert meta.server_sort and len(rows) == 2 and done.total == 2 and done.available == 12480 and done.truncated
+    # a server that says nothing of the kind: as before
+    meta, rows, done = await _read(conn, "plain", {"_sort": "NUMBER"})
+    assert not meta.server_sort and done.available is None and not done.truncated and "sort" not in asked[-1]
+
+
+@pytest.mark.asyncio
+async def test_empty_and_not_empty_on_a_column_the_server_does_not_filter() -> None:
+    def handler(request: httpx.Request) -> httpx.Response:
+        return httpx.Response(200, json={"items": [{"A": "x", "B": ""}, {"A": "y", "B": None}, {"A": "z", "B": "k"}]})
+
+    cfg = ApiConnectorConfig(type="api", base_url="https://pa.test", endpoints=[EndpointDef(name="plain", path="/list", rows_field="items")])
+    conn = APIConnector("pa", cfg, client=httpx.AsyncClient(transport=httpx.MockTransport(handler)))
+    hints = [ColumnHint(name="B", filter=True)]
+    assert [r["A"] for r in (await _read(conn, "plain", {"B_op": "empty"}, column_hints=hints))[1]] == ["x", "y"]
+    assert [r["A"] for r in (await _read(conn, "plain", {"B_op": "notEmpty"}, column_hints=hints))[1]] == ["z"]

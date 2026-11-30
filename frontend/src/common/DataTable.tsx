@@ -140,6 +140,10 @@ export interface DataTableProps<T extends object> {
    *  page and asks for another one; every loaded row is drawn, and the search, the filters, the sort
    *  and the grouping act on the page in view. */
   serverPaging?: { page: number; pageSize: number; total: number; onPage: (page: number) => void }
+  /** Told each time the grid's sort changes (a header click, a saved view applied): for a source that sorts
+   *  itself and returned only its first rows — the consumer asks it again in that order. The grid still
+   *  sorts what it holds. */
+  onSort?: (sorting: { id: string; desc: boolean }[]) => void
 }
 
 // One-time cleanup of the obsolete `dt-*` localStorage layout (the pre-DB grid state). Grid
@@ -498,7 +502,7 @@ const colHeaderText = (col: { id: string; columnDef: { header?: unknown } }): st
 
 // ── component ───────────────────────────────────────────────────────────────
 export function DataTable<T extends object>({
-  columns, data, tableId, sharedViews, toolbar, toolbarAfterSearch, toolbarRight, toolbarEnd, noExport, exportFilename = 'export', initialPageSize: initialPageSizeProp, initialColumnVisibility, initialGrouping, rowClassName, onRowClick, onRowContextMenu, rowMenuButton, onPasteRows, renderDetail, chromeless, getSubRows, onRowExpand, subRowCount, serverPaging,
+  columns, data, tableId, sharedViews, toolbar, toolbarAfterSearch, toolbarRight, toolbarEnd, noExport, exportFilename = 'export', initialPageSize: initialPageSizeProp, initialColumnVisibility, initialGrouping, rowClassName, onRowClick, onRowContextMenu, rowMenuButton, onPasteRows, renderDetail, chromeless, getSubRows, onRowExpand, subRowCount, serverPaging, onSort,
 }: DataTableProps<T>) {
   const { t } = useTranslation()
   // Phone-width window: the rows read as cards (the Table's media rule); what follows it here is the
@@ -510,6 +514,13 @@ export function DataTable<T extends object>({
   const [columnVisibility, setColumnVisibility] = useState<VisibilityState>(() => ({ ...(initialColumnVisibility ?? {}) }))
   const [columnOrder, setColumnOrder] = useState<ColumnOrderState>([])
   const [sorting, setSorting] = useState<SortingState>([])
+  const sortSaid = useRef('[]')
+  useEffect(() => {
+    const key = JSON.stringify(sorting)
+    if (key === sortSaid.current) return
+    sortSaid.current = key
+    onSort?.(sorting)
+  }, [sorting, onSort])
   const [columnFilters, setColumnFilters] = useState<ColumnFiltersState>([])
   const [globalFilter, setGlobalFilter] = useState('')
   // Seed grouping from the screen-level default (initialGrouping). Subsequent user changes
