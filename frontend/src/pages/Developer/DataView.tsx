@@ -6,14 +6,14 @@ import { useEffect, useMemo, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import type { ColumnDef } from '@tanstack/react-table'
 import { KeyRound, Search } from 'lucide-react'
-import { Banner, Centered, Facts, Tag, type Tone } from '../../common'
+import { Banner, Centered, Facts, NavList, NavSplit, Tag, type Tone } from '../../common'
 import { DataTable } from '../../common/DataTable'
 import { colors } from '../../theme'
 import { ApiError } from '../../api/client'
 import { filterTables, getDataModel, tableGroups } from '../../services/devref'
 import type { DataColumn, DataModel } from '../../types/devref'
 import { Doc } from './Doc'
-import { Body, Head, Main, Mono, Side, SideCat, SideItem, SideList, SideSearch, TAGS_SHOWN, Tags } from './styled'
+import { Head, Main, Mono, NavSearch, TAGS_SHOWN, Tags } from './styled'
 
 const USE_TONE: Record<string, Tone> = { screen: 'blue', dashboard: 'green', chart: 'yellow', job: 'orange', explorer: 'purple', framework: 'neutral' }
 
@@ -52,27 +52,13 @@ export default function DataView() {
   if (error) return <Banner $tone="error">{error}</Banner>
   if (!model) return <Centered />
   return (
-    <Body>
-      <Side>
-        <SideSearch>
-          <Search size={13} />
-          <input value={q} onChange={(e) => setQ(e.target.value)} placeholder={t('developer.dataSearch')} />
-        </SideSearch>
-        <SideList>
-          {groups.map((g) => (
-            <div key={`${g.owner}:${g.group}`}>
-              <SideCat>{g.owner === 'framework' ? `${t('developer.framework')} · ${g.group}` : g.group}</SideCat>
-              {g.tables.map((x) => (
-                <SideItem key={x.id} type="button" $on={selected === x.id} onClick={() => setSelected(x.id)} style={{ flexWrap: 'wrap' }}>
-                  <span className="name">{x.name}</span>
-                  <span className="n">{t('developer.columnsN', { n: x.columns.length })}</span>
-                  {x.label && <span style={{ width: '100%', fontSize: 12, color: colors.text.muted }}>{x.label}</span>}
-                </SideItem>
-              ))}
-            </div>
-          ))}
-        </SideList>
-      </Side>
+    <NavSplit>
+      <NavList width="280px" value={selected} onPick={setSelected}
+        header={<NavSearch><Search size={13} /><input value={q} onChange={(e) => setQ(e.target.value)} placeholder={t('developer.dataSearch')} /></NavSearch>}
+        groups={groups.map((g) => ({
+          id: `${g.owner}:${g.group}`, title: g.owner === 'framework' ? `${t('developer.framework')} · ${g.group}` : g.group,
+          items: g.tables.map((x) => ({ id: x.id, title: x.name, mono: true, sub: x.label || undefined, aside: t('developer.columnsN', { n: x.columns.length }) })),
+        }))} />
       <Main>
         {table && (
           <>
@@ -111,6 +97,6 @@ export default function DataView() {
           </>
         )}
       </Main>
-    </Body>
+    </NavSplit>
   )
 }

@@ -6,17 +6,12 @@ import { useEffect, useMemo, useRef, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import styled from '@emotion/styled'
 import { FlaskConical, LayoutDashboard, Search } from 'lucide-react'
-import { Overlay, Modal, ModalHeader, ModalBody, ModalFooter, Button, Input, Tag } from '../../common'
+import { Overlay, Modal, ModalHeader, ModalBody, ModalFooter, Button, Input, Tag, Segment, Segmented } from '../../common'
 import { groupFound, matchSaved, type FoundSaved, type SavedKind } from '../../services/explorerSaved'
 import { colors, fontSize, fonts, radius } from '../../theme'
 
 const Bar = styled.div`display: flex; gap: 8px; align-items: center; margin-bottom: 10px;`
 const SearchBox = styled.div`position: relative; flex: 1; & svg { position: absolute; left: 10px; top: 50%; transform: translateY(-50%); color: ${colors.text.muted}; } & input { padding-left: 32px; width: 100%; }`
-const Seg = styled.div`display: inline-flex; border: 1px solid ${colors.border}; border-radius: ${radius.md}; overflow: hidden; flex-shrink: 0;`
-const SegBtn = styled.button<{ $active: boolean }>`
-  padding: 6px 10px; border: 0; cursor: pointer; font-family: ${fonts.sans}; font-size: ${fontSize.sm};
-  background: ${(p) => (p.$active ? colors.blue.bg : 'transparent')}; color: ${(p) => (p.$active ? colors.blue.main : colors.text.secondary)};
-`
 const List = styled.div`display: flex; flex-direction: column; gap: 10px; max-height: min(60vh, 560px); overflow-y: auto; padding-right: 2px;`
 const Group = styled.div`
   font-family: ${fonts.sans}; font-size: ${fontSize.micro}; font-weight: 600; letter-spacing: 0.06em; text-transform: uppercase; color: ${colors.text.muted};
@@ -62,11 +57,11 @@ export function FindSavedModal({ found, current, appLabel, onOpen, onClose }: {
         <ModalBody>
           <Bar>
             <SearchBox><Search size={14} /><Input ref={box} value={text} onChange={(e) => setText(e.target.value)} placeholder={t('explorer.find.placeholder')} data-find-saved-input /></SearchBox>
-            <Seg>
+            <Segmented>
               {(['all', 'analyses', 'dashboards'] as const).map((k) => (
-                <SegBtn key={k} type="button" $active={kind === k} onClick={() => setKind(k)}>{t(k === 'all' ? 'explorer.find.all' : k === 'analyses' ? 'explorer.analyses' : 'explorer.dashboards')}</SegBtn>
+                <Segment key={k} on={kind === k} onClick={() => setKind(k)}>{t(k === 'all' ? 'explorer.find.all' : k === 'analyses' ? 'explorer.analyses' : 'explorer.dashboards')}</Segment>
               ))}
-            </Seg>
+            </Segmented>
           </Bar>
           <List>
             {shown === 0 && <Empty>{t(found.length ? 'explorer.find.none' : 'explorer.find.nothingSaved')}</Empty>}

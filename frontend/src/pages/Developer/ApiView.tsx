@@ -7,7 +7,7 @@ import { createPortal } from 'react-dom'
 import { useTranslation } from 'react-i18next'
 import type { ColumnDef } from '@tanstack/react-table'
 import { BookOpen, Search } from 'lucide-react'
-import { Banner, Button, Centered, Facts, Tag, type Tone } from '../../common'
+import { Banner, Button, Centered, Facts, NavList, NavSplit, Tag, type Tone } from '../../common'
 import { DataTable } from '../../common/DataTable'
 import { Overlay, Modal, ModalHeader, ModalBody, ModalFooter } from '../../common/Modal'
 import styled from '@emotion/styled'
@@ -16,7 +16,7 @@ import { ApiError, resolveApiPath } from '../../api/client'
 import { apiGroups, filterRoutes, getApiReference } from '../../services/devref'
 import type { ApiReference, ApiRoute } from '../../types/devref'
 import { Doc } from './Doc'
-import { Body, Head, Label, Main, Mono, Side, SideCat, SideItem, SideList, SideSearch } from './styled'
+import { Dim, Head, Label, Main, Mono, NavSearch } from './styled'
 
 const METHOD_TONE: Record<string, Tone> = { GET: 'green', POST: 'blue', PUT: 'orange', PATCH: 'yellow', DELETE: 'red' }
 const ACCESS_TONE: Record<string, Tone> = { public: 'green', 'signed-in': 'neutral', superuser: 'red', permission: 'blue', role: 'purple' }
@@ -62,31 +62,16 @@ export default function ApiView() {
   if (!ref) return <Centered />
   return (
     <>
-      <Body>
-        <Side>
-          <SideSearch>
-            <Search size={13} />
-            <input value={q} onChange={(e) => setQ(e.target.value)} placeholder={t('developer.apiSearch')} />
-          </SideSearch>
-          <SideList>
-            <SideItem type="button" $on={!searching && group === ''} onClick={() => { setGroup(''); setQ('') }}>
-              <span className="name">{t('developer.allRoutes')}</span>
-              <span className="n">{searching ? `${shown.length} / ${ref.total}` : ref.total}</span>
-            </SideItem>
-            {cats.map((c) => (
-              <div key={c.category}>
-                <SideCat>{c.category}</SideCat>
-                {c.groups.map((g) => (
-                  <SideItem key={g.group} type="button" $on={!searching && group === g.group} onClick={() => { setGroup(g.group); setQ('') }}
-                    style={searching && !matchCount.get(g.group) ? { opacity: 0.45 } : undefined}>
-                    <span className="name">{g.group}</span>
-                    <span className="n">{searching ? matchCount.get(g.group) ?? 0 : g.n}</span>
-                  </SideItem>
-                ))}
-              </div>
-            ))}
-          </SideList>
-        </Side>
+      <NavSplit>
+        <NavList width="280px" value={searching ? null : group} onPick={(id) => { setGroup(id); setQ('') }}
+          header={<NavSearch><Search size={13} /><input value={q} onChange={(e) => setQ(e.target.value)} placeholder={t('developer.apiSearch')} /></NavSearch>}
+          groups={[
+            { id: '', items: [{ id: '', title: t('developer.allRoutes'), aside: searching ? `${shown.length} / ${ref.total}` : ref.total }] },
+            ...cats.map((c) => ({ id: `cat:${c.category}`, title: c.category, items: c.groups.map((g) => {
+              const dim = searching && !matchCount.get(g.group)
+              return { id: g.group, mono: true, title: <Dim $on={dim}>{g.group}</Dim>, aside: <Dim $on={dim}>{searching ? matchCount.get(g.group) ?? 0 : g.n}</Dim> }
+            }) })),
+          ]} />
         <Main>
           <Head>
             <span className="title">{searching ? `“${q.trim()}”` : group || 'API'}</span>
@@ -98,7 +83,7 @@ export default function ApiView() {
           </Head>
           <DataTable<ApiRoute> columns={columns} data={shown} tableId="developer:api" exportFilename="liberty-api" onRowClick={setDetail} />
         </Main>
-      </Body>
+      </NavSplit>
       {detail && <RouteDetail r={detail} onClose={() => setDetail(null)} />}
     </>
   )

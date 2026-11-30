@@ -13,7 +13,7 @@ import { useTranslation } from 'react-i18next'
 import styled from '@emotion/styled'
 import { RotateCcw, Download, GitCompare, FileText, LayoutGrid, ChevronRight, ChevronDown, Trash2, ArrowUpCircle } from 'lucide-react'
 import { api, apiError, apiFetch, saveBlob } from '../../api/client'
-import { Button, Banner, SpinnerRing, ConfirmModal, Card } from '../../common'
+import { Button, Banner, SpinnerRing, ConfirmModal, Card, Segment, Segmented } from '../../common'
 import { Markdown } from '../../common/Markdown'
 import { useIsLight } from '../../common/useIsLight'
 import { colors, fontSize, fonts, radius } from '../../theme'
@@ -110,15 +110,6 @@ const DepRow = styled.div`
   .nm { color: ${colors.text.primary}; } .sc { color: ${colors.text.muted}; font-size: ${fontSize.micro}; }
 `
 const Muted = styled.div`color: ${colors.text.muted}; font-size: ${fontSize.sm}; padding: 24px; text-align: center;`
-const Seg = styled.div`display: inline-flex; gap: 2px; padding: 3px; border-radius: ${radius.md}; background: ${colors.bg.input}; margin-bottom: 14px;`
-const SegBtn = styled.button<{ $active: boolean }>`
-  display: flex; align-items: center; gap: 6px; padding: 5px 12px; border-radius: ${radius.sm}; cursor: pointer;
-  font-family: ${fonts.sans}; font-size: ${fontSize.sm}; border: none;
-  background: ${(p) => (p.$active ? colors.bg.card : 'transparent')};
-  color: ${(p) => (p.$active ? colors.text.primary : colors.text.secondary)};
-  box-shadow: ${(p) => (p.$active ? '0 1px 2px rgba(0,0,0,0.12)' : 'none')};
-  &:hover { color: ${colors.text.primary}; }
-`
 
 const fmtDate = (iso: string) => { try { return new Date(iso).toLocaleString() } catch { return iso } }
 
@@ -356,17 +347,17 @@ export default function ConfigVersions() {
   return (
     <div>
       {msg && <Banner $tone={msg.tone === 'ok' ? 'ok' : 'error'}>{msg.text}</Banner>}
-      <Seg>
-        <SegBtn $active={mode === 'files'} onClick={() => { setMode('files'); setOpenId(null) }}>
-          <FileText size={13} /> {t('versions.modeFiles')}
-        </SegBtn>
-        <SegBtn $active={mode === 'screens'} onClick={() => { setMode('screens'); setOpenId(null) }}>
-          <LayoutGrid size={13} /> {t('versions.modeScreens')}
-        </SegBtn>
-        <SegBtn $active={mode === 'upgrades'} onClick={() => { setMode('upgrades'); setOpenId(null) }}>
-          <ArrowUpCircle size={13} /> {t('versions.modeUpgrades')}
-        </SegBtn>
-      </Seg>
+      <Segmented style={{ marginBottom: 14 }}>
+        <Segment on={mode === 'files'} onClick={() => { setMode('files'); setOpenId(null) }} icon={<FileText size={13} />}>
+          {t('versions.modeFiles')}
+        </Segment>
+        <Segment on={mode === 'screens'} onClick={() => { setMode('screens'); setOpenId(null) }} icon={<LayoutGrid size={13} />}>
+          {t('versions.modeScreens')}
+        </Segment>
+        <Segment on={mode === 'upgrades'} onClick={() => { setMode('upgrades'); setOpenId(null) }} icon={<ArrowUpCircle size={13} />}>
+          {t('versions.modeUpgrades')}
+        </Segment>
+      </Segmented>
 
       {mode === 'upgrades' ? (
         upgrades === null ? <SpinnerRing /> : upgrades.length === 0 ? (

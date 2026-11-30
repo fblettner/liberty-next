@@ -6,24 +6,18 @@ import { useEffect, useMemo, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import styled from '@emotion/styled'
 import { api, ApiError } from '../../api/client'
-import { Banner, Checkbox, Field, Input, SearchSelect, SpinnerRing, TableSelect, type SearchSelectOption } from '../../common'
+import { Banner, Checkbox, Field, Input, SearchSelect, SpinnerRing, TableSelect, type SearchSelectOption, Segment, Segmented } from '../../common'
 import { SchemaSelect } from '../Nomaflow/stepFields'
 import { EditorModalShell } from '../../common/EditorModalShell'
 import { useWorkspace } from '../../workspace/WorkspaceContext'
 import type { QueryResult } from '../../types/connectors'
 import type { ExplorerEntityBody } from '../../types/config'
-import { colors, fontSize, fonts, radius } from '../../theme'
+import { colors, fontSize, fonts } from '../../theme'
 
 const AGGREGATES = ['sum', 'avg', 'min', 'max', 'count', 'count_distinct'] as const
 
 const Grid2 = styled.div`display: grid; grid-template-columns: 1fr 1fr; gap: 12px;`
 const Grid3 = styled.div`display: grid; grid-template-columns: 1fr 1fr 1fr; gap: 12px;`
-const Seg = styled.div`display: inline-flex; border: 1px solid ${colors.border}; border-radius: ${radius.md}; overflow: hidden;`
-const SegBtn = styled.button<{ $active?: boolean }>`
-  display: inline-flex; align-items: center; gap: 5px; padding: 6px 12px; border: 0; cursor: pointer; font-size: ${fontSize.sm}; font-family: ${fonts.sans}; font-weight: 600;
-  background: ${({ $active }) => ($active ? colors.blue.bg : 'transparent')}; color: ${({ $active }) => ($active ? colors.text.primary : colors.text.muted)};
-  & + & { border-left: 1px solid ${colors.border}; }
-`
 const Table = styled.table`
   width: 100%; border-collapse: collapse; font-size: ${fontSize.sm}; font-family: ${fonts.sans};
   & th { text-align: left; font-size: ${fontSize.micro}; color: ${colors.text.muted}; text-transform: uppercase; letter-spacing: 0.04em; padding: 6px 8px; border-bottom: 1px solid ${colors.border}; }
@@ -169,10 +163,10 @@ export function ExplorerEntityModal({ initial, app, takenIds, onSave, onClose }:
           </Field>
           <Field label={t('settings.explorer.label')}><Input value={label} onChange={(e) => mark(setLabel)(e.target.value)} /></Field>
           <Field label={t('settings.explorer.cardinality')}>
-            <Seg>
-              <SegBtn type="button" $active={cardinality === 'one'} onClick={() => mark(setCardinality)('one')}>1..1 · {t('settings.explorer.one')}</SegBtn>
-              <SegBtn type="button" $active={cardinality === 'many'} onClick={() => mark(setCardinality)('many')}>1..n · {t('settings.explorer.many')}</SegBtn>
-            </Seg>
+            <Segmented>
+              <Segment on={cardinality === 'one'} onClick={() => mark(setCardinality)('one')}>1..1 · {t('settings.explorer.one')}</Segment>
+              <Segment on={cardinality === 'many'} onClick={() => mark(setCardinality)('many')}>1..n · {t('settings.explorer.many')}</Segment>
+            </Segmented>
           </Field>
         </Grid3>
         <Field label={t('settings.explorer.description')}><Input value={description} onChange={(e) => mark(setDescription)(e.target.value)} /></Field>
@@ -182,10 +176,10 @@ export function ExplorerEntityModal({ initial, app, takenIds, onSave, onClose }:
           </Field>
           {/* what it reads: a query, or a table as it is — the fields follow the choice (an API source reads a service) */}
           <Field label={t('settings.explorer.reads')}>
-            <Seg data-entity-reads>
-              <SegBtn type="button" $active={reads === 'query'} onClick={() => mark(setReads)('query')}>{onApi ? t('settings.explorer.readsService') : t('settings.explorer.readsQuery')}</SegBtn>
-              {!onApi && <SegBtn type="button" $active={reads === 'table'} onClick={() => mark(setReads)('table')}>{t('settings.explorer.readsTable')}</SegBtn>}
-            </Seg>
+            <Segmented data-entity-reads>
+              <Segment on={reads === 'query'} onClick={() => mark(setReads)('query')}>{onApi ? t('settings.explorer.readsService') : t('settings.explorer.readsQuery')}</Segment>
+              {!onApi && <Segment on={reads === 'table'} onClick={() => mark(setReads)('table')}>{t('settings.explorer.readsTable')}</Segment>}
+            </Segmented>
           </Field>
           {reads === 'query' ? (
             <Field label={onApi ? t('settings.explorer.readsService') : t('settings.explorer.query')}>

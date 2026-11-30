@@ -7,7 +7,7 @@ import styled from '@emotion/styled'
 import { useTranslation } from 'react-i18next'
 import { Download, FileText, History, Trash2 } from 'lucide-react'
 import { apiDownload, ApiError } from '../../api/client'
-import { Banner, Button, Card, Centered, Checkbox, Input, Tag, useModals } from '../../common'
+import { Banner, Button, Card, Centered, Checkbox, Input, Segment, Segmented, Tag, useModals } from '../../common'
 import { colors, fontSize, fonts, radius } from '../../theme'
 import { copiesOf, defaultSections, deleteReportCopy, docReportPath, getReportCopies, reportCopyPath } from '../../services/docReports'
 import { formatBytes } from '../../services/serverLog'
@@ -21,10 +21,6 @@ const BoxTitle = styled.div`display: flex; align-items: baseline; gap: 12px; fon
   & .count { margin-left: auto; font-weight: 400; font-size: ${fontSize.sm}; color: ${colors.text.muted}; }`
 const Muted = styled.div`color: ${colors.text.secondary}; font-size: ${fontSize.sm}; line-height: 1.5;`
 const Label = styled.div`font-size: ${fontSize.micro}; letter-spacing: 0.06em; text-transform: uppercase; color: ${colors.text.muted}; margin-bottom: 6px;`
-const Segmented = styled.div`display: inline-flex; gap: 2px; padding: 3px; border: 1px solid ${colors.border}; border-radius: ${radius.lg}; background: ${colors.bg.input};`
-const Seg = styled.button<{ $on: boolean }>`padding: 5px 14px; border: none; border-radius: ${radius.md}; cursor: pointer; font-family: ${fonts.sans}; font-size: ${fontSize.sm};
-  background: ${({ $on }) => ($on ? colors.blue.bg : 'transparent')}; color: ${({ $on }) => ($on ? colors.blue.main : colors.text.secondary)};
-  font-weight: ${({ $on }) => ($on ? 600 : 400)}; &:hover { color: ${colors.text.primary}; }`
 const LinkBtn = styled.button`border: none; background: none; padding: 0; cursor: pointer; color: ${colors.blue.main}; font-family: ${fonts.sans}; font-size: ${fontSize.sm};`
 const Tiles = styled.div`display: grid; grid-template-columns: repeat(auto-fill, minmax(230px, 1fr)); gap: 12px;`
 const Tile = styled.div<{ $on: boolean }>`display: flex; flex-direction: column; gap: 8px; padding: 12px 14px; border-radius: ${radius.lg};
@@ -84,8 +80,8 @@ export default function DocReportView({ kind, report }: { kind: DocReportKind; r
           <div>
             <Label>{t('docReports.language')}</Label>
             <Segmented role="tablist">
-              <Seg type="button" $on={lang === 'fr'} onClick={() => setLang('fr')}>Français</Seg>
-              <Seg type="button" $on={lang === 'en'} onClick={() => setLang('en')}>English</Seg>
+              <Segment on={lang === 'fr'} onClick={() => setLang('fr')}>Français</Segment>
+              <Segment on={lang === 'en'} onClick={() => setLang('en')}>English</Segment>
             </Segmented>
           </div>
           <div>

@@ -12,7 +12,7 @@ import { setPageContext } from '../../services/aiContext'
 import { BookOpen, Compass, Play, Table2, List, ArrowLeft, Code2, X, Grid3x3, BarChart3, LineChart, PieChart, Gauge, Save, Copy, Trash2, LayoutDashboard, FlaskConical, Pencil, FileDown, LayoutGrid, SlidersHorizontal, ListPlus, Search } from 'lucide-react'
 import { api, ApiError } from '../../api/client'
 import { useAuth } from '../../auth/AuthContext'
-import { Banner, Button, Centered, Checkbox, Input, PageLayout, SearchSelect, SpinnerRing, useModals, type SearchSelectOption, HeaderActions, HeaderSlot, HeaderSlotProvider, Card } from '../../common'
+import { Banner, Button, Centered, Checkbox, Input, PageLayout, SearchSelect, SpinnerRing, useModals, type SearchSelectOption, HeaderActions, HeaderSlot, HeaderSlotProvider, Card, Segment, Segmented } from '../../common'
 import { useWorkspace } from '../../workspace/WorkspaceContext'
 import {
   addField, addFilter, buildAggregateRequest, buildDetailRequest, dateFields, drillCellsOf, emptyDefinition, fieldIndex, measureKey, usedKeys, withCalculated, showModes } from '../../services/explorer'
@@ -46,13 +46,6 @@ const ResultHead = styled.div`
 `
 /* one scroll only: the table (or the pivot) scrolls inside its own frame, the heading stays */
 const ResultBody = styled.div`flex: 1; min-height: 0; display: flex; flex-direction: column; gap: 8px; padding: 10px; overflow: hidden;`
-const Seg = styled.div`display: inline-flex; border: 1px solid ${colors.border}; border-radius: ${radius.md}; overflow: hidden;`
-const SegBtn = styled.button<{ $active?: boolean }>`
-  display: inline-flex; align-items: center; gap: 5px; padding: 5px 9px; border: 0; cursor: pointer; font-size: ${fontSize.sm}; font-family: ${fonts.sans};
-  background: ${({ $active }) => ($active ? colors.blue.bg : 'transparent')}; color: ${({ $active }) => ($active ? colors.text.primary : colors.text.muted)};
-  & + & { border-left: 1px solid ${colors.border}; }
-  &:disabled { opacity: 0.5; cursor: default; }
-`
 const Note = styled.span`font-size: ${fontSize.sm}; color: ${colors.text.muted}; font-family: ${fonts.sans};`
 const Empty = styled.div`flex: 1; display: flex; align-items: center; justify-content: center; color: ${colors.text.muted}; font-size: ${fontSize.sm}; font-family: ${fonts.sans}; border: 1px dashed ${colors.border}; border-radius: ${radius.md};`
 const DrillBar = styled.div`display: flex; align-items: center; gap: 8px; flex-wrap: wrap; font-size: ${fontSize.sm}; color: ${colors.text.secondary}; font-family: ${fonts.sans};`
@@ -368,10 +361,10 @@ export default function ExplorerPage({ initial }: { initial?: { app: string; mod
 
   const modeBar = (
     <ModeBar>
-      <Seg>
-        <SegBtn type="button" $active={mode === 'analyses'} onClick={() => setMode('analyses')}><FlaskConical size={13} /> {t('explorer.analyses')} ({analyses.length})</SegBtn>
-        <SegBtn type="button" $active={mode === 'dashboards'} onClick={() => setMode('dashboards')}><LayoutDashboard size={13} /> {t('explorer.dashboards')} ({dashboards.length})</SegBtn>
-      </Seg>
+      <Segmented>
+        <Segment on={mode === 'analyses'} onClick={() => setMode('analyses')} icon={<FlaskConical size={13} />}>{t('explorer.analyses')} ({analyses.length})</Segment>
+        <Segment on={mode === 'dashboards'} onClick={() => setMode('dashboards')} icon={<LayoutDashboard size={13} />}>{t('explorer.dashboards')} ({dashboards.length})</Segment>
+      </Segmented>
       {/* an object is saved under one model: this finds it wherever it is */}
       <Button $size="sm" $variant="ghost" data-find-saved onClick={() => setFinding(true)} title={t('explorer.find.hint')}><Search size={13} /> {t('explorer.find.button')}</Button>
       {mode === 'analyses' ? (
@@ -452,10 +445,10 @@ export default function ExplorerPage({ initial }: { initial?: { app: string; mod
             <ShelfBox $tone="blue" data-shelf="view">
               <ShelfTitle $tone="blue"><span className="chip"><LayoutGrid size={13} /></span>{t('explorer.shelfView')}</ShelfTitle>
               {defOpen && <div style={{ width: 180 }}><SearchSelect value={def.entity} options={entityOpts} onChange={(e) => setDef({ ...emptyDefinition(e), view: def.view })} /></div>}
-              <Seg>
-                {AGG_VIEWS.map((v) => <SegBtn key={v} type="button" $active={def.view === v} onClick={() => setView(v)} title={t(`explorer.view.${v}`)}>{viewIcon[v]}</SegBtn>)}
-              </Seg>
-              <Seg><SegBtn type="button" $active={def.view === 'detail'} onClick={() => setView('detail')}>{viewIcon.detail} {t('explorer.view.detail')}</SegBtn></Seg>
+              <Segmented>
+                {AGG_VIEWS.map((v) => <Segment key={v} on={def.view === v} onClick={() => setView(v)} title={t(`explorer.view.${v}`)}>{viewIcon[v]}</Segment>)}
+              </Segmented>
+              <Segmented><Segment on={def.view === 'detail'} icon={viewIcon.detail} onClick={() => setView('detail')}>{t('explorer.view.detail')}</Segment></Segmented>
               {/* the definition hidden: the period and the Top are what a run changes — they sit on this line */}
               {!defOpen && <PeriodBar bare period={def.period} dateFields={dates} onChange={(p) => setDef({ ...def, period: p })} />}
               {isAgg(def.view) && (
@@ -480,9 +473,9 @@ export default function ExplorerPage({ initial }: { initial?: { app: string; mod
                 {def.view === 'pivot' ? (
                   <>
                     <span>{t('explorer.share')}</span>
-                    <Seg>
-                      {(['none', 'parent', 'total'] as const).map((p) => <SegBtn key={p} type="button" $active={(def.pivot?.percent ?? 'none') === p} onClick={() => setDef({ ...def, pivot: { ...def.pivot, percent: p } })}>{t(`explorer.shareOf.${p}`)}</SegBtn>)}
-                    </Seg>
+                    <Segmented>
+                      {(['none', 'parent', 'total'] as const).map((p) => <Segment key={p} on={(def.pivot?.percent ?? 'none') === p} onClick={() => setDef({ ...def, pivot: { ...def.pivot, percent: p } })}>{t(`explorer.shareOf.${p}`)}</Segment>)}
+                    </Segmented>
                   </>
                 ) : def.view !== 'pie' ? (
                   <Checkbox checked={!!def.chart?.stacked} onChange={(v) => setDef({ ...def, chart: { ...def.chart, stacked: v } })} label={t('explorer.stacked')} />

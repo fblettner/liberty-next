@@ -7,19 +7,13 @@ import styled from '@emotion/styled'
 import { useTranslation } from 'react-i18next'
 import { Bell, CheckCheck, RefreshCw } from 'lucide-react'
 import { api, ApiError } from '../../api/client'
-import { Banner, Button, Centered, PageLayout } from '../../common'
+import { Banner, Button, Centered, PageLayout, Segment, Segmented } from '../../common'
 import { useSio } from '../../sio/SioContext'
 import { colors, fontSize, fonts, radius } from '../../theme'
 import type { Notification } from '../../types/notifications'
 import { relative } from '../Nomaflow/util'
 
 const Toolbar = styled.div`display: flex; align-items: center; gap: 8px; margin-bottom: 12px; flex-wrap: wrap;`
-const Tabs = styled.div`display: inline-flex; border: 1px solid ${colors.border}; border-radius: ${radius.md}; overflow: hidden; background: ${colors.bg.input};`
-const Tab = styled.button<{ $active: boolean }>`
-  background: ${({ $active }) => ($active ? colors.blue.bg : 'transparent')}; border: none; cursor: pointer;
-  color: ${({ $active }) => ($active ? colors.text.primary : colors.text.muted)}; font-size: ${fontSize.sm}; font-family: ${fonts.sans}; padding: 6px 14px;
-  &:hover { color: ${colors.text.primary}; }
-`
 const Card = styled.div`border: 1px solid ${colors.border}; border-radius: ${radius.md}; background: ${colors.bg.card}; overflow: hidden; display: flex; flex-direction: column; flex: 1; min-height: 0;`
 const ListBody = styled.div`flex: 1; min-height: 0; overflow-y: auto;`
 const Row = styled.button<{ $unread: boolean }>`
@@ -72,10 +66,10 @@ export default function NotificationsPage() {
   return (
     <PageLayout icon={<Bell size={18} />} title={t('notifications.title')} description={<span>{t('notifications.subtitle')}</span>}>
       <Toolbar>
-        <Tabs>
-          <Tab $active={filter === 'all'} onClick={() => setFilter('all')}>{t('notifications.all')}</Tab>
-          <Tab $active={filter === 'unread'} onClick={() => setFilter('unread')}>{t('notifications.unread')}{unread > 0 ? ` (${unread})` : ''}</Tab>
-        </Tabs>
+        <Segmented>
+          <Segment on={filter === 'all'} onClick={() => setFilter('all')}>{t('notifications.all')}</Segment>
+          <Segment on={filter === 'unread'} onClick={() => setFilter('unread')}>{t('notifications.unread')}{unread > 0 ? ` (${unread})` : ''}</Segment>
+        </Segmented>
         <div style={{ flex: 1 }} />
         <Button $size="sm" $variant="ghost" onClick={() => void load()} title={t('common.refresh')}><RefreshCw size={13} /></Button>
         <Button $size="sm" $variant="ghost" onClick={() => void markAll()} disabled={unread === 0}><CheckCheck size={13} /> {t('notifications.markAllRead')}</Button>

@@ -6,7 +6,7 @@ import { useTranslation } from 'react-i18next'
 import styled from '@emotion/styled'
 import { Ban, Check, Copy, Database, KeyRound, Shield } from 'lucide-react'
 import { api, ApiError } from '../../../api/client'
-import { Banner, Button, Field, HeaderActions, Input, SpinnerRing } from '../../../common'
+import { Banner, Button, Field, HeaderActions, Input, SpinnerRing, Segment, Segmented } from '../../../common'
 import { useDirtyGuard } from '../../../tabs/dirtyGuard'
 import { colors, fontSize, fonts, radius } from '../../../theme'
 import type { DictionaryDoc } from '../../../types/config'
@@ -43,13 +43,6 @@ const TabBtn = styled.button<{ $active?: boolean }>`
 const Section = styled.div`
   & > .h { display: flex; align-items: center; gap: 8px; margin-bottom: 6px; font-size: ${fontSize.sm}; font-weight: 700; color: ${colors.text.primary}; }
   & > .h .hint { font-weight: 500; color: ${colors.text.muted}; }
-`
-const Seg = styled.div`display: inline-flex; border: 1px solid ${colors.border}; border-radius: ${radius.md}; overflow: hidden;`
-const SegBtn = styled.button<{ $active?: boolean; $tone?: 'allow' | 'deny' }>`
-  display: inline-flex; align-items: center; gap: 5px; padding: 5px 10px; border: 0; cursor: pointer; font-size: ${fontSize.sm}; font-family: ${fonts.sans}; font-weight: 600;
-  background: ${({ $active, $tone }) => (!$active ? 'transparent' : $tone === 'deny' ? colors.red.bg : colors.green.bg)};
-  color: ${({ $active, $tone }) => (!$active ? colors.text.muted : $tone === 'deny' ? colors.red.main : colors.green.main)};
-  & + & { border-left: 1px solid ${colors.border}; }
 `
 interface Props {
   initial: AppRole | null
@@ -146,10 +139,10 @@ export default function RoleEditor({ initial, seed, onDuplicate, takenNames, for
         <Section>
           <div className="h">
             {t('settings.access.baseline')}
-            <Seg>
-              <SegBtn $active={!model.full} onClick={() => setModel((m) => ({ ...m, full: false }))}><Ban size={13} /> {t('settings.access.noAccess')}</SegBtn>
-              <SegBtn $active={model.full} $tone="allow" onClick={() => setModel((m) => ({ ...m, full: true }))}><Check size={13} /> {t('settings.access.fullAccess')}</SegBtn>
-            </Seg>
+            <Segmented>
+              <Segment on={!model.full} tone="red" onClick={() => setModel((m) => ({ ...m, full: false }))} icon={<Ban size={13} />}>{t('settings.access.noAccess')}</Segment>
+              <Segment on={model.full} tone="green" onClick={() => setModel((m) => ({ ...m, full: true }))} icon={<Check size={13} />}>{t('settings.access.fullAccess')}</Segment>
+            </Segmented>
             <span className="hint">{model.full ? t('settings.access.fullHint') : t('settings.access.noneHint')}</span>
           </div>
         </Section>

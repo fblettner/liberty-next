@@ -6,7 +6,7 @@ import { useMemo, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import styled from '@emotion/styled'
 import { Plus, Trash2, X } from 'lucide-react'
-import { Button, Checkbox, Field, SearchSelect, Tag, type SearchSelectOption } from '../../../common'
+import { Button, Checkbox, Field, SearchSelect, Tag, type SearchSelectOption, Segment, Segmented } from '../../../common'
 import { useWorkspace } from '../../../workspace/WorkspaceContext'
 import { lookupOptions, useLookupTables, lookupKey } from '../../../services/lookups'
 import type { DictionaryDoc } from '../../../types/config'
@@ -29,12 +29,6 @@ const Form = styled.div`
   display: flex; flex-direction: column; gap: 10px;
   & .grid { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
   & .inline { display: flex; gap: 16px; align-items: center; flex-wrap: wrap; }
-`
-const Seg = styled.div`display: inline-flex; border: 1px solid ${colors.border}; border-radius: ${radius.md}; overflow: hidden;`
-const SegBtn = styled.button<{ $active?: boolean }>`
-  padding: 5px 10px; border: 0; cursor: pointer; font-size: ${fontSize.sm}; font-family: ${fonts.sans}; font-weight: 600;
-  background: ${({ $active }) => ($active ? colors.blue.bg : 'transparent')}; color: ${({ $active }) => ($active ? colors.blue.main : colors.text.muted)};
-  & + & { border-left: 1px solid ${colors.border}; }
 `
 const Chips = styled.div`display: flex; flex-wrap: wrap; gap: 5px; align-items: center;`
 
@@ -147,10 +141,10 @@ export default function ScopeRulesEditor({ value, onChange, dictionary, attribut
       <Form>
         <div className="inline">
           <span style={{ fontSize: fontSize.sm, fontWeight: 700, color: colors.text.primary }}>{editing == null ? t('settings.access.newRule') : t('settings.access.editRule')}</span>
-          <Seg>
-            <SegBtn $active={!byColumn} onClick={() => switchTarget(false)}>{t('settings.access.byItem')}</SegBtn>
-            <SegBtn $active={byColumn} onClick={() => switchTarget(true)}>{t('settings.access.byColumn')}</SegBtn>
-          </Seg>
+          <Segmented>
+            <Segment on={!byColumn} onClick={() => switchTarget(false)}>{t('settings.access.byItem')}</Segment>
+            <Segment on={byColumn} onClick={() => switchTarget(true)}>{t('settings.access.byColumn')}</Segment>
+          </Segmented>
         </div>
         <div className="grid">
           {byColumn ? (
@@ -167,10 +161,10 @@ export default function ScopeRulesEditor({ value, onChange, dictionary, attribut
           </Field>
         </div>
         <div className="inline">
-          <Seg>
-            <SegBtn $active={!byAttribute} onClick={() => setByAttribute(false)}>{t('settings.access.fixedValues')}</SegBtn>
-            <SegBtn $active={byAttribute} onClick={() => setByAttribute(true)}>{t('settings.access.fromAttribute')}</SegBtn>
-          </Seg>
+          <Segmented>
+            <Segment on={!byAttribute} onClick={() => setByAttribute(false)}>{t('settings.access.fixedValues')}</Segment>
+            <Segment on={byAttribute} onClick={() => setByAttribute(true)}>{t('settings.access.fromAttribute')}</Segment>
+          </Segmented>
           <Checkbox checked={!!draft.exclude} onChange={(v: boolean) => setDraft((d) => ({ ...d, exclude: v }))} label={t('settings.access.exclude')} />
         </div>
         {byAttribute ? (
@@ -193,10 +187,10 @@ export default function ScopeRulesEditor({ value, onChange, dictionary, attribut
         )}
         <div className="inline">
           <span style={{ fontSize: fontSize.sm, color: colors.text.muted }}>{t('settings.access.whenAbsent')}</span>
-          <Seg>
-            <SegBtn $active={draft.mode !== 'deny'} onClick={() => setDraft((d) => ({ ...d, mode: 'ignore' }))}>{t('settings.access.modeIgnore')}</SegBtn>
-            <SegBtn $active={draft.mode === 'deny'} onClick={() => setDraft((d) => ({ ...d, mode: 'deny' }))}>{t('settings.access.modeDeny')}</SegBtn>
-          </Seg>
+          <Segmented>
+            <Segment on={draft.mode !== 'deny'} onClick={() => setDraft((d) => ({ ...d, mode: 'ignore' }))}>{t('settings.access.modeIgnore')}</Segment>
+            <Segment on={draft.mode === 'deny'} onClick={() => setDraft((d) => ({ ...d, mode: 'deny' }))}>{t('settings.access.modeDeny')}</Segment>
+          </Segmented>
           <div style={{ flex: 1 }} />
           {editing != null && <Button $size="sm" $variant="ghost" onClick={() => { setEditing(null); start(null) }}>{t('common.cancel')}</Button>}
           <Button $size="sm" $variant="primary" onClick={commit} disabled={!target || (byAttribute && !draft.source)}>

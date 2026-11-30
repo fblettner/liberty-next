@@ -10,7 +10,7 @@ import { useTranslation } from 'react-i18next'
 import styled from '@emotion/styled'
 import { Check, ChevronDown, ChevronRight, Palette, Plus, Save, Tag as TagIcon, Type, Undo2, X } from 'lucide-react'
 import { api, ApiError } from '../../api/client'
-import { Banner, Button, Card, HeaderActions, Field, Input, SaveProblems, SpinnerRing } from '../../common'
+import { Banner, Button, Card, HeaderActions, Field, Input, SaveProblems, SpinnerRing, Segment, Segmented } from '../../common'
 import { failureOf, type SaveFailure } from '../../services/saveProblems'
 import { useBranding, derivePrimaryVars } from '../../branding/BrandingContext'
 import { colors, fontSize, fonts, radius } from '../../theme'
@@ -50,13 +50,6 @@ const Choice = styled.button<{ $on: boolean }>`
 const ColorRow = styled.div`display: flex; align-items: center; gap: 8px;`
 const Picker = styled.input`
   width: 38px; height: 32px; padding: 0; border: 1px solid ${colors.border}; border-radius: ${radius.md}; background: transparent; cursor: pointer;
-`
-const Seg = styled.div`display: inline-flex; border: 1px solid ${colors.border}; border-radius: ${radius.md}; overflow: hidden; align-self: flex-start;`
-const SegBtn = styled.button<{ $on?: boolean }>`
-  height: 32px; padding: 0 12px; border: none; cursor: pointer; font-family: ${fonts.sans}; font-size: ${fontSize.base};
-  background: ${(p) => (p.$on ? colors.blue.bg : colors.bg.input)}; color: ${(p) => (p.$on ? colors.blue.main : colors.text.muted)};
-  & + & { border-left: 1px solid ${colors.border}; }
-  &:hover { color: ${colors.text.primary}; }
 `
 const VarLine = styled.div`display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr) auto; gap: 6px; align-items: center;`
 const IconBtn = styled.button`
@@ -203,13 +196,13 @@ export default function ThemeBuilder() {
                 <Hint>{t('settings.theme.fontHint')}</Hint>
               </Field>
               <Field label={t('settings.theme.size.label')}>
-                <Seg>
+                <Segmented>
                   {SIZE_STEPS.map((s) => (
-                    <SegBtn key={s.id} type="button" data-size={s.id} $on={Math.abs(draft.fontScale - s.value) < 1e-6} onClick={() => set({ fontScale: s.value })}>
+                    <Segment key={s.id} data-size={s.id} on={Math.abs(draft.fontScale - s.value) < 1e-6} onClick={() => set({ fontScale: s.value })}>
                       {t(`settings.theme.size.${s.id}`)}
-                    </SegBtn>
+                    </Segment>
                   ))}
-                </Seg>
+                </Segmented>
               </Field>
             </PartBody>
           </Part>

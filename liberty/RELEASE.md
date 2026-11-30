@@ -64,6 +64,12 @@
   "Updated 10:11"), `sdk.ui.PickCards` (cards to pick one thing from, filtered when there are many), `sdk.ui.Toolbar`
   (a page's bar) and `StageStrip`'s `end` (the task's action at the end of its stages). The builders use them too: the
   scope bar, the integrity checks, the App and Pools editors, the Explorer builder and the Developer pages.
+- **More of them:** `sdk.ui.Stats` / `Stat` (a page's key figures as tiles, a tile that opens what it counts),
+  `sdk.ui.Panel` (a card with its heading strip and a step number — `NavPanel` is it beside a list),
+  `sdk.ui.Segmented` / `Segment` (two to a few choices side by side; the builders' nine copies are gone),
+  `sdk.ui.SectionTitle` / `Section` / `Hint`, `sdk.ui.Meter` (a usage bar), `sdk.ui.SimpleTable` (a small read-only
+  table with its total); `Refresh` says the server's time of a kept answer (`at`); `NavList` takes a `header` that
+  stays at its top (a search, chips), a `footer`, content after a group, code-font titles and data attributes.
 - **`sdk.Markdown`** (page contract 12): a page draws markdown text as the framework does (release notes, a flow's
   description); the markdown library is loaded with the first page that draws some.
 - **The server log writes each line once.** Started by `start.sh` or the image (uvicorn directly), every `liberty.*`

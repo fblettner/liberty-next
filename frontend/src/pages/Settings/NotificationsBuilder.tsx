@@ -10,7 +10,7 @@ import { Bell, Plus, Send, Trash2, X } from 'lucide-react'
 import { api, ApiError } from '../../api/client'
 import { failureOf, type SaveFailure } from '../../services/saveProblems'
 import { freeMapText, mergeFreeMap } from '../../services/freeMap'
-import { Banner, Button, Card, Centered, Checkbox, Field, HeaderActions, Input, ObjectTitle, SaveProblems, SearchSelect, StringMapEditor, SpinnerRing, Tag, Textarea, useModals, type SearchSelectOption, PlaceholderPicker, SearchSelectMulti } from '../../common'
+import { Banner, Button, Card, Centered, Checkbox, Field, HeaderActions, Input, ObjectTitle, SaveProblems, SearchSelect, StringMapEditor, SpinnerRing, Tag, Textarea, useModals, type SearchSelectOption, PlaceholderPicker, SearchSelectMulti, Segment, Segmented } from '../../common'
 import { JOB_EVENT_TOKENS, SCREEN_EVENT_TOKENS } from '../../services/placeholders'
 import { useWorkspace } from '../../workspace/WorkspaceContext'
 import { validateId } from '../../services/idValidator'
@@ -38,12 +38,6 @@ const Foot = styled.div`display: flex; gap: 8px; padding: 10px 16px; border-top:
 const Section = styled.div`& > .h { font-size: ${fontSize.sm}; font-weight: 700; color: ${colors.text.primary}; margin-bottom: 6px; } & > .h .hint { font-weight: 500; color: ${colors.text.muted}; margin-left: 6px; }`
 const Grid = styled.div`display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 10px;`
 const Hint = styled.div`font-size: ${fontSize.micro}; color: ${colors.text.muted}; margin-top: 3px; line-height: 1.4;`
-const Seg = styled.div`display: inline-flex; border: 1px solid ${colors.border}; border-radius: ${radius.md}; overflow: hidden;`
-const SegBtn = styled.button<{ $active?: boolean }>`
-  padding: 5px 10px; border: 0; cursor: pointer; font-size: ${fontSize.sm}; font-family: ${fonts.sans}; font-weight: 600;
-  background: ${({ $active }) => ($active ? colors.blue.bg : 'transparent')}; color: ${({ $active }) => ($active ? colors.blue.main : colors.text.muted)};
-  & + & { border-left: 1px solid ${colors.border}; }
-`
 const Chips = styled.div`display: flex; flex-wrap: wrap; gap: 5px; align-items: center;`
 const Placeholder = styled(Card)`flex: 1; display: flex; align-items: center; justify-content: center; color: ${colors.text.muted}; font-size: ${fontSize.sm};`
 
@@ -155,11 +149,11 @@ function RuleEditor({ id, initial, isNew, takenIds, jobIds, onSaved, onCancel, o
 
         <Section>
           <div className="h">{t('settings.notify.trigger')}</div>
-          <Seg style={{ marginBottom: 10 }}>
-            <SegBtn $active={tr.kind === 'screen'} onClick={() => setTrigger({ kind: 'screen', app: apps[0] ?? '', screen: '', events: ['update'], when: [] })}>{t('settings.notify.kindScreen')}</SegBtn>
-            <SegBtn $active={tr.kind === 'job'} onClick={() => setTrigger({ kind: 'job', events: ['failure'], jobs: [] })}>{t('settings.notify.kindJob')}</SegBtn>
-            <SegBtn $active={tr.kind === 'action'} onClick={() => setTrigger({ kind: 'action' })}>{t('settings.notify.kindAction')}</SegBtn>
-          </Seg>
+          <Segmented style={{ marginBottom: 10 }}>
+            <Segment on={tr.kind === 'screen'} onClick={() => setTrigger({ kind: 'screen', app: apps[0] ?? '', screen: '', events: ['update'], when: [] })}>{t('settings.notify.kindScreen')}</Segment>
+            <Segment on={tr.kind === 'job'} onClick={() => setTrigger({ kind: 'job', events: ['failure'], jobs: [] })}>{t('settings.notify.kindJob')}</Segment>
+            <Segment on={tr.kind === 'action'} onClick={() => setTrigger({ kind: 'action' })}>{t('settings.notify.kindAction')}</Segment>
+          </Segmented>
           {tr.kind === 'screen' && (
             <>
               <Grid>
@@ -210,9 +204,9 @@ function RuleEditor({ id, initial, isNew, takenIds, jobIds, onSaved, onCancel, o
           <Field label={t('settings.notify.recipients')}>
             <Chips>
               {(rule.recipients ?? []).map((r) => <PermChip key={r}>{r}<button type="button" onClick={() => patch({ recipients: (rule.recipients ?? []).filter((x) => x !== r) })}><X size={11} /></button></PermChip>)}
-              <Seg>
-                {(['role', 'user', 'email'] as const).map((k) => <SegBtn key={k} $active={recipientKind === k} onClick={() => { setRecipientKind(k); setRecipientText('') }}>{t(`settings.notify.rk_${k}`, k)}</SegBtn>)}
-              </Seg>
+              <Segmented>
+                {(['role', 'user', 'email'] as const).map((k) => <Segment key={k} on={recipientKind === k} onClick={() => { setRecipientKind(k); setRecipientText('') }}>{t(`settings.notify.rk_${k}`, k)}</Segment>)}
+              </Segmented>
               <div style={{ minWidth: 220, flex: 1 }}>
                 <SearchSelect sort value={recipientText} onChange={addRecipient} options={recipientOpts} allowCustom placeholder={recipientKind === 'email' ? 'name@example.com' : t('settings.notify.pickRecipient')} />
               </div>

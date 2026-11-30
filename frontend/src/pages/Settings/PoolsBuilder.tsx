@@ -14,7 +14,7 @@ import { useTranslation } from 'react-i18next'
 import { api, ApiError } from '../../api/client'
 import { failureOf, targetOf, type SaveFailure, type SaveProblem } from '../../services/saveProblems'
 import {
-  Button, Banner, Centered, Card, FieldLabel, HeaderActions, Input, SaveProblems, SearchSelect, SpinnerRing, SchemaForm, FrameworkEnumsContext, useModals, type FrameworkEnums, type JsonSchema, FieldGrid, GridField,
+  Button, Banner, Centered, Card, FieldLabel, HeaderActions, Hint, Input, NavList, NavPanel, NavSplit, SaveProblems, SearchSelect, SpinnerRing, SchemaForm, FrameworkEnumsContext, useModals, type FrameworkEnums, type JsonSchema, FieldGrid, GridField,
 } from '../../common'
 import type { ConfigSchemas, PoolsDoc } from '../../types/config'
 import { renameKey } from '../../services/keyRename'
@@ -26,7 +26,7 @@ import { FindUsagesModal, type FindUsagesTarget } from './FindUsagesModal'
 import NewDatabaseModal from './NewDatabaseModal'
 import { postgresPools } from '../../services/newDatabase'
 import StageStrip, { type StageView } from '../../common/StageStrip'
-import { colors, fontSize, fonts, radius } from '../../theme'
+import { colors, fontSize, fonts } from '../../theme'
 import { BuilderShell as Shell } from '../../common/builderShell'
 import { useDirtyGuard } from '../../tabs/dirtyGuard'
 
@@ -47,28 +47,10 @@ const TEMPLATE_SET = new Set([
 // the schema's groups (a Pydantic field's x_group; none = General) and the stage that shows each
 const GROUP_OF: Record<'schemas' | 'dblinks' | 'tuning', string> = { schemas: 'Schemas', dblinks: 'DB Links', tuning: 'Pool' }
 
-const Split = styled.div`display: flex; gap: 14px; flex: 1; min-height: 0; align-items: stretch;`
-const PoolList = styled(Card)`flex: 0 0 min(280px, 30%); min-width: 0; padding: 10px; display: flex; flex-direction: column; gap: 4px; overflow-y: auto;`
-const PoolLine = styled.button<{ $on: boolean }>`
-  display: flex; align-items: center; gap: 9px; width: 100%; padding: 8px 10px; text-align: left; cursor: pointer; font-family: ${fonts.sans}; flex-shrink: 0;
-  border: 1px solid ${(p) => (p.$on ? colors.blue.main : colors.border)}; border-radius: ${radius.md};
-  background: ${(p) => (p.$on ? colors.blue.bg : colors.bg.input)};
-  & svg { flex-shrink: 0; color: ${colors.blue.main}; }
-  & .text { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 1px; }
-  & .name { font-family: ${fonts.mono}; font-size: ${fontSize.sm}; font-weight: 600; color: ${colors.text.primary}; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-  & .where { font-size: ${fontSize.micro}; color: ${colors.text.muted}; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-  &:hover { border-color: ${(p) => (p.$on ? colors.blue.main : colors.blue.border)}; }
-`
-const Side = styled(Card)`flex: 1; min-width: 0; min-height: 0; padding: 0; display: flex; flex-direction: column; overflow: hidden;`
-const SideHead = styled.div`
-  display: flex; align-items: center; gap: 8px; padding: 10px 14px; border-bottom: 1px solid ${colors.border}; background: ${colors.bg.input}; flex-wrap: wrap;
-  & .name { font-family: ${fonts.mono}; font-weight: 600; color: ${colors.text.primary}; flex: 1; min-width: 120px; }
-  & .actions { display: flex; align-items: center; gap: 6px; flex-wrap: wrap; }
-`
-const SideBody = styled.div`flex: 1; min-height: 0; overflow-y: auto; padding: 14px; display: flex; flex-direction: column; gap: 12px;`
+// the picked pool's name as written (the panel's heading is uppercase), its actions wrapping when the panel is narrow
+const PoolName = styled.span`font-family: ${fonts.mono}; text-transform: none; letter-spacing: 0;`
+const PoolActions = styled.span`display: flex; align-items: center; justify-content: flex-end; gap: 6px; flex-wrap: wrap;`
 const StageBody = styled.div`display: flex; flex-direction: column; gap: 12px; max-width: 1120px;`
-// the address's parts on one grid: a label above, the input as wide as its column, the note under it
-const Hint = styled.div`font-size: ${fontSize.sm}; color: ${colors.text.muted}; font-family: ${fonts.sans};`
 const Fold = styled.button`
   display: inline-flex; align-items: center; gap: 6px; align-self: flex-start; padding: 2px 0; border: none; background: transparent; cursor: pointer;
   color: ${colors.text.muted}; font-size: ${fontSize.sm}; font-family: ${fonts.sans};
@@ -392,64 +374,48 @@ export default function PoolsBuilder() {
       {status && <Banner $tone="ok">{status}</Banner>}
       {error && <Banner $tone="error">{error}</Banner>}
       <SaveProblems failure={failure} opener={problemOpener} />
-      <Split>
-        <PoolList>
-          {names.map((n) => {
+      <NavSplit>
+        <NavList value={sel} onPick={(n) => { setSel(n); setStatus(null) }} empty={t('settings.pools.empty')}
+          groups={[{ id: 'pools', title: t('settings.tabs.pools'), items: names.map((n) => {
             const f = poolFigures(pools[n])
-            return (
-              <PoolLine key={n} type="button" $on={n === sel} data-pool={n} onClick={() => { setSel(n); setStatus(null) }}>
-                <Database size={14} />
-                <span className="text">
-                  <span className="name">{n}</span>
-                  <span className="where">{f.where ? `${f.dialect} · ${f.where}` : t('settings.pools.noUrl')}</span>
-                </span>
-              </PoolLine>
-            )
-          })}
-          {names.length === 0 && <Empty>{t('settings.pools.empty')}</Empty>}
-        </PoolList>
-        <Side>
-          {sel && pool ? (
-            <>
-              <SideHead>
-                <span className="name">{sel}</span>
-                <span className="actions">
-                  <Button $variant="primary" $size="sm" data-action="test" onClick={() => void testPool(sel)} disabled={busy || test === 'running' || !pool.url}>
-                    {test === 'running' ? <SpinnerRing size={13} thickness={2} /> : <PlugZap size={13} />} {t('settings.pools.test')}
-                  </Button>
-                  <Button $variant="ghost" $size="sm" onClick={() => setUsagesTarget({ kind: 'pool', name: sel, label: `pool ${sel}` })} disabled={busy}>
-                    <GitBranch size={13} /> {t('findUsages.button')}
-                  </Button>
-                  <Button $variant="ghost" $size="sm" onClick={() => renamePool(sel)} disabled={busy}>
-                    <Edit3 size={13} /> {t('settings.rename.button')}
-                  </Button>
-                  <Button $variant="ghost" $size="sm" onClick={load} disabled={busy} title={t('settings.pools.reloadFromDisk')}>
-                    <RefreshCw size={13} /> {t('settings.pools.reloadFromDisk')}
-                  </Button>
-                  <Button $variant="danger" $size="sm" onClick={() => removePool(sel)} disabled={busy} title={t('settings.pools.deleteOne', { name: sel })}>
-                    <Trash2 size={13} /> {t('common.delete')}
-                  </Button>
-                </span>
-              </SideHead>
-              <SideBody>
-                {test && test !== 'running' && (
-                  <Banner $tone={test.ok ? 'ok' : 'error'} data-test={test.ok ? 'ok' : 'failed'}>
-                    {test.ok
-                      ? t('settings.pools.testOk', { ms: Math.round(test.duration_ms), what: [test.dialect, test.version].filter(Boolean).join(' ') })
-                      : t('settings.pools.testFailed', { error: test.error ?? '' })}
-                    {/* an HTTP server: the test says it answers — any status is an answer; the account is checked where the scheme is known */}
-                    {test.ok && test.dialect === 'http' ? ` ${t('settings.pools.testServerNote')}` : ''}
-                  </Banner>
-                )}
-                <StageStrip stages={stagesOf(pool)} current={stage} onPick={(id) => setStage(id as PoolStage)} />
-                <div data-pool-body={stage}>{body(sel, pool)}</div>
-              </SideBody>
-            </>
-          ) : (
-            <Empty>{names.length ? t('settings.pools.pickOne') : t('settings.pools.empty')}</Empty>
-          )}
-        </Side>
-      </Split>
+            return { id: n, title: n, mono: true, icon: <Database size={14} />, sub: f.where ? `${f.dialect} · ${f.where}` : t('settings.pools.noUrl'), data: { 'data-pool': n } }
+          }) }]} />
+        {sel && pool ? (
+          <NavPanel icon={<Database size={14} />} title={<PoolName>{sel}</PoolName>} badge={
+            <PoolActions>
+              <Button $variant="primary" $size="sm" data-action="test" onClick={() => void testPool(sel)} disabled={busy || test === 'running' || !pool.url}>
+                {test === 'running' ? <SpinnerRing size={13} thickness={2} /> : <PlugZap size={13} />} {t('settings.pools.test')}
+              </Button>
+              <Button $variant="ghost" $size="sm" onClick={() => setUsagesTarget({ kind: 'pool', name: sel, label: `pool ${sel}` })} disabled={busy}>
+                <GitBranch size={13} /> {t('findUsages.button')}
+              </Button>
+              <Button $variant="ghost" $size="sm" onClick={() => renamePool(sel)} disabled={busy}>
+                <Edit3 size={13} /> {t('settings.rename.button')}
+              </Button>
+              <Button $variant="ghost" $size="sm" onClick={load} disabled={busy} title={t('settings.pools.reloadFromDisk')}>
+                <RefreshCw size={13} /> {t('settings.pools.reloadFromDisk')}
+              </Button>
+              <Button $variant="danger" $size="sm" onClick={() => removePool(sel)} disabled={busy} title={t('settings.pools.deleteOne', { name: sel })}>
+                <Trash2 size={13} /> {t('common.delete')}
+              </Button>
+            </PoolActions>
+          }>
+            {test && test !== 'running' && (
+              <Banner $tone={test.ok ? 'ok' : 'error'} data-test={test.ok ? 'ok' : 'failed'}>
+                {test.ok
+                  ? t('settings.pools.testOk', { ms: Math.round(test.duration_ms), what: [test.dialect, test.version].filter(Boolean).join(' ') })
+                  : t('settings.pools.testFailed', { error: test.error ?? '' })}
+                {/* an HTTP server: the test says it answers — any status is an answer; the account is checked where the scheme is known */}
+                {test.ok && test.dialect === 'http' ? ` ${t('settings.pools.testServerNote')}` : ''}
+              </Banner>
+            )}
+            <StageStrip stages={stagesOf(pool)} current={stage} onPick={(id) => setStage(id as PoolStage)} />
+            <div data-pool-body={stage}>{body(sel, pool)}</div>
+          </NavPanel>
+        ) : (
+          <Card style={{ flex: 1 }}><Empty>{names.length ? t('settings.pools.pickOne') : t('settings.pools.empty')}</Empty></Card>
+        )}
+      </NavSplit>
       {usagesTarget && <FindUsagesModal target={usagesTarget} onClose={() => setUsagesTarget(null)} />}
     </Shell>
     </FrameworkEnumsContext.Provider>

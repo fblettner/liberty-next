@@ -6,7 +6,7 @@ import { createPortal } from 'react-dom'
 import { useTranslation } from 'react-i18next'
 import type { ColumnDef } from '@tanstack/react-table'
 import { Search } from 'lucide-react'
-import { Banner, Button, Centered, Facts, SearchSelect, Tag } from '../../common'
+import { Banner, Button, Centered, Facts, NavList, NavSplit, SearchSelect, Tag } from '../../common'
 import { DataTable } from '../../common/DataTable'
 import { Overlay, Modal, ModalHeader, ModalBody, ModalFooter } from '../../common/Modal'
 import { colors, fontSize } from '../../theme'
@@ -14,7 +14,7 @@ import { ApiError } from '../../api/client'
 import { filterKeys, getConfigReference, keyLabel, keyStatus, readerModules, sectionCounts, statusCounts, type KeyStatus } from '../../services/devref'
 import type { ConfigKey, ConfigReference } from '../../types/devref'
 import { Doc } from './Doc'
-import { Body, Head, Label, Main, Mono, RefRow, Side, SideItem, SideList, SideSearch, TAGS_SHOWN, Tags } from './styled'
+import { Dim, Gaps, Head, Label, Main, Mono, NavSearch, RefRow, TAGS_SHOWN, Tags } from './styled'
 
 const ALL = ''
 
@@ -77,28 +77,18 @@ export default function ConfigView() {
 
   return (
     <>
-      <Body>
-        <Side>
-          <SideSearch>
-            <Search size={13} />
-            <input value={q} onChange={(e) => setQ(e.target.value)} placeholder={t('developer.search')} />
-          </SideSearch>
-          <SideList>
-            <SideItem type="button" $on={!searching && section === ALL} onClick={() => { setSection(ALL); setQ('') }}>
-              <span className="name">{t('developer.allSections')}</span>
-              <span className="n">{searching ? `${shown.length} / ${ref.total}` : ref.total}</span>
-              {ref.gaps.length > 0 && <span className="gaps">{t('developer.gapsN', { n: ref.gaps.length })}</span>}
-            </SideItem>
-            {sections.map((s) => (
-              <SideItem key={s.section} type="button" $on={!searching && section === s.section} onClick={() => { setSection(s.section); setQ('') }}
-                style={searching && !matchCount.get(s.section) ? { opacity: 0.45 } : undefined}>
-                <span className="name">{s.section}</span>
-                <span className="n">{searching ? matchCount.get(s.section) ?? 0 : s.total}</span>
-                {s.gaps > 0 && <span className="gaps">{t('developer.gapsN', { n: s.gaps })}</span>}
-              </SideItem>
-            ))}
-          </SideList>
-        </Side>
+      <NavSplit>
+        <NavList width="280px" value={searching ? null : section} onPick={(id) => { setSection(id); setQ('') }}
+          header={<NavSearch><Search size={13} /><input value={q} onChange={(e) => setQ(e.target.value)} placeholder={t('developer.search')} /></NavSearch>}
+          groups={[{ id: 'sections', items: [
+            { id: ALL, title: t('developer.allSections'), aside: <>{searching ? `${shown.length} / ${ref.total}` : ref.total}
+              {ref.gaps.length > 0 && <Gaps>{t('developer.gapsN', { n: ref.gaps.length })}</Gaps>}</> },
+            ...sections.map((s) => {
+              const dim = searching && !matchCount.get(s.section)
+              return { id: s.section, mono: true, title: <Dim $on={dim}>{s.section}</Dim>, aside: <Dim $on={dim}>{searching ? matchCount.get(s.section) ?? 0 : s.total}
+                {s.gaps > 0 && <> <Gaps>{t('developer.gapsN', { n: s.gaps })}</Gaps></>}</Dim> }
+            }),
+          ] }]} />
         <Main>
           <Head>
             <span className="title">{searching ? `“${q.trim()}”` : section === ALL ? 'app.toml' : `[${section}]`}</span>
@@ -115,7 +105,7 @@ export default function ConfigView() {
           <DataTable<ConfigKey> columns={columns} data={shown} tableId="developer:config" exportFilename="liberty-settings"
             onRowClick={setDetail} />
         </Main>
-      </Body>
+      </NavSplit>
       {detail && <KeyDetail k={detail} onClose={() => setDetail(null)} />}
     </>
   )

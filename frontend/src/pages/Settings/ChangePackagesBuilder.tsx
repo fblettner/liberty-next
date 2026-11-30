@@ -6,7 +6,7 @@ import { useCallback, useEffect, useMemo, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import styled from '@emotion/styled'
 import { Layers, ArrowRight, Send, Check, X, EyeOff, Eye, Download, Upload, Rocket, ChevronRight, ChevronDown, RefreshCw, Trash2, Search, Inbox, Plus, FolderInput } from 'lucide-react'
-import { Banner, Button, Card, HeaderActions, useModals } from '../../common'
+import { Banner, Button, Card, HeaderActions, Segment, Segmented, useModals } from '../../common'
 import { api, ApiError } from '../../api/client'
 import { colors, fontSize, fonts, radius } from '../../theme'
 import { ApplyBundlePanel } from './ApplyBundleModal'
@@ -42,16 +42,6 @@ type Applied = {
   applied_by: string | null; applied_at: string | null
 }
 
-const Tabs = styled.div`display: flex; align-items: center; gap: 4px; margin-bottom: 14px;`
-const TabBtn = styled.button<{ $active?: boolean }>`
-  display: inline-flex; align-items: center; gap: 6px;
-  height: 30px; padding: 0 12px; border-radius: ${radius.md}; cursor: pointer;
-  border: 1px solid ${({ $active }) => ($active ? colors.blue.border : colors.border)};
-  background: ${({ $active }) => ($active ? colors.blue.bg : colors.bg.input)};
-  color: ${({ $active }) => ($active ? colors.blue.main : colors.text.secondary)};
-  font-size: ${fontSize.sm}; font-family: ${fonts.sans};
-  &:hover { background: var(--hover-subtle); color: ${colors.text.primary}; }
-`
 const APPLIED_OP_TONE: Record<string, string> = {
   applied: colors.green.main, would_apply: colors.green.main, would_force: colors.orange.main,
   unverified: colors.orange.main, conflict: colors.red.main, error: colors.red.main,
@@ -434,14 +424,10 @@ export default function ChangePackagesBuilder() {
     <>
       {promote && <PromoteModal payload={promote} onClose={() => setPromote(null)}
         onApplied={() => { if (selId) void Promise.all([loadList(), loadDetail(selId)]) }} />}
-      <Tabs>
-        <TabBtn $active={mode === 'changes'} onClick={() => setMode('changes')}>
-          <Layers size={13} /> {t('settings.changes.changesTab')}
-        </TabBtn>
-        <TabBtn $active={mode === 'apply'} onClick={() => setMode('apply')}>
-          <Upload size={13} /> {t('settings.changes.applyTab')}
-        </TabBtn>
-      </Tabs>
+      <Segmented style={{ marginBottom: 14 }}>
+        <Segment on={mode === 'changes'} onClick={() => setMode('changes')} icon={<Layers size={13} />}>{t('settings.changes.changesTab')}</Segment>
+        <Segment on={mode === 'apply'} onClick={() => setMode('apply')} icon={<Upload size={13} />}>{t('settings.changes.applyTab')}</Segment>
+      </Segmented>
       <HeaderActions>
         <Button $size="sm" $variant="ghost" disabled={busy || !(detail?.application ?? visiblePackages[0]?.application)}
           onClick={() => { const app = detail?.application ?? visiblePackages[0]?.application; if (app) void createCustom(app) }}

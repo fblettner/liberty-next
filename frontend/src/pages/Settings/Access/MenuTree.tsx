@@ -7,6 +7,7 @@ import { useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import styled from '@emotion/styled'
 import { Ban, BookOpen, ChevronDown, ChevronRight, Eye, EyeOff, Minus, Pencil } from 'lucide-react'
+import { Segment, Segmented } from '../../../common'
 import { colors, fontSize, fonts, radius } from '../../../theme'
 import type { MenuForest, MenuNode, NodeEffect, NodeState } from './permissions'
 import { appKey, isLeaf } from './permissions'
@@ -36,14 +37,6 @@ const Row = styled.div<{ $depth: number; $eff: NodeState | null }>`
 const Legend = styled.div`
   display: flex; flex-wrap: wrap; gap: 4px 16px; margin-bottom: 8px; font-size: ${fontSize.sm}; color: ${colors.text.secondary};
   & span { display: inline-flex; align-items: center; gap: 5px; }
-`
-const Seg = styled.div`display: inline-flex; border: 1px solid ${colors.border}; border-radius: ${radius.sm}; overflow: hidden; flex-shrink: 0; background: ${colors.bg.card};`
-const SegBtn = styled.button<{ $active?: boolean; $tone?: 'allow' | 'change' | 'deny' | 'none' }>`
-  display: inline-flex; align-items: center; justify-content: center; width: 26px; height: 22px; border: 0; cursor: pointer;
-  background: ${({ $active, $tone }) => (!$active ? 'transparent' : $tone === 'deny' ? colors.red.bg : $tone === 'allow' ? colors.green.bg : $tone === 'change' ? colors.blue.bg : colors.bg.input)};
-  color: ${({ $active, $tone }) => (!$active ? colors.text.muted : $tone === 'deny' ? colors.red.main : $tone === 'allow' ? colors.green.main : $tone === 'change' ? colors.blue.main : colors.text.primary)};
-  & + & { border-left: 1px solid ${colors.border}; }
-  &:hover { color: ${colors.text.primary}; }
 `
 
 interface Props {
@@ -84,12 +77,12 @@ export default function MenuTree({ forest, effects, onSetState }: Props) {
           <span className="eye" title={leaf ? (e.visible ? t('settings.access.shown') : t('settings.access.hidden')) : ''}>
             {leaf ? (e.visible ? <Eye size={13} color={colors.green.main} /> : <EyeOff size={13} color={colors.text.muted} />) : null}
           </span>
-          <Seg>
-            <SegBtn $active={e.own == null} $tone="none" title={t('settings.access.levelFollow')} onClick={() => onSetState(n.key, null)}><Minus size={12} /></SegBtn>
-            <SegBtn $active={e.own === 'allow'} $tone="allow" title={t('settings.access.levelRead')} onClick={() => onSetState(n.key, 'allow')}><BookOpen size={12} /></SegBtn>
-            <SegBtn $active={e.own === 'change'} $tone="change" title={t('settings.access.levelChange')} onClick={() => onSetState(n.key, 'change')}><Pencil size={12} /></SegBtn>
-            <SegBtn $active={e.own === 'deny'} $tone="deny" title={t('settings.access.levelHidden')} onClick={() => onSetState(n.key, 'deny')}><Ban size={12} /></SegBtn>
-          </Seg>
+          <Segmented small>
+            <Segment on={e.own == null} tone="neutral" title={t('settings.access.levelFollow')} onClick={() => onSetState(n.key, null)} icon={<Minus size={12} />} />
+            <Segment on={e.own === 'allow'} tone="green" title={t('settings.access.levelRead')} onClick={() => onSetState(n.key, 'allow')} icon={<BookOpen size={12} />} />
+            <Segment on={e.own === 'change'} tone="blue" title={t('settings.access.levelChange')} onClick={() => onSetState(n.key, 'change')} icon={<Pencil size={12} />} />
+            <Segment on={e.own === 'deny'} tone="red" title={t('settings.access.levelHidden')} onClick={() => onSetState(n.key, 'deny')} icon={<Ban size={12} />} />
+          </Segmented>
         </Row>
         {open && n.children.map((c) => renderNode(c, depth + 1))}
       </div>
@@ -116,12 +109,12 @@ export default function MenuTree({ forest, effects, onSetState }: Props) {
               {app} <span className="count">· {t('settings.access.shownCount', { shown, total: leaves.length })}</span>
               {/* the whole application: what every folder follows unless it says otherwise */}
               <span className="whole">{t('settings.access.wholeApp')}</span>
-              <Seg>
-                <SegBtn $active={own == null} $tone="none" title={t('settings.access.levelNone')} onClick={() => onSetState(appKey(app), null)}><Minus size={12} /></SegBtn>
-                <SegBtn $active={own === 'allow'} $tone="allow" title={t('settings.access.levelRead')} onClick={() => onSetState(appKey(app), 'allow')}><BookOpen size={12} /></SegBtn>
-                <SegBtn $active={own === 'change'} $tone="change" title={t('settings.access.levelChange')} onClick={() => onSetState(appKey(app), 'change')}><Pencil size={12} /></SegBtn>
-                <SegBtn $active={own === 'deny'} $tone="deny" title={t('settings.access.levelHidden')} onClick={() => onSetState(appKey(app), 'deny')}><Ban size={12} /></SegBtn>
-              </Seg>
+              <Segmented small>
+                <Segment on={own == null} tone="neutral" title={t('settings.access.levelNone')} onClick={() => onSetState(appKey(app), null)} icon={<Minus size={12} />} />
+                <Segment on={own === 'allow'} tone="green" title={t('settings.access.levelRead')} onClick={() => onSetState(appKey(app), 'allow')} icon={<BookOpen size={12} />} />
+                <Segment on={own === 'change'} tone="blue" title={t('settings.access.levelChange')} onClick={() => onSetState(appKey(app), 'change')} icon={<Pencil size={12} />} />
+                <Segment on={own === 'deny'} tone="red" title={t('settings.access.levelHidden')} onClick={() => onSetState(appKey(app), 'deny')} icon={<Ban size={12} />} />
+              </Segmented>
             </AppHead>
             {roots.map((r) => renderNode(r, 0))}
           </AppBlock>

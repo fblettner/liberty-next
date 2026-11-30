@@ -72,6 +72,13 @@
   cartes où choisir une chose, filtrées quand elles sont nombreuses), `sdk.ui.Toolbar` (la barre d'une page) et `end` de
   `StageStrip` (l'action de la tâche au bout de ses étapes). Les constructeurs les utilisent aussi : la barre de
   périmètre, les contrôles d'intégrité, les éditeurs App et Pools, le constructeur de l'Explorer et les pages Développeur.
+- **D'autres encore :** `sdk.ui.Stats` / `Stat` (les chiffres clés d'une page en tuiles, une tuile qui ouvre ce qu'elle
+  compte), `sdk.ui.Panel` (une carte avec son bandeau de titre et un numéro d'étape — `NavPanel` est celle-ci à côté
+  d'une liste), `sdk.ui.Segmented` / `Segment` (deux à quelques choix côte à côte ; les neuf copies des constructeurs
+  disparaissent), `sdk.ui.SectionTitle` / `Section` / `Hint`, `sdk.ui.Meter` (une barre d'utilisation),
+  `sdk.ui.SimpleTable` (un petit tableau en lecture avec son total) ; `Refresh` donne l'heure du serveur d'une réponse
+  conservée (`at`) ; `NavList` prend un `header` qui reste en haut (une recherche, des pastilles), un `footer`, un
+  contenu après un groupe, des titres en police de code et des attributs de données.
 - **`sdk.Markdown`** (contrat des pages 12) : une page affiche du texte markdown comme le cadre le fait (notes de
   version, description d'un flux) ; la bibliothèque markdown est chargée avec la première page qui en affiche.
 - **Le journal du serveur écrit chaque ligne une fois.** Démarré par `start.sh` ou l'image (uvicorn directement),

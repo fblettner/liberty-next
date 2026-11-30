@@ -6,7 +6,7 @@ import { useTranslation } from 'react-i18next'
 import styled from '@emotion/styled'
 import { Ban, Check, Plus, X } from 'lucide-react'
 import { api } from '../../../api/client'
-import { Button, SearchSelect, type SearchSelectOption } from '../../../common'
+import { Button, SearchSelect, type SearchSelectOption, Segment, Segmented } from '../../../common'
 import { useWorkspace } from '../../../workspace/WorkspaceContext'
 import { colors, fontSize, fonts, radius } from '../../../theme'
 
@@ -18,13 +18,6 @@ export const PermChip = styled.span<{ $deny?: boolean }>`
   color: ${colors.text.primary}; font-family: ${fonts.mono}; font-size: ${fontSize.sm};
   & button { border: 0; background: transparent; color: ${colors.text.muted}; cursor: pointer; display: inline-flex; padding: 1px; }
   & button:hover { color: ${colors.red.main}; }
-`
-const Seg = styled.div`display: inline-flex; border: 1px solid ${colors.border}; border-radius: ${radius.md}; overflow: hidden;`
-const SegBtn = styled.button<{ $active?: boolean; $tone?: 'allow' | 'deny' }>`
-  display: inline-flex; align-items: center; gap: 5px; padding: 5px 10px; border: 0; cursor: pointer; font-size: ${fontSize.sm}; font-family: ${fonts.sans}; font-weight: 600;
-  background: ${({ $active, $tone }) => (!$active ? 'transparent' : $tone === 'deny' ? colors.red.bg : colors.green.bg)};
-  color: ${({ $active, $tone }) => (!$active ? colors.text.muted : $tone === 'deny' ? colors.red.main : colors.green.main)};
-  & + & { border-left: 1px solid ${colors.border}; }
 `
 const AddRow = styled.div`display: flex; gap: 8px; align-items: center; flex-wrap: wrap; margin-top: 8px;`
 
@@ -104,10 +97,10 @@ export default function OtherAccess({ value, onChange, dashboardIds }: Props) {
         {value.length === 0 && <span style={{ fontSize: fontSize.sm, color: colors.text.muted }}>{t('settings.access.noOther')}</span>}
       </Chips>
       <AddRow>
-        <Seg>
-          <SegBtn $active={effect === 'allow'} $tone="allow" onClick={() => setEffect('allow')}><Check size={13} /> {t('settings.access.allow')}</SegBtn>
-          <SegBtn $active={effect === 'deny'} $tone="deny" onClick={() => setEffect('deny')}><Ban size={13} /> {t('settings.access.deny')}</SegBtn>
-        </Seg>
+        <Segmented>
+          <Segment on={effect === 'allow'} tone="green" onClick={() => setEffect('allow')} icon={<Check size={13} />}>{t('settings.access.allow')}</Segment>
+          <Segment on={effect === 'deny'} tone="red" onClick={() => setEffect('deny')} icon={<Ban size={13} />}>{t('settings.access.deny')}</Segment>
+        </Segmented>
         <div style={{ minWidth: 170 }}>
           <SearchSelect value={type} onChange={(v) => { setType(v as RuleType); setItem('') }} options={typeOpts} />
         </div>

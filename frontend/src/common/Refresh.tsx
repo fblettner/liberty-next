@@ -12,15 +12,22 @@ const Btn = styled.button`width: 32px; height: 32px; display: inline-flex; align
   &:hover { color: ${colors.text.primary}; border-color: ${colors.blue.border}; }
   &:disabled { opacity: 0.5; cursor: default; }`
 
-/** The refresh icon and the time *data* was read (it changes when the page reads again). */
-export function Refresh({ onClick, data, busy }: { onClick: () => void; data: unknown; busy?: boolean }) {
+/** The refresh icon and the time *data* was read (it changes when the page reads again) — or *at*, the time the server
+ *  worked the answer out (a kept answer read at 06:00: the time said is the server's, not the browser's). */
+export function Refresh({ onClick, data, busy, at: given, ...attrs }: {
+  onClick: () => void; data?: unknown; busy?: boolean; at?: string | Date | null
+} & Record<`data-${string}`, string | undefined>) {
   const { t, i18n } = useTranslation()
-  const [at, setAt] = useState<Date | null>(null)
-  useEffect(() => { if (data) setAt(new Date()) }, [data])
+  const [seen, setSeen] = useState<Date | null>(null)
+  useEffect(() => { if (data) setSeen(new Date()) }, [data])
+  const parsed = given ? new Date(given) : null
+  const at = parsed && !isNaN(parsed.getTime()) ? parsed : given === undefined ? seen : null
+  const today = at ? at.toDateString() === new Date().toDateString() : true
   return (
-    <Wrap data-refresh>
+    <Wrap data-refresh {...attrs}>
       <Btn type="button" title={t('common.refresh')} onClick={onClick} disabled={busy}><RefreshCw size={15} /></Btn>
-      {at && <span>{t('common.updatedAt', { time: at.toLocaleTimeString(i18n.language, { hour: '2-digit', minute: '2-digit' }) })}</span>}
+      {at && <span>{t('common.updatedAt', { time: today ? at.toLocaleTimeString(i18n.language, { hour: '2-digit', minute: '2-digit' })
+        : at.toLocaleString(i18n.language, { dateStyle: 'medium', timeStyle: 'short' }) })}</span>}
     </Wrap>
   )
 }
