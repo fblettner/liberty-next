@@ -326,7 +326,8 @@ _NESTED_ACTIONS = ("steps", "then_steps", "else_steps", "actions")
 
 def localize_actions(actions: Any, language: str | None) -> Any:
     """Each action's ``label`` in *language* when its ``l`` names it (a row-menu entry, a toolbar
-    or tab button, a step of a chain); the ``l`` table itself stays out of what the browser gets."""
+    or tab button, a step of a chain), a confirmation's / notification's ``message`` from its ``message_l``; the
+    tables themselves stay out of what the browser gets."""
     if not isinstance(actions, list):
         return actions
     out: list[Any] = []
@@ -338,11 +339,43 @@ def localize_actions(actions: Any, language: str | None) -> Any:
         said = in_language(a.pop("l", None), language)
         if said:
             a["label"] = said
+        # a confirmation's and a notification's text, the confirm button's caption
+        for table, field in (("message_l", "message"), ("confirm_l", "confirm_label")):
+            said = in_language(a.pop(table, None), language)
+            if said:
+                a[field] = said
         for key in _NESTED_ACTIONS:
             if isinstance(a.get(key), list):
                 a[key] = localize_actions(a[key], language)
         out.append(a)
     return out
+
+
+def action_permissions(action: Any) -> set[str]:
+    """The permissions an action needs for sure — those its routes check by name: ``plugin:<callable>`` for a function of
+    an application, ``api:<connector>:<endpoint>`` for an API call; a chain's, a condition's and a loop's are those of
+    their steps."""
+    if not isinstance(action, dict):
+        return set()
+    needed: set[str] = set()
+    kind = action.get("type")
+    if kind == "call_plugin" and action.get("callable"):
+        needed.add(f"plugin:{action['callable']}")
+    elif kind == "call_api" and action.get("connector") and action.get("endpoint"):
+        needed.add(f"api:{action['connector']}:{action['endpoint']}")
+    for key in ("steps", "then_steps", "else_steps"):
+        for step in action.get(key) or []:
+            needed |= action_permissions(step)
+    return needed
+
+
+def offered_actions(actions: Any, principal: Principal | None) -> Any:
+    """The actions a user is OFFERED (a screen's buttons, its row menu): those he may run. One that calls a function
+    or an endpoint he has no permission for would only answer a refusal — it is left out, as a menu leaves out a
+    screen he cannot read."""
+    if principal is None or not isinstance(actions, list):
+        return actions
+    return [a for a in actions if all(principal.has_permission(p) for p in action_permissions(a))]
 
 
 def _label_for(screen: Screen, *, language: str | None) -> str:
@@ -449,7 +482,7 @@ def _list_view(screen: Screen, *, app: str, language: str | None) -> dict[str, A
 
 
 def _full_view(
-    screen: Screen, *, app: str, language: str | None, dictionary: DictionaryFile,
+    screen: Screen, *, app: str, language: str | None, dictionary: DictionaryFile, principal: Principal | None = None,
 ) -> dict[str, Any]:
     """The full screen descriptor — ``GET /api/screens/{app}/{id}``. Includes the dialog/actions/row_menu
     body so the frontend can render the form. ``model_dump(mode='json')`` drops Pydantic's defaults that
@@ -492,6 +525,9 @@ def _full_view(
             body[hook] = localize_actions(_resolve_prompts_in_actions(
                 body.get(hook), connector=dict_scope, language=language, dictionary=dictionary,
             ), language)
+    for offered in ("actions", "row_menu"):             # what the user picks himself: only what he may run
+        if offered in body:
+            body[offered] = offered_actions(body[offered], principal)
     for own in ("l", "description_l"):                  # the browser gets the label and the heading already said
         body.pop(own, None)
     if "dialog" in body:
@@ -627,4 +663,5 @@ async def get_screen(
         app=app,
         language=request_language(request),
         dictionary=connectors.dictionary,
+        principal=principal,
     )

@@ -536,11 +536,14 @@ LABELS.update({
         "message": ("Question", "The question asked; the following steps run only on a yes."),
         "confirm_label": ("Text for yes", "The text of the button that confirms."),
         "cancel_label": ("Text for no", "The text of the button that cancels."),
+        "message_l": ("Question translations", "The question in the other languages."),
+        "confirm_l": ("Text for yes, translations", "The confirm button's text in the other languages."),
     },
     "NotifyAction": {
         "type": _STEP_TYPE,
         "message": ("Message", "The text shown to the user."),
         "tone": ("Shown as", "Information, success, warning or error."),
+        "message_l": ("Message translations", "The message in the other languages."),
     },
     "SendNotificationAction": {
         "type": _STEP_TYPE,

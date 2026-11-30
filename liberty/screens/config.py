@@ -560,6 +560,8 @@ class ConfirmAction(_ActionBase):
     message: str = Field(description="Prompt text shown to the user.")
     confirm_label: str | None = Field(default=None)
     cancel_label: str | None = Field(default=None)
+    message_l: dict[str, str] = Field(default_factory=dict, title="Translations", description="The text per language.", json_schema_extra={"x_group": "Translations", "x_key_enum_ref": "SUPPORTED_LANGUAGES"})
+    confirm_l: dict[str, str] = Field(default_factory=dict, title="Button translations", description="The confirm button's caption per language.", json_schema_extra={"x_group": "Translations", "x_key_enum_ref": "SUPPORTED_LANGUAGES"})
 
 
 class NotifyAction(_ActionBase):
@@ -569,6 +571,7 @@ class NotifyAction(_ActionBase):
     type: Literal["notify"] = "notify"
     message: str = Field(description="Text shown to the user.")
     tone: Literal["info", "ok", "warn", "error"] = Field(default="info")
+    message_l: dict[str, str] = Field(default_factory=dict, title="Translations", description="The text per language.", json_schema_extra={"x_group": "Translations", "x_key_enum_ref": "SUPPORTED_LANGUAGES"})
 
 
 class SendNotificationAction(_ActionBase):

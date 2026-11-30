@@ -618,3 +618,39 @@ def test_a_screen_its_tabs_and_its_actions_are_said_in_the_users_language(app, t
             assert (listed["label"], full["description"]) == ("Users", "User accounts")
             assert [a["label"] for a in full["row_menu"]] == ["Display Roles", "Check"] and full["dialog"]["tabs"][0]["label"] == "General"
         assert screen("fr-FR")[0]["label"] == "Utilisateurs"                                     # a regional form falls back on its language
+
+
+def test_an_action_is_offered_only_to_who_may_run_it() -> None:
+    from liberty.auth.principal import Principal
+    from liberty.web.screens import action_permissions, offered_actions
+
+    menu = [
+        {"id": "open", "type": "navigate", "screen": "other"},
+        {"id": "type", "type": "chain", "steps": [{"id": "a", "type": "confirm", "message": "?"},
+                                                  {"id": "b", "type": "call_plugin", "callable": "app.docs:j_set_type"},
+                                                  {"id": "c", "type": "if", "then_steps": [{"id": "d", "type": "call_api", "connector": "pa", "endpoint": "send"}]}]},
+        {"id": "again", "type": "call_plugin", "callable": "app.docs:j_reprocess"},
+    ]
+    assert action_permissions(menu[1]) == {"plugin:app.docs:j_set_type", "api:pa:send"} and action_permissions(menu[0]) == set()
+
+    def ids(*permissions: str, superuser: bool = False) -> list[str]:
+        who = Principal(id="1", username="u", permissions=tuple(permissions), is_superuser=superuser)
+        return [a["id"] for a in offered_actions(menu, who)]
+
+    assert ids() == ["open"]                                              # a reader: what needs nothing
+    assert ids("plugin:app.docs:j_set_type") == ["open"]                  # a chain needs every one of its steps
+    assert ids("plugin:app.docs:*", "api:pa:send") == ["open", "type", "again"]
+    assert ids(superuser=True) == ["open", "type", "again"]
+    assert offered_actions(menu, None) == menu                            # no caller known (a builder's preview): everything
+
+
+def test_a_confirmation_and_a_notification_are_said_in_the_readers_language() -> None:
+    from liberty.web.screens import localize_actions
+
+    chain = [{"id": "c", "type": "chain", "label": "Stop", "l": {"fr": "Arrêter"}, "steps": [
+        {"id": "ask", "type": "confirm", "message": "Stop {NAME}?", "message_l": {"fr": "Arrêter {NAME} ?"}, "confirm_label": "Stop", "confirm_l": {"fr": "Arrêter"}},
+        {"id": "done", "type": "notify", "message": "Stopped.", "message_l": {"fr": "Arrêté."}}]}]
+    fr = localize_actions(chain, "fr")[0]
+    assert fr["label"] == "Arrêter" and [s["message"] for s in fr["steps"]] == ["Arrêter {NAME} ?", "Arrêté."] and fr["steps"][0]["confirm_label"] == "Arrêter"
+    en = localize_actions(chain, "es")[0]                                   # a language without a text: the record's own
+    assert [s["message"] for s in en["steps"]] == ["Stop {NAME}?", "Stopped."] and "message_l" not in en["steps"][0]
