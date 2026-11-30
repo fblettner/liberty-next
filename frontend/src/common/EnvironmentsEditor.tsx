@@ -13,6 +13,8 @@ import { api, ApiError } from '../api/client'
 import { poolFigures } from '../services/poolUrl'
 import type { ConfigSchemas, PoolsDoc } from '../types/config'
 import { Banner } from './Banner'
+import { HeaderActions } from './HeaderActions'
+import { useDirtyGuard } from '../tabs/dirtyGuard'
 import { Button } from './Button'
 import { FieldGrid, GridField } from './FieldGrid'
 import { Input } from './Input'
@@ -38,9 +40,11 @@ export interface EnvironmentsPrefill { app: string; name?: string; parts?: Recor
 const keyOf = (app: string, name: string) => `${app}|${name}`
 
 /** *formOnly*: just the form of *prefill*'s environment (a page attaching one in place), no list; *onSaved* is told
- *  the environment saved. */
-export function EnvironmentsEditor({ app: only, prefill, formOnly, onSaved }: {
-  app?: string; prefill?: EnvironmentsPrefill | null; formOnly?: boolean; onSaved?: (app: string, name: string) => void
+ *  the environment saved, *onCancel* that the form is left (its Cancel). The buttons follow the framework's rule: the
+ *  editor as a page has Discard / Save in the page header (HeaderActions); the form shown inside another page has
+ *  Cancel / Save of its own. */
+export function EnvironmentsEditor({ app: only, prefill, formOnly, onSaved, onCancel }: {
+  app?: string; prefill?: EnvironmentsPrefill | null; formOnly?: boolean; onSaved?: (app: string, name: string) => void; onCancel?: () => void
 }) {
   const { t } = useTranslation()
   const modals = useModals()
@@ -56,6 +60,8 @@ export function EnvironmentsEditor({ app: only, prefill, formOnly, onSaved }: {
   const [schema, setSchema] = useState<JsonSchema | null>(null)
   const [enums, setEnums] = useState<FrameworkEnums | null>(null)
   const [busy, setBusy] = useState(false)
+  // what the form held when opened: Discard puts it back, its difference is the unsaved change
+  const [opened, setOpened] = useState('')
   // the part shown: one at a time, the others as stages above it
   const [stage, setStage] = useState('')
 
@@ -84,6 +90,7 @@ export function EnvironmentsEditor({ app: only, prefill, formOnly, onSaved }: {
       next[p.id] = base
     }
     setParts(next)
+    setOpened(JSON.stringify([next, fill?.name ?? env?.name ?? '']))
     setName(fill?.name ?? env?.name ?? '')
     setPicked({ app: a.app, name: env?.name ?? '', isNew: !env })
     setStage((a.parts.find((p) => p.main) ?? a.parts[0])?.id ?? '')
@@ -152,6 +159,15 @@ export function EnvironmentsEditor({ app: only, prefill, formOnly, onSaved }: {
     } catch (e) { setError(e instanceof Error ? e.message : String(e)) } finally { setBusy(false) }
   }
 
+  const dirty = !!picked && (picked.isNew || JSON.stringify([parts, name]) !== opened)
+  useDirtyGuard(dirty && !formOnly)
+  const discard = () => {
+    if (picked?.isNew) { setPicked(null); setNote(''); setError(''); return }      // a new one: dropped
+    if (!opened) return
+    const [p, n] = JSON.parse(opened)
+    setParts(p); setName(n); setNote(''); setError('')
+  }
+
   function renderForm() {
     if (!cur || !picked) return null
     // beside the list: the list's panel; alone (formOnly, inside a page's panel): a panel of its own height
@@ -161,8 +177,17 @@ export function EnvironmentsEditor({ app: only, prefill, formOnly, onSaved }: {
           title={picked.isNew ? t('environments.newOf', { app: cur.label }) : `${cur.label} · ${picked.name || t('environments.first')}`}
           badge={<Fragment>
             {!picked.isNew && picked.name && !cur.single && <Button $size="sm" $variant="ghost" disabled={busy} onClick={remove} data-env-remove>{t('environments.remove')}</Button>}
-            <Button $size="sm" $variant="primary" disabled={busy || !nameOk || missing.length > 0} onClick={save} data-env-save>{t('common.save')}</Button>
+            {formOnly && <Fragment>
+              {onCancel && <Button $size="sm" $variant="ghost" disabled={busy} onClick={onCancel}>{t('common.cancel')}</Button>}
+              <Button $size="sm" $variant="primary" disabled={busy || !nameOk || missing.length > 0} onClick={save} data-env-save>{t('common.save')}</Button>
+            </Fragment>}
           </Fragment>}>
+          {!formOnly && (
+            <HeaderActions>
+              <Button $size="sm" $variant="ghost" disabled={busy || !dirty} onClick={discard}>{t('common.discard')}</Button>
+              <Button $size="sm" $variant="primary" disabled={busy || !dirty || !nameOk || missing.length > 0} onClick={save} data-env-save>{t('common.save')}</Button>
+            </HeaderActions>
+          )}
           {error && <Banner $tone="error">{error}</Banner>}
           {note && <Banner $tone="ok">{note}</Banner>}
           {missing.length > 0 && <Hint>{t('environments.missing', { what: missing.join(' · ') })}</Hint>}

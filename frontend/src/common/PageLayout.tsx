@@ -3,9 +3,10 @@
 // ``embedded`` drops the header and the outer padding (just the content surface, filling its
 // parent); ``bare`` keeps the header and renders the children straight under it, each bringing
 // its own surface (a host page whose tabs are pages).
-import { type ReactNode } from 'react'
+import { useState, type ReactNode } from 'react'
 import styled from '@emotion/styled'
 import { colors, radius, fontSize, glass, media } from '../theme'
+import { HeaderSlot, HeaderSlotProvider } from './HeaderActions'
 
 const PageWrap = styled.div`
   display: flex;
@@ -102,6 +103,9 @@ export function PageLayout({
   /** Header only: the children go straight under it, each with its own content surface. */
   bare?: boolean
 }) {
+  // the page's own buttons (Save, Discard…) shown in this header by `HeaderActions` from anywhere inside the page; a
+  // page that gives its own place (a slot in its headerRight, its own provider) keeps it — the nearest provider wins
+  const [slot, setSlot] = useState<HTMLElement | null>(null)
   if (embedded) return <PageContent $embedded>{children}</PageContent>
   return (
     <PageWrap>
@@ -111,9 +115,10 @@ export function PageLayout({
           <ContextTitle>{title}</ContextTitle>
           {description && <ContextDesc>{description}</ContextDesc>}
         </ContextText>
+        <HeaderSlot ref={setSlot} />
         {headerRight}
       </ContextBar>
-      {bare ? children : <PageContent>{children}</PageContent>}
+      <HeaderSlotProvider value={slot}>{bare ? children : <PageContent>{children}</PageContent>}</HeaderSlotProvider>
     </PageWrap>
   )
 }

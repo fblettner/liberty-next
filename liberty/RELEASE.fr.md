@@ -117,6 +117,12 @@
   comme avant son adresse et ses secrets. Retirer détache (et supprime les pools au choix). Une page peut l'ouvrir sur
   un nouvel environnement, prérempli (`prefill`), ou montrer ce formulaire seul dans son propre panneau (`formOnly`,
   `onSaved`) — nomahub attache un environnement du hub sur place.
+- **Les boutons d'une page dans son en-tête, partout** : chaque `PageLayout` offre la place que remplit `HeaderActions`
+  (une page qui pose la sienne la garde) — la page d'une application y met ses Annuler / Enregistrer comme les
+  éditeurs ; `sdk.ui.EditorModalShell` (la fenêtre des éditeurs : Annuler / Enregistrer, le reste à gauche). L'éditeur
+  d'environnements suit la même règle : Annuler / Enregistrer dans l'en-tête de la page (Annuler retire un
+  nouveau), Annuler / Enregistrer quand il est montré dans une autre page (`onCancel`). En français : « Annuler » pour
+  Discard (au lieu d'« Abandonner »), « Annuler les modifications » dans les dialogues de modifications non enregistrées.
 - **`sdk.ui.TickCards`** : des cartes à cocher à plusieurs (les sections d'un rapport, les parties d'un export) — une case
   sur chacune, combien sont cochées, Tout / Aucune ; les cartes de `PickCards`, leur description sur plusieurs lignes.
 - **Une grille dans le détail d'une ligne garde l'espacement de ses cellules** (le `padding: 0` de la ligne de détail

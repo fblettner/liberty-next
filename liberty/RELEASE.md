@@ -104,6 +104,12 @@
   or signing key left blank keeps the one stored), or as before its address and secrets. Remove unbinds (and deletes
   the pools when chosen). A page may open it on a new environment, filled in (`prefill`), or show that form alone in
   its own panel (`formOnly`, `onSaved`) — nomahub attaches a hub environment in place.
+- **A page's own buttons in its header, everywhere**: every `PageLayout` offers the place `HeaderActions` fills (a page
+  setting its own keeps it) — an application's page puts its Discard / Save there as the builders do;
+  `sdk.ui.EditorModalShell` (the editors' dialog: Cancel / Save, what else on the left). The environments editor
+  follows the same rule: Discard / Save in the page header (Discard drops a new one), Cancel / Save when shown inside
+  another page (`onCancel`). French: « Annuler » for Discard (was « Abandonner »), « Annuler les modifications » in the
+  leave-with-unsaved-changes dialogs.
 - **`sdk.ui.TickCards`**: cards to tick several of (a report's sections, the parts of an export) — a box on each, how
   many are ticked, All / None; the cards of `PickCards`, its description wrapping.
 - **A grid inside a row's detail keeps its cells' padding** (the detail row's `padding: 0` reached every cell inside
