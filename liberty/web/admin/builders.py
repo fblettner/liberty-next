@@ -231,11 +231,20 @@ def save_pool_tables(request: Request, pools: dict[str, dict[str, Any]], *, repl
     raw_pools = {**read_raw_pools(settings.connectors.config_path), **read_raw_pools(path)}
     new_pools: dict[str, dict[str, Any]] = {}
     for name, raw in pools.items():
+        on_disk = raw_pools.get(name) or {}
         try:
-            normalised = PoolConfig.model_validate(raw).model_dump(exclude_defaults=True)
+            # checked with its ``${VAR}`` references resolved: a pool handed back as the file holds it (an environment
+            # saved by its address alone keeps the rest of its pool) may still carry them — "${X:-true}" is not a boolean
+            validated = PoolConfig.model_validate(substitute_env(raw))
         except ValidationError as exc:
             raise config_invalid("pools", exc, raw, PoolConfig, prefix=("pools", name), prefix_where=f'Pool "{name}"') from exc
-        normalised = keep_env_refs(normalised, raw_pools.get(name) or {})
+        normalised = keep_env_refs(validated.model_dump(exclude_defaults=True), on_disk)
+        # a value the file writes as a reference and that resolves to the model's default was left out with the
+        # defaults: the reference is kept (else the next save would lose ``verify_ssl = "${X_VERIFY_SSL:-true}"``)
+        full = validated.model_dump()
+        for key, ref in on_disk.items():
+            if key not in normalised and key in full and isinstance(ref, str) and keep_env_refs(full[key], ref) is ref and ref != full[key]:
+                normalised[key] = ref
         new_pools[name] = _encrypt_secret_fields(normalised, _POOL_PASSWORD_FIELDS, master_key, context=f"pool {name!r}")
 
     text = path.read_text(encoding="utf-8") if path.exists() else ""

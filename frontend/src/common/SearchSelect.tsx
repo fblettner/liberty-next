@@ -66,7 +66,7 @@ const Trigger = styled.button<{ $open: boolean; $placeholder: boolean; $sm?: boo
   font-size: ${fontSize.sm}; font-family: ${fonts.sans}; text-align: left;
   & .mono { font-family: ${fonts.mono}; }
   & .muted { color: ${colors.text.muted}; }
-  & .lbl { flex: 1; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  & .lbl { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
   & svg { flex-shrink: 0; color: ${colors.text.muted}; }
   & .clear { display: inline-flex; padding: 2px; border-radius: ${radius.sm}; }
   & .clear:hover svg { color: ${colors.text.primary}; }

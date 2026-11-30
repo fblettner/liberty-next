@@ -175,3 +175,28 @@ def test_an_environment_is_added_listed_and_removed_from_the_form(install) -> No
         one = client.get("/admin/environments/jde", headers=h).json()
         assert one["app"] == "jde" and [e["name"] for e in one["environments"]] == [""] and one["single"] is False
         assert client.get("/admin/environments/nothing", headers=h).status_code == 404
+
+
+def test_a_pool_written_with_references_keeps_them_when_its_environment_is_saved(install, monkeypatch) -> None:
+    """A shipped pool writes its certificate check as ``"${X_VERIFY_SSL:-true}"``: saving its environment by its address
+    alone must neither refuse it (the reference is not a boolean until resolved) nor lose the reference (it resolves to
+    the model's default, which a save leaves out)."""
+    app, config = install
+    conn = config / "connectors.toml"
+    conn.write_text(conn.read_text().replace('url = "https://liberty@ais.test/jderest"',
+                                             'url = "${AIS_URL:-https://liberty@ais.test/jderest}"\nverify_ssl = "${AIS_VERIFY_SSL:-true}"'))
+    with TestClient(app) as client:
+        tok = client.post("/auth/login", json={"username": "admin", "password": "adminpw"}).json()["access_token"]
+        h = {"Authorization": f"Bearer {tok}"}
+        r = client.put("/admin/environments/jde", headers=h, json={"name": "", "parts": {
+            "database": {"url": "sqlite+aiosqlite://"}, "ais": {"url": "https://liberty@ais.test/jderest", "password": "s3cret"}}})
+        assert r.status_code == 200, r.text
+        ais = tomllib.loads((config / "pools.local.toml").read_text())["pools"]["jde_ais"]
+        assert ais["verify_ssl"] == "${AIS_VERIFY_SSL:-true}"                       # the reference, not dropped with the defaults
+        assert ais["url"] == "${AIS_URL:-https://liberty@ais.test/jderest}"         # unchanged: still the reference
+        assert ais["password"].startswith("ENC:")
+        # a value really changed is written as given
+        r = client.put("/admin/environments/jde", headers=h, json={"name": "", "parts": {
+            "database": {"url": "sqlite+aiosqlite://"}, "ais": {"url": "https://liberty@ais.test/jderest", "verify_ssl": False}}})
+        assert r.status_code == 200, r.text
+        assert tomllib.loads((config / "pools.local.toml").read_text())["pools"]["jde_ais"]["verify_ssl"] is False

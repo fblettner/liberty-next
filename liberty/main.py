@@ -225,6 +225,9 @@ def create_app(settings: Settings | None = None) -> FastAPI:
             app.state.log_handler = None
             logging.getLogger("liberty").warning("server log file unavailable: %s", exc)
         app.state.license = verify_license(settings.license.key, master_key=settings.crypto.master_key)
+        # what an application's function may change on the installation itself (the licence key, a pool's secret)
+        from liberty.web.instance import Instance
+        app.state.instance = Instance(app)
         if app.state.license.error and settings.license.key.strip():
             logging.getLogger("liberty.licensing").warning("license: %s", app.state.license.error)
         # Every later rebuild (Liberty Next → reload the configuration, the file watcher, a license rotation)

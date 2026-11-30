@@ -154,7 +154,9 @@ async def run_plugin_callable(
         result: StepResult = await invoke_callable(
             ref,
             dict(params),
-            injections=(("connectors", connectors), ("ctx", ctx), ("settings", settings), ("changesets", changesets_db)),
+            injections=(("connectors", connectors), ("ctx", ctx), ("settings", settings), ("changesets", changesets_db),
+                        # the installation itself (liberty.web.instance): its licence key, a pool's secret — a superuser's
+                        ("instance", getattr(state, "instance", None))),
         )
     except PluginInvocationError as exc:
         raise HTTPException(status.HTTP_400_BAD_REQUEST, detail=str(exc)) from exc

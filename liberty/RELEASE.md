@@ -2,6 +2,16 @@
 
 ## 7.0.106 — unreleased
 
+- **Fixed: saving a pool that is written with `${VAR}` references.** An environment saved by its address alone (its
+  pool kept as the file holds it) was refused when the pool wrote a boolean as a reference (`verify_ssl =
+  "${X_VERIFY_SSL:-true}"`: not a boolean until resolved) — the pool is now checked with its references resolved; and
+  a reference that resolves to the model's default was dropped with the defaults at the next save — it is kept.
+- **An application's function can set the installation's licence key or a pool's secret.** It declares `instance`
+  (`liberty.web.instance`), which goes through the Settings pages' own code: the key verified offline first, secrets
+  encrypted, the configuration snapshotted, the runtime rebuilt. Superusers only.
+- **Forms take less room.** A field's explanation (`GridField`'s `help`) takes one line, cut with an ellipsis: the
+  whole of it on hover, unfolded by a click (`brief={false}` writes it in full). A dropdown no longer draws over the
+  next field when its choice is long: it is cut with an ellipsis inside its column.
 - **App pages: a figure's change in points, and a value written its own way** — `sdk.Kpi` takes `changeIn="points"` (a
   rate going from 80 % to 90 % reads "10 pts", not "12.5 %") and `shown` (what is written in place of the formatted
   value: a net shown without its sign, its change still computed on the signed figure).

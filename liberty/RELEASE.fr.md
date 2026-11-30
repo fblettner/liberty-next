@@ -2,6 +2,17 @@
 
 ## 7.0.106 — non publiée
 
+- **Corrigé : l'enregistrement d'un pool écrit avec des références `${VAR}`.** Un environnement enregistré par sa seule
+  adresse (son pool gardé tel que le fichier le tient) était refusé quand le pool écrivait un booléen en référence
+  (`verify_ssl = "${X_VERIFY_SSL:-true}"` : pas un booléen tant qu'il n'est pas résolu) — le pool est maintenant
+  vérifié références résolues ; et une référence dont la valeur est celle par défaut du modèle était perdue avec les
+  valeurs par défaut à l'enregistrement suivant — elle est gardée.
+- **Une fonction d'application peut changer la clé de licence de l'installation ou le secret d'un pool.** Elle déclare
+  `instance` (`liberty.web.instance`), qui passe par le code des pages de paramètres : clé vérifiée hors ligne d'abord,
+  secrets chiffrés, configuration historisée, runtime reconstruit. Super-utilisateurs uniquement.
+- **Les formulaires prennent moins de place.** L'explication d'un champ (le `help` de `GridField`) tient sur une ligne,
+  coupée par des points de suspension : entière au survol, dépliée d'un clic (`brief={false}` l'écrit en entier). Une
+  liste déroulante ne déborde plus sur le champ voisin quand son choix est long : il est coupé dans sa colonne.
 - **Pages d'application : l'évolution d'un chiffre en points, et une valeur écrite à sa façon** — `sdk.Kpi` prend
   `changeIn="points"` (un taux passant de 80 % à 90 % se lit « 10 pts », pas « 12,5 % ») et `shown` (ce qui est écrit à
   la place de la valeur formatée : un solde affiché sans son signe, son évolution restant calculée sur le chiffre signé).
