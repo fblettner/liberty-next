@@ -8,6 +8,7 @@ import { useEffect, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import styled from '@emotion/styled'
 import { api } from '../api/client'
+import { languages } from '../i18n'
 import { Input, Textarea } from './Input'
 import { colors, fontSize, fonts, radius } from '../theme'
 import { localizedValue, otherLanguages, prunedLocalized, withLocalized, type Localized } from '../services/localized'
@@ -57,10 +58,10 @@ export const languageName = (language: string, shown: string): string => {
 /** The languages a text may be given in besides the one the configuration is written in: the
  *  interface's own, plus *present* — those a record already carries. */
 export function useOtherLanguages(present: readonly string[] = []): string[] {
-  const { i18n } = useTranslation()
+  useTranslation()          // drawn again when the language changes
   const [base, setBase] = useState('en')
   useEffect(() => { let on = true; void writtenLanguage().then((l) => { if (on) setBase(l) }); return () => { on = false } }, [])
-  return otherLanguages([...Object.keys(i18n.options.resources ?? {}), ...present], base)
+  return otherLanguages([...languages().map((l) => l.code), ...present], base)
 }
 
 export function LocalizedTexts({ value, onChange, fields }: {

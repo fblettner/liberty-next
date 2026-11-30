@@ -10,7 +10,8 @@ import { Sun, Moon, LogOut, User, Sparkles, X, Bell, Compass, Blocks, Menu } fro
 import { colors, fontSize, fonts, radius, glass, media } from '../theme'
 import { useTabs } from '../tabs/TabsContext'
 import { api } from '../api/client'
-import { LANGUAGE_KEY, type Language } from '../i18n'
+import { LANGUAGE_KEY, LANGUAGES_EVENT, languages } from '../i18n'
+import { nextLanguage } from '../services/languages'
 import { useAuth } from '../auth/AuthContext'
 import { installAuthBuiltins } from '../pages/TableView/actionRunner'
 import { useWorkspace } from '../workspace/WorkspaceContext'
@@ -177,7 +178,14 @@ export default function Layout() {
   const licenseBanner = license.mode === 'restricted' && license.error && !/no license key/i.test(license.error)
     ? license.error : null
   const [dark, setDark] = useState(readDark)
-  const [lang, setLang] = useState<Language>(i18n.language === 'fr' ? 'fr' : 'en')
+  const [lang, setLang] = useState<string>(i18n.language || 'en')
+  // the languages offered: the build's and the installation's (read after the page started)
+  const [langs, setLangs] = useState(languages)
+  useEffect(() => {
+    const refresh = () => { setLangs(languages()); setLang(i18n.language || 'en') }
+    window.addEventListener(LANGUAGES_EVENT, refresh)
+    return () => window.removeEventListener(LANGUAGES_EVENT, refresh)
+  }, [i18n])
   const [profileOpen, setProfileOpen] = useState(false)
   // AI assistant drawer — open/close state for the right-side slide-in (replaces the
   // removed /chat full-page route + the sidebar entry). Toggled by the Sparkles button
@@ -246,7 +254,7 @@ export default function Layout() {
     if (n > 0 && !(await leaveUnsaved(t('tabs.unsavedCloseAll', { count: n })))) return
     closeAll(); navigate('/')
   }
-  const switchLang = async (l: Language) => {
+  const switchLang = async (l: string) => {
     // a language switch draws every open page again: unsaved edits would be gone
     if (l !== i18n.language && anyDirty() && !(await leaveUnsaved(t('tabs.unsavedLanguage')))) return
     void i18n.changeLanguage(l)
@@ -300,18 +308,18 @@ export default function Layout() {
         </>
       )}
       {narrow ? (
-        // one button for the two languages: it shows the current one and switches to the other
-        <UtilBtn onClick={() => switchLang(lang === 'en' ? 'fr' : 'en')} title={lang === 'en' ? 'Français' : 'English'}>
+        // one button for every language: it shows the current one and goes to the next
+        <UtilBtn onClick={() => switchLang(nextLanguage(langs.map((l) => l.code), lang))}
+          title={langs.find((l) => l.code === nextLanguage(langs.map((x) => x.code), lang))?.name}>
           {lang.toUpperCase()}
         </UtilBtn>
       ) : (
         <>
-          <UtilBtn $active={lang === 'en'} onClick={() => switchLang('en')} title="English">
-            EN
-          </UtilBtn>
-          <UtilBtn $active={lang === 'fr'} onClick={() => switchLang('fr')} title="Français">
-            FR
-          </UtilBtn>
+          {langs.map((l) => (
+            <UtilBtn key={l.code} $active={lang === l.code} onClick={() => switchLang(l.code)} title={l.name}>
+              {l.code.toUpperCase()}
+            </UtilBtn>
+          ))}
         </>
       )}
       <Sep />

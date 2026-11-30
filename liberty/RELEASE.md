@@ -2,6 +2,18 @@
 
 ## 7.0.106 — unreleased
 
+- **Languages are something an installation holds, no longer a list in the code.** The interface offers every
+  language it has texts for: the ones the product ships (a locale file each: English and French today) and the ones
+  an installation adds — one file per language in its `locales` folder, next to the other config files
+  (`[app] locales_dir` in app.toml for another place), named by the language's code (`es.toml`, `pt-BR.toml`) and shaped like the
+  interface's own texts. A file may hold a whole language the product does not ship (what it leaves out falls back to
+  English) or a few texts of a shipped language said the installation's way. An application ships its own texts the
+  same way (`plugins/<app>/locales/<code>.toml`, served under `apps.<app>`), and the installation may reword those
+  too. The language switch is drawn from that list (each language under its own name), the choice is kept per
+  browser, and the editors of a record's texts "in the other languages" offer the same list. Nothing to rebuild: the
+  files are read when a page loads (`GET /api/locales`, public like the theme, so the sign-in page follows). Not in
+  this step: the texts written inside the applications' pages and functions, and the documents the server writes
+  (reports, e-mails), which still know English and French only.
 - **A job's parameter takes its choices from an API endpoint too**: `choices_from = "query:<connector>/<query>:<value>:<label>"` now reads an API connector's endpoint that answers rows as it reads a SQL query (never a writable one) — an application whose data is an API offers its job parameters the same way.
 - **A `pause` icon** among those a menu or an application's page can name (`sdk.icon('pause')`).
 - **Fixed: saving a pool that is written with `${VAR}` references.** An environment saved by its address alone (its

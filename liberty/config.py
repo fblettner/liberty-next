@@ -203,6 +203,10 @@ class AppSettings(BaseModel):
     # Each dictionary entry's ``l`` map carries per-language overrides; when none match, the base
     # ``label`` is used. App-wide setting (one value covers every connector).
     default_language: str = "en"
+    # The installation's own languages and words (liberty.locales): one ``<code>.toml`` per language in this folder,
+    # shaped like the interface's texts — a language the product does not ship, or a few texts said the
+    # installation's way. Next to the other config files (``${LIBERTY_APPS_DIR}/locales`` when that is set).
+    locales_dir: Path = Field(default_factory=lambda: _default_config_path("theme").parent / "locales")
     # Use python-oracledb THICK mode (the bundled Instant Client / OCI) for every Oracle pool,
     # instead of the default thin driver. Required for Oracle Native Network Encryption (NNE) +
     # data-integrity checksumming, which thin mode can't do (fails with DPY-3001). This is an

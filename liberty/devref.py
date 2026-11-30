@@ -46,7 +46,7 @@ _LAYOUT = "deployment layout — follows LIBERTY_APPS_DIR / the install; changed
 for _key in ("connectors.config_path", "connectors.dictionary_path", "connectors.pools_path", "menus.config_path", "screens.config_path",
              "charts.config_path", "actions.config_path", "dashboards.config_path", "explorer.config_path",
              "theme.config_path", "ai.config_path", "jobs.config_path", "reports.templates_config_path",
-             "notify.config_path", "interfaces.config_path", "auth.toml_path", "auth.roles_path", "app.static_dir"):
+             "notify.config_path", "interfaces.config_path", "auth.toml_path", "auth.roles_path", "app.static_dir", "app.locales_dir"):
     FILE_ONLY[_key] = _LAYOUT
 
 
@@ -261,7 +261,7 @@ _CATEGORIES: dict[str, str] = {
     "auth": "Access", "oauth": "Access", "access": "Access",
     "connectors": "Workspace", "screens": "Workspace", "menus": "Workspace", "charts": "Workspace",
     "dashboards": "Workspace", "actions": "Workspace", "export": "Workspace", "views": "Workspace",
-    "theme": "Workspace", "license": "Workspace", "dictgen": "Workspace",
+    "theme": "Workspace", "locales": "Workspace", "license": "Workspace", "dictgen": "Workspace",
     "explorer": "Features", "cutover": "Features", "reports": "Features", "notifications": "Features", "plugins": "Features", "app_pages": "Features",
     "jobs": "nomaflow & deployment", "changesets": "nomaflow & deployment", "promotion": "nomaflow & deployment",
     "admin": "Settings", "logs": "Operations", "retention": "Operations", "ai_usage": "Operations", "developer": "Operations", "meta": "Operations",

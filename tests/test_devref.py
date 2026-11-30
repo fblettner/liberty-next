@@ -64,7 +64,7 @@ def test_api_reference_reads_access_from_the_code(env) -> None:  # noqa: F811
     routes = api_reference(app)
     by = {(r["method"], r["path"]): r for r in routes}
     public = {r["path"] for r in routes if r["access"] == "public"}
-    assert public == {"/health", "/ready", "/info", "/api/theme", "/manifest.webmanifest",
+    assert public == {"/health", "/ready", "/info", "/api/theme", "/api/locales", "/manifest.webmanifest",
                       "/auth/login", "/auth/refresh", "/auth/oidc/login", "/auth/oidc/callback",
                       # the password reset by mail (always the same answer; the link is a signed one-shot)
                       "/auth/forgot-password", "/auth/reset-password",

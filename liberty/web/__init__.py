@@ -20,6 +20,7 @@ from liberty.web.plugins import router as plugins_router
 from liberty.web.reports import router as reports_router
 from liberty.web.screens import router as screens_router
 from liberty.web.theme import manifest_router
+from liberty.web.locales import router as locales_router
 from liberty.web.theme import router as theme_router
 from liberty.web.views import router as views_router
 from liberty.web.notifications import router as notifications_router
@@ -48,6 +49,7 @@ __all__ = [
     "plugins_router",
     "reports_router",
     "screens_router",
+    "locales_router",
     "theme_router",
     "manifest_router",
     "views_router",

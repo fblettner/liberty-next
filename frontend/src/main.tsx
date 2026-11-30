@@ -8,9 +8,9 @@ import { ModalsProvider } from "./common/Modals";
 import { SioProvider } from "./sio/SioContext";
 import { BrandingProvider } from "./branding/BrandingContext";
 import App from "./App";
-import { basePath } from "./api/client";
+import { basePath, resolveApiPath } from "./api/client";
 import { routerBasename } from "./services/basePath";
-import "./i18n";
+import { loadInstalledLanguages } from "./i18n";
 import "./index.css";
 
 // A deploy (or a dev rebuild) replaces the hashed chunks: a page loaded before it fails to fetch a
@@ -33,6 +33,9 @@ if ("serviceWorker" in navigator && window.isSecureContext) {
     navigator.serviceWorker.register("sw.js").catch(() => { /* not installable here */ });
   });
 }
+
+// the installation's own languages and words, laid over the build's (the page does not wait for them)
+void loadInstalledLanguages(resolveApiPath("/api/locales"));
 
 createRoot(document.getElementById("root")!).render(
   <StrictMode>

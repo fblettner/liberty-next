@@ -2,6 +2,19 @@
 
 ## 7.0.106 — non publiée
 
+- **Les langues sont ce qu'une installation détient, plus une liste dans le code.** L'interface propose chaque langue
+  pour laquelle elle a des textes : celles que le produit livre (un fichier chacune : anglais et français
+  aujourd'hui) et celles qu'une installation ajoute — un fichier par langue dans son dossier `locales`, à côté des autres
+  fichiers de configuration (`[app] locales_dir` dans app.toml pour un autre endroit), nommé par le code de la
+  langue (`es.toml`, `pt-BR.toml`) et de la forme des textes de l'interface. Un fichier peut porter une langue entière
+  que le produit ne livre pas (ce qu'il omet retombe sur l'anglais) ou quelques textes d'une langue livrée dits à la
+  façon de l'installation. Une application livre ses propres textes de la même manière
+  (`plugins/<app>/locales/<code>.toml`, servis sous `apps.<app>`), et l'installation peut aussi les reformuler. Le
+  choix de la langue est dessiné depuis cette liste (chaque langue sous son propre nom), gardé par navigateur, et les
+  éditeurs des textes d'un enregistrement « dans les autres langues » proposent la même liste. Rien à reconstruire :
+  les fichiers sont lus au chargement d'une page (`GET /api/locales`, public comme le thème, la page de connexion
+  suit donc). Pas dans cette étape : les textes écrits dans les pages et les fonctions des applications, et les
+  documents que le serveur écrit (rapports, e-mails), qui ne connaissent encore que l'anglais et le français.
 - **Le paramètre d'une tâche prend aussi ses choix d'un point d'accès d'API** : `choices_from = "query:<connecteur>/<requête>:<valeur>:<libellé>"` lit maintenant un point d'accès d'un connecteur API qui répond des lignes comme il lit une requête SQL (jamais un point d'accès en écriture) — une application dont les données sont une API propose les paramètres de ses tâches de la même façon.
 - **Une icône `pause`** parmi celles qu'un menu ou la page d'une application peut nommer (`sdk.icon('pause')`).
 - **Corrigé : l'enregistrement d'un pool écrit avec des références `${VAR}`.** Un environnement enregistré par sa seule
