@@ -22,7 +22,7 @@ import { Meta } from './styled'
 import { ResultTable } from './ResultTable'
 import { FilterPanel, type ServerFilter } from './FilterPanel'
 import { defaultPeriods, filterBinds, seededFilter } from '../../services/serverFilters'
-import { heldMore, sortBinds } from '../../services/serverSort'
+import { heldMore, screenInputs, sortBinds } from '../../services/serverSort'
 // ChartView pulls in Recharts (~75 kB gz) — split into its own chunk so the table view's
 // initial load stays tight. The chunk only fetches when the operator toggles to Chart mode.
 const ChartView = lazy(() => import('./ChartView').then((m) => ({ default: m.ChartView })))
@@ -122,7 +122,8 @@ export default function TableView({ connector, query, screenApp, screenId, embed
           const e = c.endpoints.find((x) => x.name === query && x.rows_field)
           if (e) q = { name: e.name, label: e.label, description: e.description, writable: false, statement_type: 'SELECT', bind_params: [],
             // the parameter that carries the row limit is the grid's "Max rows", not an input of its own
-            params: e.params.filter((p) => p.name.toLowerCase() !== (e.limit_param ?? '').toLowerCase()), endpoint: true }
+            // nor are those that carry the grid's sort and a filter's operator
+            params: screenInputs(e), endpoint: true }
         }
         if (!q) throw new Error(`query ${query} not found on ${connector}`)
         setMeta(q)

@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { heldMore, sortBinds } from './serverSort'
+import { heldMore, screenInputs, sortBinds } from './serverSort'
 
 describe('sortBinds', () => {
   it('sends the first sorted column and its direction', () => {
@@ -18,5 +18,16 @@ describe('heldMore', () => {
     expect(heldMore({ rows: [1, 2], available: 2 })).toBe(false)
     expect(heldMore({ rows: [1, 2], available: null })).toBe(false)
     expect(heldMore({ rows: [1, 2] })).toBe(false)
+  })
+})
+
+describe('screenInputs', () => {
+  const params = ['MAX', 'SORT', 'DIR', 'KCO', 'KCO__op', 'DOC', 'ALONE__op'].map((name) => ({ name }))
+  it('leaves out what the screen fills by itself', () => {
+    expect(screenInputs({ params, limit_param: 'max', sort_param: 'SORT', sort_dir_param: 'DIR', filter_op_suffix: '__op' }).map((p) => p.name))
+      .toEqual(['KCO', 'DOC', 'ALONE__op'])   // an operator parameter without its value parameter is an input like another
+  })
+  it('keeps everything for an endpoint that says nothing', () => {
+    expect(screenInputs({ params }).length).toBe(7)
   })
 })

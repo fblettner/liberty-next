@@ -9,3 +9,19 @@ export function sortBinds(sorting: { id: string; desc: boolean }[] | null | unde
 export function heldMore(result: { rows: unknown[]; available?: number | null }): boolean {
   return typeof result.available === 'number' && result.available > result.rows.length
 }
+
+/** The parameters of an endpoint a screen shows as inputs: all but those it fills by itself — the row limit
+ *  (`limit_param`, the grid's "Max rows"), the sort (`sort_param`, `sort_dir_param`) and each filter's operator
+ *  (a parameter named `<another parameter><filter_op_suffix>`). */
+export function screenInputs<P extends { name: string }>(e: {
+  params: P[]; limit_param?: string | null; sort_param?: string | null; sort_dir_param?: string | null; filter_op_suffix?: string | null
+}): P[] {
+  const own = new Set([e.limit_param, e.sort_param, e.sort_dir_param].filter((n): n is string => !!n).map((n) => n.toLowerCase()))
+  const names = new Set(e.params.map((p) => p.name.toLowerCase()))
+  const suffix = (e.filter_op_suffix ?? '').toLowerCase()
+  return e.params.filter((p) => {
+    const low = p.name.toLowerCase()
+    if (own.has(low)) return false
+    return !(suffix && low.endsWith(suffix) && names.has(low.slice(0, -suffix.length)))
+  })
+}

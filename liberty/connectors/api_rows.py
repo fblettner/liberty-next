@@ -415,14 +415,20 @@ async def api_row_events(
         raise ApiRowsError(f"{conn.name}.{endpoint_name}: {result.error or f'HTTP {result.status_code}'}" + (f" — {said[:300]}" if said else ""))
     answer = None if empty else result.json
     # the screen's filters the endpoint does not take as parameters: applied to the rows it returned
-    rows = filter_rows(_records(endpoint, answer), params, column_hints, endpoint)
+    received = _records(endpoint, answer)
+    rows = filter_rows(received, params, column_hints, endpoint)
     more = bool(extract_path(answer, endpoint.more_field)) if endpoint.more_field else False
     if scope is not None:
         dd_of = {h.name.lower(): (h.dd or h.name) for h in column_hints or [] if h.dd != ""}
         rows = [r for r in rows if scope.allows_row(r, dd_of, connector=conn.name)]
     cap = max(1, min(max_rows or screen_max_rows or DEFAULT_MAX_ROWS, 100_000))
+    # what the server holds (``total_field``): more than it returned = a partial list. The figure is said only when
+    # the rows shown are the server's own — a filter or a scope applied here on what came back counts something else
     available = _total(endpoint, answer)
-    truncated = more or len(rows) > cap or (available is not None and available > len(rows))
+    cut = available is not None and available > len(received)
+    if len(rows) != len(received):
+        available = None
+    truncated = more or cut or len(rows) > cap
     columns = _columns(endpoint, answer, rows, column_hints, dictionary, language, dictionary_scope)
     # a limit of 0 asks for the columns only (the screen editor's column list), as for a query
     rows = [] if max_rows == 0 else rows[:cap]

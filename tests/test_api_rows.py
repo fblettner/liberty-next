@@ -274,6 +274,10 @@ async def test_a_server_that_holds_more_than_it_returns_says_how_many_and_sorts_
     assert asked[-1] == {"customer": "a", "customerOp": "startsWith", "sort": "buyerName", "dir": "DESC"}
     # what the server did is not done again on the rows; the screen knows the server sorts and how many it holds
     assert meta.server_sort and len(rows) == 2 and done.total == 2 and done.available == 12480 and done.truncated
+    # a filter the server does not take is applied here on what came back: the rows are no longer the server's own,
+    # so its figure is not said
+    _meta, rows, done = await _read(conn, "invoices", {"number_from": "F2"}, column_hints=hints)
+    assert [r["NUMBER"] for r in rows] == ["F2"] and done.available is None and done.truncated
     # a server that says nothing of the kind: as before
     meta, rows, done = await _read(conn, "plain", {"_sort": "NUMBER"})
     assert not meta.server_sort and done.available is None and not done.truncated and "sort" not in asked[-1]

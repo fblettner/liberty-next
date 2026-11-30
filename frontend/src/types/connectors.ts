@@ -62,6 +62,9 @@ export interface ApiEndpointMeta {
   /** Where the endpoint's rows are: with it, a screen can read the endpoint as it reads a query. */
   rows_field?: string | null
   limit_param?: string | null   // the parameter a screen fills from its own row limit
+  sort_param?: string | null    // the parameters that carry the grid's sort to a server that sorts
+  sort_dir_param?: string | null
+  filter_op_suffix?: string | null   // what names the parameter carrying a filter's operator (NAME + suffix)
   action?: string | null        // the shared action that serves the endpoint, when one does
   writable?: boolean
 }
