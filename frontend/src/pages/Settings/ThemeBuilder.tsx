@@ -10,7 +10,7 @@ import { useTranslation } from 'react-i18next'
 import styled from '@emotion/styled'
 import { Check, ChevronDown, ChevronRight, Palette, Plus, Save, Tag as TagIcon, Type, Undo2, X } from 'lucide-react'
 import { api, ApiError } from '../../api/client'
-import { Banner, Button, Card, HeaderActions, Field, Input, SaveProblems, SpinnerRing, Segment, Segmented } from '../../common'
+import { Banner, Button, Card, HeaderActions, Field, Hint, Input, SaveProblems, SpinnerRing, Segment, Segmented } from '../../common'
 import { failureOf, type SaveFailure } from '../../services/saveProblems'
 import { useBranding, derivePrimaryVars } from '../../branding/BrandingContext'
 import { colors, fontSize, fonts, radius } from '../../theme'
@@ -36,7 +36,6 @@ const PartHead = styled.div<{ $click?: boolean }>`
   & .state { margin-left: auto; font-weight: 400; text-transform: none; letter-spacing: normal; color: ${colors.text.muted}; }
 `
 const PartBody = styled.div`padding: 14px; display: flex; flex-direction: column; gap: 12px;`
-const Hint = styled.div`font-size: ${fontSize.sm}; color: ${colors.text.muted}; font-family: ${fonts.sans};`
 const Choices = styled.div`display: grid; grid-template-columns: repeat(auto-fill, minmax(132px, 1fr)); gap: 8px;`
 const Choice = styled.button<{ $on: boolean }>`
   display: flex; align-items: center; gap: 8px; padding: 8px 10px; text-align: left; cursor: pointer; min-width: 0;

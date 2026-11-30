@@ -6,7 +6,7 @@ import { useNavigate } from 'react-router-dom'
 import { useTranslation } from 'react-i18next'
 import styled from '@emotion/styled'
 import { ArrowRight, CheckCircle2, CircleDashed, FlaskConical, XCircle } from 'lucide-react'
-import { Banner, Button, Centered } from '../../common'
+import { Banner, Button, Centered, Stat, Stats } from '../../common'
 import { api, ApiError } from '../../api/client'
 import { colors, fontSize, fonts, radius, media } from '../../theme'
 
@@ -19,13 +19,6 @@ interface Went { suites: SuiteLine[]; totals: { cases: number; passed: number; f
 
 const COLOR: Record<string, string> = { passed: colors.green.main, failed: colors.red.main, changed: colors.orange.main, skipped: colors.text.muted }
 const Wrap = styled.div`display: flex; flex-direction: column; gap: 18px; max-width: 1500px;`
-const Tiles = styled.div`display: grid; grid-template-columns: repeat(6, minmax(0, 1fr)); gap: 12px; ${media.narrow} { grid-template-columns: repeat(3, minmax(0, 1fr)); }`
-const Tile = styled.div<{ $color?: string }>`
-  display: flex; flex-direction: column; gap: 2px; padding: 12px 14px; border: 1px solid ${colors.border}; border-radius: ${radius.lg}; background: var(--bg-modal);
-  & b { font-size: 22px; font-weight: 600; color: ${(p) => p.$color ?? colors.text.primary}; font-variant-numeric: tabular-nums; }
-  & span { font-size: ${fontSize.micro}; font-weight: 600; letter-spacing: 0.05em; text-transform: uppercase; color: ${colors.text.muted}; }
-  & small { font-size: ${fontSize.sm}; color: ${colors.text.secondary}; }
-`
 const Suite = styled.div`display: flex; flex-direction: column; gap: 14px; padding: 16px; border: 1px solid ${colors.border}; border-radius: ${radius.lg};`
 const Head = styled.div`
   display: flex; align-items: center; gap: 10px; flex-wrap: wrap;
@@ -78,14 +71,14 @@ export default function TestResults() {
   const edit = (suite: string, id?: string) => navigate(`/liberty/tests?suite=${encodeURIComponent(suite)}${id ? `&case=${encodeURIComponent(id)}` : ''}`)
   return (
     <Wrap>
-      <Tiles>
-        <Tile><span>{t('testResults.cases')}</span><b>{tt.cases}</b></Tile>
-        <Tile $color={colors.green.main}><span>{t('testResults.passed')}</span><b>{tt.passed}</b></Tile>
-        <Tile $color={tt.failed ? colors.red.main : undefined}><span>{t('testResults.failed')}</span><b>{tt.failed}</b></Tile>
-        <Tile $color={tt.changed ? colors.orange.main : undefined}><span>{t('testResults.changed')}</span><b>{tt.changed}</b></Tile>
-        <Tile><span>{t('testResults.notRun')}</span><b>{tt.never + tt.skipped}</b></Tile>
-        <Tile><span>{t('testResults.lastRun')}</span><small style={{ marginTop: 6 }}>{when(tt.last_at)}</small></Tile>
-      </Tiles>
+      <Stats cols={6}>
+        <Stat tone="neutral" value={tt.cases} label={t('testResults.cases')} />
+        <Stat tone="green" value={tt.passed} label={t('testResults.passed')} />
+        <Stat tone={tt.failed ? 'red' : 'neutral'} value={tt.failed} label={t('testResults.failed')} />
+        <Stat tone={tt.changed ? 'orange' : 'neutral'} value={tt.changed} label={t('testResults.changed')} />
+        <Stat tone="neutral" value={tt.never + tt.skipped} label={t('testResults.notRun')} />
+        <Stat tone="neutral" size="sm" value={when(tt.last_at)} label={t('testResults.lastRun')} />
+      </Stats>
       {data.suites.length === 0 && <Banner $tone="info">{t('tests.none')}</Banner>}
       {data.suites.map((s) => {
         const last = s.runs[0]

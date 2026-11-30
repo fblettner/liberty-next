@@ -8,7 +8,7 @@ import { useTranslation } from 'react-i18next'
 import styled from '@emotion/styled'
 import { ArrowDown, ArrowUp, Database, FileUp, Play, Plus, Search, Trash2, Wand2 } from 'lucide-react'
 import { api, ApiError, apiUpload } from '../../api/client'
-import { Banner, Button, Checkbox, FileInput, Input, SearchSelect, useModals } from '../../common'
+import { Banner, Button, Checkbox, FileInput, Hint, Input, SearchSelect, useModals } from '../../common'
 import { colors, fontSize, fonts, radius } from '../../theme'
 import {
   COLUMN_TYPES, cleanColumn, crudStatements, physicalName, startStructure, structureProblems,
@@ -21,7 +21,6 @@ import { useWorkspace } from '../../workspace/WorkspaceContext'
 interface Plan { table: string; exists: boolean; statements: string[]; refused: string[]; kept: string[] }
 
 const Wrap = styled.div`display: flex; flex-direction: column; gap: 12px;`
-const Hint = styled.div`color: ${colors.text.muted}; font-size: ${fontSize.sm}; font-family: ${fonts.sans};`
 const Bar = styled.div`display: flex; gap: 8px; flex-wrap: wrap; align-items: center;`
 const Grid = styled.table`
   width: 100%; border-collapse: collapse; font-family: ${fonts.sans}; font-size: ${fontSize.sm};

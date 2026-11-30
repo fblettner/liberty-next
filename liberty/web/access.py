@@ -164,6 +164,43 @@ async def menu_rules(request: Request, _: Superuser) -> dict[str, Any]:
     return {"dashboards": dashboards, "explorer": explorer, "needs": needs}
 
 
+@router.get("/user-accounts", summary="List the users' accounts on applications")
+async def user_accounts(request: Request, _: Superuser) -> dict[str, Any]:
+    """The accounts a user may have on the servers the applications call — one per user attribute an API connector
+    reads to name the signed-in user there (its acting-user header, or a token per user): ``{accounts: [{attribute,
+    label, connectors, fallback}]}``, by label. The user form shows one field each; empty, the server knows the user by
+    his Liberty name (``fallback = "username"``) — or, for a token per user, not at all (``fallback = "none"``)."""
+    st = request.app.state
+    registry = getattr(st, "connectors", None)
+    menus = getattr(st, "menus", None)
+    by_attr: dict[str, dict[str, Any]] = {}
+    for name in (registry.names() if registry is not None else []):
+        try:
+            conn = registry.api(name)
+        except Exception:  # noqa: BLE001 — a SQL connector: no server account
+            continue
+        cfg = conn.config
+        uses: list[tuple[str, str]] = []
+        if cfg.acting_user_header and (cfg.acting_user_attribute or "").strip():
+            uses.append((cfg.acting_user_attribute.strip(), "username"))
+        if cfg.auth_type == "user_jwt" and (cfg.auth_jwt_user_attribute or "").strip():
+            uses.append((cfg.auth_jwt_user_attribute.strip(), "none"))
+        for attr, fallback in uses:
+            apps = list(cfg.applications or []) or [name]
+            labels = []
+            for a in apps:
+                menu = menus.menus.get(a) if menus is not None else None
+                labels.append((menu.label if menu and menu.label else a))
+            e = by_attr.setdefault(attr, {"attribute": attr, "labels": [], "connectors": [], "fallback": fallback})
+            e["connectors"].append(name)
+            e["labels"] += [x for x in labels if x not in e["labels"]]
+            if fallback == "none":
+                e["fallback"] = "none"
+    out = [{"attribute": e["attribute"], "label": " · ".join(e["labels"]), "connectors": sorted(e["connectors"]), "fallback": e["fallback"]}
+           for e in by_attr.values()]
+    return {"accounts": sorted(out, key=lambda e: e["label"].lower())}
+
+
 @router.get("/role-templates", summary="List the predefined roles")
 async def role_templates(request: Request, _: Superuser, backend: Backend) -> dict[str, Any]:
     """The predefined roles the applications ship (``roles.toml`` — :mod:`liberty.auth.role_templates`),

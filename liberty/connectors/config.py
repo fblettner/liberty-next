@@ -1090,6 +1090,7 @@ class EndpointDef(BaseModel):
     query_params: dict[str, str] = Field(default_factory=dict, json_schema_extra={"x_group": "Headers"}, description="Query-string parameters. Values support ``{{placeholders}}``.")
     skip_blank_query: bool = Field(default=False, json_schema_extra={"x_group": "Headers"}, description="A query-string parameter whose value comes out blank is left out of the call (``?instance=`` is not sent) — for a server whose optional filters must be absent, not empty.")
     body: str | None = Field(default=None, description="Request body template with ``{{placeholders}}``. For multipart: ``name=value`` (text) or ``name=@path;filename=X;contentType=Y`` (file).")
+    acting_user: bool = Field(default=False, json_schema_extra={"x_group": "Advanced"}, description="Name the signed-in user to the server on this call, in the connector's acting-user header (``acting_user_header``): the server then works for him (his inbox, his rights), the connector still signing in with its own account. Nobody signed in (a job): no header, the connector's account acts.")
     timeout: float | None = Field(default=None, json_schema_extra={"x_group": "Advanced"}, description="Seconds this endpoint's call may take, in place of the connector's timeout — for a call the server answers only when its work is done (a processing run). Empty: the connector's.")
     content_type: str = Field(default="application/json", description="Content-Type of the request body.")
     callable: str | None = Field(default=None, description="``module:function`` of an application's plugin that SERVES this endpoint instead of an HTTP call — for what one call cannot do (several calls in one session: find a row, check it, change it). The function receives the endpoint's parameters as keyword arguments — or, when ``body`` is set, the JSON object the body gives once its ``{{placeholders}}`` are filled — plus ``connectors`` / ``connector`` / ``settings`` when it names them, and returns the answer as an object; an exception is the endpoint's failure. Everything after the call is the endpoint's as usual (rows, error and warning fields, response map, \"changes data\"). Only a function discovered under ``plugins/`` (``j_*``) can be named. ``method`` and ``path`` are then unused.")
@@ -1132,6 +1133,8 @@ class ApiTargetConfig(BaseModel):
     auth_password: str | None = Field(default=None, description="Password on this environment's server. Blank = the connector's. May be an ``ENC:`` value.", json_schema_extra={"format": "password"})
     auth_token: str | None = Field(default=None, description="Bearer token / API key on this environment's server. Blank = the connector's. May be an ``ENC:`` value.", json_schema_extra={"format": "password"})
     verify_ssl: bool | None = Field(default=None, description="Verify this server's TLS certificate. Blank = the connector's setting.")
+    auth_jwt_key: str | None = Field(default=None, description="The key that signs a token per user on this environment's server (``user_jwt``). Blank = the connector's. May be an ``ENC:`` value.", json_schema_extra={"format": "password"})
+    acting_user_key: str | None = Field(default=None, description="What signs the acting-user token for this environment's server. Blank = the connector's. May be an ``ENC:`` value.", json_schema_extra={"format": "password"})
 
 
 class EndpointGenerator(BaseModel):
@@ -1294,6 +1297,33 @@ class ApiConnectorConfig(BaseModel):
         default="refuse",
         description="When no user can be named — a job, or a user without the attribute: ``refuse`` the call, or make it with the ``service`` account (the username / password above).",
         json_schema_extra={"x_group": "Auth", "x_visible_when": {"field": "auth_type", "value": "user_jwt"}},
+    )
+    # The acting user: the connector signs in with its own account (any auth above) AND names the signed-in user in a
+    # header, as a short-lived signed token, on the endpoints marked ``acting_user`` — the server works for that user
+    # (NomaUBL: ``X-Acting-User``, HS256 with a secret both share; the account needs the server's acting-user right).
+    acting_user_header: str | None = Field(
+        default=None,
+        description="The header that names the signed-in user to the server (NomaUBL: ``X-Acting-User``), sent on the endpoints marked \"acting user\" beside the connector's own sign-in. Blank: never.",
+        json_schema_extra={"x_group": "Acting user"},
+    )
+    acting_user_key: str | None = Field(
+        default=None,
+        description="What signs that token: the secret shared with the server (HS256…) or a private key in PEM (RS256). May be an ``ENC:`` value; taken from the server pool's signing key when the connector names a server. Whoever holds it can act as any user of the server.",
+        json_schema_extra={"x_group": "Acting user", "format": "password"},
+    )
+    acting_user_algorithm: Literal["HS256", "HS384", "HS512", "RS256", "RS384", "RS512"] = Field(
+        default="HS256", description="How the token is signed.", json_schema_extra={"x_group": "Acting user"},
+    )
+    acting_user_attribute: str = Field(
+        default="",
+        description="The user attribute that holds each user's account on the server (``nomaubl_user``) — set per user in Access → Users, under the application's name. A user without it, or blank here: his Liberty user name.",
+        json_schema_extra={"x_group": "Acting user"},
+    )
+    acting_user_claim: str = Field(default="sub", description="The claim of the token that carries the user's name.", json_schema_extra={"x_group": "Acting user"})
+    acting_user_uppercase: bool = Field(default=False, description="Write the user's name in upper case.", json_schema_extra={"x_group": "Acting user"})
+    acting_user_ttl: int = Field(
+        default=300, ge=30, le=3600, description="How long (seconds) a token is valid (NomaUBL refuses more than 600). A new one is signed when needed.",
+        json_schema_extra={"x_group": "Acting user"},
     )
     default_headers: dict[str, str] = Field(default_factory=dict, json_schema_extra={"x_group": "Transport"}, description="Headers sent on every request from this connector.")
     timeout: float = Field(default=30.0, json_schema_extra={"x_group": "Transport"}, description="Per-request timeout in seconds.")

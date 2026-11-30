@@ -74,6 +74,8 @@ export type Endpoint = {
   empty_on?: string[] | null
   limit_param?: string | null
   skip_blank_query?: boolean
+  /** The call names the signed-in user in the connector's acting-user header. */
+  acting_user?: boolean
   callable?: string | null
   action?: string | null
   error_fields?: string[] | null
@@ -120,6 +122,14 @@ export type ApiConnector = {
   auth_jwt_audience?: string | null
   auth_jwt_ttl?: number                                     // seconds
   auth_jwt_fallback?: 'refuse' | 'service'
+  // the acting user: a header naming the signed-in user, beside the connector's own sign-in
+  acting_user_header?: string | null
+  acting_user_key?: string | null
+  acting_user_algorithm?: 'HS256' | 'HS384' | 'HS512' | 'RS256' | 'RS384' | 'RS512'
+  acting_user_attribute?: string
+  acting_user_claim?: string
+  acting_user_uppercase?: boolean
+  acting_user_ttl?: number                                  // seconds
   endpoints?: Endpoint[]
   /** Ways to create an endpoint from what the server describes — the Endpoints tab's "Create from…". */
   generators?: EndpointGeneratorDef[]
@@ -654,6 +664,53 @@ function AuthTab({
           </FieldRowTop>
         </>
       )}
+
+      <SectionHead>{t('settings.api.auth.actingSection')}</SectionHead>
+      <Hint>{t('settings.api.auth.actingHint')}</Hint>
+      <FieldRowTop>
+        <label>{t('settings.api.auth.actingHeader')}</label>
+        <div>
+          <Input value={value.acting_user_header ?? ''} onChange={(e) => patch({ acting_user_header: e.target.value || undefined })} placeholder="X-Acting-User" data-acting-header />
+          <Hint>{t('settings.api.auth.actingHeaderHint')}</Hint>
+        </div>
+      </FieldRowTop>
+      {!!value.acting_user_header && (<>
+        {!pooled && (
+          <FieldRowTop>
+            <label>{t('settings.api.auth.actingKey')}</label>
+            <div>
+              <PasswordInput value={value.acting_user_key ?? ''} onChange={(e) => patch({ acting_user_key: e.target.value || undefined })} />
+              <Hint>{t('settings.api.auth.actingKeyHint')}</Hint>
+            </div>
+          </FieldRowTop>
+        )}
+        <FieldRow>
+          <label>{t('settings.api.auth.jwtAlgorithm')}</label>
+          <SearchSelect value={value.acting_user_algorithm ?? 'HS256'} onChange={(v) => patch({ acting_user_algorithm: (v as ApiConnector['acting_user_algorithm']) || 'HS256' })}
+            options={['HS256', 'HS384', 'HS512', 'RS256', 'RS384', 'RS512'].map((a) => ({ value: a, label: a }))} />
+        </FieldRow>
+        <FieldRowTop>
+          <label>{t('settings.api.auth.jwtUserAttribute')}</label>
+          <div>
+            <Input value={value.acting_user_attribute ?? ''} onChange={(e) => patch({ acting_user_attribute: e.target.value })} />
+            <Hint>{t('settings.api.auth.actingAttributeHint')}</Hint>
+          </div>
+        </FieldRowTop>
+        <FieldRow>
+          <label>{t('settings.api.auth.jwtUppercase')}</label>
+          <SearchSelect value={value.acting_user_uppercase ? 'yes' : 'no'} onChange={(v) => patch({ acting_user_uppercase: v === 'yes' })}
+            options={[{ value: 'no', label: t('settings.api.auth.jwtAsWritten') }, { value: 'yes', label: t('settings.api.auth.jwtUpper') }]} />
+        </FieldRow>
+        <FieldRow>
+          <label>{t('settings.api.auth.jwtClaim')}</label>
+          <Input value={value.acting_user_claim ?? 'sub'} onChange={(e) => patch({ acting_user_claim: e.target.value || 'sub' })} placeholder="sub" />
+        </FieldRow>
+        <FieldRow>
+          <label>{t('settings.api.auth.jwtTtl')}</label>
+          <Input type="number" min={30} max={3600} value={String(value.acting_user_ttl ?? 300)}
+            onChange={(e) => { const n = Number(e.target.value); patch({ acting_user_ttl: Number.isFinite(n) && n >= 30 ? Math.min(n, 3600) : undefined }) }} />
+        </FieldRow>
+      </>)}
     </Stack>
   )
 }
@@ -1299,6 +1356,14 @@ export function EndpointEditor({ value, onChange, sourceLabel, onRefresh, onModi
           />
         </FieldRow>
       )}
+      <FieldRow>
+        <span />
+        <Checkbox
+          checked={value.acting_user === true}
+          onChange={(v: boolean) => set({ acting_user: v ? true : undefined })}
+          label={t('settings.api.endpoint.actingUser')}
+        />
+      </FieldRow>
       </Part>
       <Part $on={stage === 'answer'}>
       <FieldRow>

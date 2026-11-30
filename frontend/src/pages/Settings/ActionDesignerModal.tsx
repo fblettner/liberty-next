@@ -7,7 +7,7 @@ import { useTranslation } from 'react-i18next'
 import { Plus, Trash2, Workflow, List } from 'lucide-react'
 import { api, ApiError } from '../../api/client'
 import {
-  Banner, Button, Centered, Field, FrameworkEnumsContext, Input, ObjectTitle, SaveProblems, SchemaForm, SearchSelect, useModals,
+  Banner, Button, Centered, Field, FrameworkEnumsContext, Input, ObjectTitle, SaveProblems, SchemaForm, SearchSelect, Segment, Segmented, useModals,
   type FrameworkEnums, type JsonSchema, type SearchSelectOption,
 } from '../../common'
 import { failureOf, type SaveFailure } from '../../services/saveProblems'
@@ -18,7 +18,7 @@ import ActionTreeView from './ActionTreeView'
 import { EditQueryModal } from './EditQueryModal'
 import { builtinSourceOptions } from './actionCandidates'
 import { withCapturedResults, type ActionPath } from './actionPath'
-import { colors, fontSize, fonts, radius } from '../../theme'
+import { colors, fontSize, radius } from '../../theme'
 import { useDirtyGuard } from '../../tabs/dirtyGuard'
 
 type Row = Record<string, unknown>
@@ -36,12 +36,6 @@ const FlowCol = styled.div`flex: 1 1 auto; min-width: 0; display: flex; flex-dir
 const Side = styled.div`
   flex: 0 0 min(480px, 42%); min-height: 0; overflow-y: auto; display: flex; flex-direction: column; gap: 14px;
   padding: 14px 16px; border: 1px solid ${colors.border}; border-radius: ${radius.lg};
-`
-const Switch = styled.div`
-  display: inline-flex; align-self: flex-start; border: 1px solid ${colors.border}; border-radius: ${radius.md}; overflow: hidden;
-  & button { display: inline-flex; align-items: center; gap: 6px; padding: 5px 12px; border: none; cursor: pointer; background: transparent;
-    color: ${colors.text.muted}; font-size: ${fontSize.sm}; font-family: ${fonts.sans}; }
-  & button[data-on='true'] { background: ${colors.blue.bg}; color: ${colors.blue.main}; }
 `
 const SubHead = styled.div`font-size: ${fontSize.sm}; font-weight: 600; color: ${colors.text.primary}; margin: 4px 0 2px;`
 const Sub = styled.div`color: ${colors.text.muted}; font-size: ${fontSize.micro}; line-height: 1.4; margin-bottom: 6px;`
@@ -243,10 +237,10 @@ export function ActionDesignerModal({ actionId, onClose, onSaved }: Props) {
           />
   )
   const viewSwitch = (
-    <Switch>
-      <button type="button" data-on={view === 'flow'} onClick={() => setView('flow')}><Workflow size={14} /> {t('settings.studio.viewFlow')}</button>
-      <button type="button" data-on={view === 'list'} onClick={() => { setView('list'); setPath(null) }}><List size={14} /> {t('settings.studio.viewList')}</button>
-    </Switch>
+    <Segmented>
+      <Segment on={view === 'flow'} onClick={() => setView('flow')} icon={<Workflow size={14} />}>{t('settings.studio.viewFlow')}</Segment>
+      <Segment on={view === 'list'} onClick={() => { setView('list'); setPath(null) }} icon={<List size={14} />}>{t('settings.studio.viewList')}</Segment>
+    </Segmented>
   )
   const inner = (!doc) ? <Centered />
     : error ? <Banner $tone="error">{error}</Banner>

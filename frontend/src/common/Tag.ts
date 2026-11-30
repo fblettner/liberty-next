@@ -15,7 +15,7 @@ function tonePalette(tone: Tone) {
   }
 }
 
-export const Tag = styled.span<{ $tone?: Tone }>`
+export const Tag = styled.span<{ $tone?: Tone; $sans?: boolean }>`
   display: inline-flex;
   align-items: center;
   gap: 4px;
@@ -23,7 +23,7 @@ export const Tag = styled.span<{ $tone?: Tone }>`
   border-radius: ${radius.sm};
   font-size: ${fontSize.sm};
   font-weight: 600;
-  font-family: ${fonts.mono};
+  font-family: ${({ $sans }) => ($sans ? fonts.sans : fonts.mono)};
   letter-spacing: 0.02em;
   ${({ $tone = 'neutral' }) => {
     const c = tonePalette($tone)

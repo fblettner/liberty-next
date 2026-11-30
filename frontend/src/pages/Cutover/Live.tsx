@@ -4,10 +4,10 @@
 import { useCallback, useEffect, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { Pencil } from 'lucide-react'
-import { Banner, Button, Centered, Input, SearchSelect, useModals } from '../../common'
+import { Banner, Button, Centered, Input, Panel, SearchSelect, Stat, Stats, useModals } from '../../common'
 import { colors, fontSize, fonts } from '../../theme'
 import { alerted, closed, duration, local, plus, say, STATUS_TONE, STATUSES, type CutoverApi, type Task } from '../../services/cutover'
-import { Box, errorOf, Head, Lab, Line, Scroll, Stat, Stats, Table, Tag, Wrap } from './parts'
+import { Box, errorOf, Lab, Line, Scroll, Table, Tag, Wrap } from './parts'
 
 const ORDER = ['failed', 'review', 'in_progress', 'todo']
 const EVENTS = ['run_started', 'run_ended', 'note', 'notified']
@@ -92,15 +92,15 @@ export default function Live({ api, fr, id, onBack }: { api: CutoverApi; fr: boo
               {' · '}{t('cutover.run.expectedEnd', { at: local(pj.expected_end_at) })}{d.allowed != null ? ` · ${t('cutover.run.mustEnd', { at: at(d.allowed) })}` : ''}</div>
           </div></Box>
           <Stats>
-            <Stat $tone="green"><div className="v">{counts.done} / {tasks.length}</div><div className="l">{t('cutover.run.fig.done')}</div></Stat>
-            <Stat $tone="blue"><div className="v">{counts.running}</div><div className="l">{t('cutover.run.fig.running')}</div></Stat>
-            <Stat $tone={counts.review ? 'orange' : 'green'}><div className="v">{counts.review}</div><div className="l">{t('cutover.run.fig.review')}</div></Stat>
-            <Stat $tone="purple"><div className="v">{counts.ready}</div><div className="l">{t('cutover.run.fig.ready')}</div></Stat>
-            <Stat $tone="muted"><div className="v">{tasks.length - counts.done - counts.running - counts.review}</div><div className="l">{t('cutover.run.fig.todo')}</div></Stat>
+            <Stat tone="green" value={`${counts.done} / ${tasks.length}`} label={t('cutover.run.fig.done')} />
+            <Stat tone="blue" value={counts.running} label={t('cutover.run.fig.running')} />
+            <Stat tone={counts.review ? 'orange' : 'green'} value={counts.review} label={t('cutover.run.fig.review')} />
+            <Stat tone="purple" value={counts.ready} label={t('cutover.run.fig.ready')} />
+            <Stat tone="neutral" value={tasks.length - counts.done - counts.running - counts.review} label={t('cutover.run.fig.todo')} />
           </Stats>
         </div>
         <div style={{ display: 'grid', gridTemplateColumns: 'minmax(0, 1.5fr) minmax(0, 1fr)', gap: 12, alignItems: 'start' }}>
-          <Box data-co-now><Head><span className="t">{t('cutover.run.now')}</span><span className="n">{t('cutover.run.nowDesc')}</span></Head>
+          <Panel data-co-now title={t('cutover.run.now')} badge={t('cutover.run.nowDesc')} wide flush>
             {now.length === 0 ? <div style={{ padding: 14 }}><Line>{t('cutover.run.nothingNow')}</Line></div> : (
               <Table><tbody>{now.map((x) => (
                 <tr key={x.id} data-co-now-task={x.code}>
@@ -110,17 +110,17 @@ export default function Live({ api, fr, id, onBack }: { api: CutoverApi; fr: boo
                   <td style={{ whiteSpace: 'nowrap', textAlign: 'right' }}>{running && actions(x).map((a) => (
                     <Button key={a} $size="sm" $variant={a === 'done' || a === 'in_progress' ? undefined : 'ghost'} disabled={busy} style={{ marginLeft: 4 }} onClick={() => setStatus(x, a)} data-co-act={`${x.code}:${a}`}>{t(`cutover.run.act.${a}`)}</Button>))}</td>
                 </tr>))}</tbody></Table>)}
-          </Box>
-          <Box data-co-log><Head><span className="t">{t('cutover.run.log')}</span><span className="n" /></Head>
-            {running && <div style={{ display: 'flex', gap: 8, padding: '8px 14px', borderBottom: `1px solid ${colors.border}` }}>
+          </Panel>
+          <Panel data-co-log title={t('cutover.run.log')} wide flush
+            toolbar={running ? <>
               <div style={{ flex: 1 }}><Input value={note} placeholder={t('cutover.run.note')} onChange={(e) => setNote(e.target.value)} onKeyDown={(e) => { if (e.key === 'Enter') addNote() }} /></div>
-              <Button $size="sm" $variant="ghost" onClick={addNote} disabled={!note.trim()}>{t('cutover.run.addNote')}</Button></div>}
+              <Button $size="sm" $variant="ghost" onClick={addNote} disabled={!note.trim()}>{t('cutover.run.addNote')}</Button></> : undefined}>
             <div style={{ maxHeight: 420, overflow: 'auto' }}><Table><tbody>{(d.events as any[]).map((e, i) => (
               <tr key={i}><td className="muted" style={{ whiteSpace: 'nowrap' }}>{local(e.at).slice(5)}</td><td className="mono">{e.code ?? ''}</td>
                 <td>{(STATUSES as readonly string[]).includes(e.event) ? t(`cutover.status.${e.event}`) : (EVENTS.includes(e.event) ? t(`cutover.run.ev.${e.event}`) : e.event)}{e.detail ? ` — ${e.detail}` : ''}</td><td className="muted">{e.user ?? ''}</td></tr>))}</tbody></Table></div>
-          </Box>
+          </Panel>
         </div>
-        <Box data-co-run-all><Head><span className="t">{t('cutover.run.all')}</span><span className="n">{tasks.length}</span></Head>
+        <Panel data-co-run-all title={t('cutover.run.all')} badge={tasks.length} wide flush>
           <Table><thead><tr><th>{t('cutover.t.code')}</th><th>{t('cutover.t.title')}</th><th>{t('cutover.t.team')}</th><th className="num">{t('cutover.t.minutes')}</th><th className="num">{t('cutover.run.col.took')}</th><th>{t('cutover.t.started')}</th><th>{t('cutover.t.status')}</th><th>{t('cutover.t.comments')}</th></tr></thead>
             <tbody>{tasks.map((x) => (
               <tr key={x.id}><td className={`mono${x.timeline?.critical ? ' crit' : ''}`}>{x.code}</td><td>{s.title(x)}<div className="muted" style={{ fontSize: fontSize.micro }}>{s.phase(phases[x.phase])} — {s.section(x)}</div></td>
@@ -134,7 +134,7 @@ export default function Live({ api, fr, id, onBack }: { api: CutoverApi; fr: boo
                   {running && <Button $size="sm" $variant="ghost" disabled={busy} onClick={() => void comment(x)} title={t('cutover.run.comment', { code: x.code })} data-co-comment={x.code}><Pencil size={13} /></Button>}
                 </div></td>
               </tr>))}</tbody></Table>
-        </Box>
+        </Panel>
       </Scroll>
     </Wrap>
   )

@@ -70,6 +70,22 @@
   `sdk.ui.SectionTitle` / `Section` / `Hint`, `sdk.ui.Meter` (a usage bar), `sdk.ui.SimpleTable` (a small read-only
   table with its total); `Refresh` says the server's time of a kept answer (`at`); `NavList` takes a `header` that
   stays at its top (a search, chips), a `footer`, content after a group, code-font titles and data attributes.
+- **And the rest the pages kept redrawing:** `sdk.ui.Findings` / `Finding` (what a check found: a dot or a card with a
+  coloured edge, the area, the sentence), `sdk.ui.TreeRows` / `TreeRow` (a tree as rows), `sdk.ui.LineButton` (a line of a
+  card that opens what it says) and `EventLine` (a line of a history), `sdk.ui.StackedMeter` (parts of a whole on one bar,
+  with its legend; `Meter` takes a tone); `Panel` gets a plain heading with a subtitle, a toolbar and a footer; `NavList`
+  groups fold (a heading kept, its count); `Chip` may be removed by its ×; `ViewCards` takes a number of columns;
+  `Tag $sans`; the menus' icons add plus, zap, bell ring and bell off. The builders use them: Developer (command line,
+  impact), Connectors, Dictionary, Databases, Cutover, AI usage, package, tests. `sdk.useDirtyGuard` (a page with unsaved
+  changes asks before its tab closes). A list's search kept at its top is opaque (the lines no longer show through).
+- **An API connector names the signed-in user to its server:** `acting_user_header` (NomaUBL: `X-Acting-User`) — beside
+  the connector's own sign-in, on the endpoints marked "acting user", a short-lived token signed with the server pool's
+  key (or `acting_user_key`; HS256 to RS512) names the user, from an attribute or his user name: the server works for
+  him (his inbox, his rights). Nobody signed in (a job), or no key set up yet: the connector's account acts, as before.
+  Each user's account on that server is set in Access → Users ("Accounts on the applications", one field per
+  application naming its users: the attribute the connector reads — `GET /admin/access/user-accounts`); empty, his
+  Liberty user name.
+  Set in the API connector editor (Sign-in → Acting user) and on each endpoint.
 - **`sdk.Markdown`** (page contract 12): a page draws markdown text as the framework does (release notes, a flow's
   description); the markdown library is loaded with the first page that draws some.
 - **The server log writes each line once.** Started by `start.sh` or the image (uvicorn directly), every `liberty.*`

@@ -20,7 +20,7 @@ import { useTranslation } from 'react-i18next'
 import styled from '@emotion/styled'
 import { ChevronDown, Plus, Trash2 } from 'lucide-react'
 import {
-  Button, Input, SearchSelect, Stack, type SearchSelectOption,
+  Button, Input, SearchSelect, Segment, Segmented, Stack, type SearchSelectOption,
 } from '../../common'
 import { colors, fontSize, fonts, radius, shadow } from '../../theme'
 import { BUILTIN_SOURCE_PATHS } from '../TableView/actionRunner'
@@ -86,25 +86,6 @@ const ClearDefaultBtn = styled.button`
   border: 1px solid transparent; background: transparent; color: ${colors.text.muted};
   border-radius: ${radius.sm}; cursor: pointer;
   &:hover { color: ${colors.red.main}; border-color: ${colors.red.border}; background: ${colors.red.bg}; }
-`
-// Segmented two-pill toggle: ``val`` on the left, ``src`` on the right. The *active* side is
-// highlighted in blue (no hover affordance — clicking it would be a no-op); the *inactive*
-// side is muted and flips the mode on click. This is the v2 replacement for the previous
-// single-button toggle, which read "src" / "val" as the *current* mode and flipped on every
-// click — operators kept clicking the active side expecting a popover and getting a wipe.
-const ToggleGroup = styled.div`
-  display: inline-flex; border: 1px solid ${colors.border}; border-radius: ${radius.sm};
-  background: ${colors.bg.input}; overflow: hidden;
-`
-const ToggleSeg = styled.button<{ $active: boolean }>`
-  height: 30px; padding: 0 8px; border: none; background: transparent;
-  color: ${({ $active }) => ($active ? colors.blue.main : colors.text.muted)};
-  font-family: ${fonts.mono}; font-size: ${fontSize.micro}; font-weight: 600;
-  min-width: 34px; cursor: ${({ $active }) => ($active ? 'default' : 'pointer')};
-  background: ${({ $active }) => ($active ? colors.blue.bg : 'transparent')};
-  & + & { border-left: 1px solid ${colors.border}; }
-  &:hover { color: ${({ $active }) => ($active ? colors.blue.main : colors.blue.main)};
-    background: ${({ $active }) => ($active ? colors.blue.bg : colors.bg.card)}; }
 `
 const RemoveBtn = styled.button`
   height: 30px; width: 30px; padding: 0; display: inline-flex; align-items: center; justify-content: center;
@@ -478,27 +459,27 @@ export default function ParamBindList({
                   placeholder={paramPlaceholder ?? t('settings.screens.paramBinds.paramPlaceholder')}
                 />
               )}
-              {/* Segmented mode picker: literal ``val`` ⇄ chain-context ``src``. The active side
+              {/* Segmented mode picker (the shared Segmented): literal ``val`` ⇄ chain-context ``src`` — the v2
+                  replacement for a single toggle that read the current mode and flipped on every click (operators
+                  clicked the active side expecting a popover and got a wipe). The active side
                   paints blue + is a no-op; the inactive side flips. Tooltips on each segment
                   describe what it does so the operator knows what they're picking without a wipe. */}
-              <ToggleGroup>
-                <ToggleSeg
-                  type="button"
-                  $active={!sourceMode}
+              <Segmented style={{ alignSelf: 'center' }}>
+                <Segment
+                  on={!sourceMode}
                   onClick={() => { if (sourceMode) flipMode(i) }}
                   title={t('settings.screens.paramBinds.modeValueTip')}
                 >
                   {t('settings.screens.paramBinds.modeValue')}
-                </ToggleSeg>
-                <ToggleSeg
-                  type="button"
-                  $active={sourceMode}
+                </Segment>
+                <Segment
+                  on={sourceMode}
                   onClick={() => { if (!sourceMode) flipMode(i) }}
                   title={t('settings.screens.paramBinds.modeSourceTip')}
                 >
                   {t('settings.screens.paramBinds.modeSource')}
-                </ToggleSeg>
-              </ToggleGroup>
+                </Segment>
+              </Segmented>
               {sourceMode ? (
                 <SourcePathInput
                   value={b.source ?? ''}

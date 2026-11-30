@@ -337,6 +337,10 @@ class APIConnector:
         self._jwt_key: Any = None
         self._jwt_x5t: str | None = None
         self._user_tokens: dict[str, tuple[str, float]] = {}
+        # the acting user: the key that signs the header naming the signed-in user, and the tokens signed
+        self._acting_key_source = self._maybe_decrypt(config.acting_user_key or "", master_key, "acting_user_key")
+        self._acting_tokens: dict[str, tuple[str, float]] = {}
+        self._acting_unset_said = False
         # Per-environment servers: one connector each (its own client and token), same endpoints.
         # ``governed_pools`` = the pools a call is refused for when they have no target — the
         # registry widens it to the pools of the SQL connectors running on ``config.pool``.
@@ -575,6 +579,60 @@ class APIConnector:
         self._user_tokens[user] = (token, float(claims["exp"]))
         return token
 
+    def _acting_name(self) -> str | None:
+        """The signed-in user's name on the server for the acting-user header: his account on that application —
+        the user attribute ``acting_user_attribute`` names, set in Access —, else his Liberty user name; ``None``
+        when nobody is signed in."""
+        from liberty.auth.principal import current_principal
+        principal = current_principal.get()
+        if principal is None:
+            return None
+        attribute = (self.config.acting_user_attribute or "").strip()
+        raw = (principal.attributes or {}).get(attribute) if attribute else None
+        if isinstance(raw, (list, tuple)):
+            raw = raw[0] if raw else None
+        name = str(raw or "").strip() or principal.username.strip()
+        if not name:
+            return None
+        return name.upper() if self.config.acting_user_uppercase else name
+
+    def acting_user_token(self) -> str | None:
+        """The token of the acting-user header for the signed-in user — kept until shortly before
+        it expires; ``None`` when nobody can be named (a job) or no key is set up yet: the connector's
+        own account then acts. Raises :class:`ApiAuthError` when the key cannot be used."""
+        user = self._acting_name()
+        if user is None:
+            return None
+        now = time.time()
+        kept = self._acting_tokens.get(user)
+        if kept and kept[1] - 30 > now:
+            return kept[0]
+        source = (self._acting_key_source or "").strip()
+        if not source:
+            # not set up yet on this installation: the connector's own account acts, as before the header existed
+            if not self._acting_unset_said:
+                self._acting_unset_said = True
+                _log.warning("API connector %r: %s is set but no key signs it (acting_user_key, or the server pool's "
+                            "signing key) — the calls are made as the connector's account", self.name, self.config.acting_user_header)
+            return None
+        cfg = self.config
+        if cfg.acting_user_algorithm.startswith("RS"):
+            from cryptography.hazmat.primitives.serialization import load_pem_private_key
+            pem = source.replace("\\n", "\n") if "-----BEGIN" in source else Path(source).expanduser().read_text(encoding="utf-8")
+            try:
+                key: Any = load_pem_private_key(pem.encode("utf-8"), password=None)
+            except (ValueError, TypeError) as exc:
+                raise ApiAuthError(f"connector {self.name!r}: acting_user_key is not a private key in PEM format") from exc
+        else:
+            key = source
+        import jwt as pyjwt
+        claims = {"jti": str(uuid.uuid4()), cfg.acting_user_claim or "sub": user, "iat": int(now), "exp": int(now) + cfg.acting_user_ttl}
+        token = pyjwt.encode(claims, key, algorithm=cfg.acting_user_algorithm)
+        if len(self._acting_tokens) > 5000:
+            self._acting_tokens.clear()
+        self._acting_tokens[user] = (token, float(claims["exp"]))
+        return token
+
     async def _get_token(self, params: dict[str, Any], *, force: bool = False) -> str | None:
         auth = self.config.auth_type
         if auth == "user_jwt":
@@ -708,6 +766,13 @@ class APIConnector:
 
         headers: dict[str, str] = {k: substitute(v, merged) for k, v in self.config.default_headers.items()}
         headers.update(self._auth_headers(token))
+        if endpoint.acting_user and self.config.acting_user_header:
+            try:
+                acting = self.acting_user_token()
+            except ApiAuthError as exc:                         # cannot say who: nothing is sent
+                return ApiResult(connector=self.name, endpoint=endpoint_name, success=False, status_code=0, url=url, error=str(exc))
+            if acting:
+                headers[self.config.acting_user_header] = acting
         for k, v in endpoint.headers.items():  # per-endpoint headers win
             headers[k] = substitute(v, merged)
 

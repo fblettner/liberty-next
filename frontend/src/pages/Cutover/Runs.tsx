@@ -2,9 +2,9 @@
 // where the time went, the lessons — and a run's real durations taken as the plan's.
 import { useCallback, useEffect, useState } from 'react'
 import { useTranslation } from 'react-i18next'
-import { Banner, Button, Centered, DateTimePicker, Input, Modal, ModalBody, ModalFooter, ModalHeader, Overlay, useModals } from '../../common'
+import { Banner, Button, Centered, DateTimePicker, Input, Modal, ModalBody, ModalFooter, ModalHeader, Overlay, Panel, useModals } from '../../common'
 import { duration, fromPicker, local, say, type CutoverApi } from '../../services/cutover'
-import { Box, errorOf, Fields, Grid2, Head, Lab, Line, Scroll, Table, Tag } from './parts'
+import { errorOf, Fields, Grid2, Lab, Line, Scroll, Table, Tag } from './parts'
 
 /* eslint-disable @typescript-eslint/no-explicit-any */
 export default function Runs({ api, d, fr, onOpen, onPlanChanged }: { api: CutoverApi; d: any; fr: boolean; onOpen: (id: number) => void; onPlanChanged: () => void }) {
@@ -38,7 +38,7 @@ export default function Runs({ api, d, fr, onOpen, onPlanChanged }: { api: Cutov
       {st.note && <Banner $tone="ok">{st.note}</Banner>}
       {!st.runs && !st.error && <Centered />}
       {st.runs && (
-        <Box data-co-runs={st.runs.length}><Head><span className="t">{t('cutover.tabs.runs')}</span><span className="n" /></Head>
+        <Panel data-co-runs={st.runs.length} title={t('cutover.tabs.runs')} wide flush>
           {st.runs.length === 0 ? <div style={{ padding: 14 }}><Line>{t('cutover.run.none')}</Line></div> : (
             <Table><thead><tr><th>{t('cutover.run.col.name')}</th><th>{t('cutover.run.col.kind')}</th><th>{t('cutover.run.col.target')}</th><th>{t('cutover.run.col.t0')}</th>
               <th className="num">{t('cutover.run.col.done')}</th><th className="num">{t('cutover.run.col.took')}</th><th>{t('cutover.run.col.behind')}</th><th>{t('cutover.run.col.state')}</th></tr></thead>
@@ -49,9 +49,9 @@ export default function Runs({ api, d, fr, onOpen, onPlanChanged }: { api: Cutov
                   <td className={x.behind > 0 ? 'late' : 'muted'}>{behind(x.behind)}</td>
                   <td><Tag $tone={x.state === 'running' ? 'blue' : x.state === 'done' ? 'green' : 'muted'}>{t(`cutover.run.states.${x.state}`)}</Tag></td>
                 </tr>))}</tbody></Table>)}
-        </Box>)}
+        </Panel>)}
       {cmp && cmp.runs.length > 0 && (
-        <Box data-co-compare><Head><span className="t">{t('cutover.run.cmp')}</span><span className="n" /></Head>
+        <Panel data-co-compare title={t('cutover.run.cmp')} wide flush>
           <div style={{ overflow: 'auto' }}><Table><thead><tr><th>{t('cutover.t.phase')}</th><th className="num">{t('cutover.run.planned')}</th>{cmp.runs.map((x: any) => <th key={x.id} className="num">{x.name}</th>)}</tr></thead>
             <tbody>
               {cmp.phases.map((ph: any) => (
@@ -59,18 +59,20 @@ export default function Runs({ api, d, fr, onOpen, onPlanChanged }: { api: Cutov
                   {cmp.runs.map((x: any) => { const v = x.phases[String(ph.phase)]; return <td key={x.id} className={`num${v != null && v > ph.planned * 1.1 ? ' late' : ''}`}>{v != null ? duration(v, fr) : '—'}</td> })}</tr>))}
               <tr><td><b>{t('cutover.run.total')}</b></td><td className="num"><b>{duration(cmp.planned, fr)}</b></td>{cmp.runs.map((x: any) => <td key={x.id} className={`num${x.total > cmp.planned ? ' late' : ''}`}><b>{duration(x.total, fr)}</b></td>)}</tr>
             </tbody></Table></div>
-        </Box>)}
+        </Panel>)}
       {cmp && cmp.runs.length > 0 && (
         <Grid2>{cmp.runs.slice().reverse().map((x: any) => (
-          <Box key={x.id} data-co-run-lessons={x.id}><Head><span className="t">{x.name}</span><span className="n">{x.target ?? ''}</span>
-            {x.done > 0 && <Button $size="sm" $variant="ghost" onClick={() => take(x)} data-co-take={x.id}>{t('cutover.run.take')}</Button>}</Head>
+          <Panel key={x.id} data-co-run-lessons={String(x.id)} title={x.name} wide flush
+            badge={<>{x.target ?? ''}{x.done > 0 && <Button $size="sm" $variant="ghost" onClick={() => take(x)} data-co-take={x.id}>{t('cutover.run.take')}</Button>}</>}>
+            <div>
             <div style={{ padding: '8px 14px' }}><Lab>{t('cutover.run.over')}</Lab></div>
             {x.over.length === 0 ? <div style={{ padding: '0 14px 10px' }}><Line>{t('cutover.ov.nothing')}</Line></div> : (
               <Table><tbody>{x.over.map((o: any) => <tr key={o.code}><td className="mono">{o.code}</td><td>{s.title(o)}</td><td className="num muted">{duration(o.planned, fr)}</td><td className="num late">{duration(o.actual, fr)}</td></tr>)}</tbody></Table>)}
             <div style={{ padding: '8px 14px' }}><Lab>{t('cutover.run.lessons')}</Lab></div>
             {x.lessons.length === 0 ? <div style={{ padding: '0 14px 10px' }}><Line>{t('cutover.ov.nothing')}</Line></div> : (
               <Table><tbody>{x.lessons.map((l: any, i: number) => <tr key={i}><td className="mono">{l.code}</td><td>{l.comments}</td></tr>)}</tbody></Table>)}
-          </Box>))}</Grid2>)}
+            </div>
+          </Panel>))}</Grid2>)}
       {start && (
         <Overlay>
           <Modal style={{ width: 'min(640px, 95vw)' }} data-co-run-start>

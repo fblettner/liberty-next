@@ -18,7 +18,7 @@ import {
 import { api, ApiError } from '../../api/client'
 import { failureOf, type SaveFailure } from '../../services/saveProblems'
 import {
-  Banner, Button, HeaderActions, Checkbox, Input, PasswordInput, SaveProblems, SearchSelect, SpinnerRing, Tag, Textarea, FieldGrid, GridField,
+  Banner, Button, HeaderActions, Checkbox, Hint, Input, PasswordInput, SaveProblems, SearchSelect, SpinnerRing, Tag, Textarea, FieldGrid, GridField,
 } from '../../common'
 import { colors, fontSize, fonts, radius } from '../../theme'
 import { AiStartersEditor, ModelsPicker } from './AiStartersEditor'
@@ -172,7 +172,6 @@ interface BrandingResponse {
 }
 
 const Shell = styled.div`display: flex; flex-direction: column; gap: 12px; flex: 1; min-height: 0;`
-const Hint = styled.div`font-size: ${fontSize.sm}; color: ${colors.text.muted}; font-family: ${fonts.sans};`
 const Chips = styled.div`display: flex; flex-wrap: wrap; gap: 6px; align-items: center; min-height: 32px;`
 const RowFlex = styled.div`display: flex; gap: 10px; align-items: center; flex-wrap: wrap;`
 // The fields of a section sit on one grid: the same columns in every row, and — in each row — three lines shared

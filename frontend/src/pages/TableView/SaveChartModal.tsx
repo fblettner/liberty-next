@@ -23,11 +23,11 @@ import { Button } from '../../common/Button'
 import { Field, Input, Textarea } from '../../common/Input'
 import { Modal, ModalBody, ModalFooter, ModalHeader, Overlay } from '../../common/Modal'
 import { SpinnerRing } from '../../common/Spinner'
+import { Hint } from '../../common/Text'
 import type { ChartConfig, ChartSpec, SavedChartSpec } from '../../types/charts'
 import { toSavedSpec } from '../../types/charts'
 import { colors, fontSize } from '../../theme'
 
-const Hint = styled.div`color: ${colors.text.muted}; font-size: ${fontSize.sm};`
 const FieldError = styled.div`color: ${colors.red.main}; font-size: ${fontSize.micro}; margin-top: 4px;`
 
 // Nested shape: scope (connector) → id → chart body (id + connector are path-derived, not in body).

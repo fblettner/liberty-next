@@ -14,7 +14,7 @@ import { useCallback, useMemo, useRef, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import styled from '@emotion/styled'
 import { Upload } from 'lucide-react'
-import { Overlay, Modal, ModalHeader, ModalBody, ModalFooter, Button, Banner } from '../../common'
+import { Overlay, Modal, ModalHeader, ModalBody, ModalFooter, Button, Banner, Chip, Chips } from '../../common'
 import { api, ApiError } from '../../api/client'
 import { colors, fontSize, fonts } from '../../theme'
 
@@ -26,14 +26,6 @@ export interface ImportResponse { committed: boolean; mode: string; valid: numbe
 const CHUNK = 50   // rows per server round-trip — keeps each request small + drives the progress bar
 
 const Label = styled.div`font-family: ${fonts.sans}; font-size: ${fontSize.sm}; color: ${colors.text.secondary}; margin-bottom: 6px;`
-const ModeRow = styled.div`display: flex; gap: 6px; align-items: center; margin-bottom: 14px; flex-wrap: wrap;`
-const ModeBtn = styled.button<{ $active: boolean }>`
-  padding: 4px 12px; border-radius: 999px; cursor: pointer; font-family: ${fonts.sans}; font-size: ${fontSize.sm};
-  border: 1px solid ${(p) => (p.$active ? colors.blue.main : colors.border)};
-  background: ${(p) => (p.$active ? colors.blue.bg : 'transparent')};
-  color: ${(p) => (p.$active ? colors.blue.main : colors.text.secondary)};
-  &:hover { border-color: ${colors.blue.main}; }
-`
 const Drop = styled.div<{ $over: boolean }>`
   display: flex; flex-direction: column; align-items: center; gap: 8px; justify-content: center;
   padding: 26px 16px; border-radius: 12px; cursor: pointer; text-align: center;
@@ -215,13 +207,13 @@ export function ImportDialog({
           {modeOpts.length > 1 && (
             <>
               <Label>{t('import.mode')}</Label>
-              <ModeRow>
+              <Chips style={{ marginBottom: 14 }}>
                 {modeOpts.map((m) => (
-                  <ModeBtn key={m.value} $active={mode === m.value} onClick={() => pickMode(m.value)} disabled={busy}>
+                  <Chip key={m.value} on={mode === m.value} onClick={() => pickMode(m.value)} disabled={busy}>
                     {m.label}
-                  </ModeBtn>
+                  </Chip>
                 ))}
-              </ModeRow>
+              </Chips>
             </>
           )}
 

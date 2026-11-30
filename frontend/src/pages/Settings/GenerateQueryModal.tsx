@@ -14,13 +14,12 @@ import { useEffect, useMemo, useState } from 'react'
 import { createPortal } from 'react-dom'
 import styled from '@emotion/styled'
 import { useTranslation } from 'react-i18next'
-import { Button, Field, Input, Modal, ModalBody, ModalFooter, ModalHeader, Overlay, SearchSelect, type SearchSelectOption } from '../../common'
+import { Button, Field, Hint, Input, Modal, ModalBody, ModalFooter, ModalHeader, Overlay, SearchSelect, type SearchSelectOption } from '../../common'
 import { SqlConnectorContext } from '../../common/SchemaForm'
 import { SqlEditor } from '../../common/SqlEditor'
 import { TablePicker, type PickedTable } from '../../common/SqlWizardModal'
 import { colors, fontSize, fonts } from '../../theme'
 
-const Hint = styled.p`font-size: ${fontSize.sm}; color: ${colors.text.muted}; line-height: 1.45; margin: 0;`
 const ErrorLine = styled.div`color: var(--text-error, #c0392b); font-size: ${fontSize.sm};`
 const MapRow = styled.div`display: flex; gap: 8px; align-items: center; & + & { margin-top: 6px; }`
 const MapLabel = styled.span`flex: 0 0 150px; font-size: ${fontSize.sm}; color: ${colors.text.secondary}; font-family: ${fonts.mono};`

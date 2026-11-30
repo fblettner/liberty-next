@@ -24,10 +24,10 @@ import { Modal, ModalBody, ModalFooter, ModalHeader, Overlay } from '../../commo
 import { SearchSelect, type SearchSelectOption } from '../../common/SearchSelect'
 import { SqlEditor } from '../../common/SqlEditor'
 import { SqlConnectorContext } from '../../common/SchemaForm'
+import { Hint } from '../../common/Text'
 import { getPoolSchema, findTable, type PoolSchema } from '../../services/poolSchema'
 import { colors, fontSize, fonts } from '../../theme'
 
-const Hint = styled.p`font-size: ${fontSize.sm}; color: ${colors.text.muted}; line-height: 1.45; margin: 0;`
 const ErrorLine = styled.div`color: var(--text-error, #c0392b); font-size: ${fontSize.sm};`
 const PreviewWrap = styled.div`min-height: 180px; display: flex; flex-direction: column;`
 

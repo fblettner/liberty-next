@@ -19,17 +19,22 @@ const Pill = styled.button<{ $on?: boolean; $tone?: ChipTone }>`
   & svg { color: ${({ $on }) => ($on ? colors.blue.main : colors.text.muted)}; }
   & .count { font-weight: 600; font-variant-numeric: tabular-nums;
     color: ${({ $tone }) => ($tone && $tone !== 'neutral' ? colors[$tone].main : colors.blue.main)}; }
+  & .x { font-size: 14px; line-height: 1; color: ${colors.text.muted}; margin-left: 2px; }
+  &:hover .x { color: ${colors.red.main}; }
   &:hover { color: ${colors.text.primary}; }
   &:disabled { opacity: 0.4; cursor: not-allowed; }
 `
 
 /** One chip: *on* when picked; *count* drawn after its text, in the chip's *tone* (red for failures…). */
-export function Chip({ on, count, tone, icon, children, ...rest }: {
-  on?: boolean; count?: ReactNode; tone?: ChipTone; icon?: ReactNode; children?: ReactNode
+/** *onRemove*: the chip is a value that may be taken out — by its ×, the chip's own click staying what *onClick* says. */
+export function Chip({ on, count, tone, icon, onRemove, removeTitle, children, ...rest }: {
+  on?: boolean; count?: ReactNode; tone?: ChipTone; icon?: ReactNode; onRemove?: () => void; removeTitle?: string; children?: ReactNode
 } & Omit<ButtonHTMLAttributes<HTMLButtonElement>, 'children'>) {
   return (
-    <Pill type="button" $on={on} $tone={tone} aria-pressed={on} {...rest}>
+    <Pill type="button" $on={on} $tone={tone} aria-pressed={onRemove ? undefined : on} {...rest}>
       {icon}{children}{count != null && <span className="count">{count}</span>}
+      {onRemove && <span className="x" aria-hidden title={removeTitle} data-chip-remove=""
+        onClick={(e) => { e.stopPropagation(); onRemove() }}>×</span>}
     </Pill>
   )
 }

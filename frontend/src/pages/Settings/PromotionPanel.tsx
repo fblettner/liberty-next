@@ -5,7 +5,7 @@ import { useEffect, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import styled from '@emotion/styled'
 import { ChevronDown, ChevronRight, Plug, Plus, Save, Trash2 } from 'lucide-react'
-import { Banner, Button, Card, Checkbox, Input, PasswordInput, SpinnerRing, Tag } from '../../common'
+import { Banner, Button, Card, Checkbox, Hint, Input, PasswordInput, SpinnerRing, Tag } from '../../common'
 import { colors, fontSize, fonts } from '../../theme'
 import { ApiError } from '../../api/client'
 import { getHistory, getHistoryEntry, getTargets, isPlan, saveTargets, testTarget } from '../../services/promotion'
@@ -15,7 +15,6 @@ import { BundleReportView } from './ApplyBundleModal'
 
 const Section = styled(Card)`display: flex; flex-direction: column; gap: 10px;`
 const Title = styled.div`font-weight: 600; color: ${colors.text.primary}; font-size: ${fontSize.md};`
-const Hint = styled.div`color: ${colors.text.muted}; font-size: ${fontSize.sm};`
 const TargetGrid = styled.div`
   display: grid; grid-template-columns: 140px 1fr 2fr 1fr 1fr auto; gap: 8px; align-items: center;
   & .h { color: ${colors.text.muted}; font-size: ${fontSize.micro}; font-weight: 600; text-transform: uppercase; letter-spacing: 0.04em; }

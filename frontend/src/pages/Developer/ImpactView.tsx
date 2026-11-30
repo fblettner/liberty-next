@@ -8,11 +8,11 @@ import { useTranslation } from 'react-i18next'
 import { useNavigate } from 'react-router-dom'
 import styled from '@emotion/styled'
 import {
-  ArrowLeft, BarChart3, Bell, BookA, ChevronDown, ChevronRight, ChevronsDownUp, ChevronsUpDown, Compass, Database, ExternalLink, Globe, Hash,
+  ArrowLeft, BarChart3, Bell, BookA, ChevronsDownUp, ChevronsUpDown, Compass, Database, ExternalLink, Globe, Hash,
   LayoutDashboard, LayoutGrid, List, ListOrdered, Menu, Plug, Search, Sparkles, Terminal, Workflow, Zap,
   type LucideIcon,
 } from 'lucide-react'
-import { Banner, Button, Card, Centered, Checkbox, Tag, type Tone } from '../../common'
+import { Banner, Button, Card, Centered, Checkbox, NavList, NavSplit, Stat, Stats, Tag, type Tone } from '../../common'
 import { colors, fontSize, fonts, radius } from '../../theme'
 import { ApiError } from '../../api/client'
 import {
@@ -20,7 +20,7 @@ import {
 } from '../../services/devref'
 import type { ImpactCatalogue, ImpactDetail, ImpactNode } from '../../types/devref'
 import { deepLinkToUrl } from '../Settings/FindUsagesModal'
-import { Body, Main, Side, SideCat, SideItem, SideList, SideSearch } from './styled'
+import { Gaps, Main, NavSearch, NavTools } from './styled'
 
 const KIND_ICON: Record<string, LucideIcon> = {
   pool: Database, connector: Plug, query: Terminal, api_endpoint: Globe, dictionary_entry: BookA, lookup: List,
@@ -41,13 +41,6 @@ const Head = styled(Card)`display: flex; align-items: center; gap: 10px; flex-wr
   & .grow { flex: 1; }`
 const Reach = styled(Card)`display: flex; flex-direction: column; gap: 10px;`
 const Title = styled.div`font-size: ${fontSize.sm}; font-weight: 600; color: ${colors.text.secondary};`
-const Tiles = styled.div`display: flex; gap: 8px; flex-wrap: wrap;`
-const Tile = styled.div`
-  display: flex; align-items: center; gap: 8px; padding: 8px 12px; border: 1px solid ${colors.border}; border-radius: ${radius.md};
-  background: ${colors.bg.input};
-  & .n { font-size: ${fontSize.lg}; font-weight: 600; color: ${colors.text.primary}; }
-  & .k { font-size: ${fontSize.sm}; color: ${colors.text.secondary}; }
-`
 const Cols = styled.div`display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 12px; min-height: 0; flex: 1;
   @media (max-width: 1100px) { grid-template-columns: minmax(0, 1fr); }`
 const Pane = styled(Card)`display: flex; flex-direction: column; gap: 8px; min-height: 0; overflow: hidden;`
@@ -70,10 +63,7 @@ const NodeBtn = styled.button<{ $missing?: boolean }>`
 `
 const Group = styled.div`display: flex; flex-direction: column; gap: 4px; padding: 6px 0; border-top: 1px solid ${colors.border};
   & .chips { display: flex; gap: 4px; flex-wrap: wrap; }`
-const FoldBtn = styled.button`display: flex; align-items: center; gap: 4px; width: 100%; border: none; background: none; padding: 0; cursor: pointer; color: inherit; font: inherit; text-transform: inherit; letter-spacing: inherit;`
 const Desc = styled.div`width: 100%; color: ${colors.text.secondary}; font-size: ${fontSize.sm}; line-height: 1.5;`
-const Sub = styled.span`width: 100%; font-size: ${fontSize.micro}; color: ${colors.text.muted}; overflow: hidden; text-overflow: ellipsis; white-space: nowrap;`
-const Filters = styled.div`padding: 8px 12px; border-bottom: 1px solid ${colors.border}; font-size: ${fontSize.sm};`
 
 export default function ImpactView() {
   const { t } = useTranslation()
@@ -105,6 +95,7 @@ export default function ImpactView() {
   const kindN = (k: string, count: number) => t(`developer.impactKindN.${k}`, { count, defaultValue: k })
   const focus = (n: Ref) => setHistory((h) => (h.length && entityId(h[h.length - 1]) === entityId(n) ? h : [...h, { kind: n.kind, name: n.name, scope: n.scope }]))
   const pick = (n: Ref) => setHistory([{ kind: n.kind, name: n.name, scope: n.scope }])
+  const pickId = (id: string) => { const e = cat?.entities.find((x) => entityId(x) === id); if (e) pick(e) }
   const editorUrl = (n: ImpactNode) => deepLinkToUrl(n.link)
 
   const node = (n: ImpactNode, extra?: ReactNode) => {
@@ -138,46 +129,35 @@ export default function ImpactView() {
   const tree = detail ? referrerTree(detail.used_by) : []
   const closureGroups = detail ? Object.keys(detail.closure_by_kind).map((k) => ({ kind: k, nodes: detail.closure.filter((c) => c.kind === k) })) : []
   return (
-    <Body style={{ gridTemplateColumns: '340px minmax(0, 1fr)' }}>
-      <Side>
-        <SideSearch>
-          <Search size={13} />
-          <input value={q} onChange={(e) => setQ(e.target.value)} placeholder={t('developer.impactSearch')} />
-        </SideSearch>
-        <Filters style={{ display: 'flex', alignItems: 'center', gap: 6 }}>
-          <Checkbox checked={unusedOnly} onChange={setUnusedOnly}
-            label={t('developer.impactUnusedOnly', { n: cat.entities.filter((e) => e.unused).length })} />
-          <span style={{ flex: 1 }} />
-          <Button type="button" $variant="ghost" $size="sm" title={t('developer.impactExpandAll')}
-            onClick={() => setOpen(Object.fromEntries(groups.map((g) => [g.kind, true])))}><ChevronsUpDown size={14} /></Button>
-          <Button type="button" $variant="ghost" $size="sm" title={t('developer.impactCollapseAll')}
-            onClick={() => setOpen({})}><ChevronsDownUp size={14} /></Button>
-        </Filters>
-        <SideList>
-          {groups.map((g) => {
-            const folded = !searching && !open[g.kind]
-            return (
-              <div key={g.kind}>
-                <SideCat>
-                  <FoldBtn type="button" onClick={() => setOpen((o) => ({ ...o, [g.kind]: folded }))}>
-                    {folded ? <ChevronRight size={12} /> : <ChevronDown size={12} />}
-                    {kindLabel(g.kind)} · {g.entities.length}
-                  </FoldBtn>
-                </SideCat>
-                {!folded && g.entities.map((e) => (
-                  <SideItem key={entityId(e)} type="button" $on={current !== null && entityId(current) === entityId(e)} onClick={() => pick(e)}
-                    title={[entityLabel(e), e.label, e.description].filter(Boolean).join('\n')} style={{ flexWrap: 'wrap', rowGap: 2 }}>
-                    <span className="name" style={{ overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap', minWidth: 0 }}>{e.name}</span>
-                    {e.unused ? <span className="gaps">{t('developer.impactUnused')}</span>
-                      : <span className="n" title={t('developer.impactUsedByN', { n: e.used_by })}>↑{e.used_by}</span>}
-                    {(e.scope || e.label || e.description) && <Sub>{[e.scope, e.label ?? e.description].filter(Boolean).join(' · ')}</Sub>}
-                  </SideItem>
-                ))}
-              </div>
-            )
-          })}
-        </SideList>
-      </Side>
+    <NavSplit>
+      <NavList width="340px" value={current ? entityId(current) : null} onPick={pickId}
+        header={(
+          <>
+            <NavSearch><Search size={13} /><input value={q} onChange={(e) => setQ(e.target.value)} placeholder={t('developer.impactSearch')} /></NavSearch>
+            <NavTools>
+              <Checkbox checked={unusedOnly} onChange={setUnusedOnly}
+                label={t('developer.impactUnusedOnly', { n: cat.entities.filter((e) => e.unused).length })} />
+              <Button type="button" $variant="ghost" $size="sm" title={t('developer.impactExpandAll')}
+                onClick={() => setOpen(Object.fromEntries(groups.map((g) => [g.kind, true])))}><ChevronsUpDown size={14} /></Button>
+              <Button type="button" $variant="ghost" $size="sm" title={t('developer.impactCollapseAll')}
+                onClick={() => setOpen({})}><ChevronsDownUp size={14} /></Button>
+            </NavTools>
+          </>
+        )}
+        groups={groups.map((g) => {
+          const folded = !searching && !open[g.kind]
+          return {
+            id: g.kind, title: kindLabel(g.kind), count: g.entities.length,
+            fold: { open: !folded, onToggle: () => setOpen((o) => ({ ...o, [g.kind]: folded })) },
+            items: g.entities.map((e) => ({
+              id: entityId(e), title: e.name, mono: true,
+              hint: [entityLabel(e), e.label, e.description].filter(Boolean).join('\n'),
+              sub: (e.scope || e.label || e.description) ? [e.scope, e.label ?? e.description].filter(Boolean).join(' · ') : undefined,
+              aside: e.unused ? <Gaps>{t('developer.impactUnused')}</Gaps>
+                : <span title={t('developer.impactUsedByN', { n: e.used_by })}>↑{e.used_by}</span>,
+            })),
+          }
+        })} />
       <Main>
         {!current && (
           <Card>
@@ -218,12 +198,12 @@ export default function ImpactView() {
               {Object.keys(detail.reach_by_kind).length === 0
                 ? <Muted>{detail.entity.kind === 'dictionary_entry' ? t('developer.impactNoneDictionary') : t('developer.impactNone')}</Muted>
                 : (
-                  <Tiles>
+                  <Stats min="130px">
                     {Object.entries(detail.reach_by_kind).map(([k, n]) => {
                       const Icon = KIND_ICON[k] ?? Database
-                      return <Tile key={k}><Icon size={16} color={colors.text.muted} /><span className="n">{n}</span><span className="k">{kindN(k, n)}</span></Tile>
+                      return <Stat key={k} tone="neutral" value={n} label={<><Icon size={11} style={{ verticalAlign: -1 }} /> {kindN(k, n)}</>} />
                     })}
-                  </Tiles>
+                  </Stats>
                 )}
               {detail.truncated && <Muted>{t('developer.impactTruncated')}</Muted>}
             </Reach>
@@ -255,6 +235,6 @@ export default function ImpactView() {
           </>
         )}
       </Main>
-    </Body>
+    </NavSplit>
   )
 }

@@ -13,7 +13,7 @@ import * as XLSX from 'xlsx'
 import { useTranslation } from 'react-i18next'
 import { api, ApiError } from '../../api/client'
 import { failureOf, targetOf, type SaveFailure, type SaveProblem } from '../../services/saveProblems'
-import { Button, Banner, Centered, Card, HeaderActions, ObjectTitle, Row, SaveProblems, Stack, SpinnerRing, SchemaNavigator, FrameworkEnumsContext, useModals, Overlay, Modal, ModalHeader, ModalBody, ModalFooter, Field, SearchSelect, Tag, type FrameworkEnums, type JsonSchema, type SearchSelectOption } from '../../common'
+import { Button, Banner, Centered, Card, HeaderActions, NavList, NavSplit, ObjectTitle, Row, SaveProblems, Stack, SpinnerRing, SchemaNavigator, FrameworkEnumsContext, useModals, Overlay, Modal, ModalHeader, ModalBody, ModalFooter, Field, SearchSelect, Tag, type FrameworkEnums, type JsonSchema, type SearchSelectOption } from '../../common'
 import type { ConfigSchemas, ConnectorsDoc, DictionaryDoc, DictionaryKind, DictionarySection } from '../../types/config'
 import { renameKey } from '../../services/keyRename'
 import { validateId, suggestCloneId } from '../../services/idValidator'
@@ -35,7 +35,7 @@ type DictionaryData = DictionaryDoc['dictionary']
 
 const SCOPE_SHARED = '' as const
 
-// Layout: outer Shell flex-fills, top toolbar is fixed, the Split fills remaining height,
+// Layout: outer Shell flex-fills, top toolbar is fixed, the NavSplit fills remaining height,
 // only the inner panels scroll. Same pattern as PoolsBuilder.
 const SubTabs = styled.div`display: flex; align-items: center; gap: 4px; border-bottom: 1px solid ${colors.border}; padding-bottom: 6px;`
 const SubTab = styled.button<{ $active?: boolean }>`
@@ -46,38 +46,25 @@ const SubTab = styled.button<{ $active?: boolean }>`
   &:hover { color: ${colors.text.primary}; background: ${({ $active }) => ($active ? colors.blue.bg : 'var(--hover-subtle)')}; }
 `
 const Count = styled.span`margin-left: 6px; font-size: ${fontSize.micro}; font-family: ${fonts.mono}; opacity: 0.7;`
-const Split = styled.div`display: flex; gap: 14px; flex: 1; min-height: 0; align-items: stretch;`
-// The left nav has its own scroll container so a long list (think 347 dictionary entries) doesn't
-// drag the whole page along when you wheel through it. The search row and the "+ Add" button stay
-// pinned outside the scroller, the items live in NavList. The flex chain (Shell → Split → NavCol →
-// NavList) caps the list height to the page; no max-height hack needed.
-const NavCol = styled(Card)`flex: 0 0 min(340px, 32%); padding: 10px; display: flex; flex-direction: column; gap: 4px; min-width: 0; min-height: 0;`
-const NavList = styled.div`flex: 1 1 auto; min-height: 0; overflow-y: auto; display: flex; flex-direction: column; gap: 4px; padding-right: 4px;`
+// The record list (the shared NavList: its search pinned at the top, the lines scrolling on their own) beside the
+// picked record's form, which scrolls inside its card — only the inner panels scroll.
 const NavSearch = styled.div`
-  display: flex; align-items: center; gap: 6px; height: 32px; padding: 0 10px; margin-bottom: 2px;
+  display: flex; align-items: center; gap: 6px; height: 32px; padding: 0 10px;
   border: 1px solid ${colors.border}; border-radius: ${radius.md}; background: ${colors.bg.input}; color: ${colors.text.muted};
   flex-shrink: 0;
   & input { flex: 1; min-width: 0; border: none; background: transparent; outline: none; color: ${colors.text.primary}; font-size: ${fontSize.sm}; font-family: ${fonts.sans}; &::placeholder { color: ${colors.text.muted}; } }
 `
-const NavItem = styled.button<{ $active?: boolean }>`
-  display: flex; align-items: center; gap: 8px; padding: 6px 10px; flex-shrink: 0;
-  border-radius: ${radius.md}; text-align: left; cursor: pointer;
-  border: 1px solid ${({ $active }) => ($active ? colors.blue.main : colors.border)};
-  background: ${({ $active }) => ($active ? colors.blue.bg : colors.bg.input)};
-  & .text { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 1px; }
-  & .name { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: ${fontSize.sm}; font-family: ${fonts.mono}; color: ${colors.text.primary}; }
-  & .sub  { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: ${fontSize.micro}; color: ${colors.text.muted}; font-family: ${fonts.sans}; }
-  /* the marks: one box for all (same height, same line), a short one never squeezed — only the last, the long
-     one (a rule and its target), gives way and ends with an ellipsis */
-  & .marks { display: flex; gap: 4px; flex-shrink: 0; align-items: center; max-width: 52%; min-width: 0; }
-  & .marks > * {
+/* a line's marks: one box for all (same height, same line), a short one never squeezed — only the last, the long
+   one (a rule and its target), gives way and ends with an ellipsis */
+const Marks = styled.span`
+  display: flex; gap: 4px; flex-shrink: 1; align-items: center; max-width: 170px; min-width: 0;
+  & > * {
     display: block; flex: 0 0 auto; box-sizing: border-box; height: 20px; line-height: 18px; padding: 0 7px;
     font-size: ${fontSize.micro}; white-space: nowrap;
   }
-  & .marks > *:last-child { flex: 0 1 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; }
-  &:hover { border-color: ${({ $active }) => ($active ? colors.blue.main : colors.blue.border)}; }
+  & > *:last-child { flex: 0 1 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; }
 `
-const FormCol = styled(Card)`flex: 1; min-width: 0; min-height: 0; overflow-y: auto;`
+const FormCol = styled(Card)`flex: 1; min-width: 0; min-height: 0; overflow-y: auto; align-self: stretch;`
 const Empty = styled.div`color: ${colors.text.muted}; font-size: ${fontSize.sm}; padding: 24px 4px;`
 
 const KIND_TO_DEF: Record<DictionaryKind, string> = {
@@ -712,51 +699,35 @@ export default function DictionaryBuilder() {
           <Plus size={13} /> {t(`settings.dictionary.${kind}.add`)}
         </Button>
       </SubTabs>
-      <Split>
-        <NavCol>
-          {/* Always render so the sub-tab switch doesn't shift the NavList up/down — every
-              dictionary kind (entries / enums / lookups / sequences / framework_enums) shows
-              the same filter row. Empty-list state still gets it; the placeholder reads "0". */}
-          <NavSearch>
-            <Search size={13} />
-            <input value={q} onChange={(e) => setQ(e.target.value)} placeholder={`filter ${keys.length}…`} />
-          </NavSearch>
-          <NavList>
-            {shown.map((k) => {
-              // Help the user find the right record at a glance — show its label/description below
-              // the key (entries/enums → `label`; lookups → `description`). Falls back to nothing when
-              // the record has no human-readable side-name yet (in that case only the key shows).
+      <NavSplit>
+        {/* The search is always there so the sub-tab switch doesn't shift the list up / down — every dictionary kind
+            (entries / enums / lookups / sequences / framework_enums) shows the same filter row; empty, it reads "0". */}
+        <NavList width="min(340px, 32%)" value={sel} onPick={(k) => { setSel(k); setStatus(null) }}
+          header={<NavSearch><Search size={13} /><input value={q} onChange={(e) => setQ(e.target.value)} placeholder={`filter ${keys.length}…`} /></NavSearch>}
+          empty={keys.length ? t('common.noMatches') : t(`settings.dictionary.${kind}.empty`)}
+          groups={[{
+            id: kind,
+            items: shown.map((k) => {
+              // Help the user find the right record at a glance — show its label/description below the key
+              // (entries/enums → `label`; lookups → `description`); none yet, only the key shows.
               const rec = section[k] as Record<string, unknown> | undefined
               const line = recordLine(kind, rec, k)
-              // Customer-override badge — see Screen.override for rationale.
-              // framework_enums don't have the field (different model); rest do.
+              // Customer-override badge — see Screen.override for rationale. framework_enums don't have the field.
               const isOverride = rec?.override === true
-              return (
-                <NavItem key={k} $active={k === sel} data-record={k} onClick={() => { setSel(k); setStatus(null) }}>
-                  <span className="text">
-                    <span className="name">{k}</span>
-                    {line.sub && <span className="sub">{line.sub}</span>}
-                  </span>
-                  <span className="marks">
+              const marks = isOverride || line.marks.length > 0
+              return {
+                id: k, title: k, mono: true, sub: line.sub || undefined, data: { 'data-record': k },
+                aside: marks ? (
+                  <Marks>
                     {isOverride && <Tag $tone="orange">{t('settings.override.badge')}</Tag>}
                     {line.marks.map((mk) => (
-                      <Tag key={`${mk.tone}:${mk.text}`} $tone={mk.tone} title={mk.title ?? mk.text}
-                        style={mk.mono ? undefined : { fontFamily: fonts.sans }}>{mk.text}</Tag>
+                      <Tag key={`${mk.tone}:${mk.text}`} $tone={mk.tone} title={mk.title ?? mk.text} $sans={!mk.mono}>{mk.text}</Tag>
                     ))}
-                  </span>
-                </NavItem>
-              )
-            })}
-            {shown.length === 0 && (
-              <div style={{ color: colors.text.muted, fontSize: fontSize.sm, padding: '4px 4px' }}>
-                {keys.length ? t('common.noMatches') : t(`settings.dictionary.${kind}.empty`)}
-              </div>
-            )}
-          </NavList>
-          {/* "Add <kind>" lives in the scope bar above — keeps every per-scope action in one
-              place at the top of the page. The list footer here would otherwise compete with it
-              for the operator's eye, and gets buried under a long list. */}
-        </NavCol>
+                  </Marks>
+                ) : undefined,
+              }
+            }),
+          }]} />
         <FormCol>
           {sel && section[sel] && recordSchema ? (
             <Stack gap={12}>
@@ -866,7 +837,7 @@ export default function DictionaryBuilder() {
             <Empty>{keys.length ? t(`settings.dictionary.${kind}.pickOne`) : t(`settings.dictionary.${kind}.empty`)}</Empty>
           )}
         </FormCol>
-      </Split>
+      </NavSplit>
       {scanOpen && <DictionaryScan onClose={() => setScanOpen(false)} onSaved={load} />}
       {addScopeOpen && (
         <AddScopeModal

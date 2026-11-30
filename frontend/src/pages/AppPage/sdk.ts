@@ -31,7 +31,7 @@ import { PagePivot } from './PagePivot'
 import { PageMarkdown } from './PageMarkdown'
 import { usePagePeriod, type PagePeriodState } from './usePagePeriod'
 import { setTabTitle } from '../../tabs/tabTitles'
-import { TabIdContext } from '../../tabs/dirtyGuard'
+import { TabIdContext, useDirtyGuard } from '../../tabs/dirtyGuard'
 import { appPageOf, callableRef } from '../../tabs/pageTabs'
 import { useBranding } from '../../branding/BrandingContext'
 import { can } from '../../services/permissions'
@@ -144,6 +144,9 @@ export interface PageSdk {
   /** hook: close this page when it was opened over another one (an in-place drill: `useOpen` with `inline`) and show
    *  that one again, as it was left — null when the page is its tab's own. Since version 12. */
   useBack: () => (() => void) | null
+  /** hook: the page has unsaved changes (`useDirtyGuard(dirty)`): closing its tab, switching the language or reloading
+   *  the browser asks first, and its tab is marked. Since version 12. */
+  useDirtyGuard: (dirty: boolean) => void
   /** hook: who is signed in */
   useUser: () => { username: string; is_superuser: boolean; permissions: string[] } | null
   /** hook: a function that opens a route of the application in its tab ('/screen/<app>/<id>', '/explorer'…). An
@@ -235,6 +238,7 @@ export function buildSdk(app: string, page: string): PageSdk {
       }, [setLabel, title])
     },
     useBack: () => useContext(PageFrameContext)?.back ?? null,
+    useDirtyGuard,
     useUser: () => {
       const { user } = useAuth()
       return user ? { username: user.username, is_superuser: !!user.is_superuser, permissions: user.permissions ?? [] } : null

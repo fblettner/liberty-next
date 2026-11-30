@@ -10,7 +10,7 @@ import { useNavigate } from 'react-router-dom'
 import styled from '@emotion/styled'
 import { Plus, X, ChevronRight, ChevronLeft, ChevronDown, Check, Wand2, ArrowRight, ArrowLeft, KeyRound, RotateCcw, BookOpen, Search } from 'lucide-react'
 import { api } from '../../api/client'
-import { Banner, Button, Checkbox, Field, Input, SearchSelect, SpinnerRing, type SearchSelectOption } from '../../common'
+import { Banner, Button, Checkbox, Field, Input, SearchSelect, SectionTitle, SpinnerRing, type SearchSelectOption } from '../../common'
 import { Modal, ModalBody, ModalFooter, ModalHeader, Overlay } from '../../common/Modal'
 import {
   TablePicker, generateSql, suggestAlias, JOIN_TYPES,
@@ -60,7 +60,6 @@ const Stop = styled.button<{ $state: 'done' | 'active' | 'todo' }>`
     color: ${(p) => (p.$state === 'active' ? '#fff' : colors.text.muted)}; }
 `
 const Section = styled.div`display: flex; flex-direction: column; gap: 8px; margin-top: 12px; &:first-of-type { margin-top: 0; }`
-const SectionTitle = styled.div`font-size: ${fontSize.micro}; color: ${colors.text.muted}; text-transform: uppercase; letter-spacing: 0.04em;`
 const RowBar = styled.div`display: flex; gap: 8px; align-items: center; flex-wrap: wrap;`
 const SmallX = styled.button`
   display: inline-flex; align-items: center; justify-content: center; width: 26px; height: 26px; border-radius: ${radius.sm};
@@ -740,7 +739,7 @@ export default function ScreenAssistant({ onClose }: { onClose: () => void }) {
                   </Field>
                 ) : (
                   <Section>
-                    <SectionTitle>{t('assistant.source')}</SectionTitle>
+                    <SectionTitle tone="muted">{t('assistant.source')}</SectionTitle>
                     <RowBar>
                       <strong style={{ fontFamily: fonts.mono, fontSize: fontSize.sm, flex: 1 }}>{sourceQuery}</strong>
                       <SmallX type="button" onClick={resetTables} title={t('common.remove')}><X size={13} /></SmallX>
@@ -751,7 +750,7 @@ export default function ScreenAssistant({ onClose }: { onClose: () => void }) {
               <>
               {presets.length > 0 && (
                 <Section>
-                  <SectionTitle>{t('assistant.preset')}</SectionTitle>
+                  <SectionTitle tone="muted">{t('assistant.preset')}</SectionTitle>
                   <Button $size="sm" $variant="ghost" onClick={() => { setCatalogQ(''); setCatalogOpen(true) }} style={{ alignSelf: 'flex-start' }}>
                     <BookOpen size={14} /> {t('assistant.browseCatalog', { n: presets.length })}
                   </Button>
@@ -761,7 +760,7 @@ export default function ScreenAssistant({ onClose }: { onClose: () => void }) {
                 <Field label={t('assistant.baseTable')}><TablePicker connector={connector} onPick={pickBase} /></Field>
               ) : (
                 <Section>
-                  <SectionTitle>{t('assistant.tables')}</SectionTitle>
+                  <SectionTitle tone="muted">{t('assistant.tables')}</SectionTitle>
                   {joins.map((j, i) => (
                     <div key={`${j.alias}_${i}`}>
                       <RowBar>
@@ -883,7 +882,7 @@ export default function ScreenAssistant({ onClose }: { onClose: () => void }) {
             ) : ddLoading ? <SpinnerRing /> : (
               <>
                 <RowBar>
-                  <SectionTitle style={{ flex: 1 }}>
+                  <SectionTitle tone="muted" style={{ flex: 1 }}>
                     {t('assistant.ddProposals')} · {t('settings.dictscan.summary2', summarizeProposals(ddItems ?? []))} · {t('assistant.ddScope', { scope: appKey })}
                   </SectionTitle>
                   <Mini type="button" onClick={() => void runScan()}>{t('assistant.rescan')}</Mini>
@@ -933,7 +932,7 @@ export default function ScreenAssistant({ onClose }: { onClose: () => void }) {
                   <Field label={t('assistant.screenLabel')}><Input value={screenLabel} onChange={(e) => setScreenLabel(e.target.value)} placeholder="Address Book" /></Field>
                 </Grid2>
                 <Section>
-                  <SectionTitle>{t('assistant.summary')}</SectionTitle>
+                  <SectionTitle tone="muted">{t('assistant.summary')}</SectionTitle>
                   <div style={{ fontSize: fontSize.sm, color: colors.text.secondary, lineHeight: 1.7 }}>
                     {sourceQuery
                       ? <div>· {t('assistant.sumQuery')} <Mono>{connector}.{sourceQuery}</Mono> ({t('assistant.readOnlyWord')})</div>
@@ -948,7 +947,7 @@ export default function ScreenAssistant({ onClose }: { onClose: () => void }) {
                 </Section>
                 {!sourceQuery && (
                   <Section>
-                    <SectionTitle>{t('assistant.readPreview')}</SectionTitle>
+                    <SectionTitle tone="muted">{t('assistant.readPreview')}</SectionTitle>
                     <SqlEditor value={readSql} onChange={() => undefined} rows={8} readOnly />
                   </Section>
                 )}

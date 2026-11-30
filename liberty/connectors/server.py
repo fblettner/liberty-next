@@ -100,13 +100,16 @@ def with_servers(config: ApiConnectorConfig, pools: Mapping[str, PoolConfig]) ->
         if t is not None:
             update.update(base_url=t.base_url, auth_username=t.user, auth_password=t.secret, auth_token=t.secret,
                           auth_jwt_key=t.signing_key, auth_jwt_certificate=t.certificate, verify_ssl=t.verify_ssl)
+            if t.signing_key:
+                update["acting_user_key"] = t.signing_key             # the same key names the user in the acting-user header
     targets = dict(config.targets)
     for pool, target in config.targets.items():
         if target.server:
             t = read(target.server, f"its environment {pool!r}")
             if t is not None:
                 targets[pool] = target.model_copy(update={"base_url": t.base_url, "auth_username": t.user, "auth_password": t.secret,
-                                                          "auth_token": t.secret, "verify_ssl": t.verify_ssl})
+                                                          "auth_token": t.secret, "verify_ssl": t.verify_ssl,
+                                                          "auth_jwt_key": t.signing_key, "acting_user_key": t.signing_key})
     if targets != config.targets:
         update["targets"] = targets
     return (config.model_copy(update=update) if update else config), problem

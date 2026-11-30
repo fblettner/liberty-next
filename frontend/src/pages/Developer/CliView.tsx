@@ -5,36 +5,32 @@
 import { useEffect, useMemo, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import styled from '@emotion/styled'
-import { Check, ChevronDown, ChevronRight, ChevronsDownUp, ChevronsUpDown, Copy, Search } from 'lucide-react'
-import { Banner, Button, Card, Centered, Tag } from '../../common'
+import { Check, ChevronsDownUp, ChevronsUpDown, Copy, Search } from 'lucide-react'
+import { Banner, Button, Centered, NavList, NavSplit, Panel, SimpleTable, Tag } from '../../common'
 import { colors, fontSize, fonts, radius } from '../../theme'
 import { ApiError } from '../../api/client'
 import { filterCommands, getCliReference } from '../../services/devref'
 import type { CliArgument, CliReference, CliScript } from '../../types/devref'
 import { Doc } from './Doc'
-import { Body, Head, Main, Side, SideCat, SideItem, SideList, SideSearch } from './styled'
+import { Head, Main, NavSearch, NavTools } from './styled'
 
-const Section = styled(Card)`display: flex; flex-direction: column; gap: 10px; min-width: 0;`
-const Title = styled.div`font-size: ${fontSize.sm}; font-weight: 600; color: ${colors.text.secondary};`
+// a part of the detail: the shared Panel, kept at its height in the scrolling column
+const PART = { flexShrink: 0 } as const
 const Usage = styled.div`
   display: flex; align-items: flex-start; gap: 8px; padding: 8px 10px; border: 1px solid ${colors.border}; border-radius: ${radius.md};
   background: ${colors.bg.input};
   & code { flex: 1; font-family: ${fonts.mono}; font-size: ${fontSize.sm}; color: ${colors.text.primary}; white-space: pre-wrap; overflow-wrap: anywhere; }
 `
-const Table = styled.table`
-  width: 100%; border-collapse: collapse; font-size: ${fontSize.sm};
-  & th { text-align: left; font-weight: 600; color: ${colors.text.muted}; padding: 6px 10px; border-bottom: 1px solid ${colors.border}; white-space: nowrap; }
-  & td { padding: 7px 10px; border-bottom: 1px solid ${colors.border}; vertical-align: top; color: ${colors.text.secondary}; }
-  & tr:last-child td { border-bottom: none; }
-  & .mono { font-family: ${fonts.mono}; color: ${colors.text.primary}; white-space: nowrap; }
+const Table = styled(SimpleTable)`
+  & td { color: ${colors.text.secondary}; }
+  & .mono { color: ${colors.text.primary}; white-space: nowrap; }
   & .flags { display: flex; gap: 4px; flex-wrap: wrap; margin-top: 4px; }
 `
 const Link = styled.button`border: none; background: none; padding: 0; cursor: pointer; font-family: ${fonts.mono}; font-size: ${fontSize.sm}; color: ${colors.blue.main};
   &:hover { text-decoration: underline; }`
-const Sub = styled.span`width: 100%; font-size: ${fontSize.micro}; color: ${colors.text.muted}; overflow: hidden; text-overflow: ellipsis; white-space: nowrap;`
 const Muted = styled.span`color: ${colors.text.muted};`
-const FoldBtn = styled.button`display: flex; align-items: center; gap: 4px; width: 100%; border: none; background: none; padding: 0; cursor: pointer; color: inherit; font: inherit; text-transform: inherit; letter-spacing: inherit;`
-const Bar = styled.div`display: flex; justify-content: flex-end; gap: 2px; padding: 4px 8px; border-bottom: 1px solid ${colors.border};`
+/** a list line's id: the script and the command (null = the script's overview) */
+const itemId = (script: string, command: string | null) => JSON.stringify([script, command])
 
 function CopyUsage({ text }: { text: string }) {
   const { t } = useTranslation()
@@ -95,47 +91,32 @@ export default function CliView() {
   if (!ref) return <Centered />
   const script: CliScript | undefined = ref.scripts.find((s) => s.name === sel.script)
   const command = script?.commands.find((c) => c.name === sel.command) ?? null
+  const selId = sel.script ? itemId(sel.script, sel.command) : null
+  const pickId = (id: string) => { const [s, c] = JSON.parse(id) as [string, string | null]; setSel({ script: s, command: c }) }
   return (
-    <Body>
-      <Side>
-        <SideSearch>
-          <Search size={13} />
-          <input value={q} onChange={(e) => setQ(e.target.value)} placeholder={t('developer.cliSearch')} />
-        </SideSearch>
-        <Bar>
-          <Button type="button" $variant="ghost" $size="sm" title={t('developer.impactExpandAll')}
-            onClick={() => setOpen(Object.fromEntries(groups.map((g) => [g.script.name, true])))}><ChevronsUpDown size={14} /></Button>
-          <Button type="button" $variant="ghost" $size="sm" title={t('developer.impactCollapseAll')}
-            onClick={() => setOpen({})}><ChevronsDownUp size={14} /></Button>
-        </Bar>
-        <SideList>
-          {groups.map((g) => {
-            // folded by default; a search shows the matches open
-            const folded = !q.trim() && !open[g.script.name]
-            return (
-            <div key={g.script.name}>
-              <SideCat>
-                <FoldBtn type="button" onClick={() => setOpen((o) => ({ ...o, [g.script.name]: folded }))}>
-                  {folded ? <ChevronRight size={12} /> : <ChevronDown size={12} />}
-                  {g.script.name} · {g.commands.length}
-                </FoldBtn>
-              </SideCat>
-              {!folded && <SideItem type="button" $on={sel.script === g.script.name && !sel.command} onClick={() => setSel({ script: g.script.name, command: null })}>
-                <span className="name">{t('developer.cliOverview')}</span>
-                <span className="n">{t('developer.cliCommandsN', { count: g.script.commands.length })}</span>
-              </SideItem>}
-              {!folded && g.commands.map((c) => (
-                <SideItem key={c.name} type="button" $on={sel.script === g.script.name && sel.command === c.name}
-                  onClick={() => setSel({ script: g.script.name, command: c.name })} style={{ flexWrap: 'wrap', rowGap: 2 }} title={c.help ?? c.name}>
-                  <span className="name">{c.name}</span>
-                  {c.help && <Sub>{c.help}</Sub>}
-                </SideItem>
-              ))}
-            </div>
-            )
-          })}
-        </SideList>
-      </Side>
+    <NavSplit>
+      <NavList width="280px" value={selId} onPick={pickId}
+        header={(
+          <NavTools>
+            <NavSearch><Search size={13} /><input value={q} onChange={(e) => setQ(e.target.value)} placeholder={t('developer.cliSearch')} /></NavSearch>
+            <Button type="button" $variant="ghost" $size="sm" title={t('developer.impactExpandAll')}
+              onClick={() => setOpen(Object.fromEntries(groups.map((g) => [g.script.name, true])))}><ChevronsUpDown size={14} /></Button>
+            <Button type="button" $variant="ghost" $size="sm" title={t('developer.impactCollapseAll')}
+              onClick={() => setOpen({})}><ChevronsDownUp size={14} /></Button>
+          </NavTools>
+        )}
+        groups={groups.map((g) => {
+          // folded by default; a search shows the matches open
+          const folded = !q.trim() && !open[g.script.name]
+          return {
+            id: g.script.name, title: g.script.name, count: g.commands.length,
+            fold: { open: !folded, onToggle: () => setOpen((o) => ({ ...o, [g.script.name]: folded })) },
+            items: [
+              { id: itemId(g.script.name, null), title: t('developer.cliOverview'), aside: t('developer.cliCommandsN', { count: g.script.commands.length }) },
+              ...g.commands.map((c) => ({ id: itemId(g.script.name, c.name), title: c.name, mono: true, sub: c.help ?? undefined, hint: c.help ?? c.name })),
+            ],
+          }
+        })} />
       <Main style={{ overflow: 'auto' }}>
         {script && (
           <>
@@ -150,20 +131,17 @@ export default function CliView() {
               <CopyUsage text={command ? command.usage : script.usage} />
             </Head>
             {command ? (
-              <Section>
-                <Title>{t('developer.cliArguments')}</Title>
+              <Panel title={t('developer.cliArguments')} wide style={PART}>
                 <Arguments args={command.arguments} />
-              </Section>
+              </Panel>
             ) : (
               <>
                 {script.options.length > 0 && (
-                  <Section>
-                    <Title>{t('developer.cliGlobalOptions')}</Title>
+                  <Panel title={t('developer.cliGlobalOptions')} wide style={PART}>
                     <Arguments args={script.options} />
-                  </Section>
+                  </Panel>
                 )}
-                <Section>
-                  <Title>{t('developer.cliCommands')}</Title>
+                <Panel title={t('developer.cliCommands')} wide style={PART}>
                   {script.commands.length === 0 ? <Muted>{t('developer.cliNoCommands')}</Muted> : (
                     <Table>
                       <thead><tr><th>{t('developer.cliCommand')}</th><th>{t('developer.colDescription')}</th><th>{t('developer.cliArguments')}</th></tr></thead>
@@ -178,12 +156,12 @@ export default function CliView() {
                       </tbody>
                     </Table>
                   )}
-                </Section>
+                </Panel>
               </>
             )}
           </>
         )}
       </Main>
-    </Body>
+    </NavSplit>
   )
 }

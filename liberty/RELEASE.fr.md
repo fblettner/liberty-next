@@ -79,6 +79,24 @@
   `sdk.ui.SimpleTable` (un petit tableau en lecture avec son total) ; `Refresh` donne l'heure du serveur d'une réponse
   conservée (`at`) ; `NavList` prend un `header` qui reste en haut (une recherche, des pastilles), un `footer`, un
   contenu après un groupe, des titres en police de code et des attributs de données.
+- **Et le reste que les pages redessinaient :** `sdk.ui.Findings` / `Finding` (ce qu'un contrôle a trouvé : un point ou
+  une carte au bord coloré, le domaine, la phrase), `sdk.ui.TreeRows` / `TreeRow` (un arbre en lignes),
+  `sdk.ui.LineButton` (une ligne de carte qui ouvre ce qu'elle dit) et `EventLine` (une ligne d'historique),
+  `sdk.ui.StackedMeter` (les parts d'un tout sur une barre, avec sa légende ; `Meter` prend une teinte) ; `Panel` reçoit
+  un en-tête simple avec sous-titre, une barre d'outils et un pied ; les groupes de `NavList` se replient (en-tête gardé,
+  son nombre) ; une `Chip` se retire par sa × ; `ViewCards` prend un nombre de colonnes ; `Tag $sans` ; les icônes des
+  menus ajoutent plus, éclair, cloche qui sonne et cloche barrée. Les constructeurs les utilisent : Développeur (ligne de
+  commande, impact), Connecteurs, Dictionnaire, Bases de données, Bascule, usage de l'IA, paquet, tests.
+  `sdk.useDirtyGuard` (une page aux changements non enregistrés demande avant que son onglet se ferme). La recherche
+  gardée en haut d'une liste est opaque (les lignes ne transparaissent plus).
+- **Un connecteur API nomme l'utilisateur connecté à son serveur :** `acting_user_header` (NomaUBL : `X-Acting-User`) —
+  à côté de la connexion propre du connecteur, sur les points d'accès marqués « utilisateur représenté », un jeton de
+  courte durée signé avec la clé du pool serveur (ou `acting_user_key` ; HS256 à RS512) nomme l'utilisateur, depuis un
+  attribut ou son nom : le serveur travaille pour lui (sa boîte, ses droits). Personne de connecté (une tâche), ou pas
+  encore de clé : le compte du connecteur agit, comme avant. Le compte de chaque utilisateur sur ce serveur se règle dans
+  Accès → Utilisateurs (« Comptes sur les applications », un champ par application qui nomme ses utilisateurs :
+  l'attribut que lit le connecteur — `GET /admin/access/user-accounts`) ; vide, son nom d'utilisateur Liberty. Réglé dans l'éditeur de connecteur API (Connexion →
+  Utilisateur représenté) et sur chaque point d'accès.
 - **`sdk.Markdown`** (contrat des pages 12) : une page affiche du texte markdown comme le cadre le fait (notes de
   version, description d'un flux) ; la bibliothèque markdown est chargée avec la première page qui en affiche.
 - **Le journal du serveur écrit chaque ligne une fois.** Démarré par `start.sh` ou l'image (uvicorn directement),

@@ -16,7 +16,7 @@ import { useTranslation } from 'react-i18next'
 import { useLocation } from 'react-router-dom'
 import { api, ApiError } from '../../api/client'
 import { failureOf, targetOf, type SaveFailure, type SaveProblem } from '../../services/saveProblems'
-import { Button, Banner, Centered, Card, HeaderActions, ObjectTitle, Row, SaveProblems, Stack, SpinnerRing, Mono, SchemaForm, SearchSelect, FrameworkEnumsContext, SqlConnectorContext, useModals, Modal, ModalBody, ModalFooter, ModalHeader, Overlay, Input, type FrameworkEnum, type FrameworkEnums, type JsonSchema } from '../../common'
+import { Button, Banner, Centered, Card, HeaderActions, NavList, NavSplit, ObjectTitle, Row, SaveProblems, Stack, SpinnerRing, Mono, SchemaForm, SearchSelect, FrameworkEnumsContext, SqlConnectorContext, useModals, Modal, ModalBody, ModalFooter, ModalHeader, Overlay, Input, type FrameworkEnum, type FrameworkEnums, type JsonSchema } from '../../common'
 import type { ConfigSchemas, ConnectorsDoc, DictionaryDoc } from '../../types/config'
 import ApiConnectorEditor, { type ApiConnector as ApiConnectorEditorValue } from './ApiConnectorEditor'
 import type { SqlPools } from '../../services/apiTargets'
@@ -39,36 +39,17 @@ import { useDirtyGuard } from '../../tabs/dirtyGuard'
 
 type Connectors = Record<string, Record<string, unknown>>
 
-// Layout: outer Shell flex-fills, top toolbar is fixed, the Split fills remaining height,
-// only the inner panels scroll. Same pattern as PoolsBuilder.
-const Split = styled.div`display: flex; gap: 14px; flex: 1; min-height: 0; align-items: stretch;`
-// Left nav scrolls on its own (a connector list with dozens of entries shouldn't drag the page
-// along when wheeled). Search row + the two "+ Add" buttons stay pinned outside the scroller —
-// items live in NavList. The flex chain (Shell → Split → NavCol → NavList) caps the list height.
-const NavCol = styled(Card)`flex: 0 0 min(260px, 24%); padding: 10px; display: flex; flex-direction: column; gap: 4px; min-width: 0; min-height: 0;`
-const NavList = styled.div`flex: 1 1 auto; min-height: 0; overflow-y: auto; display: flex; flex-direction: column; gap: 4px; padding-right: 4px;`
+// Layout: outer Shell flex-fills, top toolbar is fixed, the NavSplit fills remaining height, only the inner panels
+// scroll: the connector list (the shared NavList — its search pinned at the top, the lines scrolling on their own,
+// a list of dozens never drags the page along) and the picked connector's card. Same pattern as PoolsBuilder.
 const NavSearch = styled.div`
   display: flex; align-items: center; gap: 6px; height: 28px; padding: 0 8px; margin-bottom: 2px;
   border: 1px solid ${colors.border}; border-radius: ${radius.sm}; background: ${colors.bg.input}; color: ${colors.text.muted};
   & input { flex: 1; min-width: 0; border: none; background: transparent; outline: none; color: ${colors.text.primary}; font-size: ${fontSize.sm}; font-family: ${fonts.sans}; &::placeholder { color: ${colors.text.muted}; } }
 `
-const NavItem = styled.button<{ $active?: boolean }>`
-  display: flex; align-items: center; gap: 9px; padding: 7px 10px; border-radius: ${radius.md}; text-align: left; cursor: pointer; flex-shrink: 0;
-  border: 1px solid ${({ $active }) => ($active ? colors.blue.main : colors.border)};
-  background: ${({ $active }) => ($active ? colors.blue.bg : colors.bg.input)};
-  & svg { flex-shrink: 0; color: ${colors.blue.main}; }
-  & .text { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 1px; }
-  & .name { font-size: ${fontSize.sm}; font-family: ${fonts.mono}; font-weight: 600; color: ${colors.text.primary}; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-  & .holds { font-size: ${fontSize.micro}; font-family: ${fonts.sans}; color: ${colors.text.muted}; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-  &:hover { border-color: ${({ $active }) => ($active ? colors.blue.main : colors.blue.border)}; }
-`
-const FormCol = styled(Card)`flex: 1; min-width: 0; min-height: 0; overflow-y: auto;`
+const FormCol = styled(Card)`flex: 1; min-width: 0; min-height: 0; overflow-y: auto; align-self: stretch;`
 const Empty = styled.div`color: ${colors.text.muted}; font-size: ${fontSize.sm}; padding: 24px 4px;`
-const NavGroupLabel = styled.div`
-  font-size: ${fontSize.micro}; font-weight: 700; text-transform: uppercase; letter-spacing: 0.08em;
-  color: ${colors.text.muted}; padding: 8px 6px 3px;
-`
-// Same idea as NavList — a connector with dozens of tables (jdedwards has 52) needs its own
+// Same idea as the connector list — a connector with dozens of tables (jdedwards has 52) needs its own
 // scroller so wheeling doesn't drag the whole Settings page along. With the FormCol now scrolling
 // internally (overflow-y: auto + min-height: 0), the table list rides that scroll naturally — but
 // we keep min-height: 0 here so the gap collapses cleanly when the Stack flexes.
@@ -974,34 +955,27 @@ export default function ConnectorsBuilder() {
       {status && <Banner $tone="ok">{status}</Banner>}
       {error && <Banner $tone="error">{error}</Banner>}
       <SaveProblems failure={failure} opener={problemOpener} />
-      <Split>
-        <NavCol>
-          {names.length > 6 && (
+      <NavSplit>
+        {/* "Add SQL" / "Add API" / "Delete" live in the top toolbar — every connector-level action in one place at
+            the top, no scrolling past the list. */}
+        <NavList width="min(260px, 24%)" value={sel} onPick={(n) => { setSel(n); setStatus(null) }}
+          header={names.length > 6 ? (
             <NavSearch>
               <Search size={13} />
               <input value={q} onChange={(e) => setQ(e.target.value)} placeholder={`filter ${names.length}…`} />
             </NavSearch>
-          )}
-          <NavList>
-            {shownAppNames.length > 0 && <NavGroupLabel>{t('settings.connectors.groupApps')}</NavGroupLabel>}
-            {shownAppNames.map((n) => (
-              <NavItem key={n} $active={n === sel} data-connector={n} onClick={() => { setSel(n); setStatus(null) }}>
-                {conns[n].type === 'api' ? <Globe size={14} /> : <Database size={14} />}
-                <span className="text"><span className="name">{n}</span><span className="holds">{holds(conns[n])}</span></span>
-              </NavItem>
-            ))}
-            {shownDataNames.length > 0 && <NavGroupLabel>{t('settings.connectors.groupData')}</NavGroupLabel>}
-            {shownDataNames.map((n) => (
-              <NavItem key={n} $active={n === sel} data-connector={n} onClick={() => { setSel(n); setStatus(null) }}>
-                {conns[n].type === 'api' ? <Globe size={14} /> : <Database size={14} />}
-                <span className="text"><span className="name">{n}</span><span className="holds">{holds(conns[n])}</span></span>
-              </NavItem>
-            ))}
-            {shownNames.length === 0 && <div style={{ color: colors.text.muted, fontSize: fontSize.sm, padding: '2px 4px' }}>no match</div>}
-          </NavList>
-          {/* "Add SQL" / "Add API" / "Delete" moved to the top toolbar — keeps every connector-
-              level action in one place at the top, no scrolling past the list. */}
-        </NavCol>
+          ) : undefined}
+          empty={t('common.noMatches')}
+          groups={[
+            { id: 'apps', title: t('settings.connectors.groupApps'), names: shownAppNames },
+            { id: 'data', title: t('settings.connectors.groupData'), names: shownDataNames },
+          ].map((g) => ({
+            id: g.id, title: g.title,
+            items: g.names.map((n) => ({
+              id: n, title: n, mono: true, sub: holds(conns[n]), data: { 'data-connector': n },
+              icon: conns[n].type === 'api' ? <Globe size={14} /> : <Database size={14} />,
+            })),
+          }))} />
         <FormCol>
           {selConn && selSchema ? (
             <Stack gap={12}>
@@ -1290,7 +1264,7 @@ export default function ConnectorsBuilder() {
             <Empty>{names.length ? t('settings.connectors.pickOne') : t('settings.connectors.empty')}</Empty>
           )}
         </FormCol>
-      </Split>
+      </NavSplit>
       {/* Scaffold modal — Add sequence / Add lookup. Picks a table + column(s) from the
           connector's live pool introspection, generates the SQL, and on save stages both a
           new query (in this connector) and a matching dictionary entry (under the

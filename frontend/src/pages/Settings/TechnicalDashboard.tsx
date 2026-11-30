@@ -10,7 +10,7 @@ import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
 import styled from '@emotion/styled'
 import { useTranslation } from 'react-i18next'
 import { Activity, Database, Lock as LockIcon, Users, Cpu, KeyRound, Server, Pause, Play, Trash2 } from 'lucide-react'
-import { Banner, Card, Tag, Mono } from '../../common'
+import { Banner, Card, Chip, Tag, Mono } from '../../common'
 import { useSio, useDashboardSnapshot, useLogStream } from '../../sio/SioContext'
 import { useAuth } from '../../auth/AuthContext'
 import { colors, fontSize, fonts, radius } from '../../theme'
@@ -116,15 +116,6 @@ const LogFilter = styled.input`
   color: ${colors.text.primary};
   font-size: ${fontSize.sm}; font-family: ${fonts.sans};
   &:focus { outline: none; border-color: ${colors.blue.border}; }
-`
-const PillBtn = styled.button<{ $active?: boolean }>`
-  height: 26px; padding: 0 10px; border-radius: ${radius.sm};
-  background: ${({ $active }) => ($active ? colors.blue.bg : colors.bg.input)};
-  border: 1px solid ${({ $active }) => ($active ? colors.blue.border : colors.border)};
-  color: ${({ $active }) => ($active ? colors.blue.main : colors.text.muted)};
-  font-size: ${fontSize.sm}; font-family: ${fonts.sans};
-  cursor: pointer; display: inline-flex; align-items: center; gap: 4px;
-  &:hover { color: ${colors.text.primary}; }
 `
 
 function fmtTime(ts: number): string {
@@ -273,17 +264,17 @@ function LogsCard() {
           onChange={(e) => setFilter(e.target.value)}
           placeholder={t('dashboard.tech.logs.filterPlaceholder') ?? ''}
         />
-        <PillBtn $active={levelFilter === 'all'} onClick={() => setLevelFilter('all')}>{t('dashboard.tech.logs.all')}</PillBtn>
-        <PillBtn $active={levelFilter === 'info'} onClick={() => setLevelFilter('info')}>INFO+</PillBtn>
-        <PillBtn $active={levelFilter === 'warn'} onClick={() => setLevelFilter('warn')}>WARN+</PillBtn>
-        <PillBtn $active={levelFilter === 'err'} onClick={() => setLevelFilter('err')}>ERROR</PillBtn>
-        <PillBtn $active={paused} onClick={() => setPaused((p) => !p)}>
+        <Chip on={levelFilter === 'all'} onClick={() => setLevelFilter('all')}>{t('dashboard.tech.logs.all')}</Chip>
+        <Chip on={levelFilter === 'info'} onClick={() => setLevelFilter('info')}>INFO+</Chip>
+        <Chip on={levelFilter === 'warn'} onClick={() => setLevelFilter('warn')}>WARN+</Chip>
+        <Chip on={levelFilter === 'err'} onClick={() => setLevelFilter('err')}>ERROR</Chip>
+        <Chip on={paused} onClick={() => setPaused((p) => !p)}>
           {paused ? <Play size={12} /> : <Pause size={12} />}
           {paused ? t('dashboard.tech.logs.resume') : t('dashboard.tech.logs.pause')}
-        </PillBtn>
-        <PillBtn onClick={() => setFilter('')}>
+        </Chip>
+        <Chip onClick={() => setFilter('')}>
           <Trash2 size={12} /> {t('dashboard.tech.logs.clearFilter')}
-        </PillBtn>
+        </Chip>
       </LogControls>
       <LogPane ref={paneRef}>
         {filtered.length === 0 ? (

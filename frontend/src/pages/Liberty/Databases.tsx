@@ -7,10 +7,10 @@ import { useTranslation } from 'react-i18next'
 import styled from '@emotion/styled'
 import { Activity, Database, Download, Table as TableIcon, Trash2 } from 'lucide-react'
 import { api, apiDownload } from '../../api/client'
-import { Banner, Button, Card, Centered, HeaderActions, ViewCards, useModals } from '../../common'
-import { colors, fontSize, fonts, radius } from '../../theme'
+import { Banner, Button, Centered, Finding, Findings, HeaderActions, Panel, SimpleTable, Stat, Stats, ViewCards, useModals } from '../../common'
+import { colors, fontSize, fonts } from '../../theme'
 import {
-  bytes, count, DB_TABS, findingsFor, findingValues, moment, oneDecimal, warningsIn, type DbTab, type Finding,
+  bytes, count, DB_TABS, findingsFor, findingValues, moment, oneDecimal, warningsIn, type DbTab, type Finding as DbFinding,
 } from '../../services/databases'
 
 /* eslint-disable @typescript-eslint/no-explicit-any */
@@ -21,28 +21,8 @@ const TAB_ICON = { overview: Database, tables: TableIcon, jobs: Activity }
 const TAB_TONE: Record<DbTab, keyof typeof colors> = { overview: 'blue', tables: 'green', jobs: 'purple' }
 
 const Wrap = styled.div`display: flex; flex-direction: column; gap: 12px; min-height: 0; padding-bottom: 8px; & > * { flex-shrink: 0; }`
-const Box = styled(Card)`padding: 0; overflow: hidden; display: flex; flex-direction: column;`
-const Head = styled.div`
-  display: flex; align-items: center; gap: 10px; padding: 8px 14px; border-bottom: 1px solid ${colors.border}; background: ${colors.bg.input}; font-family: ${fonts.sans};
-  & .t { font-size: ${fontSize.sm}; font-weight: 600; letter-spacing: 0.06em; text-transform: uppercase; color: ${colors.text.primary}; }
-  & .n { flex: 1; font-size: ${fontSize.sm}; color: ${colors.text.muted}; }`
-const Body = styled.div`padding: 12px 14px; display: flex; flex-direction: column; gap: 10px; min-width: 0; overflow-x: auto;`
-const Stats = styled.div`display: grid; grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); gap: 8px;`
-const Stat = styled.div<{ $tone: keyof typeof colors }>`
-  padding: 10px 12px; border-radius: ${radius.lg}; border: 1px solid ${colors.border}; background: ${colors.bg.modal}; font-family: ${fonts.sans};
-  & .v { font-size: 1.5rem; font-weight: 700; color: ${(p) => (colors[p.$tone] as { main: string }).main}; font-variant-numeric: tabular-nums; }
-  & .l { font-size: ${fontSize.micro}; color: ${colors.text.muted}; text-transform: uppercase; letter-spacing: 0.05em; }`
-const FindingLine = styled.div<{ $level: string }>`
-  display: flex; gap: 8px; align-items: baseline; font-family: ${fonts.sans}; font-size: ${fontSize.sm}; color: ${colors.text.primary};
-  & .dot { width: 8px; height: 8px; border-radius: 50%; flex-shrink: 0; transform: translateY(-1px);
-    background: ${(p) => (p.$level === 'warn' ? colors.orange.main : p.$level === 'ok' ? colors.green.main : colors.blue.main)}; }
-  & .s { color: ${colors.text.muted}; font-size: ${fontSize.micro}; text-transform: uppercase; letter-spacing: 0.05em; flex-shrink: 0; min-width: 110px; }`
-const Table = styled.table`
-  width: 100%; border-collapse: collapse; font-size: ${fontSize.sm}; font-family: ${fonts.sans};
-  & th { text-align: left; padding: 5px 8px; font-size: ${fontSize.micro}; text-transform: uppercase; letter-spacing: 0.05em; color: ${colors.text.muted}; border-bottom: 1px solid ${colors.border}; white-space: nowrap; }
-  & td { padding: 5px 8px; border-bottom: 1px solid ${colors.border}; color: ${colors.text.primary}; vertical-align: middle; }
-  & .num { text-align: right; font-variant-numeric: tabular-nums; white-space: nowrap; } & .mono { font-family: ${fonts.mono}; } & .muted { color: ${colors.text.muted}; }
-  & .warn { color: ${colors.orange.main}; font-weight: 600; }`
+// the small tables: the shared one, a figure to look at in orange
+const Table = styled(SimpleTable)`& td { vertical-align: middle; } & .warn { color: ${colors.orange.main}; font-weight: 600; }`
 const Line = styled.div`font-family: ${fonts.sans}; font-size: ${fontSize.sm}; color: ${colors.text.secondary};`
 
 /** The size over the snapshots, as a line. */
@@ -104,7 +84,7 @@ export default function Databases() {
   const f = d?.figures ?? {}
   const dbs: any[] = d?.databases ?? []
   const jobs = d?.jobs
-  const all: Finding[] = d?.findings ?? []
+  const all: DbFinding[] = d?.findings ?? []
   const n = (v: unknown) => count(v, lang)
   const size = (v: number | null | undefined) => bytes(v, lang)
   const tabItems = DB_TABS.map((x) => {
@@ -119,18 +99,18 @@ export default function Databases() {
   const findingList = (x: DbTab) => {
     const list = findingsFor(all, x)
     return (
-      <Box data-dbs-findings={x}>
-        <Head><span className="t">{t('databases.findings')}</span><span className="n" /></Head>
-        <Body>
-          {list.length === 0 && <Line>{t('databases.noFinding')}</Line>}
-          {list.map((q, i) => (
-            <FindingLine key={i} $level={q.level} data-dbs-finding={q.code}>
-              <span className="dot" /><span className="s">{t(`databases.areas.${q.area}`)}</span>
-              <span>{t(`databases.f.${q.code}`, findingValues(q, lang))}</span>
-            </FindingLine>
-          ))}
-        </Body>
-      </Box>
+      <Panel data-dbs-findings={x} title={t('databases.findings')} wide>
+        {list.length === 0 && <Line>{t('databases.noFinding')}</Line>}
+        {list.length > 0 && (
+          <Findings>
+            {list.map((q, i) => (
+              <Finding key={i} tone={q.level === 'warn' ? 'orange' : q.level === 'ok' ? 'green' : 'blue'} area={t(`databases.areas.${q.area}`)} data-dbs-finding={q.code}>
+                {t(`databases.f.${q.code}`, findingValues(q, lang))}
+              </Finding>
+            ))}
+          </Findings>
+        )}
+      </Panel>
     )
   }
 
@@ -148,17 +128,16 @@ export default function Databases() {
         <>
           <div data-dbs-tabs={tab}><ViewCards compact value={tab} onChange={pick} items={tabItems} /></div>
           <Stats data-dbs-figures style={on('overview')}>
-            <Stat $tone={f.read < f.databases ? 'orange' : 'green'}><div className="v">{f.read} / {f.databases}</div><div className="l">{t('databases.fig.databases')}</div></Stat>
-            <Stat $tone="blue"><div className="v">{size(f.size_bytes)}</div><div className="l">{t('databases.fig.size')}</div></Stat>
-            <Stat $tone="blue"><div className="v">{n(f.tables)}</div><div className="l">{t('databases.fig.tables')}</div></Stat>
-            <Stat $tone={f.max_connections && f.connections >= 0.8 * f.max_connections ? 'orange' : 'purple'}>
-              <div className="v">{n(f.connections)} / {n(f.max_connections)}</div><div className="l">{t('databases.fig.connections')}</div></Stat>
-            <Stat $tone="green"><div className="v">{n(f.snapshots)}</div><div className="l">{t('databases.fig.snapshots')}</div></Stat>
+            <Stat tone={f.read < f.databases ? 'orange' : 'green'} value={`${f.read} / ${f.databases}`} label={t('databases.fig.databases')} />
+            <Stat tone="blue" value={size(f.size_bytes)} label={t('databases.fig.size')} />
+            <Stat tone="blue" value={n(f.tables)} label={t('databases.fig.tables')} />
+            <Stat tone={f.max_connections && f.connections >= 0.8 * f.max_connections ? 'orange' : 'purple'}
+              value={`${n(f.connections)} / ${n(f.max_connections)}`} label={t('databases.fig.connections')} />
+            <Stat tone="green" value={n(f.snapshots)} label={t('databases.fig.snapshots')} />
           </Stats>
           <div style={on('overview')}>{findingList('overview')}</div>
-          <Box data-dbs-area="databases" style={on('overview')}>
-            <Head><span className="t">{t('databases.areas.databases')}</span><span className="n">{t('databases.auto')}</span></Head>
-            <Body><Table>
+          <Panel data-dbs-area="databases" style={on('overview')} title={t('databases.areas.databases')} badge={t('databases.auto')} wide>
+            <Table>
               <thead><tr><th>{t('databases.database')}</th><th>{t('databases.pools')}</th><th className="num">{t('databases.size')}</th>
                 <th className="num">{t('databases.growth', { d: GROWTH_DAYS })}</th><th>{t('databases.history', { d: HISTORY_DAYS })}</th>
                 <th className="num">{t('databases.deadRows')}</th><th className="num">{t('databases.connections')}</th><th className="num">{t('databases.cache')}</th>
@@ -187,13 +166,13 @@ export default function Databases() {
                   </tr>
                 )
               })}</tbody>
-            </Table></Body>
-          </Box>
+            </Table>
+          </Panel>
           <div style={on('tables')}>{findingList('tables')}</div>
           {dbs.filter((x) => x.reading).map((x) => (
-            <Box key={x.key} data-dbs-tables={x.database} style={on('tables')}>
-              <Head><span className="t">{x.database}</span><span className="n">{size(x.reading.size_bytes)} · {n(x.reading.tables)} {t('databases.fig.tables')}</span></Head>
-              <Body><Table>
+            <Panel key={x.key} data-dbs-tables={x.database} style={on('tables')} title={x.database} wide
+              badge={`${size(x.reading.size_bytes)} · ${n(x.reading.tables)} ${t('databases.fig.tables')}`}>
+              <Table>
                 <thead><tr><th>{t('databases.table')}</th><th className="num">{t('databases.size')}</th><th className="num">{t('databases.live')}</th>
                   <th className="num">{t('databases.dead')}</th><th className="num">{t('databases.changed')}</th><th>{t('databases.lastVacuum')}</th><th>{t('databases.lastAnalyze')}</th></tr></thead>
                 <tbody>{(x.reading.largest ?? []).map((r: any) => (
@@ -203,19 +182,16 @@ export default function Databases() {
                     <td className="num muted">{n(r.changed_since_analyze)}</td><td className="muted">{moment(r.last_vacuum)}</td><td className="muted">{moment(r.last_analyze)}</td>
                   </tr>
                 ))}</tbody>
-              </Table></Body>
-            </Box>
+              </Table>
+            </Panel>
           ))}
           <div style={on('jobs')}>{findingList('jobs')}</div>
-          <Box data-dbs-area="jobs" style={on('jobs')}>
-            <Head><span className="t">{t('databases.states')}</span><span className="n">{jobs ? t('databases.tabsDesc.jobs', { d: jobs.days }) : ''}</span></Head>
-            <Body>
+          <Panel data-dbs-area="jobs" style={on('jobs')} title={t('databases.states')} badge={jobs ? t('databases.tabsDesc.jobs', { d: jobs.days }) : undefined} wide>
               {!jobs && <Line>{t('databases.jobsNotRead')}</Line>}
               {jobs && jobs.runs === 0 && <Line>{t('databases.noJob')}</Line>}
               {jobs && jobs.runs > 0 && (
                 <Stats>{Object.entries(jobs.by_state as Record<string, number>).sort(([a], [b]) => a.localeCompare(b)).map(([s, k]) => (
-                  <Stat key={s} $tone={s === 'FAILED' || s === 'MISSED' ? 'orange' : s === 'SUCCEEDED' ? 'green' : 'blue'}>
-                    <div className="v">{n(k)}</div><div className="l">{i18n.exists(`databases.state.${s}`) ? t(`databases.state.${s}`) : s.toLowerCase()}</div></Stat>
+                  <Stat key={s} tone={s === 'FAILED' || s === 'MISSED' ? 'orange' : s === 'SUCCEEDED' ? 'green' : 'blue'} value={n(k)} label={i18n.exists(`databases.state.${s}`) ? t(`databases.state.${s}`) : s.toLowerCase()} />
                 ))}</Stats>
               )}
               {jobs && (jobs.failing ?? []).length > 0 && (
@@ -225,8 +201,7 @@ export default function Databases() {
                       <td className="num warn">{n(j.failed)}</td><td className="num">{n(j.runs)}</td></tr>
                   ))}</tbody></Table>
               )}
-            </Body>
-          </Box>
+          </Panel>
         </>
       )}
     </Wrap>

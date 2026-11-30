@@ -9,7 +9,7 @@ import styled from '@emotion/styled'
 import { type LucideIcon, Search, Download, Upload, Package, FileText, Menu as MenuIcon, LayoutDashboard, AlertCircle, CheckCircle2, Rocket, Compass, Workflow, Bell, Zap, Sparkles } from 'lucide-react'
 import { api, apiDownload, apiUpload, ApiError } from '../../api/client'
 import type { ScreensDoc, MenusDoc, DashboardsDoc, ExplorerDoc, AiDoc } from '../../types/config'
-import { Banner, Button, Card, Centered, Checkbox, SpinnerRing, Mono, ViewCards } from '../../common'
+import { Banner, Button, Centered, Checkbox, Panel, SpinnerRing, Mono, ViewCards } from '../../common'
 import { colors, fontSize, fonts, radius } from '../../theme'
 import { DEFAULT_EXCLUDED_KINDS, KIND_ORDER, KIND_TITLES, depKey } from './FindDependenciesModal'
 import { PackagePlanView } from './PackagePlanView'
@@ -62,18 +62,10 @@ type Strategy = 'merge' | 'overwrite' | 'replace_all'
 const Shell = styled.div`display: flex; flex-direction: column; gap: 12px; flex: 1; min-height: 0;`
 const Toolbar = styled.div`display: flex; align-items: center; gap: 10px; flex-wrap: wrap;`
 const Grid = styled.div`display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 14px; flex: 1; min-height: 0;`
-const Panel = styled(Card)`padding: 0; display: flex; flex-direction: column; overflow: hidden; min-height: 0;`
-const PanelHeader = styled.div`
-  display: flex; align-items: center; gap: 8px; padding: 12px 14px;
-  border-bottom: 1px solid ${colors.border}; background: ${colors.bg.input};
-  font-family: ${fonts.sans}; font-size: ${fontSize.sm}; font-weight: 600; color: ${colors.text.primary};
-  text-transform: uppercase; letter-spacing: 0.06em;
-  & svg { color: ${colors.blue.main}; }
-  & .count { font-weight: 400; color: ${colors.text.muted}; text-transform: none; letter-spacing: 0; margin-left: 4px; }
-  & .toggle { margin-left: auto; color: ${colors.blue.main}; cursor: pointer; background: transparent; border: 0; font-size: ${fontSize.sm}; font-weight: 400; text-transform: none; letter-spacing: 0; }
-  & .toggle:hover { text-decoration: underline; }
-`
-const PanelBody = styled.div`padding: 10px 14px; overflow-y: auto; display: flex; flex-direction: column; gap: 4px;`
+// the two panels (the shared Panel): what is picked, what it will carry; a link-like "select all" in the heading
+const HeadToggle = styled.button`color: ${colors.blue.main}; cursor: pointer; background: transparent; border: 0; padding: 0; font-family: ${fonts.sans}; font-size: ${fontSize.sm};
+  &:hover { text-decoration: underline; }`
+const PanelBody = styled.div`padding: 10px 14px; display: flex; flex-direction: column; gap: 4px;`
 const Group = styled.div`display: flex; flex-direction: column; gap: 2px; margin-bottom: 8px;`
 const GroupTitle = styled.div`
   font-family: ${fonts.mono}; font-size: ${fontSize.micro}; color: ${colors.text.muted};
@@ -326,16 +318,15 @@ function BuildPanel() {
       {promote && <PromoteModal payload={promote} onClose={() => setPromote(null)} />}
       {depError && <Banner $tone="error"><AlertCircle size={14} style={{ marginRight: 6, verticalAlign: -2 }} />{depError}</Banner>}
       <Grid>
-        <Panel>
-          <PanelHeader>
-            <Package size={14} /> {t('settings.package.seedsTitle')}
-            <span className="count">· {selected.size} {t('settings.package.selected')}</span>
+        <Panel icon={<Package size={14} />} title={t('settings.package.seedsTitle')} wide flush style={{ minHeight: 0 }}
+          badge={<>
+            <span>{selected.size} {t('settings.package.selected')}</span>
             {visibleAll.length > 0 && (
-              <button className="toggle" onClick={() => toggleSeedBulk(visibleAll, !allOn)}>
+              <HeadToggle type="button" onClick={() => toggleSeedBulk(visibleAll, !allOn)}>
                 {allOn ? t('settings.package.deselectAll') : t('settings.package.selectAll')}
-              </button>
+              </HeadToggle>
             )}
-          </PanelHeader>
+          </>}>
           <PanelBody>
             {sections.map((sec) => {
               const visible = visibleBy.get(sec.key) ?? []
@@ -348,17 +339,16 @@ function BuildPanel() {
             })}
           </PanelBody>
         </Panel>
-        <Panel>
-          <PanelHeader>
-            <Package size={14} /> {t('settings.package.depsTitle')}
-            <span className="count">· {totalIncluded}/{totalDeps} {t('settings.package.willInclude')}</span>
+        <Panel icon={<Package size={14} />} title={t('settings.package.depsTitle')} wide flush style={{ minHeight: 0 }}
+          badge={<>
+            <span>{totalIncluded}/{totalDeps} {t('settings.package.willInclude')}</span>
             {depBusy && <SpinnerRing size={12} thickness={2} />}
             {manifest && totalDeps > 0 && (
-              <button className="toggle" onClick={() => selectAllDeps(totalIncluded !== totalDeps)}>
+              <HeadToggle type="button" onClick={() => selectAllDeps(totalIncluded !== totalDeps)}>
                 {totalIncluded === totalDeps ? t('findDeps.deselectAll') : t('findDeps.selectAll')}
-              </button>
+              </HeadToggle>
             )}
-          </PanelHeader>
+          </>}>
           <PanelBody>
             {selected.size === 0 && (
               <div style={{ color: colors.text.muted, padding: '12px 4px' }}>

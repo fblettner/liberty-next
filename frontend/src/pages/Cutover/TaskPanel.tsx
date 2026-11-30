@@ -2,9 +2,9 @@
 // (a Liberty user is notified when the task may start), minutes, what it waits for — or its due date outside the window.
 import { useEffect, useState } from 'react'
 import { useTranslation } from 'react-i18next'
-import { Banner, Button, DateTimePicker, Input, SearchSelect, useModals } from '../../common'
+import { Banner, Button, DateTimePicker, Input, Panel, SearchSelect, useModals } from '../../common'
 import { fromPicker, KINDS, local, plus, say, STATUSES, toPicker, type CutoverApi, type Task } from '../../services/cutover'
-import { Area, Box, errorOf, Fields, Head, Line } from './parts'
+import { Area, errorOf, Fields, Line } from './parts'
 
 /* eslint-disable @typescript-eslint/no-explicit-any */
 export default function TaskPanel({ api, d, fr, people, task, onSaved, onClose }: {
@@ -38,10 +38,9 @@ export default function TaskPanel({ api, d, fr, people, task, onSaved, onClose }
   }
   const titled = !!String(f.title ?? '').trim() || !!String(f.title_fr ?? '').trim()
   return (
-    <Box data-co-panel={f.code ?? 'new'}>
-      <Head><span className="t">{f.id ? f.code : t('cutover.newTask')}</span><span className="n">{s.phase(phases[f.phase])}{f.timeline?.critical ? ` · ${t('cutover.critical')}` : ''}</span>
-        <Button $size="sm" $variant="ghost" onClick={onClose}>{t('cutover.close')}</Button></Head>
-      <div style={{ padding: '12px 14px', overflow: 'auto', display: 'flex', flexDirection: 'column', gap: 12 }}>
+    <Panel data-co-panel={f.code ?? 'new'} title={f.id ? f.code : t('cutover.newTask')} wide style={{ minHeight: 0 }}
+      badge={<>{s.phase(phases[f.phase])}{f.timeline?.critical ? ` · ${t('cutover.critical')}` : ''}
+        <Button $size="sm" $variant="ghost" onClick={onClose}>{t('cutover.close')}</Button></>}>
         <Fields>
           <div className="wide"><label>{t('cutover.t.title')}</label><Area value={f[mine] ?? ''} style={{ minHeight: 48 }} onChange={(e) => set(mine)(e.target.value)} data-co-f="title" /></div>
           <div className="wide"><label>{t('cutover.t.other')}</label><Area value={f[other] ?? ''} style={{ minHeight: 40 }} onChange={(e) => set(other)(e.target.value)} data-co-f="title-other" /></div>
@@ -64,7 +63,6 @@ export default function TaskPanel({ api, d, fr, people, task, onSaved, onClose }
           {f.id && <Button $size="sm" $variant="ghost" disabled={state.busy} onClick={remove} data-co-remove>{t('cutover.remove')}</Button>}
           <Button $size="sm" disabled={state.busy || !titled} onClick={save} data-co-save>{t('cutover.save')}</Button>
         </div>
-      </div>
-    </Box>
+    </Panel>
   )
 }

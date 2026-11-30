@@ -28,6 +28,7 @@ import { SearchSelect, type SearchSelectOption } from '../../common/SearchSelect
 import { buildCrudSql } from '../../common/sqlBuild'
 import { SqlEditor } from '../../common/SqlEditor'
 import { SqlConnectorContext } from '../../common/SchemaForm'
+import { Hint } from '../../common/Text'
 import { getPoolSchemaNames, getPoolSchemaTables, findTable, type PoolSchema, type PoolTable } from '../../services/poolSchema'
 import { colors, fontSize, fonts, radius } from '../../theme'
 
@@ -87,7 +88,6 @@ const PreviewHead = styled.div`
   & .crud { padding: 1px 6px; border-radius: ${radius.sm}; background: ${colors.blue.bg}; color: ${colors.blue.main}; font-size: ${fontSize.micro}; letter-spacing: 0.05em; }
   & .name { color: ${colors.text.muted}; }
 `
-const Hint = styled.p`font-size: ${fontSize.sm}; color: ${colors.text.muted}; line-height: 1.45; margin: 0;`
 const ErrorLine = styled.div`color: var(--text-error, #c0392b); font-size: ${fontSize.sm};`
 const PreviewWrap = styled.div`min-height: 140px; display: flex; flex-direction: column;`
 

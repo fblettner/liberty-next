@@ -8,7 +8,7 @@ import { Save, Sparkles, LayoutList, Trash2, BookOpen, Plus, Edit3, Wrench, Undo
 import { useTranslation } from 'react-i18next'
 import { api, ApiError } from '../../api/client'
 import { failureOf, targetOf, type SaveFailure, type SaveProblem } from '../../services/saveProblems'
-import { Banner, Button, Card, Centered, Input, SaveProblems, SearchSelect, SpinnerRing, languageName, useModals, useOtherLanguages, type SearchSelectOption, HeaderActions } from '../../common'
+import { Banner, Button, Card, Centered, Hint, Input, SaveProblems, SearchSelect, SpinnerRing, languageName, useModals, useOtherLanguages, type SearchSelectOption, HeaderActions } from '../../common'
 import type { AiDoc, AiLocaleBody, AiToolBody, AppAiBody, PlaybookBody, ScreensDoc, StarterGroupBody } from '../../types/config'
 import { starterView, withStarters } from '../../services/aiStarters'
 import { QuestionsList } from './AiStartersEditor'
@@ -24,7 +24,6 @@ import { useDirtyGuard } from '../../tabs/dirtyGuard'
 const Body = styled.div`flex: 1; min-height: 0; overflow-y: auto; display: flex; flex-direction: column; gap: 12px;`
 const Section = styled(Card)`padding: 10px 14px; display: flex; flex-direction: column; gap: 8px;`
 const SectionHead = styled.div`display: flex; align-items: center; gap: 8px; font-size: ${fontSize.sm}; font-weight: 600; color: ${colors.text.primary}; & .spacer { flex: 1; }`
-const Hint = styled.div`font-size: ${fontSize.sm}; color: ${colors.text.muted}; font-family: ${fonts.sans};`
 const ScreenHead = styled.div`
   display: flex; align-items: center; gap: 8px; font-size: ${fontSize.sm}; color: ${colors.text.secondary};
   & .id { font-family: ${fonts.mono}; color: ${colors.text.primary}; }

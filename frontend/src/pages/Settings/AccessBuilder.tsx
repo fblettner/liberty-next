@@ -5,12 +5,12 @@
 // RoleEditor): a baseline (`*` or nothing), the menu tree with inherit / allow / deny per node,
 // the rules beyond menus, and the resulting permission strings. The strings written are the
 // same `menu:<app>:<id>` / `sql:…` / `!…` the chip editor wrote, so nothing changes server-side.
-import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
+import { Fragment, useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import styled from '@emotion/styled'
 import { Users, Shield, Plus, X } from 'lucide-react'
 import { api, ApiError } from '../../api/client'
-import { Banner, Button, Card, Centered, Checkbox, Field, Input, Overlay, Modal, ModalBody, ModalFooter, PasswordInput, SearchSelect, SpinnerRing, Tag, ViewCards, useModals, type SearchSelectOption } from '../../common'
+import { Banner, Button, Card, Centered, Checkbox, Field, Hint, Input, Overlay, Modal, ModalBody, ModalFooter, PasswordInput, SearchSelect, SpinnerRing, Tag, ViewCards, useModals, type SearchSelectOption } from '../../common'
 import { useWorkspace } from '../../workspace/WorkspaceContext'
 import { colors, fontSize, fonts, radius } from '../../theme'
 import RoleEditor, { type AppRole, type RoleSeed } from './Access/RoleEditor'
@@ -43,7 +43,12 @@ const Header = styled.div`display: flex; align-items: center; gap: 10px; padding
 const Placeholder = styled(Card)`flex: 1; display: flex; align-items: center; justify-content: center; color: ${colors.text.muted}; font-size: ${fontSize.sm};`
 
 // ── user editor ─────────────────────────────────────────────────────────────────────────
-function UserModal({ initial, roleNames, attributeNames, onSaved, onClose }: { initial: AppUser | null; roleNames: string[]; attributeNames: string[]; onSaved: () => void; onClose: () => void }) {
+/** an account a user may have on the server an application calls (GET /admin/access/user-accounts) */
+interface UserAccount { attribute: string; label: string; connectors: string[]; fallback: 'username' | 'none' }
+
+function UserModal({ initial, roleNames, attributeNames, accounts, onSaved, onClose }: {
+  initial: AppUser | null; roleNames: string[]; attributeNames: string[]; accounts: UserAccount[]; onSaved: () => void; onClose: () => void
+}) {
   const { t } = useTranslation()
   const isNew = initial == null
   const [username, setUsername] = useState(initial?.username ?? '')
@@ -57,15 +62,22 @@ function UserModal({ initial, roleNames, attributeNames, onSaved, onClose }: { i
   // (as in nomaubl). Local accounts only: an SSO account has no password here.
   const isLocal = (initial?.provider ?? 'local') === 'local'
   const [mustChange, setMustChange] = useState(initial ? !!initial.must_change_password : true)
+  // The user's account on each application's server: an attribute of its own, shown by the application's name;
+  // empty = his Liberty user name there (or nobody, for a token per user).
+  const accountKeys = new Set(accounts.map((a) => a.attribute))
+  const [account, setAccount] = useState<Record<string, string>>(() => Object.fromEntries(accounts.map((a) => [a.attribute, attributeToText(initial?.attributes?.[a.attribute] ?? '')])))
   // Data-scope attributes as editable rows (key + "a, b" text); an empty value drops the key on save.
-  const [attrs, setAttrs] = useState<{ key: string; text: string }[]>(() => Object.entries(initial?.attributes ?? {}).map(([key, v]) => ({ key, text: attributeToText(v) })))
+  const [attrs, setAttrs] = useState<{ key: string; text: string }[]>(() => Object.entries(initial?.attributes ?? {}).filter(([key]) => !accountKeys.has(key)).map(([key, v]) => ({ key, text: attributeToText(v) })))
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState<string | null>(null)
 
   const roleOpts: SearchSelectOption[] = roleNames.map((r) => ({ value: r, label: r, mono: r }))
   const addRole = (r: string) => { if (r && !roles.includes(r)) setRoles([...roles, r]) }
-  const attrOpts: SearchSelectOption[] = attributeNames.filter((a) => !attrs.some((x) => x.key === a)).map((a) => ({ value: a, label: a, mono: `#USER.${a}#` }))
-  const attributes = Object.fromEntries(attrs.filter((a) => a.key.trim() && a.text.trim()).map((a) => [a.key.trim(), attributeFromText(a.text)]))
+  const attrOpts: SearchSelectOption[] = attributeNames.filter((a) => !accountKeys.has(a) && !attrs.some((x) => x.key === a)).map((a) => ({ value: a, label: a, mono: `#USER.${a}#` }))
+  const attributes = {
+    ...Object.fromEntries(attrs.filter((a) => a.key.trim() && a.text.trim()).map((a) => [a.key.trim(), attributeFromText(a.text)])),
+    ...Object.fromEntries(Object.entries(account).filter(([, v]) => v.trim()).map(([k, v]) => [k, v.trim()])),
+  }
 
   const save = async () => {
     const u = username.trim()
@@ -104,6 +116,21 @@ function UserModal({ initial, roleNames, attributeNames, onSaved, onClose }: { i
               </div>
             </Chips>
           </Field>
+          {accounts.length > 0 && (
+            <Field label={t('settings.access.accounts')}>
+              <div style={{ display: 'grid', gridTemplateColumns: 'minmax(140px, auto) 1fr', gap: '6px 10px', alignItems: 'center' }} data-user-accounts>
+                {accounts.map((a) => (
+                  <Fragment key={a.attribute}>
+                    <span title={a.attribute} style={{ fontSize: fontSize.sm, color: colors.text.secondary }}>{a.label}</span>
+                    <Input value={account[a.attribute] ?? ''} data-account={a.attribute}
+                      onChange={(e) => setAccount({ ...account, [a.attribute]: e.target.value })}
+                      placeholder={a.fallback === 'username' ? (username.trim() || t('settings.access.accountSame')) : t('settings.access.accountNone')} />
+                  </Fragment>
+                ))}
+              </div>
+              <Hint>{t('settings.access.accountsHint')}</Hint>
+            </Field>
+          )}
           <Field label={t('settings.access.attributes')}>
             <div style={{ display: 'flex', flexDirection: 'column', gap: 6 }}>
               {attrs.map((a, i) => (
@@ -171,6 +198,8 @@ export default function AccessBuilder() {
   }
   // the predefined roles the applications ship (GET /admin/access/role-templates)
   const [templates, setTemplates] = useState<RoleTemplate[]>([])
+  // the accounts a user may have on the applications' servers (GET /admin/access/user-accounts)
+  const [accounts, setAccounts] = useState<UserAccount[]>([])
 
   const load = useCallback(() => {
     setError(null)
@@ -183,9 +212,10 @@ export default function AccessBuilder() {
       api.get<ScreensDoc>('/admin/config/screens/parsed').catch((): ScreensDoc | null => null),
       api.get<MenuRules>('/admin/access/menu-rules').catch((): MenuRules | undefined => undefined),
       api.get<{ templates: RoleTemplate[] }>('/admin/access/role-templates').catch(() => ({ templates: [] as RoleTemplate[] })),
+      api.get<{ accounts: UserAccount[] }>('/admin/access/user-accounts').catch(() => ({ accounts: [] as UserAccount[] })),
     ])
-      .then(([u, r, m, d, dict, scr, rules, tpl]) => {
-        setMenuRules(rules); setTemplates(tpl.templates ?? [])
+      .then(([u, r, m, d, dict, scr, rules, tpl, acc]) => {
+        setMenuRules(rules); setTemplates(tpl.templates ?? []); setAccounts(acc.accounts ?? [])
         setUsers(u.users); setRoles(r.roles); setMenus(m.menus ?? {}); setDashboardIds(Object.keys(d.dashboards ?? {})); setDictionary(dict); setColumnNames(screenColumnNames(scr))
       })
       .catch((e) => setError(e instanceof ApiError ? (e.status === 403 ? t('settings.superuserRequired') : e.message) : String(e)))
@@ -281,7 +311,7 @@ export default function AccessBuilder() {
       )}
 
       {userEdit !== undefined && (
-        <UserModal initial={userEdit} roleNames={roleNames} attributeNames={attributeNames} onClose={() => setUserEdit(undefined)} onSaved={() => { setUserEdit(undefined); load() }} />
+        <UserModal initial={userEdit} roleNames={roleNames} attributeNames={attributeNames} accounts={accounts} onClose={() => setUserEdit(undefined)} onSaved={() => { setUserEdit(undefined); load() }} />
       )}
     </Shell>
   )

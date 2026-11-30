@@ -9,7 +9,7 @@ import { useLocation, useSearchParams } from 'react-router-dom'
 import { Table as TableIcon, Play, BarChart3, Network, LayoutList, Square } from 'lucide-react'
 import { api, ApiError, streamNDJSON } from '../../api/client'
 import type { Column, ConnectorMeta, QueryResult, SqlQueryMeta } from '../../types/connectors'
-import { PageLayout, Input, Field, Banner, Centered, Tag, Mono, Row, Stack, ParamInput, SpinnerRing, useModals } from '../../common'
+import { PageLayout, Input, Field, Banner, Centered, Tag, Mono, Row, Segment, Segmented, Stack, ParamInput, SpinnerRing, useModals } from '../../common'
 import { DrillCrumbs } from '../../common/DrillCrumbs'
 import { colors, radius, fontSize, fonts } from '../../theme'
 import { useWorkspace } from '../../workspace/WorkspaceContext'
@@ -58,18 +58,6 @@ const MaxRowsBox = styled.label`
 // A two-state segmented control: [Table | Chart]. Sits at the right of the Meta line above the
 // data area; the active half is highlighted. Always paired with a SELECT result — meaningless
 // for writes, so it's hidden in those cases by render condition (not by disabling).
-const ViewToggle = styled.div`
-  display: inline-flex; height: 24px; border: 1px solid ${colors.border}; border-radius: ${radius.sm};
-  overflow: hidden; flex-shrink: 0;
-  & button {
-    display: inline-flex; align-items: center; gap: 4px; padding: 0 9px; border: none;
-    background: transparent; color: ${colors.text.muted}; cursor: pointer; font-size: ${fontSize.micro};
-    & + button { border-left: 1px solid ${colors.border}; }
-    &:hover { color: ${colors.text.primary}; }
-    &[aria-pressed='true'] { color: ${colors.blue.main}; background: ${colors.blue.bg}; }
-  }
-`
-
 export default function TableView({ connector, query, screenApp, screenId, embedded }: { connector: string; query: string; screenApp?: string; screenId?: string
   /** Set when this view is an in-place drill opened by a parent grid: its binds, the crumbs above it, Back. */
   embedded?: EmbeddedDrill }) {
@@ -636,29 +624,29 @@ export default function TableView({ connector, query, screenApp, screenId, embed
                 )}
               </Meta>
               {effectiveResult.columns.length > 0 && (
-                <ViewToggle role="group" aria-label={t('table.viewToggle')}>
-                  <button type="button" aria-pressed={view === 'table'} onClick={() => setView('table')} title={t('table.viewTable')}>
-                    <TableIcon size={12} /> {t('table.viewTable')}
-                  </button>
-                  <button type="button" aria-pressed={view === 'chart'} onClick={() => setView('chart')} title={t('table.viewChart')}>
-                    <BarChart3 size={12} /> {t('table.viewChart')}
-                  </button>
+                <Segmented role="group" aria-label={t('table.viewToggle')} style={{ alignSelf: 'center' }}>
+                  <Segment on={view === 'table'} onClick={() => setView('table')} title={t('table.viewTable')} icon={<TableIcon size={12} />}>
+                    {t('table.viewTable')}
+                  </Segment>
+                  <Segment on={view === 'chart'} onClick={() => setView('chart')} title={t('table.viewChart')} icon={<BarChart3 size={12} />}>
+                    {t('table.viewChart')}
+                  </Segment>
                   {/* Tree button gated on the screen carrying a ``treeview`` config — surfaces
                       on hierarchy-shaped screens (security_menus, sod_processes, …) and stays
                       hidden on flat tables. */}
                   {screen?.treeview && (
-                    <button type="button" aria-pressed={view === 'tree'} onClick={() => setView('tree')} title={t('table.viewTree')}>
-                      <Network size={12} /> {t('table.viewTree')}
-                    </button>
+                    <Segment on={view === 'tree'} onClick={() => setView('tree')} title={t('table.viewTree')} icon={<Network size={12} />}>
+                      {t('table.viewTree')}
+                    </Segment>
                   )}
                   {/* Summary button gated on the screen carrying a ``summary`` config — server
                       aggregated parent rows + expandable detail. */}
                   {screen?.summary && (
-                    <button type="button" aria-pressed={view === 'summary'} onClick={() => setView('summary')} title={t('table.viewSummary')}>
-                      <LayoutList size={12} /> {t('table.viewSummary')}
-                    </button>
+                    <Segment on={view === 'summary'} onClick={() => setView('summary')} title={t('table.viewSummary')} icon={<LayoutList size={12} />}>
+                      {t('table.viewSummary')}
+                    </Segment>
                   )}
-                </ViewToggle>
+                </Segmented>
               )}
             </Row>
             {effectiveResult.columns.length === 0 ? (

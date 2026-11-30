@@ -1,8 +1,9 @@
 // The plan's overview: the figures, progress by phase and by team, what needs attention, what comes next.
 import { useTranslation } from 'react-i18next'
+import { Panel, Stat, Stats } from '../../common'
 import { fontSize } from '../../theme'
 import { alerted, closed, duration, late, local, plus, say, STATUS_TONE, when, type Task } from '../../services/cutover'
-import { Bar, Box, Grid2, Head, Line, Scroll, Stat, Stats, Table, Tag } from './parts'
+import { Bar, Grid2, Line, Scroll, Table, Tag } from './parts'
 
 /* eslint-disable @typescript-eslint/no-explicit-any */
 export default function Overview({ d, fr, onTask }: { d: any; fr: boolean; onTask: (x: Task) => void }) {
@@ -34,16 +35,16 @@ export default function Overview({ d, fr, onTask }: { d: any; fr: boolean; onTas
   return (
     <Scroll>
       <Stats data-co-figures>
-        <Stat $tone="green"><div className="v">{(p.done ?? 0) + (p.skipped ?? 0)} / {p.total}</div><div className="l">{t('cutover.fig.done')}</div></Stat>
-        <Stat $tone={(p.review ?? 0) + (p.failed ?? 0) ? 'orange' : 'green'}><div className="v">{(p.review ?? 0) + (p.failed ?? 0)}</div><div className="l">{t('cutover.fig.review')}</div></Stat>
-        <Stat $tone={overdue ? 'red' : 'green'}><div className="v">{overdue}</div><div className="l">{t('cutover.fig.overdue')}</div></Stat>
-        <Stat $tone="blue"><div className="v">{duration(sum.minutes, fr)}</div><div className="l">{t('cutover.fig.window')}</div></Stat>
-        {sum.allowed != null && <Stat $tone="blue"><div className="v">{duration(sum.allowed, fr)}</div><div className="l">{t('cutover.fig.allowed')}</div></Stat>}
-        {sum.margin != null && <Stat $tone={sum.fits ? 'green' : 'red'}><div className="v">{duration(Math.abs(sum.margin), fr)}</div><div className="l">{sum.fits ? t('cutover.fig.margin') : t('cutover.fig.over')}</div></Stat>}
-        <Stat $tone="red"><div className="v">{sum.critical}</div><div className="l">{t('cutover.fig.critical')}</div></Stat>
+        <Stat tone="green" value={`${(p.done ?? 0) + (p.skipped ?? 0)} / ${p.total}`} label={t('cutover.fig.done')} />
+        <Stat tone={(p.review ?? 0) + (p.failed ?? 0) ? 'orange' : 'green'} value={(p.review ?? 0) + (p.failed ?? 0)} label={t('cutover.fig.review')} />
+        <Stat tone={overdue ? 'red' : 'green'} value={overdue} label={t('cutover.fig.overdue')} />
+        <Stat tone="blue" value={duration(sum.minutes, fr)} label={t('cutover.fig.window')} />
+        {sum.allowed != null && <Stat tone="blue" value={duration(sum.allowed, fr)} label={t('cutover.fig.allowed')} />}
+        {sum.margin != null && <Stat tone={sum.fits ? 'green' : 'red'} value={duration(Math.abs(sum.margin), fr)} label={sum.fits ? t('cutover.fig.margin') : t('cutover.fig.over')} />}
+        <Stat tone="red" value={sum.critical} label={t('cutover.fig.critical')} />
       </Stats>
       <Grid2>
-        <Box data-co-ov="phases"><Head><span className="t">{t('cutover.ov.phases')}</span><span className="n" /></Head>
+        <Panel data-co-ov="phases" title={t('cutover.ov.phases')} wide flush>
           <Table><thead><tr><th>{t('cutover.t.phase')}</th><th>{t('cutover.ov.when')}</th><th className="num">{t('cutover.ov.tasks')}</th><th className="num">{t('cutover.ov.done')}</th><th className="num">{t('cutover.ov.alerts')}</th><th>{t('cutover.ov.progress')}</th></tr></thead>
             <tbody>{phases.map((ph, i) => {
               const mine = tasks.filter((x) => x.phase === i)
@@ -55,14 +56,14 @@ export default function Overview({ d, fr, onTask }: { d: any; fr: boolean; onTas
                   <td className="muted" style={{ whiteSpace: 'nowrap' }}>{span ? `${plus(span.start)} → ${plus(span.end)}` : dues.length ? `${local(dues[0], false)} → ${local(dues[dues.length - 1], false)}` : ''}</td>
                   <td className="num">{mine.length}</td><td className="num">{done}</td><td className="num">{mine.filter(alerted).length || ''}</td>
                   <td><Bar $pct={mine.length ? (100 * done) / mine.length : 0} /></td></tr>)
-            })}</tbody></Table></Box>
-        <Box data-co-ov="teams"><Head><span className="t">{t('cutover.ov.teams')}</span><span className="n" /></Head>
+            })}</tbody></Table></Panel>
+        <Panel data-co-ov="teams" title={t('cutover.ov.teams')} wide flush>
           <Table><thead><tr><th>{t('cutover.t.team')}</th><th className="num">{t('cutover.ov.tasks')}</th><th className="num">{t('cutover.ov.done')}</th><th className="num">{t('cutover.ov.alerts')}</th><th className="num">{t('cutover.ov.inWindow')}</th><th>{t('cutover.ov.progress')}</th></tr></thead>
             <tbody>{Array.from(teams.values()).sort((a, b) => a.team.localeCompare(b.team)).map((r) => (
               <tr key={r.team}><td>{r.team}</td><td className="num">{r.tasks}</td><td className="num">{r.done}</td><td className="num">{r.alerts || ''}</td><td className="num">{r.window ? duration(r.window, fr) : ''}</td>
-                <td><Bar $pct={r.tasks ? (100 * r.done) / r.tasks : 0} /></td></tr>))}</tbody></Table></Box>
-        <Box data-co-ov="attention"><Head><span className="t">{t('cutover.ov.attention')}</span><span className="n">{attention.length || ''}</span></Head>{lines(attention)}</Box>
-        <Box data-co-ov="next"><Head><span className="t">{t('cutover.ov.next')}</span><span className="n" /></Head>{lines(next)}</Box>
+                <td><Bar $pct={r.tasks ? (100 * r.done) / r.tasks : 0} /></td></tr>))}</tbody></Table></Panel>
+        <Panel data-co-ov="attention" title={t('cutover.ov.attention')} badge={attention.length || ''} wide flush>{lines(attention)}</Panel>
+        <Panel data-co-ov="next" title={t('cutover.ov.next')} wide flush>{lines(next)}</Panel>
       </Grid2>
     </Scroll>
   )

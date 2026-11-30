@@ -11,7 +11,7 @@ import styled from '@emotion/styled'
 import { ArrowRight, Database, Eye, GitMerge, Play, Plus, Save, Shuffle, Table2, Trash2, Undo2, Wand2 } from 'lucide-react'
 import { api, ApiError } from '../../api/client'
 import {
-  Banner, Button, Card, Centered, Checkbox, FieldLabel, HeaderActions, Input, LocalizedTexts, SearchSelect, SearchSelectMulti, Textarea, useModals, type SearchSelectOption,
+  Banner, Button, Card, Centered, Checkbox, FieldLabel, HeaderActions, Hint, Input, LocalizedTexts, SearchSelect, SearchSelectMulti, Textarea, useModals, type SearchSelectOption,
 } from '../../common'
 import { colors, fontSize, fonts, radius } from '../../theme'
 import { dotted } from '../../common/flowKit'
@@ -50,7 +50,6 @@ const Group = styled.div`flex-shrink: 0; padding: 8px 4px 2px; font-size: ${font
 const Arrow = styled.div`color: ${colors.text.muted}; flex-shrink: 0;`
 const Grid = styled.div`display: grid; grid-template-columns: repeat(auto-fill, minmax(220px, 1fr)); gap: 10px 14px;`
 const Cell = styled.div<{ $wide?: boolean }>`display: flex; flex-direction: column; gap: 4px; min-width: 0; grid-column: ${(p) => (p.$wide ? '1 / -1' : 'auto')};`
-const Hint = styled.div`color: ${colors.text.muted}; font-size: ${fontSize.sm}; font-family: ${fonts.sans};`
 const Rows = styled.table`
   width: 100%; border-collapse: collapse; font-family: ${fonts.sans}; font-size: ${fontSize.sm};
   & th { text-align: left; padding: 4px 6px; font-size: ${fontSize.micro}; text-transform: uppercase; letter-spacing: 0.05em; color: ${colors.text.muted}; white-space: nowrap; }

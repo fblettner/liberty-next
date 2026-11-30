@@ -7,7 +7,7 @@ import styled from '@emotion/styled'
 import { useTranslation } from 'react-i18next'
 import { ChevronDown, ChevronRight, RefreshCw, X } from 'lucide-react'
 import { ApiError } from '../../api/client'
-import { Banner, Button, Centered, Checkbox, SearchSelect, type SearchSelectOption } from '../../common'
+import { Banner, Button, Centered, Checkbox, SearchSelect, Stat, Stats, type SearchSelectOption } from '../../common'
 import { colors, fontSize, fonts, radius } from '../../theme'
 import {
   average, cachedShare, formatCost, formatDuration, formatTokens, getUsage, groupActivity, tokensIn,
@@ -21,12 +21,6 @@ const Root = styled.div`flex-shrink: 0;`
 const Bar = styled.div`display: flex; gap: 10px; align-items: center; margin-bottom: 12px; flex-wrap: wrap;`
 const Spacer = styled.div`flex: 1;`
 const Note = styled.div`color: ${colors.text.muted}; font-size: ${fontSize.micro};`
-const Tiles = styled.div`display: grid; grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); gap: 10px; margin-bottom: 14px;`
-const Tile = styled.div`
-  border: 1px solid ${colors.border}; border-radius: ${radius.md}; background: ${colors.bg.card}; padding: 10px 14px;
-  & .v { color: ${colors.text.primary}; font-size: ${fontSize.xl}; font-weight: 600; }
-  & .l { color: ${colors.text.muted}; font-size: ${fontSize.micro}; }
-`
 // Two panels a row (one on a narrow window): six panels fill three rows, none leaves half a row empty.
 const Grid = styled.div`
   display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 14px; margin-bottom: 14px;
@@ -124,18 +118,16 @@ export default function AiUsage() {
       {error && <Banner $tone="error">{error}</Banner>}
       {s && (
         <>
-          <Tiles>
-            <Tile><div className="v">{s.totals.turns}</div><div className="l">{t('aiUsage.turns')}</div></Tile>
-            <Tile><div className="v">{s.by_user.length}</div><div className="l">{t('aiUsage.users')}</div></Tile>
-            <Tile>
-              <div className="v">{formatCost(s.totals.cost, i18n.language)}</div>
-              <div className="l">{t('aiUsage.costNote')}{s.unpriced && s.unpriced.length > 0 ? ` · ${t('aiUsage.unpriced', { models: s.unpriced.join(', ') })}` : ''}</div>
-            </Tile>
-            <Tile><div className="v">{formatTokens(tokensIn(s.totals))}</div><div className="l">{t('aiUsage.tokensIn')} · {t('aiUsage.cachedShare', { pct: cachedShare(s.totals) })}</div></Tile>
-            <Tile><div className="v">{formatTokens(s.totals.output_tokens)}</div><div className="l">{t('aiUsage.tokensOut')}</div></Tile>
-            <Tile><div className="v">{s.totals.tool_calls}</div><div className="l">{t('aiUsage.toolCalls')} · {t('aiUsage.failedCount', { n: s.totals.tool_errors })}</div></Tile>
-            <Tile><div className="v">{changes.length}</div><div className="l">{t('aiUsage.changes')}</div></Tile>
-          </Tiles>
+          <Stats style={{ marginBottom: 14 }}>
+            <Stat tone="neutral" value={s.totals.turns} label={t('aiUsage.turns')} />
+            <Stat tone="neutral" value={s.by_user.length} label={t('aiUsage.users')} />
+            <Stat tone="neutral" value={formatCost(s.totals.cost, i18n.language)} label={t('aiUsage.costNote')}
+              note={s.unpriced && s.unpriced.length > 0 ? t('aiUsage.unpriced', { models: s.unpriced.join(', ') }) : undefined} />
+            <Stat tone="neutral" value={formatTokens(tokensIn(s.totals))} label={t('aiUsage.tokensIn')} note={t('aiUsage.cachedShare', { pct: cachedShare(s.totals) })} />
+            <Stat tone="neutral" value={formatTokens(s.totals.output_tokens)} label={t('aiUsage.tokensOut')} />
+            <Stat tone="neutral" value={s.totals.tool_calls} label={t('aiUsage.toolCalls')} note={t('aiUsage.failedCount', { n: s.totals.tool_errors })} />
+            <Stat tone="neutral" value={changes.length} label={t('aiUsage.changes')} />
+          </Stats>
           {s.totals.turns === 0 ? <Panel><Empty>{t('aiUsage.none')}</Empty></Panel> : (
             <>
               <Grid>
