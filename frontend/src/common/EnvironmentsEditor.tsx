@@ -1,22 +1,24 @@
-// The applications' environments, set up from one form (sdk.Environments; GET / PUT / DELETE /admin/environments):
+// The applications' environments, set up from one form (sdk.ui.EnvironmentsEditor; GET / PUT / DELETE /admin/environments):
 // each application that ships what one of its environments is made of lists the environments set up; the picked one —
-// or a new one — shows each part (its database, the servers it calls) as fields: a database's kind, host, port,
-// database or service, account, password; a server's address, account, password or token, signing key, TLS check.
+// or a new one — shows its parts (its database, the servers it calls) as stages, and the picked part's pool whole, in
+// the Pools editor's own form (common/PoolEditor: database, account, schemas, database links, tuning, Test
+// connection). A new environment starts as a copy of the first one's pools — their schemas, links, tuning, options —
+// without their secrets: what differs is changed (the address, the schema names), the password typed.
 // Saving writes the pools (secrets encrypted on the server) and binds them to the application's connectors; removing
 // unbinds them (and deletes the pools when asked). Superusers only: the server refuses anyone else.
 import { Fragment, useCallback, useEffect, useMemo, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { Database, Layers, Plus, Server } from 'lucide-react'
 import { api, ApiError } from '../api/client'
-import { fieldsOf, missingOf, urlOf, type PartFields } from '../services/envForm'
-import { DIALECT_LABELS, DIALECTS } from '../services/poolUrl'
+import { poolFigures } from '../services/poolUrl'
+import type { ConfigSchemas, PoolsDoc } from '../types/config'
 import { Banner } from './Banner'
 import { Button } from './Button'
-import { Checkbox } from './Checkbox'
 import { FieldGrid, GridField } from './FieldGrid'
-import { Input, PasswordInput } from './Input'
+import { Input } from './Input'
+import { PoolEditor } from './PoolEditor'
+import type { FrameworkEnums, JsonSchema } from './SchemaForm'
 import { NavList, NavPanel, NavSplit, Panel } from './NavList'
-import { Segment, Segmented } from './Segmented'
 import StageStrip, { type StageView } from './StageStrip'
 import { Centered } from './Spinner'
 import { Hint } from './Text'
@@ -26,8 +28,8 @@ import { Card } from './Card'
 interface EnvPart { id: string; kind: 'database' | 'server'; label: string; help: string; pool: string; main: boolean; account: 'user' | 'token' | 'none'; signing_key: boolean; dialects: string[]; missing: string[] }
 interface PoolView { pool: string; url?: string; user?: string | null; has_password?: boolean; has_key?: boolean; verify_ssl?: boolean; missing?: boolean }
 interface EnvView { name: string; main_pool: string; parts: Record<string, PoolView> }
-interface AppEnvs { app: string; label: string; parts: EnvPart[]; environments: EnvView[] }
-interface PartState { fields: PartFields; password: string; signing_key: string; verify_ssl: boolean; had_password: boolean; had_key: boolean }
+interface AppEnvs { app: string; label: string; single?: boolean; parts: EnvPart[]; environments: EnvView[] }
+type PoolValue = Record<string, unknown>
 
 /** What a page may open the form on: an application's new environment, its name and its parts' addresses filled in
  *  (nomahub's "Attach": a hub environment's address). */
@@ -47,33 +49,51 @@ export function EnvironmentsEditor({ app: only, prefill, formOnly, onSaved }: {
   const [note, setNote] = useState('')
   const [picked, setPicked] = useState<{ app: string; name: string; isNew: boolean } | null>(null)
   const [name, setName] = useState('')
-  const [parts, setParts] = useState<Record<string, PartState>>({})
+  // each part's pool as edited, whole (its secrets as stored: sent back unchanged, they are kept)
+  const [parts, setParts] = useState<Record<string, PoolValue>>({})
+  // the pools as saved, the pool schema and the framework's lists — what the Pools editor's form needs
+  const [pools, setPools] = useState<Record<string, PoolValue>>({})
+  const [schema, setSchema] = useState<JsonSchema | null>(null)
+  const [enums, setEnums] = useState<FrameworkEnums | null>(null)
   const [busy, setBusy] = useState(false)
   // the part shown: one at a time, the others as stages above it
   const [stage, setStage] = useState('')
 
   const load = useCallback(() => {
-    api.get<{ applications: AppEnvs[] }>('/admin/environments')
-      .then((r) => { setData(r.applications.filter((a) => !only || a.app === only)); setError('') })
+    Promise.all([api.get<{ applications: AppEnvs[] }>('/admin/environments'), api.get<PoolsDoc>('/admin/config/pools'), api.get<ConfigSchemas>('/admin/config/schema')])
+      .then(([r, pl, sc]) => {
+        setPools(pl.pools as Record<string, PoolValue>); setSchema(sc.pool); setEnums(sc.framework_enums)
+        setData(r.applications.filter((a) => !only || a.app === only)); setError('')
+      })
       .catch((e) => setError(e instanceof ApiError && e.status === 403 ? t('environments.superuser') : String(e instanceof Error ? e.message : e)))
   }, [only, t])
   useEffect(load, [load])
 
   const appOf = (a: string) => data?.find((x) => x.app === a)
   const open = useCallback((a: AppEnvs, env: EnvView | null, fill?: EnvironmentsPrefill) => {
-    const next: Record<string, PartState> = {}
+    const next: Record<string, PoolValue> = {}
     for (const p of a.parts) {
-      const pv = env?.parts[p.id]
-      const url = fill?.parts?.[p.id]?.url ?? pv?.url ?? ''
-      next[p.id] = { fields: fieldsOf(url, p.kind, p.dialects), password: '', signing_key: '', verify_ssl: pv?.verify_ssl ?? true,
-        had_password: !!pv?.has_password, had_key: !!pv?.has_key }
+      const own = env?.parts[p.id]?.pool
+      // a part set up: its pool as saved; else (a new environment, a part it lacks) the first environment's, without
+      // its secrets — the schemas, links, tuning and options kept, the address and the password to change
+      const saved = own ? pools[own] : undefined
+      const base: PoolValue = JSON.parse(JSON.stringify(saved ?? pools[p.pool] ?? { url: '' }))
+      if (!saved) { delete base.password; delete base.signing_key }
+      const url = fill?.parts?.[p.id]?.url
+      if (url) base.url = url
+      next[p.id] = base
     }
     setParts(next)
     setName(fill?.name ?? env?.name ?? '')
     setPicked({ app: a.app, name: env?.name ?? '', isNew: !env })
     setStage((a.parts.find((p) => p.main) ?? a.parts[0])?.id ?? '')
     setNote('')
-  }, [])
+  }, [pools])
+  // one environment in all (an application's own database): opened at once
+  useEffect(() => {
+    if (!data || prefill || picked) return
+    if (data.length === 1 && data[0].environments.length === 1) open(data[0], data[0].environments[0])
+  }, [data, prefill, picked, open])
   // a page opened on a new environment (nomahub's Attach): the form filled in once the applications are read
   useEffect(() => {
     if (!data || !prefill) return
@@ -89,28 +109,24 @@ export function EnvironmentsEditor({ app: only, prefill, formOnly, onSaved }: {
       return { id: keyOf(a.app, e.name), title: e.name || t('environments.first'), sub: pv?.url ?? e.main_pool, mono: !!e.name,
         icon: <Layers size={14} />, data: { 'data-env': keyOf(a.app, e.name) } }
     }),
-    after: <Button $size="sm" $variant="ghost" style={{ alignSelf: 'flex-start', margin: '2px 0 6px' }} onClick={() => open(a, null)} data-env-add={a.app}>
+    after: a.single ? null : <Button $size="sm" $variant="ghost" style={{ alignSelf: 'flex-start', margin: '2px 0 6px' }} onClick={() => open(a, null)} data-env-add={a.app}>
       <Plus size={13} /> {t('environments.add')}
     </Button>,
   })), [data, open, t])
 
   const cur = picked ? appOf(picked.app) : undefined
-  const setPart = (id: string, patch: Partial<PartState>) => setParts((p) => ({ ...p, [id]: { ...p[id], ...patch } }))
-  const setField = (id: string, patch: Partial<PartFields>) => setParts((p) => ({ ...p, [id]: { ...p[id], fields: { ...p[id].fields, ...patch } } }))
-  const missing = cur ? cur.parts.flatMap((p) => (parts[p.id] ? missingOf(parts[p.id].fields).map((m) => `${p.label}: ${t(`environments.f.${m}`)}`) : [])) : []
+  const missing = cur ? cur.parts.filter((p) => parts[p.id] && !String(parts[p.id].url ?? '').trim()).map((p) => p.label) : []
   const nameOk = !picked?.isNew || /^[a-z0-9][a-z0-9_]{0,30}$/.test(name) || (name === '' && !(cur?.environments.length))
 
   const save = async () => {
     if (!cur || !picked) return
     setBusy(true); setError(''); setNote('')
     try {
-      const body = { name: picked.isNew ? name.trim() : picked.name, parts: Object.fromEntries(cur.parts.map((p) => {
-        const s = parts[p.id]
-        return [p.id, { url: urlOf(s.fields), ...(s.password ? { password: s.password } : {}), ...(p.signing_key && s.signing_key ? { signing_key: s.signing_key } : {}),
-          ...(p.kind === 'server' ? { verify_ssl: s.verify_ssl } : {}) }]
-      })) }
+      const body = { name: picked.isNew ? name.trim() : picked.name, parts: Object.fromEntries(cur.parts.map((p) => [p.id, { pool: parts[p.id] }])) }
       await api.put(`/admin/environments/${encodeURIComponent(cur.app)}`, body)
       setNote(t('environments.saved'))
+      const pl = await api.get<PoolsDoc>('/admin/config/pools')
+      setPools(pl.pools as Record<string, PoolValue>)
       const r = await api.get<{ applications: AppEnvs[] }>('/admin/environments')
       const apps = r.applications.filter((a) => !only || a.app === only)
       setData(apps)
@@ -144,7 +160,7 @@ export function EnvironmentsEditor({ app: only, prefill, formOnly, onSaved }: {
         <Frame icon={<Layers size={15} />} wide fill={!formOnly}
           title={picked.isNew ? t('environments.newOf', { app: cur.label }) : `${cur.label} · ${picked.name || t('environments.first')}`}
           badge={<Fragment>
-            {!picked.isNew && picked.name && <Button $size="sm" $variant="ghost" disabled={busy} onClick={remove} data-env-remove>{t('environments.remove')}</Button>}
+            {!picked.isNew && picked.name && !cur.single && <Button $size="sm" $variant="ghost" disabled={busy} onClick={remove} data-env-remove>{t('environments.remove')}</Button>}
             <Button $size="sm" $variant="primary" disabled={busy || !nameOk || missing.length > 0} onClick={save} data-env-save>{t('common.save')}</Button>
           </Fragment>}>
           {error && <Banner $tone="error">{error}</Banner>}
@@ -158,59 +174,19 @@ export function EnvironmentsEditor({ app: only, prefill, formOnly, onSaved }: {
             </FieldGrid>
           )}
           {cur.parts.length > 1 && <StageStrip current={stage} onPick={setStage} stages={cur.parts.map((p): StageView => {
-            const s = parts[p.id]
-            const lack = s ? missingOf(s.fields) : []
+            const f = poolFigures(parts[p.id] ?? {})
             return { id: p.id, tone: p.kind === 'database' ? 'blue' : 'green', icon: p.kind === 'database' ? <Database size={15} /> : <Server size={15} />,
-              title: p.label, what: s?.fields.host ? `${s.fields.host}${s.fields.port ? `:${s.fields.port}` : ''}` : t('environments.noAddress'),
-              more: s?.fields.user || (s?.had_password || s?.password ? t('environments.secretSet') : ''), warn: lack.length > 0 }
+              title: p.label, what: f.where || t('environments.noAddress'), more: f.user || (f.passwordSet ? t('environments.secretSet') : ''),
+              warn: !String(parts[p.id]?.url ?? '').trim() }
           })} />}
-          {cur.parts.filter((p) => p.id === stage).map((p) => {
-            const s = parts[p.id]
-            if (!s) return null
-            const f = s.fields
-            const pool = picked.isNew ? (name ? `${p.pool}_${name}` : p.pool) : (cur.environments.find((e) => e.name === picked.name)?.parts[p.id]?.pool ?? p.pool)
+          {schema && cur.parts.filter((p) => p.id === stage).map((p) => {
+            const n = picked.isNew ? name : picked.name
+            const pool = n ? `${p.pool}_${n}` : p.pool        // where the server writes it (environments.pool_name)
             return (
-              <div key={p.id} style={{ display: 'flex', flexDirection: 'column', gap: 12 }} data-env-part={p.id}>
+              <div key={`${p.id}:${pool}`} style={{ display: 'flex', flexDirection: 'column', gap: 12 }} data-env-part={p.id}>
                 <Hint>{p.help} · <code>{pool}</code></Hint>
                 {p.missing.length > 0 && <Banner $tone="warning">{t('environments.noConnector', { names: p.missing.join(', ') })}</Banner>}
-                <FieldGrid>
-                  {p.kind === 'database' && p.dialects.length > 1 && (
-                    <GridField label={t('environments.f.kind')} wide="full">
-                      <Segmented>{p.dialects.map((d) => (
-                        <Segment key={d} on={f.kind === d} onClick={() => setField(p.id, { kind: d, port: f.port === (DIALECTS[f.kind]?.port ?? '') || !f.port ? DIALECTS[d]?.port ?? '' : f.port })}>
-                          {DIALECT_LABELS[d] ?? d}
-                        </Segment>))}
-                      </Segmented>
-                    </GridField>
-                  )}
-                  <GridField label={t('environments.f.host')}><Input value={f.host} onChange={(e) => setField(p.id, { host: e.target.value })} placeholder="host.example.com" /></GridField>
-                  <GridField label={t('environments.f.port')}><Input value={f.port} onChange={(e) => setField(p.id, { port: e.target.value.replace(/\D/g, '') })} placeholder={p.kind === 'database' ? DIALECTS[f.kind]?.port : '443'} /></GridField>
-                  <GridField label={p.kind === 'server' ? t('environments.f.path') : f.kind === 'oracle' ? t('environments.f.service') : t('environments.f.target')}>
-                    <Input value={f.target} onChange={(e) => setField(p.id, { target: e.target.value })} placeholder={p.kind === 'server' ? 'jderest/v2' : f.kind === 'oracle' ? 'JDEPY' : 'jde'} />
-                  </GridField>
-                  {p.account !== 'token' && p.account !== 'none' && (
-                    <GridField label={t('environments.f.user')}><Input value={f.user} onChange={(e) => setField(p.id, { user: e.target.value })} /></GridField>
-                  )}
-                  {p.account !== 'none' && (
-                    <GridField label={p.account === 'token' ? t('environments.f.token') : t('environments.f.password')}>
-                      <PasswordInput value={s.password} autoComplete="new-password" onChange={(e) => setPart(p.id, { password: e.target.value })}
-                        placeholder={s.had_password ? t('environments.unchanged') : ''} />
-                    </GridField>
-                  )}
-                  {p.signing_key && (
-                    <GridField label={t('environments.f.signingKey')} help={t('environments.f.signingKeyHint')}>
-                      <PasswordInput value={s.signing_key} autoComplete="new-password" onChange={(e) => setPart(p.id, { signing_key: e.target.value })}
-                        placeholder={s.had_key ? t('environments.unchanged') : ''} />
-                    </GridField>
-                  )}
-                </FieldGrid>
-                {p.kind === 'server' && (
-                  <div style={{ display: 'flex', gap: 22, flexWrap: 'wrap' }}>
-                    <Checkbox checked={f.secure} onChange={(v) => setField(p.id, { secure: v })} label={t('environments.f.https')} />
-                    <Checkbox checked={s.verify_ssl} onChange={(v) => setPart(p.id, { verify_ssl: v })} label={t('environments.f.verifySsl')} />
-                  </div>
-                )}
-                <Hint style={{ fontFamily: 'var(--font-mono, monospace)' }}>{urlOf(f)}</Hint>
+                <PoolEditor name={pool} value={parts[p.id] ?? { url: '' }} onChange={(v) => setParts((x) => ({ ...x, [p.id]: v }))} schema={schema} enums={enums} />
               </div>
             )
           })}

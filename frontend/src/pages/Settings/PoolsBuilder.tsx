@@ -7,60 +7,31 @@
 // alone and never rewritten (services/poolUrl.ts, tested). "Test connection" opens one connection with the
 // pool as it is on the page, saved or not (POST /admin/config/pools/test). The other settings are the schema's
 // own form, one group per stage.
-import { useEffect, useMemo, useState, type ReactNode } from 'react'
+import { useEffect, useMemo, useState } from 'react'
 import styled from '@emotion/styled'
-import { Save, RefreshCw, Plus, Trash2, Database, Edit3, Undo2, GitBranch, PlugZap, KeyRound, Layers, Link2, SlidersHorizontal, ChevronDown, ChevronRight } from 'lucide-react'
+import { Save, RefreshCw, Plus, Trash2, Database, Edit3, Undo2, GitBranch } from 'lucide-react'
 import { useTranslation } from 'react-i18next'
 import { api, ApiError } from '../../api/client'
 import { failureOf, targetOf, type SaveFailure, type SaveProblem } from '../../services/saveProblems'
-import {
-  Button, Banner, Centered, Card, FieldLabel, HeaderActions, Hint, Input, NavList, NavPanel, NavSplit, SaveProblems, SearchSelect, SpinnerRing, SchemaForm, FrameworkEnumsContext, useModals, type FrameworkEnums, type JsonSchema, FieldGrid, GridField,
-} from '../../common'
+import { Button, Banner, Centered, Card, HeaderActions, NavList, NavPanel, NavSplit, SaveProblems, SpinnerRing, FrameworkEnumsContext, useModals, type FrameworkEnums, type JsonSchema } from '../../common'
+import { PoolEditor, type PoolStage } from '../../common/PoolEditor'
 import type { ConfigSchemas, PoolsDoc } from '../../types/config'
 import { renameKey } from '../../services/keyRename'
 import { validateId } from '../../services/idValidator'
-import {
-  DIALECTS, DIALECT_LABELS, NOT_A_DATABASE, accountInUrl, accountShown, composeUrl, driversFor, kindOf, optionOf, plainPassword, poolFigures, targetField, urlParts, withDialect, withOption, type UrlParts,
-} from '../../services/poolUrl'
+import { poolFigures } from '../../services/poolUrl'
 import { FindUsagesModal, type FindUsagesTarget } from './FindUsagesModal'
 import NewDatabaseModal from './NewDatabaseModal'
 import { postgresPools } from '../../services/newDatabase'
-import StageStrip, { type StageView } from '../../common/StageStrip'
 import { colors, fontSize, fonts } from '../../theme'
 import { BuilderShell as Shell } from '../../common/builderShell'
 import { useDirtyGuard } from '../../tabs/dirtyGuard'
 
 type Pools = Record<string, Record<string, unknown>>
-type PoolStage = 'database' | 'account' | 'schemas' | 'dblinks' | 'tuning'
-interface TestResult { ok: boolean; dialect: string; duration_ms: number; version?: string; error?: string }
-
-// a kind of database picked on an empty pool starts its URL from the kind's template (also the ones the page
-// offered before — a URL still equal to one of them is a template nobody filled in)
-const URL_TEMPLATES: Record<string, string> = Object.fromEntries(Object.entries(DIALECTS).map(([k, d]) => [k, d.template]))
-const TEMPLATE_SET = new Set([
-  ...Object.values(URL_TEMPLATES),
-  'postgresql+asyncpg://user:password@host:5432/dbname', 'oracle+oracledb://user@host:1521/?service_name=ORCL',
-  'mysql+aiomysql://user:password@host:3306/dbname', 'mariadb+asyncmy://user:password@host:3306/dbname',
-  'mssql+aioodbc://user:password@host:1433/dbname?driver=ODBC+Driver+18+for+SQL+Server', 'sqlite+aiosqlite:///./database.db',
-  'mssql+aioodbc://user@host:1433/dbname?driver=ODBC+Driver+18+for+SQL+Server',
-])
-// the schema's groups (a Pydantic field's x_group; none = General) and the stage that shows each
-const GROUP_OF: Record<'schemas' | 'dblinks' | 'tuning', string> = { schemas: 'Schemas', dblinks: 'DB Links', tuning: 'Pool' }
 
 // the picked pool's name as written (the panel's heading is uppercase), its actions wrapping when the panel is narrow
 const PoolName = styled.span`font-family: ${fonts.mono}; text-transform: none; letter-spacing: 0;`
 const PoolActions = styled.span`display: flex; align-items: center; justify-content: flex-end; gap: 6px; flex-wrap: wrap;`
-const StageBody = styled.div`display: flex; flex-direction: column; gap: 12px; max-width: 1120px;`
-const Fold = styled.button`
-  display: inline-flex; align-items: center; gap: 6px; align-self: flex-start; padding: 2px 0; border: none; background: transparent; cursor: pointer;
-  color: ${colors.text.muted}; font-size: ${fontSize.sm}; font-family: ${fonts.sans};
-  &:hover { color: ${colors.text.primary}; }
-`
 const Empty = styled.div`color: ${colors.text.muted}; font-size: ${fontSize.sm}; padding: 24px 4px; text-align: center;`
-
-function Part({ label, help, wide, children }: { label: string; help?: string; wide?: boolean; children: ReactNode }) {
-  return <GridField label={label} help={help} wide={wide}>{children}</GridField>
-}
 
 export default function PoolsBuilder() {
   const { t } = useTranslation()
@@ -77,8 +48,6 @@ export default function PoolsBuilder() {
   const [status, setStatus] = useState<string | null>(null)
   const [busy, setBusy] = useState(false)
   const [stage, setStage] = useState<PoolStage>('database')
-  const [tests, setTests] = useState<Record<string, TestResult | 'running'>>({})
-  const [advanced, setAdvanced] = useState(false)
   const [newDatabase, setNewDatabase] = useState(false)
 
   const load = () => {
@@ -97,23 +66,7 @@ export default function PoolsBuilder() {
 
   const update = (name: string, v: Record<string, unknown>) => {
     setPools((p) => ({ ...(p ?? {}), [name]: v }))
-    setTests((r) => { const { [name]: _gone, ...rest } = r; return rest })   // an answer is about the settings it was asked with
     setStatus(null)
-  }
-  // When the operator changes the Dialect, seed the URL with that dialect's template — unless they've
-  // already typed a real URL (we only overwrite an empty field or a still-untouched template).
-  const onFormChange = (name: string, v: Record<string, unknown>) => {
-    const prevDialect = typeof pools?.[name]?.dialect === 'string' ? (pools[name].dialect as string) : ''
-    const nextDialect = typeof v.dialect === 'string' ? v.dialect : ''
-    const url = typeof v.url === 'string' ? v.url.trim() : ''
-    if (nextDialect && nextDialect !== prevDialect) {
-      // another kind of database: an empty pool starts from the kind's template; one already filled keeps its
-      // host, account and database and takes the kind's driver (and port, when it had the usual one)
-      const seeded = URL_TEMPLATES[nextDialect] && (!url || TEMPLATE_SET.has(url))
-      update(name, { ...v, url: seeded ? URL_TEMPLATES[nextDialect] : withDialect(url, nextDialect) })
-      return
-    }
-    update(name, v)
   }
   const addPool = async () => {
     const existing = pools ? Object.keys(pools) : []
@@ -203,151 +156,8 @@ export default function PoolsBuilder() {
   const names = Object.keys(pools).sort((a, b) => a.localeCompare(b))
   const pool = sel ? pools[sel] : undefined
 
-  const testPool = async (name: string) => {
-    setTests((r) => ({ ...r, [name]: 'running' }))
-    try {
-      const res = await api.post<TestResult>('/admin/config/pools/test', { pool: pools[name] })
-      setTests((r) => ({ ...r, [name]: res }))
-    } catch (e) {
-      setTests((r) => ({ ...r, [name]: { ok: false, dialect: '', duration_ms: 0, error: e instanceof ApiError ? e.message : String(e) } }))
-    }
-  }
 
-  // the schema's fields by group, to show one group — or one field — of the schema's own form
-  const allFields = Object.keys(schema.properties ?? {})
-  const groupOf = (k: string): string => schema.properties?.[k]?.x_group ?? 'General'
-  const allGroups = [...new Set(allFields.map(groupOf))]
-  const formOf = (name: string, group: string, only?: string[]) => (
-    <SchemaForm
-      key={`${name}:${group}:${(only ?? []).join()}`}
-      schema={schema} value={pools[name]} onChange={(v) => onFormChange(name, v)}
-      hiddenGroups={allGroups.filter((g) => g !== group)}
-      hiddenFields={only ? allFields.filter((k) => !only.includes(k)) : undefined}
-    />
-  )
 
-  const body = (name: string, value: Record<string, unknown>): ReactNode => {
-    const url = typeof value.url === 'string' ? value.url : ''
-    const parts = urlParts(url)
-    const kind = parts ? kindOf(parts.scheme) : ''
-    const look = DIALECTS[kind]
-    const setParts = (patch: Partial<UrlParts>) => { if (parts) update(name, { ...value, url: composeUrl({ ...parts, ...patch }) }) }
-    if (stage === 'database') {
-      // the kind of database: the pool's own setting, else the one its URL says
-      const picked = (typeof value.dialect === 'string' && value.dialect) || kind
-      const kinds = [...new Set([...Object.keys(DIALECTS), ...(picked ? [picked] : [])])]
-      const target = parts ? targetField(parts) : 'database'
-      return (
-        <StageBody>
-          {/* only what this kind of database needs: its address, and the one name that tells which database */}
-          <FieldGrid>
-            <Part label={t('settings.pools.kind')}>
-              <div data-part="dialect">
-                <SearchSelect value={picked} onChange={(d) => { if (d) onFormChange(name, { ...value, dialect: d }) }}
-                  options={kinds.map((k) => ({ value: k, label: t(`settings.pools.kinds.${k}`, { defaultValue: DIALECT_LABELS[k] ?? k }) }))} />
-              </div>
-            </Part>
-            {parts && target !== 'file' && (
-              <>
-                <Part label={t('settings.pools.host')}><Input value={parts.host} data-part="host" onChange={(e) => setParts({ host: e.target.value })} /></Part>
-                <Part label={t('settings.pools.port')}><Input value={parts.port} data-part="port" placeholder={look?.port} onChange={(e) => setParts({ port: e.target.value })} /></Part>
-              </>
-            )}
-            {parts && target === 'service' && (
-              <Part label={t('settings.pools.serviceName')}>
-                <Input value={optionOf(parts.options, 'service_name')} data-part="service_name" style={{ fontFamily: fonts.mono }}
-                  onChange={(e) => setParts({ options: withOption(parts.options, 'service_name', e.target.value), database: '' })} />
-              </Part>
-            )}
-            {parts && target !== 'service' && (
-              <Part label={t(`settings.pools.${target}`)}>
-                <Input value={parts.database ?? ''} data-part="database" onChange={(e) => setParts({ database: e.target.value })} style={{ fontFamily: fonts.mono }} />
-              </Part>
-            )}
-          </FieldGrid>
-          {!parts && url && <Banner $tone="info">{t('settings.pools.urlAsIs')}</Banner>}
-          {!parts && !url && <Hint>{t('settings.pools.urlEmptyHelp')}</Hint>}
-          {/* the rest is rarely touched: folded, unless the URL is one the page shows as it is */}
-          <Fold type="button" data-part="advanced" onClick={() => setAdvanced((v) => !v)}>
-            {advanced || (!parts && !!url) ? <ChevronDown size={13} /> : <ChevronRight size={13} />} {t('settings.pools.advanced')}
-          </Fold>
-          {(advanced || (!parts && !!url)) && (
-            <>
-              {parts && (
-                <FieldGrid>
-                  <Part label={t('settings.pools.driver')}>
-                    <div data-part="scheme">
-                      <SearchSelect value={parts.scheme} allowCustom onChange={(d) => { if (d) setParts({ scheme: d.trim() }) }}
-                        options={driversFor(parts.scheme).map((d) => ({ value: d, label: d, mono: d }))} />
-                    </div>
-                  </Part>
-                  <Part label={t('settings.pools.options')} help={t('settings.pools.optionsHelp')} wide>
-                    <Input value={parts.options ?? ''} data-part="options" onChange={(e) => setParts({ options: e.target.value === '' ? null : e.target.value })} style={{ fontFamily: fonts.mono }} />
-                  </Part>
-                </FieldGrid>
-              )}
-              <div>
-                <FieldLabel>{t('settings.pools.url')}</FieldLabel>
-                <Input value={url} data-part="url" onChange={(e) => update(name, { ...value, url: e.target.value })} style={{ fontFamily: fonts.mono }} />
-                {parts && <Hint style={{ marginTop: 4 }}>{t('settings.pools.urlHelp')}</Hint>}
-              </div>
-            </>
-          )}
-        </StageBody>
-      )
-    }
-    if (stage === 'account') return (
-      <StageBody>
-        {parts && kind !== 'sqlite' && (
-          <FieldGrid>
-            {kind === 'http'
-              // a server's account, typed as it is; none when the server takes a token (the password field holds it)
-              ? <Part label={t('settings.pools.serverUser')} help={t('settings.pools.serverUserHelp')} wide><Input value={accountShown(parts.user)} data-part="user" onChange={(e) => setParts({ user: accountInUrl(e.target.value) })} /></Part>
-              : kind === 'ldap'
-              // a directory's account is a bind DN or `user@domain`: typed as it is, escaped in the URL
-              ? <Part label={t('settings.pools.bindUser')} wide><Input value={accountShown(parts.user)} data-part="user" placeholder="cn=liberty,ou=services,dc=example,dc=com" onChange={(e) => setParts({ user: accountInUrl(e.target.value) })} /></Part>
-              : <Part label={t('settings.pools.user')}><Input value={parts.user} data-part="user" onChange={(e) => setParts({ user: e.target.value })} /></Part>}
-          </FieldGrid>
-        )}
-        {parts?.password != null && (
-          <Banner $tone="warning">
-            {t('settings.pools.passwordInUrl')}{' '}
-            <Button $variant="ghost" $size="sm" style={{ marginLeft: 8 }}
-              onClick={() => update(name, { ...value, password: plainPassword(parts.password ?? ''), url: composeUrl({ ...parts, password: null }) })}>
-              <KeyRound size={13} /> {t('settings.pools.movePassword')}
-            </Button>
-          </Banner>
-        )}
-        {formOf(name, 'General', ['password'])}
-        {/* an HTTP server: what else belongs to the installation — the key that signs a token per user, its certificate, the TLS check */}
-        {kind === 'http' && formOf(name, 'Server', ['signing_key', 'certificate', 'verify_ssl'])}
-      </StageBody>
-    )
-    return <StageBody>{formOf(name, GROUP_OF[stage])}</StageBody>
-  }
-
-  const stagesOf = (value: Record<string, unknown>): StageView[] => {
-    const f = poolFigures(value)
-    return [
-      { id: 'database', tone: 'blue', icon: <Database size={15} />, title: t(f.dialect === 'http' ? 'settings.pools.stage.server' : 'settings.pools.stage.database'),
-        what: f.where ? `${f.dialect} · ${f.where}` : t('settings.pools.noUrl'), more: f.scheme, warn: !value.url },
-      { id: 'account', tone: 'blue', icon: <KeyRound size={15} />, title: t('settings.pools.stage.account'),
-        what: f.user || (f.dialect === 'sqlite' ? t('settings.pools.noAccount') : t('settings.pools.noUser')),
-        // an HTTP server without a user takes a token: the password field holds it
-        more: f.passwordInUrl ? t('settings.pools.passwordInUrlShort') : f.dialect === 'http' && !f.user ? t(f.passwordSet ? 'settings.pools.tokenSet' : 'settings.pools.noToken')
-          : f.passwordSet ? t('settings.pools.passwordSet') : t('settings.pools.noPassword'), warn: f.passwordInUrl },
-      // a directory runs no SQL: it has no schema, no database link and no connections to tune
-      ...(NOT_A_DATABASE.includes(f.dialect) ? [] : [
-      { id: 'schemas', tone: 'green' as const, icon: <Layers size={15} />, title: t('settings.pools.stage.schemas'),
-        what: t('settings.pools.schemasCount', { n: f.schemas.length }), more: f.schemas.slice(0, 6).join(' · ') },
-      { id: 'dblinks', tone: 'green' as const, icon: <Link2 size={15} />, title: t('settings.pools.stage.dblinks'),
-        what: t('settings.pools.dblinksCount', { n: f.dblinks.length }), more: f.dblinks.slice(0, 6).join(' · ') },
-      { id: 'tuning', tone: 'purple' as const, icon: <SlidersHorizontal size={15} />, title: t('settings.pools.stage.tuning'),
-        what: t('settings.pools.connections', { size: f.size, overflow: f.overflow }), more: f.flags.join(' · ') },
-      ]),
-    ]
-  }
-  const test = sel ? tests[sel] : undefined
 
   return (
     <FrameworkEnumsContext.Provider value={enums}>
@@ -385,9 +195,6 @@ export default function PoolsBuilder() {
         {sel && pool ? (
           <NavPanel icon={<Database size={14} />} title={<PoolName>{sel}</PoolName>} badge={
             <PoolActions>
-              <Button $variant="primary" $size="sm" data-action="test" onClick={() => void testPool(sel)} disabled={busy || test === 'running' || !pool.url}>
-                {test === 'running' ? <SpinnerRing size={13} thickness={2} /> : <PlugZap size={13} />} {t('settings.pools.test')}
-              </Button>
               <Button $variant="ghost" $size="sm" onClick={() => setUsagesTarget({ kind: 'pool', name: sel, label: `pool ${sel}` })} disabled={busy}>
                 <GitBranch size={13} /> {t('findUsages.button')}
               </Button>
@@ -402,17 +209,7 @@ export default function PoolsBuilder() {
               </Button>
             </PoolActions>
           }>
-            {test && test !== 'running' && (
-              <Banner $tone={test.ok ? 'ok' : 'error'} data-test={test.ok ? 'ok' : 'failed'}>
-                {test.ok
-                  ? t('settings.pools.testOk', { ms: Math.round(test.duration_ms), what: [test.dialect, test.version].filter(Boolean).join(' ') })
-                  : t('settings.pools.testFailed', { error: test.error ?? '' })}
-                {/* an HTTP server: the test says it answers — any status is an answer; the account is checked where the scheme is known */}
-                {test.ok && test.dialect === 'http' ? ` ${t('settings.pools.testServerNote')}` : ''}
-              </Banner>
-            )}
-            <StageStrip stages={stagesOf(pool)} current={stage} onPick={(id) => setStage(id as PoolStage)} />
-            <div data-pool-body={stage}>{body(sel, pool)}</div>
+            <PoolEditor key={sel} name={sel} value={pool} onChange={(v) => update(sel, v)} schema={schema} enums={enums} stage={stage} onStage={setStage} />
           </NavPanel>
         ) : (
           <Card style={{ flex: 1 }}><Empty>{names.length ? t('settings.pools.pickOne') : t('settings.pools.empty')}</Empty></Card>

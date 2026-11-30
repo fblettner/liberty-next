@@ -85,6 +85,11 @@ class MenuItem(BaseModel):
         description="Blank = folder; ``screen`` opens a designed screen; ``query`` opens a raw query/table view; ``endpoint`` opens an HTTP runner; ``dashboard`` opens a dashboard; ``page`` navigates to a registered frontend route; ``job`` opens a nomaflow job for the user to run (file upload, live log) — permission ``job:<id>``; ``url`` opens an external address (the target: an http(s) URL template with ``#LOGIN_USER#`` built-ins) in a new tab.",
         json_schema_extra={"x_enum_ref": "MENU_ITEM_TYPE"},
     )
+    applications: list[str] = Field(
+        default_factory=list,
+        description="Shown only when the licence offers one of these applications — an entry about what several of them share (JD Edwards environments: nomasx1 or nomajde). Empty: no such condition.",
+        json_schema_extra={"x_group": "Advanced"},
+    )
     connector: str | None = Field(
         default=None,
         description="Connector hosting the target. Blank uses the app's own connector.",

@@ -169,6 +169,8 @@ def _keeper(
             return False
         if item.type == "page" and (m := _APP_PAGE.match(item.target or "")) and not offered(connectors, m.group(1)):
             return False
+        if item.applications and not any(offered(connectors, a) for a in item.applications):
+            return False                                    # about applications the licence does not offer
         if item.type == "screen" and screens is not None and (scr := (screens.screens.get(app) or {}).get(item.target or "")) is not None and scr.connector in gated:
             return False
         if item.roles and not any(principal.has_role(r) for r in item.roles):

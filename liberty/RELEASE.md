@@ -96,12 +96,17 @@
   checked as the runtime reads it), the config snapshotted, the runtime rebuilt; `DELETE …/{app}/{name}` unbinds one
   (its pools removed when asked). The Pools editor and this service share one writer.
 - **The environments editor** (`sdk.ui.EnvironmentsEditor`, `common/EnvironmentsEditor.tsx`): per application, its
-  environments and one form for all its parts, drawn as stages (one line: each part's address and account; the picked
-  one's fields below) — a database by its kind, host, port, database or service, account and
-  password; a server by its address, account, password or token, signing key, HTTPS and TLS check (the address
-  composed by the Pools editor's helpers: `services/envForm.ts`, tested); a password or key left blank is kept; Remove
-  unbinds (and deletes the pools when chosen). A page may open it on a new environment, filled in (`prefill`), or show
-  that form alone in its own panel (`formOnly`, `onSaved`) — nomahub attaches a hub environment in place.
+  environments; the picked one's parts (its database, the servers it calls) drawn as stages, and the picked part's pool
+  whole in the Pools editor's own form — **`common/PoolEditor.tsx`, lifted out of the Pools editor and shared by both**:
+  database, account, schemas, database links, tuning, options, Test connection. A new environment starts as a copy of
+  the first one's pools (schemas, links, tuning, options) without their secrets: the address, the schema names and the
+  password are what changes. `PUT /admin/environments/{app}` takes each part's whole pool (`parts.<id>.pool`; a password
+  or signing key left blank keeps the one stored), or as before its address and secrets. Remove unbinds (and deletes
+  the pools when chosen). A page may open it on a new environment, filled in (`prefill`), or show that form alone in
+  its own panel (`formOnly`, `onSaved`) — nomahub attaches a hub environment in place.
+- **A menu entry about several applications follows the licence of any of them** (`MenuItem.applications`: shown when
+  the licence offers one — JD Edwards environments for nomasx1 or nomajde); an application's own database is an
+  environment model with `single = true` (changed, never added); `GET /admin/environments/{app}`.
 - **A panel may fill the height** (`Panel` / `NavPanel` `fill`): beside a list, down to the page's bottom, its body
   scrolling — a page no longer caps its list and panel at a fixed height; a panel among others keeps its own height.
 - **A pool's signing key is encrypted when saved** (the key that signs a token per user — JD Edwards AIS, NomaUBL's

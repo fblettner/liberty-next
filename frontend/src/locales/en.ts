@@ -34,16 +34,10 @@ const en = {
     removeAsk: 'The application’s connectors no longer use it. Keep its pools, or delete them too?',
     unbind: 'Keep its pools',
     unbindDrop: 'Delete its pools too',
-    unchanged: 'unchanged',
     noAddress: 'no address yet',
     secretSet: 'password set',
     missing: 'To fill in: {{what}}',
     noConnector: 'This installation has no connector {{names}}: nothing is bound to this part.',
-    f: {
-      kind: 'Database', host: 'Host', port: 'Port', target: 'Database', service: 'Service name', path: 'Path', user: 'Account',
-      password: 'Password', token: 'Token', signingKey: 'Signing key', signingKeyHint: 'Signs a token naming each user; blank keeps it.',
-      https: 'HTTPS', verifySsl: 'Check its TLS certificate',
-    },
   },
   workspace: {
     pool: 'Pool',

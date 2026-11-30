@@ -36,16 +36,10 @@ const fr: Resources = {
     removeAsk: 'Les connecteurs de l’application ne l’utilisent plus. Garder ses pools, ou les supprimer aussi ?',
     unbind: 'Garder ses pools',
     unbindDrop: 'Supprimer aussi ses pools',
-    unchanged: 'inchangé',
     noAddress: 'pas encore d’adresse',
     secretSet: 'mot de passe renseigné',
     missing: 'À renseigner : {{what}}',
     noConnector: 'Cette installation n’a pas de connecteur {{names}} : rien n’est lié à cette partie.',
-    f: {
-      kind: 'Base', host: 'Hôte', port: 'Port', target: 'Base', service: 'Nom de service', path: 'Chemin', user: 'Compte',
-      password: 'Mot de passe', token: 'Jeton', signingKey: 'Clé de signature', signingKeyHint: 'Signe un jeton qui nomme chaque utilisateur ; vide la garde.',
-      https: 'HTTPS', verifySsl: 'Vérifier son certificat TLS',
-    },
   },
   workspace: {
     pool: 'Pool',

@@ -543,3 +543,25 @@ def test_a_home_resolves_to_the_route_of_its_kind() -> None:
     assert _home_path("ubl", menus, "list", keep=keep) == "/http/ubl/invoices"
     assert _home_path("ubl", menus, "site", keep=keep) is None
     assert _home_path("ubl", menus, "board", keep=keep) == "/dashboard/ubl.board"
+
+
+def test_an_entry_about_several_applications_follows_the_licence_of_any_of_them() -> None:
+    from types import SimpleNamespace
+
+    from liberty.auth.principal import Principal
+    from liberty.menus.config import parse_menus
+    from liberty.web.menus import _keeper
+
+    menu = parse_menus({"menus": {"hub": {"label": "Hub", "items": [
+        {"id": "jde", "label": "JD Edwards", "type": "page", "target": "/app/hub/setup", "applications": ["sx1", "jde"]},
+        {"id": "ubl", "label": "NomaUBL", "type": "page", "target": "/app/hub/ubl", "applications": ["ubl"]},
+    ]}}}).menus["hub"]
+    who = Principal(id="1", username="u", is_superuser=True)
+
+    def kept(unlicensed: set[str]) -> list[str]:
+        keep = _keeper(who, None, "hub", charts=None, explorer=None, connectors=SimpleNamespace(unlicensed=frozenset(unlicensed), gated=frozenset()))
+        return [it.id for it in menu.items if keep(it, "hub")]
+
+    assert kept(set()) == ["jde", "ubl"]
+    assert kept({"jde"}) == ["jde", "ubl"]                 # nomasx1 alone still shows the shared JD Edwards entry
+    assert kept({"jde", "sx1", "ubl"}) == []

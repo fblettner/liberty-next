@@ -108,13 +108,18 @@
   vérifié comme le lit l'exécution), la configuration versionnée, l'exécution reconstruite ; `DELETE …/{app}/{nom}` en
   détache un (ses pools supprimés sur demande). L'éditeur des pools et ce service partagent un seul écrivain.
 - **L'éditeur d'environnements** (`sdk.ui.EnvironmentsEditor`, `common/EnvironmentsEditor.tsx`) : par application, ses
-  environnements et un formulaire pour toutes ses parties, en étapes (une ligne : l'adresse et le compte de chaque
-  partie ; les champs de celle choisie dessous) — une base par son type, hôte, port, base ou service, compte
-  et mot de passe ; un serveur par son adresse, compte, mot de passe ou jeton, clé de signature, HTTPS et vérification
-  TLS (l'adresse composée par les fonctions de l'éditeur des pools : `services/envForm.ts`, testé) ; un mot de passe ou
-  une clé laissé vide est gardé ; Retirer détache (et supprime les pools au choix). Une page peut l'ouvrir sur un
-  nouvel environnement, prérempli (`prefill`), ou montrer ce formulaire seul dans son propre panneau (`formOnly`,
+  environnements ; les parties de celui choisi (sa base, les serveurs qu'il appelle) en étapes, et le pool de la partie
+  choisie en entier dans le formulaire de l'éditeur des pools — **`common/PoolEditor.tsx`, sorti de l'éditeur des pools
+  et partagé par les deux** : base, compte, schémas, liens de base, réglages, options, Tester la connexion. Un nouvel
+  environnement part d'une copie des pools du premier (schémas, liens, réglages, options) sans leurs secrets : l'adresse,
+  les noms de schémas et le mot de passe sont ce qui change. `PUT /admin/environments/{app}` reçoit le pool entier de
+  chaque partie (`parts.<id>.pool` ; un mot de passe ou une clé de signature laissé vide garde celui enregistré), ou
+  comme avant son adresse et ses secrets. Retirer détache (et supprime les pools au choix). Une page peut l'ouvrir sur
+  un nouvel environnement, prérempli (`prefill`), ou montrer ce formulaire seul dans son propre panneau (`formOnly`,
   `onSaved`) — nomahub attache un environnement du hub sur place.
+- **Une entrée de menu qui concerne plusieurs applications suit la licence de l'une d'elles** (`MenuItem.applications` :
+  affichée quand la licence en offre une — les environnements JD Edwards pour nomasx1 ou nomajde) ; la base propre d'une
+  application est un modèle d'environnement `single = true` (modifié, jamais ajouté) ; `GET /admin/environments/{app}`.
 - **Un panneau peut remplir la hauteur** (`Panel` / `NavPanel` `fill`) : à côté d'une liste, jusqu'au bas de la page, son
   corps défilant — une page ne limite plus sa liste et son panneau à une hauteur fixe ; un panneau parmi d'autres garde
   sa propre hauteur.

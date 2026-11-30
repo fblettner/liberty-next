@@ -56,6 +56,15 @@ def test_another_environment_adds_the_database_to_the_pools_and_each_server_as_a
         plan(JDE, "Bad Name", cfg2)
 
 
+def test_an_application_with_one_instance_is_changed_never_added() -> None:
+    own = EnvModel.model_validate({"label": "Own database", "single": True, "parts": [
+        {"id": "database", "kind": "database", "label": "DB", "pool": "jdedwards", "connectors": ["jdedwards"], "main": True}]})
+    cfg = parse_connectors(CONNECTORS)
+    assert plan(own, "", cfg)["pools"] == {"database": "jdedwards"}
+    with pytest.raises(ValueError):
+        plan(own, "py", cfg)
+
+
 def test_a_server_application_keys_its_environments_by_their_server_pool() -> None:
     p = plan(UBL, "bcs", parse_connectors(CONNECTORS))
     assert p["connectors"] == {"nomaubl": {"target": ("nomaubl_bcs", "nomaubl_bcs")}}
@@ -149,10 +158,20 @@ def test_an_environment_is_added_listed_and_removed_from_the_form(install) -> No
         envs = client.get("/admin/environments", headers=h).json()["applications"][0]["environments"]
         py = next(e for e in envs if e["name"] == "py")
         assert py["parts"]["ais"]["has_password"] and py["parts"]["ais"]["has_key"] and "s3cret" not in str(envs)
+        # the whole pool, as the Pools editor edits it: its schemas and tuning written, a blank password keeps the one set
+        r = client.put("/admin/environments/jde", headers=h, json={"name": "py", "parts": {
+            "database": {"pool": {"url": "sqlite+aiosqlite://", "schemas": {"DTA": "CRPDTA"}, "pool_size": 3}},
+            "ais": {"pool": {"url": "https://liberty@ais-py.test/jderest", "password": ""}}}})
+        assert r.status_code == 200, r.text
+        local = tomllib.loads((config / "pools.local.toml").read_text())["pools"]
+        assert local["jdedwards_py"]["schemas"] == {"DTA": "CRPDTA"} and local["jdedwards_py"]["pool_size"] == 3
+        assert local["jde_ais_py"]["password"].startswith("ENC:")
         r = client.delete("/admin/environments/jde/py?drop_pools=true", headers=h)
         assert r.status_code == 200, r.text
         c = tomllib.loads((config / "connectors.toml").read_text())["connectors"]
         assert not c["jdedwards"].get("pools") and not c["ais"].get("targets")
         assert "jde_ais_py" not in tomllib.loads((config / "pools.local.toml").read_text()).get("pools", {})
         assert client.delete("/admin/environments/jde/x", headers=h).status_code == 200  # nothing bound: nothing changes
-        assert client.get("/admin/environments/jde", headers=h).status_code in (404, 405)
+        one = client.get("/admin/environments/jde", headers=h).json()
+        assert one["app"] == "jde" and [e["name"] for e in one["environments"]] == [""] and one["single"] is False
+        assert client.get("/admin/environments/nothing", headers=h).status_code == 404

@@ -48,7 +48,16 @@ def _describe(app: str, m: EnvModel, cfg: Any, lang: str | None) -> dict[str, An
     envs = [{"name": e["name"], "main_pool": e["main_pool"], "parts": {pid: describe_pool(cfg, pool) or {"pool": pool, "missing": True}
                                                                           for pid, pool in e["parts"].items()}}
             for e in environments(m, cfg)]
-    return {"app": app, "label": t.get("label") or m.label, "parts": parts, "environments": envs}
+    return {"app": app, "label": t.get("label") or m.label, "single": m.single, "parts": parts, "environments": envs}
+
+
+@router.get("/environments/{app}", summary="One application's environments")
+async def get_environments(app: str, request: Request, _: Superuser) -> dict[str, Any]:
+    """What one environment of *app* is made of and the ones set up (404 when it ships no model or is not offered)."""
+    connectors = getattr(request.app.state, "connectors", None)
+    if not offered(connectors, app):
+        raise HTTPException(status.HTTP_404_NOT_FOUND, detail=f"application {app!r} is not offered by the licence")
+    return _describe(app, _model(app), _cfg(request), request_language(request))
 
 
 @router.get("/environments", summary="List the applications' environments")
@@ -60,13 +69,15 @@ async def list_environments(request: Request, _: Superuser) -> dict[str, Any]:
 
 
 class PartValues(BaseModel):
-    """A part's pool as the form sets it: the address (its user in it), a password / token and a signing key left
-    blank keep the ones set; ``verify_ssl`` for a server."""
+    """A part's pool as the form sets it — either the whole pool as the Pools editor edits it (*pool*: its URL,
+    schemas, database links, tuning, options…), or its address with a password / token, a signing key, the TLS check.
+    A password, token or signing key left blank keeps the one set."""
 
-    url: str
+    url: str = ""
     password: str | None = None
     signing_key: str | None = None
     verify_ssl: bool | None = None
+    pool: dict[str, Any] | None = None
 
 
 class EnvironmentBody(BaseModel):
@@ -142,16 +153,25 @@ async def put_environment(app: str, body: EnvironmentBody, request: Request, _: 
     pools: dict[str, dict[str, Any]] = {}
     for part in m.parts:
         v, name = body.parts[part.id], p["pools"][part.id]
-        if not v.url.strip():
+        stored = dict(raw.get(name) or {})
+        if v.pool is not None:                                  # the whole pool, as the Pools editor edits it
+            pool = {k: val for k, val in v.pool.items() if val is not None}
+            for secret in ("password", "signing_key"):          # blank: the one stored stays
+                if not pool.get(secret):
+                    pool.pop(secret, None)
+                    if stored.get(secret):
+                        pool[secret] = stored[secret]
+        else:
+            pool = stored
+            pool["url"] = v.url.strip()
+            if v.password:
+                pool["password"] = v.password
+            if part.signing_key and v.signing_key:
+                pool["signing_key"] = v.signing_key
+            if part.kind == "server" and v.verify_ssl is not None:
+                pool["verify_ssl"] = v.verify_ssl
+        if not str(pool.get("url") or "").strip():
             raise HTTPException(status.HTTP_422_UNPROCESSABLE_CONTENT, detail=f"{part.label}: an address")
-        pool = dict(raw.get(name) or {})
-        pool["url"] = v.url.strip()
-        if v.password:
-            pool["password"] = v.password
-        if part.signing_key and v.signing_key:
-            pool["signing_key"] = v.signing_key
-        if part.kind == "server" and v.verify_ssl is not None:
-            pool["verify_ssl"] = v.verify_ssl
         pools[name] = pool
     save_pool_tables(request, pools)
     _edit_connectors(request, p["connectors"], {**raw, **pools})

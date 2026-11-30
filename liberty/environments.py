@@ -77,6 +77,7 @@ class EnvModel(BaseModel):
     label: str
     l: dict[str, dict[str, str]] = Field(default_factory=dict)
     parts: list[EnvPart]
+    single: bool = Field(default=False, description="One instance only (an application's own database): none is added or removed.")
 
     @property
     def main(self) -> EnvPart:
@@ -160,6 +161,8 @@ def environments(model: EnvModel, cfg: Any) -> list[dict[str, Any]]:
 def plan(model: EnvModel, name: str, cfg: Any) -> dict[str, Any]:
     """What binding the environment *name* changes in the connectors: ``{pools: {part: pool}, connectors: {connector:
     {pool?, add_pool?, target?: (key, server)}}}`` — nothing for a binding already there."""
+    if name and model.single:
+        raise ValueError("this application has one instance only: it is changed, never added")
     if name and not NAME.match(name):
         raise ValueError("name: lower-case letters, digits and _, 31 at most, starting with a letter or a digit")
     main = model.main

@@ -218,6 +218,7 @@ LABELS.update({
         "items": ("Entries", "The folders and the entries of the menu."),
     },
     "MenuItem": {
+        "applications": ("Shown for the applications", "Shown only when the licence offers one of these applications."),
         "id": ("Id", "A short name for this entry, unique in its application."),
         "parent": ("Folder", "The folder this entry sits in; blank for the top of the menu."),
         "label": ("Label", "The name shown in the menu."),
