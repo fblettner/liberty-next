@@ -107,6 +107,17 @@
   aux pools des connecteurs SQL, chaque serveur une cible des connecteurs API (connectors.toml : commentaires gardés,
   vérifié comme le lit l'exécution), la configuration versionnée, l'exécution reconstruite ; `DELETE …/{app}/{nom}` en
   détache un (ses pools supprimés sur demande). L'éditeur des pools et ce service partagent un seul écrivain.
+- **L'éditeur d'environnements** (`sdk.ui.EnvironmentsEditor`, `common/EnvironmentsEditor.tsx`) : par application, ses
+  environnements et un formulaire pour toutes ses parties, en étapes (une ligne : l'adresse et le compte de chaque
+  partie ; les champs de celle choisie dessous) — une base par son type, hôte, port, base ou service, compte
+  et mot de passe ; un serveur par son adresse, compte, mot de passe ou jeton, clé de signature, HTTPS et vérification
+  TLS (l'adresse composée par les fonctions de l'éditeur des pools : `services/envForm.ts`, testé) ; un mot de passe ou
+  une clé laissé vide est gardé ; Retirer détache (et supprime les pools au choix). Une page peut l'ouvrir sur un
+  nouvel environnement, prérempli (`prefill`), ou montrer ce formulaire seul dans son propre panneau (`formOnly`,
+  `onSaved`) — nomahub attache un environnement du hub sur place.
+- **Un panneau peut remplir la hauteur** (`Panel` / `NavPanel` `fill`) : à côté d'une liste, jusqu'au bas de la page, son
+  corps défilant — une page ne limite plus sa liste et son panneau à une hauteur fixe ; un panneau parmi d'autres garde
+  sa propre hauteur.
 - **La clé de signature d'un pool est chiffrée à l'enregistrement** (la clé qui signe un jeton par utilisateur — AIS
   JD Edwards, le secret d'utilisateur représenté de NomaUBL) : elle était écrite telle que saisie.
 - **Le sélecteur d'applications est ordonné et groupé** : le menu d'une application dit son `order` et le `group` sous

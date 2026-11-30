@@ -95,6 +95,15 @@
   added to the SQL connectors' pools, each server a target of the API connectors (connectors.toml: comments kept,
   checked as the runtime reads it), the config snapshotted, the runtime rebuilt; `DELETE …/{app}/{name}` unbinds one
   (its pools removed when asked). The Pools editor and this service share one writer.
+- **The environments editor** (`sdk.ui.EnvironmentsEditor`, `common/EnvironmentsEditor.tsx`): per application, its
+  environments and one form for all its parts, drawn as stages (one line: each part's address and account; the picked
+  one's fields below) — a database by its kind, host, port, database or service, account and
+  password; a server by its address, account, password or token, signing key, HTTPS and TLS check (the address
+  composed by the Pools editor's helpers: `services/envForm.ts`, tested); a password or key left blank is kept; Remove
+  unbinds (and deletes the pools when chosen). A page may open it on a new environment, filled in (`prefill`), or show
+  that form alone in its own panel (`formOnly`, `onSaved`) — nomahub attaches a hub environment in place.
+- **A panel may fill the height** (`Panel` / `NavPanel` `fill`): beside a list, down to the page's bottom, its body
+  scrolling — a page no longer caps its list and panel at a fixed height; a panel among others keeps its own height.
 - **A pool's signing key is encrypted when saved** (the key that signs a token per user — JD Edwards AIS, NomaUBL's
   acting-user secret): it was written as typed.
 - **The application switcher is ordered and grouped**: an application's menu says its `order` and the `group` it sits

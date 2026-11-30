@@ -99,8 +99,9 @@ export function NavList({ groups, value, onPick, width, empty, header, footer }:
   )
 }
 
-const Side = styled(Card)<{ $beside?: boolean }>`min-width: 0; padding: 0; display: flex; flex-direction: column; overflow: hidden;
-  ${(p) => (p.$beside ? 'flex: 1; max-height: 100%;' : '')}`
+const Side = styled(Card)<{ $beside?: boolean; $fill?: boolean }>`min-width: 0; padding: 0; display: flex; flex-direction: column; overflow: hidden;
+  ${(p) => (p.$beside ? 'flex: 1; max-height: 100%;' : p.$fill ? '' : 'flex-shrink: 0;')}  /* among others in a column: its own height, never squeezed */
+  ${(p) => (p.$fill ? 'align-self: stretch; min-height: 0;' : '')}`
 const SideHead = styled.div`
   display: flex; align-items: center; gap: 8px; padding: 12px 14px; border-bottom: 1px solid ${colors.border}; background: ${colors.bg.input};
   font-family: ${fonts.sans}; font-size: ${fontSize.sm}; font-weight: 600; color: ${colors.text.primary}; text-transform: uppercase; letter-spacing: 0.06em;
@@ -147,14 +148,16 @@ export interface PanelProps {
   toolbar?: ReactNode
   /** a strip under the body (totals, paging, a note) */
   footer?: ReactNode
+  /** as tall as the space it is in (beside a list: down to the page's bottom), its body scrolling — a log, a grid */
+  fill?: boolean
   /** data attributes on the panel's card */
   [data: `data-${string}`]: string | undefined
 }
 
 /** A card with its heading: icon, title, what it holds or its actions; the content below. */
-export function Panel({ icon, title, badge, step, wide, flush, plain, sub, toolbar, footer, style, children, beside, ...data }: PanelProps & { beside?: boolean }) {
+export function Panel({ icon, title, badge, step, wide, flush, plain, sub, toolbar, footer, fill, style, children, beside, ...data }: PanelProps & { beside?: boolean }) {
   return (
-    <Side $beside={beside} style={style} data-nav-panel={beside ? '' : undefined} data-panel {...data}>
+    <Side $beside={beside} $fill={fill} style={style} data-nav-panel={beside ? '' : undefined} data-panel {...data}>
       {plain ? (
         <PlainHead>{icon && <span className="icon">{icon}</span>}<span className="text"><span className="title">{title}</span>{sub != null && sub !== '' && <span className="sub">{sub}</span>}</span>{badge != null && <span className="badge">{badge}</span>}</PlainHead>
       ) : (
