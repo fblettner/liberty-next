@@ -390,6 +390,9 @@
   ligne qui a une icône (un clic : monter / descendre, ouvrir… ; seulement celles proposées sur cette ligne), puis « ⋮ »
   pour tout le menu. Un clic droit ouvre toujours le menu n'importe où sur la ligne. Sans survol (écran tactile) seul le
   « ⋮ », discret ; en largeur téléphone il ouvre l'en-tête de la carte comme avant.
+  Le menu s'ouvre sous le « ⋮ », vers la gauche ; un menu ouvert par un clic droit reste dans la fenêtre (à gauche ou
+  au-dessus quand il dépasserait un bord). Ses entrées ne disent que leur libellé — plus l'identifiant de l'action en
+  info-bulle, ni sa nature (chain, navigate…) à côté.
 
 ## 7.0.105 — 2026-11-29
 

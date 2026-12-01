@@ -3,7 +3,7 @@
 // prompt-before-fire plumbing (`requestPrompt`) stays there, shared with the screen's toolbar
 // actions.
 import { offeredOn } from './dialogHelpers'
-import { useCallback, useEffect, useMemo, useState, type ReactNode } from 'react'
+import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from 'react'
 import { useTranslation } from 'react-i18next'
 import styled from '@emotion/styled'
 import type { DrillTarget } from '../../services/drill'
@@ -29,7 +29,6 @@ const RowMenuItem = styled.button<{ $busy?: boolean }>`
   cursor: ${({ $busy }) => ($busy ? 'default' : 'pointer')};
   opacity: ${({ $busy }) => ($busy ? 0.5 : 1)};
   text-align: left;
-  & .id { font-family: ${fonts.mono}; color: ${colors.text.muted}; font-size: ${fontSize.micro}; margin-left: auto; }
   &:hover { background: var(--hover-subtle); }
   &:disabled { opacity: 0.4; cursor: default; }
 `
@@ -77,14 +76,33 @@ export function useRowMenu({
     () => (Array.isArray(screen?.row_menu) ? (screen!.row_menu as Action[]) : []),
     [screen],
   )
-  const [menuState, setMenuState] = useState<{ row: DataRow; x: number; y: number } | null>(null)
+  // where the menu opens: under the row's "⋮" button (its right edge, the menu going left — the button sits at the
+  // grid's right edge), or at the right-click; `top` = the button's top, to open above it near the window's bottom
+  const [menuState, setMenuState] = useState<{ row: DataRow; x: number; y: number; top?: number; fromButton?: boolean } | null>(null)
   const closeMenu = useCallback(() => setMenuState(null), [])
   const openRowMenu = useCallback((row: DataRow, e: React.MouseEvent<HTMLElement>) => {
     if (rowMenu.length === 0 || editMode) return
     onCurrentRow?.(row)
     setMenuError(null)          // what the last action said belongs to the row it was run on
-    setMenuState({ row, x: e.clientX, y: e.clientY })
+    const btn = (e.currentTarget as HTMLElement | null)?.closest?.('button')
+    if (btn) {
+      const r = btn.getBoundingClientRect()
+      setMenuState({ row, x: r.right, y: r.bottom + 4, top: r.top - 4, fromButton: true })
+    } else setMenuState({ row, x: e.clientX, y: e.clientY })
   }, [rowMenu.length, editMode, onCurrentRow])
+  // drawn, the menu is measured and kept inside the window: left of its anchor when it comes from the button or
+  // would cross the right edge, above it when it would cross the bottom
+  const menuRef = useRef<HTMLDivElement | null>(null)
+  useLayoutEffect(() => {
+    const el = menuRef.current
+    if (!el || !menuState) return
+    const { width, height } = el.getBoundingClientRect()
+    const left = menuState.fromButton || menuState.x + width > window.innerWidth - 8 ? menuState.x - width : menuState.x
+    const top = menuState.y + height > window.innerHeight - 8 ? (menuState.top ?? menuState.y) - height : menuState.y
+    el.style.left = `${Math.max(8, left)}px`
+    el.style.top = `${Math.max(8, top)}px`
+    el.style.visibility = 'visible'
+  }, [menuState])
 
   // Row-menu action runner — delegates to :func:`runChain` from ``actionRunner.ts`` (Slice B).
   // The runner handles ChainAction recursion, IfAction branching, LoopAction iteration, and
@@ -167,7 +185,9 @@ export function useRowMenu({
   // bubbling so the document-level click-outside listener doesn't close it underneath us.
   const rowMenuPopup = menuState && (
     <RowMenuBox
-      style={{ top: menuState.y, left: menuState.x }}
+      ref={menuRef}
+      // placed once measured (see above): hidden until then, so it never shows at the wrong place
+      style={{ top: menuState.y, left: menuState.x, visibility: 'hidden' }}
       onMouseDown={(e) => e.stopPropagation()}
       role="menu"
     >
@@ -179,10 +199,8 @@ export function useRowMenu({
           disabled={menuBusy != null && menuBusy !== a.id}
           $busy={menuBusy === a.id}
           onClick={() => runRowAction(a, menuState.row)}
-          title={a.id}
         >
           <span>{a.label || a.id}</span>
-          <span className="id">{a.type}</span>
         </RowMenuItem>
       ))}
       {menuError && <RowMenuErr>{menuError}</RowMenuErr>}
