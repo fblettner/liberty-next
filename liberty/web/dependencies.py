@@ -283,6 +283,15 @@ def _resolve_screen(state: Any, seed: Seed) -> tuple[Dependency | None, list[tup
         for rw in getattr(col, "rules_when", None) or []:
             _rule_ref(getattr(rw, "rules", None), getattr(rw, "rules_values", None),
                       f"screen {seed.scope}.{seed.name} column {col.name} rules_when")
+    # The counted groups above the list read a query of their own; a parameter shown at the top takes its dictionary
+    # entry by its name (its list, its label).
+    facets = getattr(screen, "facets", None)
+    if facets is not None and getattr(facets, "query", None):
+        refs.append((Seed("query", facets.query, getattr(facets, "connector", None) or eff_conn), f"screen {seed.scope}.{seed.name} facets"))
+    for name in getattr(screen, "top_bar", None) or []:
+        dd_seed = _resolve_dd_via_column_name(state, name, connector=eff_conn)
+        if dd_seed:
+            refs.append((dd_seed, f"screen {seed.scope}.{seed.name} top_bar {name}"))
     # Row click → another screen.
     rc_screen = getattr(screen, "row_click_screen", None)
     if rc_screen:
@@ -315,7 +324,7 @@ def _resolve_screen(state: Any, seed: Seed) -> tuple[Dependency | None, list[tup
             for action in _iter_actions(getattr(dialog, hook, None) or []):
                 refs.extend(_refs_from_action(action, state, eff_conn, where=f"{seed.scope}.{seed.name} dialog.{hook}"))
     # Top-level screen action hooks.
-    for hook in ("actions", "on_insert", "on_update", "on_delete", "on_duplicate", "row_menu"):
+    for hook in ("actions", "on_insert", "on_update", "on_delete", "on_duplicate", "row_menu", "selection_actions"):
         for action in _iter_actions(getattr(screen, hook, None) or []):
             refs.extend(_refs_from_action(action, state, eff_conn, where=f"{seed.scope}.{seed.name} {hook}"))
     # Excel export sheets.

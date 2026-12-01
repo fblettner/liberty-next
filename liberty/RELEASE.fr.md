@@ -276,6 +276,10 @@
   qui ont une `icon` en boutons à son bout (les autres dans le menu de la ligne) ; un clic sur le titre ouvre
   l'enregistrement. Recherche, filtres et barre restent ; la vue Table est à un clic. Les dates s'y lisent dans le
   fuseau du lecteur, comme dans la vue lecture.
+- Corrigé : un rôle à qui l'on donne l'entrée de menu d'un écran ne pouvait pas lire ses groupes comptés (ses puces
+  n'apparaissaient pas), ni les entrées du dictionnaire des choix en haut ; ses actions sur plusieurs lignes n'étaient
+  pas comptées dans ce que donne la modification de l'entrée. Les trois suivent désormais l'entrée (lecture pour les
+  puces et les choix, modification pour les actions).
 
 ## 7.0.105 — 2026-11-29
 

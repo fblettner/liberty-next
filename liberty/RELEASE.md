@@ -248,6 +248,9 @@
   as text or coloured tags, and the row actions that have an `icon` as buttons at its end (the others in the row's
   menu); a click on the title opens the record. Search, filters and the toolbar stay; the Table view is one click
   away. Dates read in the reader's time zone there and in the reader view.
+- Fixed: a role given a screen's menu entry could not read the screen's counted groups (its chips stayed away), nor
+  the dictionary entries of the choices at its top; its actions on several rows were not counted among what changing
+  the entry gives. All three now follow the entry (read for the chips and choices, change for the actions).
 
 ## 7.0.105 — 2026-11-29
 

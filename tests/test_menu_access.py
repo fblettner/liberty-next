@@ -255,3 +255,15 @@ def test_a_row_that_opens_a_page_gives_the_page() -> None:
     state.screens = parse_screens({"screens": screens})
     need = build(state).needs[("shop", "stock")]
     assert need["read"] == ("page:shop:item", "sql:shop:stock_get") and need["change"] == ()
+
+
+def test_a_screen_entry_reads_its_counted_groups_and_changes_through_its_selection_actions() -> None:
+    screens = {"shop": {**_SCREENS["shop"], "stock": {
+        "connector": "shop", "read_query": "stock_get", "facets": {"column": "STATE", "query": "totals"},
+        "selection_actions": [{"id": "close", "type": "run_query", "query": "close_order"}]}}}
+    state = _state()
+    state.screens = parse_screens({"screens": screens})
+    need = access_of(state).needs[("shop", "stock")]
+    assert "sql:shop:totals" in need["read"]                 # the chips above the list
+    assert "sql:shop:close_order" in need["change"]          # an action on the ticked rows: a change, not a read
+    assert "sql:shop:close_order" not in need["read"]
