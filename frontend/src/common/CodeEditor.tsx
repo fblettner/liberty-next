@@ -2,7 +2,7 @@
 // anything SQL. NOT re-exported from `common/index.ts` — its consumers load it lazily, so Monaco stays out of
 // the entry bundle.
 import '../services/monaco' // side effect: register Monaco and its languages; no-op when already loaded
-import MonacoEditor, { type OnMount } from '@monaco-editor/react'
+import MonacoEditor, { DiffEditor, type OnMount } from '@monaco-editor/react'
 import styled from '@emotion/styled'
 import { useIsLight } from './useIsLight'
 import { Centered } from './Spinner'
@@ -51,10 +51,21 @@ export interface CodeEditorProps {
   height?: number
   /** Given the editor's cursor once it is drawn (see TextCaret): a { } picker inserts at it. */
   caretRef?: { current: TextCaret | null }
+  /** A text to compare with: the two shown side by side, *original* on the left and *value* on the right (read only). */
+  original?: string
 }
 
-export default function CodeEditor({ value, onChange, language, readOnly, height = 360, caretRef }: CodeEditorProps) {
+export default function CodeEditor({ value, onChange, language, readOnly, height = 360, caretRef, original }: CodeEditorProps) {
   const isLight = useIsLight()
+  if (original !== undefined) {
+    return (
+      <Frame $h={height}>
+        <DiffEditor original={original} modified={value} language={language} theme={isLight ? 'vs' : 'vs-dark'} loading={<Centered />}
+          options={{ readOnly: true, renderSideBySide: true, minimap: { enabled: false }, fontSize: EDITOR_FONT_PX, scrollBeyondLastLine: false,
+            automaticLayout: true, contextmenu: false, originalEditable: false }} />
+      </Frame>
+    )
+  }
   return (
     <Frame $h={height}>
       <MonacoEditor

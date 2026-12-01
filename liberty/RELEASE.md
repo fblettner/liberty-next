@@ -9,6 +9,10 @@
 - **A screen's tick list is calmer to read.** A ticked card of a checklist field (a role's pages, its features) says it
   by its box; its frame is only a shade apart instead of filled with blue.
 
+- **`sdk.CodeEditor` compares two texts (page contract version 18).** `original={text}` shows the two side by side,
+  the original on the left and the value on the right, the differences marked (read only) — Monaco's diff view, as
+  Liberty's own config versions show it.
+
 - **`sdk.CodeEditor` gives its cursor (page contract version 17).** `caretRef={ref}` hands the editor's cursor in a text
   field's shape, so `ui.PlaceholderPicker targetRef={ref}` puts a name where the cursor is in a query or a JSON body, as
   it does in a text box.

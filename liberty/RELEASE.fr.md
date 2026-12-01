@@ -9,6 +9,10 @@
 - **La liste à cocher d'un écran se lit plus calmement.** Une carte cochée d'un champ liste à cocher (les pages d'un
   rôle, ses fonctions) le dit par sa case ; son cadre n'est plus qu'une nuance plus clair au lieu d'être rempli de bleu.
 
+- **`sdk.CodeEditor` compare deux textes (contrat des pages version 18).** `original={texte}` les montre côte à côte,
+  l'original à gauche et la valeur à droite, les différences marquées (lecture seule) — la vue de comparaison de Monaco,
+  comme les versions de configuration de Liberty.
+
 - **`sdk.CodeEditor` donne son curseur (contrat des pages version 17).** `caretRef={ref}` remet le curseur de l'éditeur
   sous la forme d'un champ texte : `ui.PlaceholderPicker targetRef={ref}` place un nom à l'endroit du curseur dans une
   requête ou un corps JSON, comme dans une zone de texte.
