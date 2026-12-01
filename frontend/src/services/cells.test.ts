@@ -2,7 +2,7 @@
 // raw value, plus the null / object text fallbacks the grid relies on.
 import { describe, expect, it } from 'vitest'
 import type { Column } from '../types/connectors'
-import { cellText, cssColor, enumMap, formatLink, isDateTimeColumn, localDateTime, mailtoOf, readableDate, ruleCell, safeUrl } from './cells'
+import { cellText, cssColor, enumMap, formatLink, isDateTimeColumn, localDateTime, mailtoOf, readableDate, ruleCell, safeUrl, tagValues } from './cells'
 
 const col = (rule?: Column['rule']): Column => ({ name: 'X', type: 'text', rule })
 
@@ -118,5 +118,13 @@ describe('readableDate', () => {
   it('leaves what is not a date', () => {
     expect(readableDate('B12', 'en', false, now)).toBeNull()
     expect(readableDate('', 'en', true, now)).toBeNull()
+  })
+})
+
+describe('tagValues', () => {
+  it('splits a column holding several values, trimmed, blanks left out', () => {
+    expect(tagValues('global, db-nomaubl,, oidc ')).toEqual(['global', 'db-nomaubl', 'oidc'])
+    expect(tagValues('a;b', ';')).toEqual(['a', 'b'])
+    expect(tagValues(null)).toEqual([])
   })
 })

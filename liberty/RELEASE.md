@@ -354,6 +354,17 @@
 - **A page can show a text as code** (`sdk.CodeEditor`, page contract version 15): Liberty's Monaco editor, themed, with
   line numbers and folding — an XML, a stylesheet, a JSON —, loaded the first time a page draws one.
 
+- **A screen can list its rows by subject, beside them** (`side`): the values of one filter column in groups, each a
+  line with its label, its count and a short note (*135 · 26 gaps*); a click lists the rows holding that value, *All*
+  lists them all. Its query answers the rows of `facets` (`GROUP`, `GROUP_LABEL`, `VALUE`, `LABEL`, `COUNT`) and
+  `NOTE`. Set under the screen's views, beside the counted groups.
+- **A grid column says more of its row** — `sub`: another column said under the value, smaller (a label with its help
+  under it); `tone_from`: a column of the row giving the value its colour, shown as a tag (a state the query has
+  judged, a method); `tags`: a value holding several, comma-separated, shown as a tag each — and an *equals* filter on
+  one of them finds the rows holding it. Set in the column's Display settings.
+- **A filter on the rows of an endpoint** takes several values on an *equals* (`a,b`: one of them — what a counted
+  group ticks), and compares each value of a column holding several.
+
 ## 7.0.105 — 2026-11-29
 
 - **A job's interface step lists the interfaces for whoever edits jobs.** It read them through a superuser's route: a

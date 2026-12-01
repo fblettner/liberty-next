@@ -169,3 +169,10 @@ export function ruleCell(
   }
   return { text: raw, isNull: false, kind: 'plain' }
 }
+
+/** The values of a column holding several (`ColumnHint.tags`): split on *separator* (a comma by default), trimmed,
+ *  the blank ones left out. */
+export function tagValues(v: unknown, separator = ','): string[] {
+  if (v === null || v === undefined) return []
+  return String(v).split(separator || ',').map((x) => x.trim()).filter(Boolean)
+}

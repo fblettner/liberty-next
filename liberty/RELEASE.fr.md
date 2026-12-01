@@ -398,6 +398,18 @@
   Liberty, au thème, avec numéros de ligne et repli — un XML, une feuille de style, un JSON —, chargé la première fois
   qu'une page en dessine un.
 
+- **Un écran peut lister ses lignes par sujet, à côté d'elles** (`side`) : les valeurs d'une colonne de filtre en
+  groupes, chacune une ligne avec son libellé, son nombre et une courte note (*135 · 26 écarts*) ; un clic liste les
+  lignes qui la portent, *Tous* les liste toutes. Sa requête donne les lignes de `facets` (`GROUP`, `GROUP_LABEL`,
+  `VALUE`, `LABEL`, `COUNT`) et `NOTE`. Se règle dans les vues de l'écran, à côté des groupes comptés.
+- **Une colonne de grille en dit plus sur sa ligne** — `sub` : une autre colonne dite sous la valeur, plus petite (un
+  libellé et son aide dessous) ; `tone_from` : une colonne de la ligne qui donne sa couleur à la valeur, montrée en
+  étiquette (un état que la requête a jugé, une méthode) ; `tags` : une valeur qui en contient plusieurs, séparées par
+  des virgules, montrées chacune en étiquette — et un filtre *égal à* l'une d'elles trouve les lignes qui la portent.
+  Se règle dans l'affichage de la colonne.
+- **Un filtre sur les lignes d'un point d'accès** prend plusieurs valeurs sur un *égal à* (`a,b` : l'une d'elles — ce
+  que coche un groupe compté), et compare chaque valeur d'une colonne qui en contient plusieurs.
+
 ## 7.0.105 — 2026-11-29
 
 - **L'étape d'interface d'une tâche liste les interfaces pour qui modifie les tâches.** Elle les lisait par une route

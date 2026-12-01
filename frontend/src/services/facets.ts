@@ -4,7 +4,7 @@
 import type { Tone } from '../common/Tag'
 import { toneOf } from './tones'
 
-export interface FacetValue { value: string; label: string; count: number }
+export interface FacetValue { value: string; label: string; count: number; note?: string }
 export interface FacetGroup { id: string; label: string; tone: Tone; count: number; values: FacetValue[] }
 export type Picked = 'none' | 'some' | 'all'
 
@@ -30,7 +30,8 @@ export function facetGroups(rows: Record<string, unknown>[]): FacetGroup[] {
     }
     if (value === null || value === undefined || value === '') continue       // a group shown although it holds nothing
     const count = Number(cell(row, 'COUNT') ?? 0) || 0
-    g.values.push({ value: String(value).trim(), label: String(cell(row, 'LABEL') ?? value), count })
+    const note = String(cell(row, 'NOTE') ?? '').trim()     // a side list's short note beside the count (`26 gaps`)
+    g.values.push({ value: String(value).trim(), label: String(cell(row, 'LABEL') ?? value), count, ...(note ? { note } : {}) })
     g.count += count
   }
   return out

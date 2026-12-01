@@ -403,6 +403,8 @@ export interface ScreenListItem {
   selection_actions?: Action[]
   /** Counted groups above the list: the values of one filter column as chips with their counts. */
   facets?: { column: string; query: string; connector?: string | null } | null
+  /** A list beside the rows: the values of one filter column in groups, each with its count and a note. */
+  side?: { column: string; query: string; connector?: string | null } | null
   /** What sits at the top, on the period's line: parameters of the read and filter columns, in order. */
   top_bar?: string[]
   /** What a parameter shown at the top takes from the dictionary entry of its name, in the reader's language. */

@@ -285,9 +285,10 @@ def _resolve_screen(state: Any, seed: Seed) -> tuple[Dependency | None, list[tup
                       f"screen {seed.scope}.{seed.name} column {col.name} rules_when")
     # The counted groups above the list read a query of their own; a parameter shown at the top takes its dictionary
     # entry by its name (its list, its label).
-    facets = getattr(screen, "facets", None)
-    if facets is not None and getattr(facets, "query", None):
-        refs.append((Seed("query", facets.query, getattr(facets, "connector", None) or eff_conn), f"screen {seed.scope}.{seed.name} facets"))
+    for kind in ("facets", "side"):
+        listing = getattr(screen, kind, None)
+        if listing is not None and getattr(listing, "query", None):
+            refs.append((Seed("query", listing.query, getattr(listing, "connector", None) or eff_conn), f"screen {seed.scope}.{seed.name} {kind}"))
     for name in getattr(screen, "top_bar", None) or []:
         dd_seed = _resolve_dd_via_column_name(state, name, connector=eff_conn)
         if dd_seed:

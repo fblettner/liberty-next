@@ -233,6 +233,12 @@ export interface Column {
   width?: number
   /** Wrap long text over several lines in the grid (`ColumnHint.wrap`). */
   wrap?: boolean
+  /** Another column of the row said under the value, smaller (`ColumnHint.sub`). */
+  sub?: string
+  /** A column of the row that says the value's colour: shown as a tag of it (`ColumnHint.tone_from`). */
+  tone_from?: string
+  /** The value holds several, comma-separated: each shown as a tag (`ColumnHint.tags`). */
+  tags?: boolean
   /** What the column is in a row's card on a phone (`ColumnHint.card`): the heading, always a line, never. */
   card?: 'title' | 'show' | 'hide'
   /** A `pairs` column (name = value lines) holding the parameters of the endpoint this other column names. */

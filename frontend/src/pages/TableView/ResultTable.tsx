@@ -13,7 +13,7 @@
 // filter kind so DataTable's per-column filter row shows the right control.
 import { eligible, rowKey, selectionContext } from '../../services/selection'
 import { selectColumn } from '../../common/selectColumn'
-import { enumTones, lookupTones } from '../../services/tones'
+import { enumTones, lookupTones, toneOf } from '../../services/tones'
 import { shownText } from '../../services/explorer'
 import { useCallback, useMemo, useState, useEffect } from 'react'
 import { useBranding } from '../../branding/BrandingContext'
@@ -32,7 +32,7 @@ import { DataTable } from '../../common/DataTable'
 import type { FilterMeta } from '../../common/DataTableFilter'
 import type { SharedGridView } from '../../services/gridViews'
 import { ValueDiffPanel } from './ValueDiffPanel'
-import { enumMap, formatLink, ruleCell } from '../../services/cells'
+import { enumMap, formatLink, ruleCell, tagValues } from '../../services/cells'
 import { FormatValue } from './FormatValue'
 import { lookupKey, useLookupTables, lookupCellColumns, lookupOptions, type LookupData, type LookupSpec } from '../../services/lookups'
 import { useTabs } from '../../tabs/TabsContext'
@@ -1058,6 +1058,37 @@ export function ResultTable({
           return span(text, isNull ? 'null' : rk, align, titleVal)
         },
       })
+    }
+    // A column's own display (``ColumnHint.tags`` / ``tone_from`` / ``sub``): several values as tags, the value as a tag
+    // of the colour another column says, another column said under it — around what the column's kind drew. Not in
+    // batch-edit mode (the cell is an input there).
+    if (!editMode) {
+      for (const def of out) {
+        const c = shownColumns.find((x) => x.name === def.id)
+        if (!c || !(c.tags || c.tone_from || c.sub)) continue
+        const inner = def.cell
+        def.cell = (info) => {
+          const drawn = typeof inner === 'function' ? inner(info) : null
+          if (isGroupRow(info)) return drawn
+          const row = info.row.original as DataRow
+          const v = cur(row, c.name)
+          const tone = c.tone_from ? toneOf(cur(row, c.tone_from)) ?? 'neutral' : 'neutral'
+          const main = c.tags
+            ? <span style={{ display: 'inline-flex', flexWrap: 'wrap', gap: 4 }} data-cell-tags>
+                {tagValues(v, c.separator).map((x) => <Tag key={x} $sans $tone={tone} style={{ whiteSpace: 'nowrap' }}>{x}</Tag>)}</span>
+            : c.tone_from && v !== null && v !== undefined && String(v).trim()
+              ? <Tag $sans $tone={tone} title={String(v)} style={{ whiteSpace: 'nowrap' }} data-cell-tone={tone}>{String(v)}</Tag>
+              : drawn
+          const under = c.sub ? cur(row, c.sub) : null
+          if (under === null || under === undefined || !String(under).trim()) return main
+          return (
+            <div style={{ display: 'flex', flexDirection: 'column', gap: 2, minWidth: 0 }} data-cell-sub>
+              <div style={{ minWidth: 0 }}>{main}</div>
+              <div style={{ fontSize: fontSize.sm, color: colors.text.muted, whiteSpace: 'normal', lineHeight: 1.35 }}>{String(under)}</div>
+            </div>
+          )
+        }
+      }
     }
     // Link-style cells (``ColumnHint.drill``): the value fires the named row-menu action for its row
     // — the key column IS the drill. Automatic too: a screen with ONE row-menu navigate action and

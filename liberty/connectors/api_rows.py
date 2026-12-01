@@ -342,13 +342,23 @@ def filter_rows(rows: list[dict[str, Any]], params: dict[str, Any] | None, hints
         op = str(given.get(low + "_op") or "contains").strip()
         op = op if op in _TEXT_OPS else "contains"
         text = str(wanted).strip().lower()
+        # an equals on several values (``a,b`` — the values a facet's group ticks) holds when one of them is equal
+        choices = [x.strip() for x in text.split(",") if x.strip()] if op in ("equals", "notEquals") else [text]
+        # a column holding several values (``tags``, a multiple list): each is compared, not the whole text
+        several = h.tags or h.multiple
+        sep = h.separator or ","
 
-        def match(row: dict[str, Any], name: str = h.name, op: str = op, text: str = text, wanted: Any = wanted) -> bool:
+        def match(row: dict[str, Any], name: str = h.name, op: str = op, text: str = text, choices: list[str] = choices,
+                  several: bool = several, sep: str = sep) -> bool:
             value = cell(row, name)
             have = "" if value is None else str(value).strip().lower()
             if op in ("equals", "notEquals"):
-                a, b = _as_number(value), _as_number(wanted)
-                same = (a == b) if a is not None and b is not None else have == text
+                parts = [x.strip() for x in have.split(sep)] if several else [have]
+
+                def equal(a: str, b: str) -> bool:
+                    x, y = _as_number(a), _as_number(b)
+                    return x == y if x is not None and y is not None else a == b
+                same = any(equal(p, c) for p in parts for c in choices)
                 return same if op == "equals" else not same
             return have.startswith(text) if op == "startsWith" else have.endswith(text) if op == "endsWith" else text in have
         tests.append(match)

@@ -890,6 +890,10 @@ class Column:
     # LOOKUP/ENUM holding several codes in one value (``ColumnHint.multiple`` / ``separator``).
     multiple: bool = False
     separator: str = ","
+    # the grid's display of the value: another column under it, a colour from another column, several values as tags
+    sub: str | None = None
+    tone_from: str | None = None
+    tags: bool = False
     # a text with names inserted in braces (``ColumnHint.insert_names``): the lookup that offers them, resolved
     insert_rule: dict[str, Any] | None = None
     # several codes shown as cards to tick (``ColumnHint.checklist``): the lookup columns grouping them and hinting each
@@ -989,6 +993,12 @@ class Column:
             d["drill"] = self.drill
         if self.wrap:
             d["wrap"] = True
+        if self.sub:
+            d["sub"] = self.sub
+        if self.tone_from:
+            d["tone_from"] = self.tone_from
+        if self.tags:
+            d["tags"] = True
         if self.card:
             d["card"] = self.card
         if self.params_of:
@@ -3222,6 +3232,7 @@ def _resolve_hint(
         width=h.width, align=h.align, format=fmt, rule=rule,
         decimals=(entry.decimals if entry is not None else None),
         drill=h.drill or None, wrap=h.wrap, card=h.card, params_of=h.params_of or None,
+        sub=h.sub or None, tone_from=h.tone_from or None, tags=h.tags,
         # Only surface `dd` when it's *explicitly* set on the hint (a non-empty override). For
         # `dd = None` (default — dictionary lookup happens by column name) or `dd = ""` (operator
         # opted out of the dictionary), don't pollute the wire. Phase-8 dashboard filters key on

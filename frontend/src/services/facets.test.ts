@@ -39,4 +39,9 @@ describe('facetBinds', () => {
     expect(facetBinds({ DIRECTION: 'I', UPDATED_from: '2026-11-01', STATUS: '213', status_op: 'equals', KCO: '00020', _sort: 'DOC', _limit: '5' }, 'STATUS'))
       .toEqual({ DIRECTION: 'I', UPDATED_from: '2026-11-01', KCO: '00020' })
   })
+  it('keeps a side list\'s note beside the count', () => {
+    const [g] = facetGroups([{ GROUP: 'platform', GROUP_LABEL: 'Platform', VALUE: 'global', LABEL: 'Global settings', COUNT: 135, NOTE: '26 gaps' },
+      { GROUP: 'platform', VALUE: 'oidc', LABEL: 'OIDC', COUNT: 16, NOTE: ' ' }])
+    expect(g.values).toEqual([{ value: 'global', label: 'Global settings', count: 135, note: '26 gaps' }, { value: 'oidc', label: 'OIDC', count: 16 }])
+  })
 })

@@ -178,6 +178,9 @@ export interface ColumnHint {
   write_when?: { field: string; value: string | string[] } | { field: string; value: string | string[] }[] | null
   width?: number | null
   wrap?: boolean
+  sub?: string | null
+  tone_from?: string | null
+  tags?: boolean
   align?: 'left' | 'right' | 'center' | null
   format?: string | null
   /** Per-column rule override (v1's col_rules). When set, replaces the dictionary entry's rule

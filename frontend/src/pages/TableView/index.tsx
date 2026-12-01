@@ -2,7 +2,7 @@
 // params/bind_params, then SELECT → a sortable/paged grid (ResultTable) or a
 // writable statement → confirm + affected-rows banner. Rendered inside a tab
 // (see components/TabHost) — `connector`/`query` come in as props, not route params.
-import { lazy, Suspense, useCallback, useContext, useEffect, useMemo, useRef, useState } from 'react'
+import { lazy, Suspense, useCallback, useContext, useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
 import styled from '@emotion/styled'
 import { useTranslation } from 'react-i18next'
 import { useLocation, useSearchParams } from 'react-router-dom'
@@ -29,6 +29,7 @@ import { linkedBound, monthBounds, periodColumns, periodState, topPeriodNames, w
 import { applyChoices, choicesOf, type ScreenChoices } from '../../services/screenChoices'
 import { facetBinds, facetGroups, pickedValues, withPicked } from '../../services/facets'
 import { FacetBar } from './FacetBar'
+import { SideList } from './SideList'
 import { TopParam, TopSegments, asSegments } from './TopParam'
 // ChartView pulls in Recharts (~75 kB gz) — split into its own chunk so the table view's
 // initial load stays tight. The chunk only fetches when the operator toggles to Chart mode.
@@ -54,6 +55,11 @@ const RunBtn = styled.button`
   &:hover:not(:disabled) { background: var(--hover-subtle); color: ${colors.text.primary}; }
   &:disabled { opacity: 0.5; cursor: default; }
 `
+/** The results, with the screen's side list (``Screen.side``) beside them when it has one. */
+function BesideList({ side, children }: { side: ReactNode; children: ReactNode }) {
+  if (!side) return <>{children}</>
+  return <div style={{ display: 'flex', gap: 12, flex: 1, minHeight: 0 }}>{side}{children}</div>
+}
 const MaxRowsBox = styled.label`
   display: inline-flex; align-items: center; gap: 6px; height: 28px; padding: 0 10px; flex-shrink: 0;
   border: 1px solid ${colors.border}; border-radius: ${radius.md}; background: ${colors.bg.input};
@@ -248,24 +254,46 @@ export default function TableView({ connector, query, screenApp, screenId, embed
       setFacetRows(r.rows)
     } catch { /* the counts are a help: the list stands without them */ }
   }, [facetDef])
+  // The screen's list beside its rows (``side``): the values of ONE filter column in groups, one picked at a time.
+  const sideDef = useMemo(() => {
+    const f = screen?.side
+    const col = f ? filterCols.find((c) => c.name.toLowerCase() === f.column.toLowerCase()) : undefined
+    return f && col ? { column: col.name, query: f.query, connector: f.connector || connector } : null
+  }, [screen, filterCols, connector])
+  const [sideRows, setSideRows] = useState<Record<string, unknown>[]>([])
+  const sideGroups = useMemo(() => facetGroups(sideRows), [sideRows])
+  const sidePicked = sideDef ? (pickedValues(filters[sideDef.column])[0] ?? '') : ''
+  const loadSide = useCallback(async (binds: Record<string, string>) => {
+    if (!sideDef) return
+    try {
+      const qs = new URLSearchParams(binds).toString()
+      const r = await api.get<QueryResult>(`/api/sql/${encodeURIComponent(sideDef.connector)}/${encodeURIComponent(sideDef.query)}${qs ? `?${qs}` : ''}`)
+      setSideRows(r.rows)
+    } catch { /* the list is a help: the rows stand without it */ }
+  }, [sideDef])
+  const pickSide = (value: string) => {
+    if (!sideDef) return
+    setFilters((f) => { const { [sideDef.column]: _gone, ...rest } = f; return value ? { ...rest, [sideDef.column]: { op: 'equals', val: value } } : rest })
+    setPeriodPicked((n) => n + 1)
+  }
   // What the screen shows at the top, on the period's line (``top_bar``): parameters of the read and filter columns.
   // (inside an application's page, the values the page gives are its own: not offered again at the top)
   const pinned = useMemo(() => new Set(embedded?.inPage ? Object.keys(embedded.binds).map((k) => k.toLowerCase()) : []), [embedded])
   const topNames = useMemo(() => (screen?.top_bar ?? []).filter((n) => !pinned.has(n.toLowerCase())), [screen, pinned])
   // the filter columns shown there: those named in ``top_bar``, then those whose own setting places them at the top
   const topCols = useMemo(() => {
-    const fits = (c: Column | undefined): c is Column => !!c && !periodNames.includes(c.name) && c.name !== facetDef?.column
+    const fits = (c: Column | undefined): c is Column => !!c && !periodNames.includes(c.name) && c.name !== facetDef?.column && c.name !== sideDef?.column
     const named = topNames.map((n) => filterCols.find((c) => c.name.toLowerCase() === n.toLowerCase())).filter(fits)
     return [...named, ...filterCols.filter((c) => c.filter_place === 'top' && fits(c) && !named.includes(c))]
-  }, [topNames, filterCols, periodNames, facetDef])
+  }, [topNames, filterCols, periodNames, facetDef, sideDef])
   // the top line, in order: what ``top_bar`` names (parameters and columns), then the columns placed there
   const topLine = useMemo(
     () => [...topNames, ...topCols.filter((c) => !topNames.some((n) => n.toLowerCase() === c.name.toLowerCase())).map((c) => c.name)],
     [topNames, topCols],
   )
   const panelCols = useMemo(
-    () => filterCols.filter((c) => !periodNames.includes(c.name) && c.name !== facetDef?.column && !topCols.includes(c)),
-    [filterCols, periodNames, facetDef, topCols],
+    () => filterCols.filter((c) => !periodNames.includes(c.name) && c.name !== facetDef?.column && c.name !== sideDef?.column && !topCols.includes(c)),
+    [filterCols, periodNames, facetDef, sideDef, topCols],
   )
   const [periodBasis, setPeriodBasis] = useState<string | undefined>(undefined)
   const period = useMemo(() => periodState(periodNames, filters, periodBasis), [periodNames, filters, periodBasis])
@@ -380,6 +408,7 @@ export default function TableView({ connector, query, screenApp, screenId, embed
     keepPage.current = false; pageAsked.current = page
     if (page > 1) sent._page = String(page)
     if (facetDef) void loadFacets(facetBinds(sent, facetDef.column))   // the groups' counts, for the same period and choices
+    if (sideDef) void loadSide(facetBinds(sent, sideDef.column))       // the side list's, likewise
     const limit = maxRows.trim()  // `_limit=N` overrides the connector/pool/query row cap for this run
     try {
       if (meta.statement_type === 'SELECT') {
@@ -482,7 +511,7 @@ export default function TableView({ connector, query, screenApp, screenId, embed
       setBusy(false)
       setStreamCount(null)
     }
-  }, [meta, params, filters, maxRows, connector, query, t, modals, facetDef, loadFacets])
+  }, [meta, params, filters, maxRows, connector, query, t, modals, facetDef, loadFacets, sideDef, loadSide])
 
   // The grid's sort. A server that sorts (an endpoint's `sort_param`) and returned only its first rows is asked
   // again in that order — else the sort would only reorder the rows in hand. With every row in hand, or a
@@ -628,6 +657,9 @@ export default function TableView({ connector, query, screenApp, screenId, embed
     }
     return { ...result, columns: merged }
   }, [result, screen])
+  // the side list's *All*: how many rows the screen lists without a value picked there (the last such run's count)
+  const [sideTotal, setSideTotal] = useState<number | null>(null)
+  useEffect(() => { if (sideDef && !sidePicked && effectiveResult) setSideTotal(effectiveResult.row_count) }, [sideDef, sidePicked, effectiveResult])
 
   // Title = the screen's description (v1 ly_tables.tbl_label) — the menu label is already shown
   // on the tab; fall back to the menu label, then the technical name.
@@ -898,7 +930,9 @@ export default function TableView({ connector, query, screenApp, screenId, embed
           // without this the inner Stack grows to its content's natural height (table rows ×
           // row height), the outer Stack overflows PageContent, and the page scrolls instead
           // of the table.
-          <Stack gap={10} style={{ flex: 1, minHeight: 0 }}>
+          <BesideList side={sideDef && sideGroups.length > 0
+            ? <SideList groups={sideGroups} total={sideTotal} picked={sidePicked} onPick={pickSide} /> : null}>
+          <Stack gap={10} style={{ flex: 1, minHeight: 0, minWidth: 0 }}>
             {(!quiet || everySeconds > 0 || (effectiveResult.truncated && !pagedBy(effectiveResult))) && (
             <Row align="center" style={{ justifyContent: 'space-between' }}>
               <Meta style={{ flex: 1 }}>
@@ -976,6 +1010,7 @@ export default function TableView({ connector, query, screenApp, screenId, embed
               />
             )}
           </Stack>
+          </BesideList>
         )}
 
         {result && result.statement_type !== 'SELECT' && (

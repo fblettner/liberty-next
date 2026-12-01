@@ -409,3 +409,19 @@ def test_a_field_says_its_help_in_the_language_asked() -> None:
     assert said(ColumnHint(name="DIR", help="Here only.", help_l={"fr": "Ici seulement."}), "fr") == "Ici seulement."
     assert said(ColumnHint(name="DIR", help="Here only."), "de") == "Here only."
     assert said(ColumnHint(name="DIR", dd=""), "en") is None
+
+
+def test_an_equals_on_several_values_and_a_column_holding_several() -> None:
+    from liberty.connectors.api_rows import filter_rows
+    ep = EndpointDef(name="keys", path="/keys")
+    rows = [{"KEY": "a", "TEMPLATES": "global, db-nomaubl", "STATE": "ok"}, {"KEY": "b", "TEMPLATES": "e-invoicing", "STATE": "never read"},
+            {"KEY": "c", "TEMPLATES": "db-nomaubl-old", "STATE": "ok"}]
+    hints = [ColumnHint(name="TEMPLATES", filter=True, tags=True), ColumnHint(name="STATE", filter=True)]
+    keys = lambda p: [r["KEY"] for r in filter_rows(rows, p, hints, ep)]  # noqa: E731
+    # one of the values a column holds — not a part of another one
+    assert keys({"TEMPLATES": "db-nomaubl", "TEMPLATES_op": "equals"}) == ["a"]
+    # the values a facet's group ticks: one of them is enough
+    assert keys({"STATE": "ok,never read", "STATE_op": "equals"}) == ["a", "b", "c"]
+    assert keys({"STATE": "never read", "STATE_op": "notEquals"}) == ["a", "c"]
+    # contains still reads the whole text
+    assert keys({"TEMPLATES": "nomaubl"}) == ["a", "c"]

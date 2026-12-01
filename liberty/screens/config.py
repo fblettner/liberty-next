@@ -1244,6 +1244,16 @@ class ScreenFacets(BaseModel):
     connector: str | None = Field(default=None, description="The application that holds that query; blank for the screen's own.")
 
 
+class ScreenSide(ScreenFacets):
+    """A list BESIDE a screen's rows — the values of ONE filter column gathered in groups, each value a line with its
+    label, its count and a short note (*135 · 26 gaps*); a click lists the rows holding that value, *All* lists them
+    all (a reference read by subject: a product's settings, an API's tags).
+
+    Its query answers one row per value with the columns of ``facets`` — ``GROUP``, ``GROUP_LABEL``, ``VALUE``,
+    ``LABEL``, ``COUNT`` — and ``NOTE``, said beside the count. On a column holding several values (``tags``) a row
+    is listed under each of them."""
+
+
 class ScreenSummaryDimension(BaseModel):
     """One grouping dimension of a screen's summary (aggregate) view."""
 
@@ -1495,6 +1505,10 @@ class Screen(BaseModel):
     facets: ScreenFacets | None = Field(
         default=None,
         description="Counted groups above the list: the values of one filter column as chips with their counts, which filter the list.",
+    )
+    side: ScreenSide | None = Field(
+        default=None,
+        description="A list beside the rows: the values of one filter column in groups, each with its count and a note; a click lists the rows holding it.",
     )
     summary: ScreenSummary | None = Field(
         default=None,

@@ -578,6 +578,7 @@ const en = {
     showing: 'Showing {{from}}–{{to}} of {{total}}',
     rowsTotal_one: '{{count}} row total',
     rowsTotal_other: '{{count}} rows total',
+    sideAll: 'All',
     noResults: 'No rows.',
     idColumnSuffix: '(ID)',
     filterAny: '(any)',

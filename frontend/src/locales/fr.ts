@@ -580,6 +580,7 @@ const fr: Resources = {
     showing: 'Affichage {{from}}–{{to}} sur {{total}}',
     rowsTotal_one: '{{count}} ligne au total',
     rowsTotal_other: '{{count}} lignes au total',
+    sideAll: 'Tous',
     noResults: 'Aucune ligne.',
     idColumnSuffix: '(ID)',
     filterAny: '(tout)',

@@ -462,6 +462,28 @@ class ColumnHint(BaseModel):
     )
     width: int | None = Field(default=None, json_schema_extra={"x_group": "Display"}, description="Fixed column width in pixels (blank = auto-size).")
     wrap: bool = Field(default=False, json_schema_extra={"x_group": "Display"}, description="Wrap long text over several lines in the grid (default: one line, cut with an ellipsis).")
+    sub: str | None = Field(
+        default=None, json_schema_extra={"x_group": "Display", "x_enum_ref": "SCREEN_COLUMNS", "x_case": "upper"},
+        description=(
+            "Another column of the row, said under this column's value in the grid in smaller, muted text — a label "
+            "with its help under it, a code with its title. Blank = nothing under the value."
+        ),
+    )
+    tone_from: str | None = Field(
+        default=None, json_schema_extra={"x_group": "Display", "x_enum_ref": "SCREEN_COLUMNS", "x_case": "upper"},
+        description=(
+            "A column of the row that says this value's colour (``neutral``, ``blue``, ``green``, ``red``, ``orange``, "
+            "``purple``, ``yellow``): the value is shown as a tag of that colour — a state the query has already "
+            "judged. Blank = plain text (or the colours of the column's list)."
+        ),
+    )
+    tags: bool = Field(
+        default=False, json_schema_extra={"x_group": "Display"},
+        description=(
+            "The value holds several, separated by commas (``global, db-nomaubl``): each is shown as a tag, and a "
+            "filter that equals one of them finds the rows holding it."
+        ),
+    )
     params_of: str | None = Field(
         default=None, json_schema_extra={"x_group": "Display", "x_enum_ref": "SCREEN_COLUMNS", "x_case": "upper"},
         description=(
