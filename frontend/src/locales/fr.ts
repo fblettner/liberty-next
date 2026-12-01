@@ -632,6 +632,7 @@ const fr: Resources = {
     // Vue résumé (agrégée) + détail expansible
     viewSummary: 'Résumé',
     viewReader: 'Lecture',
+    live: 'En direct (toutes les {{n}} s)',
     reader: { all: 'Tous', search: 'Chercher…', none: 'Rien trouvé.' },
     expand: 'Développer',
     collapse: 'Réduire',

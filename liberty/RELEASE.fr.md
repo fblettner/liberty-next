@@ -239,6 +239,12 @@
   / ENUM d'un écran : la grille montre une étiquette par code avec son libellé et sa couleur, le formulaire une liste où
   en cocher plusieurs, la valeur réécrite avec les codes dans l'ordre cochés. Réglé dans le concepteur avec les règles
   de la colonne.
+- **Un écran peut rester en direct.** `refresh_seconds` relit la liste toutes les tant de secondes tant qu'elle est
+  montrée (pas quand une fenêtre est ouverte dessus, ni pendant une lecture) ; un interrupteur En direct à côté du nombre
+  de lignes l'arrête. Pour un planificateur, une file, une supervision.
+- **Une courte liste fixe en haut est une rangée de segments.** Une colonne filtre placée en haut dont l'entrée du
+  dictionnaire est un ENUM d'au plus sept valeurs se dessine *Tous · valeur · valeur…*, un clic filtrant dessus (c'était
+  un opérateur et une liste).
 
 ## 7.0.105 — 2026-11-29
 

@@ -208,6 +208,7 @@ class _ScreenSummaryFields(BaseModel):
     audit: bool
     audit_table: str | None = None
     max_rows: int | None = None
+    refresh_seconds: int | None = None
     page_size: int | None = None
     key_columns: list[str]
     editable: bool

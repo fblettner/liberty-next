@@ -1346,6 +1346,13 @@ class Screen(BaseModel):
             "when ``change_tracked`` is on."
         ),
     )
+    refresh_seconds: int | None = Field(
+        default=None, ge=5, le=3600,
+        description=(
+            "Read the list again every so many seconds while it is shown (a scheduler, a queue, a monitor); a Live "
+            "switch beside the row count stops it. Blank: read on demand only."
+        ),
+    )
     max_rows: int | None = Field(
         default=None,
         description="Cap how many rows this screen's read query returns. Blank = use the connector's / pool's default.",

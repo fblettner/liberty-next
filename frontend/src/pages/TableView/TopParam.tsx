@@ -2,7 +2,9 @@
 // parameter field — what the dictionary entry of its name says it is, in the reader's language. A list read from a
 // lookup offers its values with their labels.
 import { useMemo } from 'react'
-import { Checkbox, ParamInput, SearchSelect } from '../../common'
+import { Checkbox, ParamInput, SearchSelect, Segment, Segmented } from '../../common'
+import type { Column } from '../../types/connectors'
+import type { ServerFilter } from '../../services/serverFilters'
 import { lookupKey, lookupOptions, useLookupTables } from '../../services/lookups'
 import { specForRule } from './importRules'
 import type { ParamDef } from '../../types/connectors'
@@ -51,5 +53,29 @@ function TopLookup({ name, label, rule, value, onChange }: {
     <span style={{ minWidth: 260 }} data-top-param={name} title={label}>
       <SearchSelect value={value} options={options} anyLabel={rule.title || label} placeholder={label} onChange={(v) => onChange(v ?? '')} />
     </span>
+  )
+}
+
+/** most values a fixed list may have to be drawn as segments at the top (beyond, the filter field stays) */
+export const SEGMENTS_MAX = 7
+
+/** True when a filter column placed at the top is drawn as segments: a fixed list (ENUM) of a few values. */
+export function asSegments(col: Column): boolean {
+  return col.rule?.kind === 'enum' && col.rule.values.length > 0 && col.rule.values.length <= SEGMENTS_MAX && !col.multiple
+}
+
+/** A filter column at the top drawn as segments — "All", then each value with its label: one click filters on it. */
+export function TopSegments({ col, value, allLabel, onChange }: {
+  col: Column; value?: ServerFilter; allLabel: string; onChange: (next: ServerFilter) => void
+}) {
+  if (col.rule?.kind !== 'enum') return null
+  const picked = value && value.op === 'equals' ? value.val : ''
+  return (
+    <Segmented role="group" aria-label={col.label ?? col.name} data-top-segments={col.name} title={col.label ?? col.name}>
+      <Segment on={!picked} onClick={() => onChange({ op: 'equals', val: '' })}>{allLabel}</Segment>
+      {col.rule.values.map((v) => (
+        <Segment key={v.value} on={picked === v.value} onClick={() => onChange({ op: 'equals', val: v.value })}>{v.label || v.value}</Segment>
+      ))}
+    </Segmented>
   )
 }

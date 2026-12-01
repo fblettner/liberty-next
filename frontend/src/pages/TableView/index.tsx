@@ -9,7 +9,7 @@ import { useLocation, useSearchParams } from 'react-router-dom'
 import { Table as TableIcon, Play, BarChart3, Network, LayoutList, Square, BookOpen } from 'lucide-react'
 import { api, ApiError, streamNDJSON } from '../../api/client'
 import type { Column, ConnectorMeta, QueryResult, SqlQueryMeta } from '../../types/connectors'
-import { DateRangeFilter, PageLayout, Input, Field, Banner, Centered, Tag, Mono, Row, Segment, Segmented, Stack, ParamInput, SpinnerRing, useModals } from '../../common'
+import { DateRangeFilter, PageLayout, Input, Field, Banner, Centered, Tag, Mono, Row, Segment, Segmented, Stack, ParamInput, SpinnerRing, Checkbox, useModals } from '../../common'
 import { DrillCrumbs } from '../../common/DrillCrumbs'
 import { colors, radius, fontSize, fonts } from '../../theme'
 import { useWorkspace } from '../../workspace/WorkspaceContext'
@@ -27,7 +27,7 @@ import { linkedBound, periodColumns, periodState, topPeriodNames, withPeriod } f
 import { applyChoices, choicesOf, type ScreenChoices } from '../../services/screenChoices'
 import { facetBinds, facetGroups, pickedValues, withPicked } from '../../services/facets'
 import { FacetBar } from './FacetBar'
-import { TopParam } from './TopParam'
+import { TopParam, TopSegments, asSegments } from './TopParam'
 // ChartView pulls in Recharts (~75 kB gz) — split into its own chunk so the table view's
 // initial load stays tight. The chunk only fetches when the operator toggles to Chart mode.
 const ChartView = lazy(() => import('./ChartView').then((m) => ({ default: m.ChartView })))
@@ -512,7 +512,22 @@ export default function TableView({ connector, query, screenApp, screenId, embed
     screenId
       ? tabPath({ kind: 'screen', connector: screenApp ?? connector, target: screenId })
       : tabPath({ kind: 'sql', connector, target: query })
-  )
+  )  // a list read again on its own (``refresh_seconds``) while it is shown, its Live switch on, nothing being read and no
+  // window open over it (a record being changed is not read again under the user)
+  const [live, setLive] = useState(true)
+  const busyRef = useRef(busy)
+  useEffect(() => { busyRef.current = busy }, [busy])
+  const everySeconds = screen?.refresh_seconds ?? 0
+  const hasRows = !!result
+  useEffect(() => {
+    if (!everySeconds || !live || !onThisTab || !hasRows) return
+    const id = window.setInterval(() => {
+      if (busyRef.current || document.hidden || document.querySelector('[role="dialog"]')) return
+      void runRef.current()
+    }, everySeconds * 1000)
+    return () => window.clearInterval(id)
+  }, [everySeconds, live, onThisTab, hasRows])
+
 
   // Auto-load: run a SELECT immediately when the screen opens, once, if the screen asks for it.
   // Phase 3 — ``auto_load`` is a screen-level flag now; fall back to the (deprecated) meta-level
@@ -735,6 +750,10 @@ export default function TableView({ connector, query, screenApp, screenId, embed
             )}
             {topLine.map((name) => {
               const col = topCols.find((c) => c.name.toLowerCase() === name.toLowerCase())
+              if (col && asSegments(col)) {
+                return <TopSegments key={name} col={col} value={filters[col.name]} allLabel={t('table.reader.all')}
+                  onChange={(next) => { setFilters((f) => ({ ...f, [col.name]: next })); setPeriodPicked((k) => k + 1) }} />
+              }
               if (col) {
                 return (
                   <FilterPanel key={name} bare cols={[col]} values={filters} autoLoad={autoLoad} onClearAll={() => {}}
@@ -818,6 +837,11 @@ export default function TableView({ connector, query, screenApp, screenId, embed
               <Meta style={{ flex: 1 }}>
                 {t(effectiveResult.row_count === 1 ? 'table.rows_one' : 'table.rows_other', { count: effectiveResult.row_count })} ·{' '}
                 {effectiveResult.duration_ms.toFixed(1)} {t('common.ms')}
+                {everySeconds > 0 && (
+                  <span style={{ display: 'inline-flex', marginLeft: 12, verticalAlign: 'middle' }} data-live>
+                    <Checkbox checked={live} onChange={setLive} label={t('table.live', { n: everySeconds })} />
+                  </span>
+                )}
                 {effectiveResult.truncated && !pagedBy(effectiveResult) && (
                   <span style={{ color: colors.red.main }}> · {heldMore(effectiveResult)
                     ? t('table.shownOf', { n: effectiveResult.rows.length.toLocaleString(i18n.language), total: (effectiveResult.available ?? 0).toLocaleString(i18n.language) })

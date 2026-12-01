@@ -408,6 +408,8 @@ export interface ScreenListItem {
   audit_table?: string | null
   /** Phase 3 — per-screen SELECT row cap. */
   max_rows?: number | null
+  /** read the list again every so many seconds while it is shown (`Screen.refresh_seconds`) */
+  refresh_seconds?: number | null
   /** Rows per page in the grid (blank = the app's default_page_size). */
   page_size?: number | null
   /** Phase 3 — result columns that identify a row (used by Excel import match-by-key). */

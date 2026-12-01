@@ -630,6 +630,7 @@ const en = {
     // Summary (aggregate) view + master/detail expansion
     viewSummary: 'Summary',
     viewReader: 'Reader',
+    live: 'Live (every {{n}} s)',
     reader: { all: 'All', search: 'Search…', none: 'Nothing found.' },
     expand: 'Expand',
     collapse: 'Collapse',

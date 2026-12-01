@@ -215,6 +215,12 @@
 - **A column can hold several codes.** `multiple` (with its `separator`, `,` by default) on a LOOKUP / ENUM column of
   a screen: the grid shows one tag per code with its label and colour, the record form a list to tick several, the
   value written back with the codes in the order ticked. Set in the designer with the column's rules.
+- **A screen can stay live.** `refresh_seconds` reads the list again every so many seconds while it is shown (not while a
+  window is open over it, nor while it is being read); a Live switch beside the row count stops it. For a scheduler, a
+  queue, a monitor.
+- **A short fixed list at the top is a row of segments.** A filter column placed at the top whose dictionary entry is
+  an ENUM of up to seven values is drawn as *All · value · value…*, one click filtering on it (it was an operator and a
+  dropdown).
 
 ## 7.0.105 — 2026-11-29
 

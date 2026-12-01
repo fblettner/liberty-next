@@ -271,6 +271,7 @@ LABELS.update({
         "change_entity": ("Tracked as", "The name the changes of this screen are grouped under in a change package."),
         "post_apply": ("Steps after a transfer", "What must run on the other environment once this screen's changes are applied."),
         "max_rows": ("Rows read at most", "How many rows this screen reads; blank uses the application's limit."),
+        "refresh_seconds": ("Read again every (seconds)", "Read the list again on its own while it is shown; blank reads it on demand."),
         "page_size": ("Rows per page", "How many rows a page of the grid shows; blank uses the installation's setting."),
         "key_columns": ("Key columns", "The columns that identify one record; blank uses the columns marked as key."),
         "editable": ("Edit in the grid", "Let the user change values directly in the grid."),
