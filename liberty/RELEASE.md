@@ -342,6 +342,12 @@
   rows · ms" line left out unless it has a warning to give. Every grid inside follows, a form's nested grid too.
   A panel with nothing to say in its heading (no title, badge, step or icon) draws no heading strip.
 
+- **A row's menu appears where the eye is, on the hovered row.** The bordered "⋯" box in its own first column, on every
+  row, is gone: a hovered row shows a small bar at the visible right edge of the grid — however far a wide grid is
+  scrolled sideways — with a button for each of its row actions that has an icon (one click: move up / down, open…;
+  only those offered on that row), then "⋮" for the whole menu. A right-click still opens the menu anywhere on the row.
+  Without hover (a touch screen) only the "⋮", faint; at phone width it starts the card's heading as before.
+
 ## 7.0.105 — 2026-11-29
 
 - **A job's interface step lists the interfaces for whoever edits jobs.** It read them through a superuser's route: a

@@ -44,7 +44,7 @@ import { useTranslation } from 'react-i18next'
 import {
   ArrowUp, ArrowDown, ChevronsUpDown, Search, Filter, FilterX, Columns3, Group, Download, FileText,
   Table as TableIcon, ChevronDown, ChevronRight, ChevronLeft, ChevronsLeft, ChevronsRight, Check,
-  LayoutGrid, Trash2, MoreHorizontal, CornerDownRight, ChevronUp,
+  LayoutGrid, Trash2, MoreHorizontal, MoreVertical, CornerDownRight, ChevronUp,
 } from 'lucide-react'
 import { colors, radius, fontSize, fonts, shadow, media } from '../theme'
 import { ColumnFilterControl, type FilterMeta } from './DataTableFilter'
@@ -115,6 +115,9 @@ export interface DataTableProps<T extends object> {
    *  it stays in view on a wide table). ``icon`` "menu" opens the row menu (the right-click's),
    *  "drill" means the handle fires one action directly; ``title`` is its tooltip. */
   rowMenuButton?: { icon: 'menu' | 'drill'; title: string; onClick: (row: T, event: React.MouseEvent<HTMLElement>) => void }
+  /** the row's actions that have an icon: one click each, in the bar a hovered row shows at the visible right edge,
+   *  before the menu button (``offered``: on this row or not) */
+  rowQuickActions?: { id: string; icon: React.ReactNode; title: string; offered?: (row: T) => boolean; onClick: (row: T, event: React.MouseEvent<HTMLElement>) => void }[]
   /** Master/detail: when provided, every row gets a leading chevron and expanding it renders
    *  `renderDetail(row)` in a full-width row beneath. Generic — the consumer owns the detail
    *  content (e.g. a lazily-fetched nested grid). Rows are rendered non-virtualized in this mode
@@ -378,6 +381,10 @@ const Table = styled.table`
     & tbody td[data-card='hide'], & tbody td[data-card='more'] { display: none; }
     /* the "+N" that opens the rest of the card */
     & tbody td[data-card='toggle'] { flex: 1 0 100%; justify-content: flex-end; padding-top: 4px !important; }
+    /* the row's tools: back at the start of the card's heading, the menu always there, the quick actions left out */
+    & tbody td.dt-tools { order: -1; position: static; width: auto !important; max-width: none !important; }
+    & tbody td.dt-tools > div { position: static; transform: none; opacity: 1; pointer-events: auto; background: none; padding: 0; }
+    & tbody td.dt-tools .dt-quick { display: none; }
     /* a cell spanning the table (no result, a row's detail panel) is a plain block */
     & tbody td[colspan] { display: block; flex: 1 0 100%; }
     & tbody td:empty { display: none; }
@@ -462,20 +469,35 @@ const RowExpandBtn = styled.button`
 `
 // its own cell only (`> td`): a grid or a table inside the detail keeps its cells' padding
 const DetailTr = styled.tr` & > td { background: ${colors.bg.card}; padding: 0; } `
-// The row's action handle (``rowMenuButton``): barely there until the row is hovered, then a
-// clear affordance; blue under the pointer.
+// The "+N" of a row drawn as a card (phone width): opens the rest of its lines.
 const CardMoreBtn = styled.button`
   display: inline-flex; align-items: center; gap: 4px; padding: 2px 8px; border: 1px solid ${colors.border};
   border-radius: 999px; background: ${colors.bg.input}; color: ${colors.text.muted}; cursor: pointer;
   font-family: ${fonts.sans}; font-size: ${fontSize.micro};
   &:hover { color: ${colors.blue.main}; border-color: ${colors.blue.border}; }
 `
-const RowMenuBtn = styled.button`
-  display: inline-flex; align-items: center; justify-content: center; width: 22px; height: 22px; padding: 0;
+// The row's tools: a cell of no width at the row's end, pinned to the visible right edge of the grid (a wide grid
+// scrolled sideways still shows them where the eye is); its bar — the row's quick actions, then the menu — appears on
+// the hovered row, over the last cells, faded in from the left. Without hover (a touch screen) only the menu, faint.
+const ToolsTd = styled.td`
+  position: sticky; right: 0; width: 1px; min-width: 1px; max-width: 1px; padding: 0 !important; border-bottom-color: transparent !important;
+  overflow: visible; z-index: 1; background: transparent !important;
+  & > div {
+    position: absolute; right: 6px; top: 50%; transform: translateY(-50%); display: flex; align-items: center; gap: 4px;
+    padding: 3px 4px 3px 26px; border-radius: ${radius.md};
+    background: linear-gradient(90deg, transparent 0, ${colors.bg.dropdown} 24px);
+    opacity: 0; pointer-events: none; transition: opacity 0.12s;
+  }
+  tr:hover > & > div, tr:focus-within > & > div { opacity: 1; pointer-events: auto; }
+  @media (hover: none) {
+    & > div { opacity: 0.7; pointer-events: auto; background: none; padding-left: 0; }
+    & .dt-quick { display: none; }
+  }
+`
+const ToolBtn = styled.button`
+  display: inline-flex; align-items: center; justify-content: center; width: 26px; height: 24px; padding: 0;
   border: 1px solid ${colors.border}; border-radius: ${radius.sm}; background: ${colors.bg.input}; cursor: pointer; color: ${colors.text.secondary};
-  tr:hover & { color: ${colors.text.primary}; border-color: ${colors.blue.border}; }
-  &:hover { background: ${colors.blue.bg}; color: ${colors.blue.main}; }
-  /* a finger's target */
+  &:hover { background: ${colors.blue.bg}; color: ${colors.blue.main}; border-color: ${colors.blue.border}; }
   ${media.tablet} { width: 30px; height: 30px; }
 `
 const GroupCount = styled.span`color: ${colors.text.muted}; font-weight: 400;`
@@ -513,7 +535,7 @@ const colHeaderText = (col: { id: string; columnDef: { header?: unknown } }): st
 
 // ── component ───────────────────────────────────────────────────────────────
 export function DataTable<T extends object>({
-  columns, data, tableId, sharedViews, toolbar, toolbarAfterSearch, toolbarRight, toolbarEnd, noExport, exportFilename = 'export', initialPageSize: initialPageSizeProp, initialColumnVisibility, initialGrouping, rowClassName, onRowClick, onRowContextMenu, rowMenuButton, onPasteRows, renderDetail, renderRows, chromeless, getSubRows, onRowExpand, subRowCount, serverPaging, onSort, viewExtra, onViewExtra,
+  columns, data, tableId, sharedViews, toolbar, toolbarAfterSearch, toolbarRight, toolbarEnd, noExport, exportFilename = 'export', initialPageSize: initialPageSizeProp, initialColumnVisibility, initialGrouping, rowClassName, onRowClick, onRowContextMenu, rowMenuButton, rowQuickActions, onPasteRows, renderDetail, renderRows, chromeless, getSubRows, onRowExpand, subRowCount, serverPaging, onSort, viewExtra, onViewExtra,
 }: DataTableProps<T>) {
   const { t } = useTranslation()
   // Phone-width window: the rows read as cards (the Table's media rule); what follows it here is the
@@ -1071,16 +1093,6 @@ export function DataTable<T extends object>({
         onClick={onClick} onContextMenu={onContextMenu}
         style={clickable ? { cursor: 'pointer' } : undefined}
       >
-        {menuCol && (
-          <Td style={{ width: 30, minWidth: 30, padding: '2px 4px' }}>
-            {!groupLike && (
-              <RowMenuBtn type="button" title={rowMenuButton!.title} aria-label={rowMenuButton!.title}
-                onClick={(e) => { e.stopPropagation(); rowMenuButton!.onClick(row.original, e) }}>
-                {rowMenuButton!.icon === 'drill' ? <CornerDownRight size={13} /> : <MoreHorizontal size={13} />}
-              </RowMenuBtn>
-            )}
-          </Td>
-        )}
         {cells.map((cell) => (
           <Td
             key={cell.id}
@@ -1132,6 +1144,22 @@ export function DataTable<T extends object>({
             )}
           </Td>
         ))}
+        {menuCol && (
+          <ToolsTd className="dt-tools">
+            {!groupLike && (
+              <div data-row-tools>
+                {(rowQuickActions ?? []).filter((a) => !a.offered || a.offered(row.original)).map((a) => (
+                  <ToolBtn key={a.id} type="button" className="dt-quick" title={a.title} aria-label={a.title} data-row-quick={a.id}
+                    onClick={(e) => { e.stopPropagation(); a.onClick(row.original, e) }}>{a.icon}</ToolBtn>
+                ))}
+                <ToolBtn type="button" title={rowMenuButton!.title} aria-label={rowMenuButton!.title} data-row-menu
+                  onClick={(e) => { e.stopPropagation(); rowMenuButton!.onClick(row.original, e) }}>
+                  {rowMenuButton!.icon === 'drill' ? <CornerDownRight size={13} /> : <MoreVertical size={13} />}
+                </ToolBtn>
+              </div>
+            )}
+          </ToolsTd>
+        )}
         {compact && cardMore > 0 && !groupLike && (
           <Td data-card="toggle">
             <CardMoreBtn type="button" onClick={(e) => { e.stopPropagation(); toggleCard(row.id) }}>
@@ -1343,7 +1371,6 @@ export function DataTable<T extends object>({
             )}
             {table.getHeaderGroups().map((hg) => (
               <tr key={hg.id}>
-                {menuCol && <Th style={{ width: 30, minWidth: 30, padding: '8px 4px' }} aria-label={rowMenuButton!.title} />}
                 {hg.headers.map((h) => {
                   const canSort = h.column.getCanSort()
                   const sorted = h.column.getIsSorted()

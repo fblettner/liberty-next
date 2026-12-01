@@ -384,6 +384,13 @@
   l'intérieur suivent, la grille imbriquée d'une fiche aussi.
   Un panneau sans rien à dire dans son en-tête (ni titre, ni badge, ni étape, ni icône) ne dessine pas de bandeau.
 
+- **Le menu d'une ligne apparaît là où se pose le regard, sur la ligne survolée.** La case « ⋯ » encadrée dans sa propre
+  première colonne, sur chaque ligne, disparaît : une ligne survolée montre une petite barre au bord droit visible de la
+  grille — quel que soit le défilement horizontal d'une grille large — avec un bouton pour chacune de ses actions de
+  ligne qui a une icône (un clic : monter / descendre, ouvrir… ; seulement celles proposées sur cette ligne), puis « ⋮ »
+  pour tout le menu. Un clic droit ouvre toujours le menu n'importe où sur la ligne. Sans survol (écran tactile) seul le
+  « ⋮ », discret ; en largeur téléphone il ouvre l'en-tête de la carte comme avant.
+
 ## 7.0.105 — 2026-11-29
 
 - **L'étape d'interface d'une tâche liste les interfaces pour qui modifie les tâches.** Elle les lisait par une route

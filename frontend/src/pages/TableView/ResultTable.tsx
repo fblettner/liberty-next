@@ -41,7 +41,8 @@ import { colors, fontSize, fonts, radius } from '../../theme'
 import { CellSpan } from './styled'
 import { ScreenDialog, type DialogMode } from './ScreenDialog'
 import { ImportDialog } from './ImportDialog'
-import { resolveBindList, forcedDefault, activeRulesWhen, evalConditions } from './dialogHelpers'
+import { resolveBindList, forcedDefault, activeRulesWhen, evalConditions, offeredOn } from './dialogHelpers'
+import { iconFor } from '../../components/SidebarMenu'
 import { runChain } from './actionRunner'
 
 import { cellAlign, colHeader, columnVisibleNow, editCtrlOf, filterKindOf, filterPropsFor, type Align, type DataRow, type FilterOpt } from './resultColumns'
@@ -456,6 +457,12 @@ export function ResultTable({
     screen, connector, editMode, requestPrompt, confirmStep, sharedActions, drillInlineDefault, navigate, onCurrentRow, onSaved, onDrill,
     onMessage: showRowMessage, onRecord: openRecordOf, openUrl: openUrlHere,
   })
+  // the row actions that have an icon: one click each, in the bar a hovered row shows (the menu keeps them all)
+  const quickActions = useMemo(() => rowMenu.flatMap((a) => {
+    const Icon = a.icon ? iconFor(a.icon) : null
+    return Icon ? [{ id: a.id, icon: <Icon size={13} />, title: a.label || a.id, offered: (row: DataRow) => offeredOn([a], row).length > 0,
+      onClick: (row: DataRow) => { onCurrentRow?.(row); void runRowAction(a, row) } }] : []
+  }), [rowMenu, runRowAction, onCurrentRow])
 
 
   // Resolve a (rule, binds, rowValues) → the LookupSpec to fetch / look up. The rule's static
@@ -1279,6 +1286,7 @@ export function ResultTable({
         // we're not in batch-edit mode (in batch mode the row controls are the actions).
         onRowContextMenu={rowMenu.length > 0 && !editMode ? openRowMenu : undefined}
         rowMenuButton={rowMenu.length > 0 && !editMode ? rowMenuHandle : undefined}
+        rowQuickActions={!editMode ? quickActions : undefined}
         onPasteRows={editMode && canInsert ? onPasteRows : undefined}
         toolbar={
           !(canBulkEdit || (canInsert && hasDialog) || canImport || screen?.export || screenActions.length > 0 || (canTick && tickedRows.length > 0)) ? undefined : !editMode ? (
