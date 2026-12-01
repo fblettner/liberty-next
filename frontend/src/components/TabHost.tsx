@@ -10,7 +10,7 @@ import { libertyPageOf } from '../services/libertyMenu'
 import i18n from 'i18next'
 import { Centered, ErrorBoundary } from '../common'
 import { TabIdContext } from '../tabs/dirtyGuard'
-import { useTabs } from '../tabs/TabsContext'
+import { tabApp, useTabs } from '../tabs/TabsContext'
 import { useWorkspace } from '../workspace/WorkspaceContext'
 
 const TableView = lazy(() => import('../pages/TableView'))
@@ -52,6 +52,9 @@ function ScreenTab({ app, screenId }: { app: string; screenId: string }) {
 
 export default function TabHost({ hidden }: { hidden: boolean }) {
   const { tabs, activeId } = useTabs()
+  // a tab is drawn again when its application's environment (pool) changes, so what it shows is read from the
+  // environment picked — never what it loaded from the one before (the picker asks first when a tab holds edits)
+  const { poolOf } = useWorkspace()
   // Language nonce — bumped on every i18next ``languageChanged`` so every tab's
   // wrapper key changes, forcing the inner TableView / HttpRunner / etc. to
   // remount. The Layout's switchLang() also calls workspace.refresh() to pull
@@ -69,7 +72,7 @@ export default function TabHost({ hidden }: { hidden: boolean }) {
     <div style={{ display: hidden ? 'none' : 'flex', flexDirection: 'column', flex: 1, minHeight: 0 }}>
       {tabs.map((tab) => (
         <div
-          key={`${tab.id}@${langNonce}`}
+          key={`${tab.id}@${langNonce}@${poolOf(tabApp(tab))}`}
           style={{ display: tab.id === activeId ? 'flex' : 'none', flexDirection: 'column', flex: 1, minHeight: 0 }}
         >
           <ErrorBoundary label={`tab ${tab.id}`}>

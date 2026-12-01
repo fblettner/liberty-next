@@ -74,6 +74,7 @@ const en = {
     unsavedClose: 'This page holds changes that are not saved. Close it and lose them?',
     unsavedCloseAll_one: 'One open page holds changes that are not saved. Close everything and lose them?',
     unsavedCloseAll_other: '{{count}} open pages hold changes that are not saved. Close everything and lose them?',
+    unsavedPool: 'Another environment draws this application’s open pages again: the changes that are not saved would be lost. Switch anyway?',
     unsavedLanguage: 'Switching the language draws every open page again: the changes that are not saved would be lost. Switch anyway?',
     unsavedDiscard: 'Lose the changes',
     unsavedStay: 'Stay',

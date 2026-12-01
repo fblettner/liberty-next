@@ -87,6 +87,8 @@ interface WorkspaceState {
   /** The pool picked for the current app (persisted per app); null = each connector's default.
    *  Sent as `X-Liberty-Pool` on every SQL call. */
   currentPool: string | null
+  /** the environment (pool) picked for *app* — '' when its main database is (an open tab of the app is drawn again when it changes) */
+  poolOf: (app: string | null) => string
   setCurrentPool: (pool: string | null) => void
   refresh: () => void
   /** Find the screen (across every app) whose effective connector + read_query match. Returns
@@ -275,6 +277,8 @@ export function WorkspaceProvider({ children }: { children: ReactNode }) {
     return picked && picked !== currentMainPool && currentPoolOptions.includes(picked) ? picked : null
   }, [currentApp, poolByApp, currentPoolOptions, currentMainPool])
 
+  const poolOf = useCallback((app: string | null) => (app ? poolByApp[app] ?? '' : ''), [poolByApp])
+
   const setCurrentPool = useCallback((pool: string | null) => {
     if (!currentApp) return
     setPoolByApp((prev) => {
@@ -341,8 +345,8 @@ export function WorkspaceProvider({ children }: { children: ReactNode }) {
   )
 
   const value = useMemo<WorkspaceState>(
-    () => ({ connectors, apps, menus, screens, dashboards, sharedActions, explorerModels, license, error, currentMainPool, currentApp, currentMenu, setCurrentApp, libertyMenu, lastApp, focusApp, currentPoolOptions, currentPool, setCurrentPool, refresh, findScreen, findScreenById, appSwitches }),
-    [connectors, apps, menus, screens, dashboards, sharedActions, explorerModels, license, error, currentMainPool, currentApp, currentMenu, setCurrentApp, libertyMenu, lastApp, focusApp, currentPoolOptions, currentPool, setCurrentPool, refresh, findScreen, findScreenById, appSwitches],
+    () => ({ connectors, apps, menus, screens, dashboards, sharedActions, explorerModels, license, error, currentMainPool, currentApp, currentMenu, setCurrentApp, libertyMenu, lastApp, focusApp, currentPoolOptions, currentPool, poolOf, setCurrentPool, refresh, findScreen, findScreenById, appSwitches }),
+    [connectors, apps, menus, screens, dashboards, sharedActions, explorerModels, license, error, currentMainPool, currentApp, currentMenu, setCurrentApp, libertyMenu, lastApp, focusApp, currentPoolOptions, currentPool, poolOf, setCurrentPool, refresh, findScreen, findScreenById, appSwitches],
   )
   return <WorkspaceContext.Provider value={value}>{children}</WorkspaceContext.Provider>
 }

@@ -58,7 +58,8 @@ export function tabApp(t: Pick<Tab, 'kind' | 'connector' | 'target'>): string | 
   if (t.kind === 'dashboard') return t.target.includes('.') ? t.target.split('.')[0] : t.target
   if (t.kind === 'job') return ''
   if (t.kind === 'page') {
-    const m = /^\/explorer\/([^/]+)\//.exec(t.target)
+    // an Explorer model, a page an application ships, its cutover plans, its screens' list: that application's
+    const m = /^\/(?:explorer|app|screens)\/([^/?]+)\//.exec(t.target) ?? /^\/cutover\/([^/?]+)/.exec(t.target)
     return m ? decodeURIComponent(m[1]) : null
   }
   return t.connector

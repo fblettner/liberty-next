@@ -17,9 +17,11 @@ import { useLocation } from 'react-router-dom'
 import { useTranslation } from 'react-i18next'
 import styled from '@emotion/styled'
 import { Database } from 'lucide-react'
-import { SearchSelect } from '../common'
+import { SearchSelect, useModals } from '../common'
 import { switcherOptions } from '../services/appSwitcher'
 import { useWorkspace } from '../workspace/WorkspaceContext'
+import { tabApp, useTabs } from '../tabs/TabsContext'
+import { dirtyTabs } from '../tabs/dirtyGuard'
 import { appOfPath } from '../services/menuPath'
 import { poolChoices } from '../services/pools'
 import { colors, fontSize } from '../theme'
@@ -57,6 +59,18 @@ export default function WorkspaceSelect({ collapsed = false }: { collapsed?: boo
     }
   }, [apps, currentApp, setCurrentApp, libertyMenu, location.pathname])
 
+  // another environment draws the application's open pages again (components/TabHost): their unsaved edits would be
+  // lost — asked first, as the language switch asks
+  const { tabs } = useTabs()
+  const modals = useModals()
+  const pickPool = async (pool: string | null) => {
+    if ((pool ?? '') === (currentPool ?? '')) return
+    const mine = tabs.filter((x) => tabApp(x) === currentApp).map((x) => x.id)
+    if (dirtyTabs(mine).length > 0 && !(await modals.confirm({ title: t('tabs.unsavedTitle'), message: t('tabs.unsavedPool'), variant: 'danger',
+      confirmLabel: t('tabs.unsavedDiscard'), cancelLabel: t('tabs.unsavedStay') }))) return
+    setCurrentPool(pool)
+  }
+
   if (collapsed) return null
   // the Liberty Next workspace (superusers) is picked like an application, listed after them
   // each application under its menu's label, in its menu's order, under its group (services/appSwitcher)
@@ -83,7 +97,7 @@ export default function WorkspaceSelect({ collapsed = false }: { collapsed?: boo
             value={currentPool ?? ''}
             // '' = the main database, shown under its own name → no X-Liberty-Pool header; each connector uses its
             // own. A named pool forces that environment on the connectors that have it.
-            onChange={(v) => setCurrentPool(v || null)}
+            onChange={(v) => void pickPool(v || null)}
             options={poolChoices(currentPoolOptions, currentMainPool, t('common.poolDefault'))}
           />
         </div>

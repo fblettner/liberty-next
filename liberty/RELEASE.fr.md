@@ -2,6 +2,15 @@
 
 ## 7.0.106 — non publiée
 
+- **Un autre environnement choisi, les pages ouvertes de l'application relues.** Une application dont les connecteurs
+  couvrent plusieurs environnements (pools) les propose sous le choix de l'application ; en choisir un autre redessine
+  désormais les onglets ouverts de cette application — ses écrans, tableaux de bord et ses propres pages — pour que
+  chacun lise l'environnement choisi au lieu de garder ce qu'il avait chargé du précédent (une page pouvait sinon
+  afficher un fichier d'un environnement et échouer à le lire dans l'autre). Quand l'un de ces onglets porte des
+  modifications non enregistrées, le changement demande d'abord, comme le changement de langue. Les pages propres d'une
+  application (`/app/<app>/…`), ses plans de bascule et la liste de ses écrans lui appartiennent désormais : un
+  changement d'application qui ferme les onglets des autres applications les ferme aussi.
+
 - **Les langues sont ce qu'une installation détient, plus une liste dans le code.** L'interface propose chaque langue
   pour laquelle elle a des textes : celles que le produit livre (un fichier chacune : anglais et français
   aujourd'hui) et celles qu'une installation ajoute — un fichier par langue dans son dossier `locales`, à côté des autres

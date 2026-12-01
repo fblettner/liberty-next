@@ -2,6 +2,14 @@
 
 ## 7.0.106 — unreleased
 
+- **Another environment picked, the application's open pages read again.** An application whose connectors span
+  several environments (pools) offers them under the application picker; picking another one now draws that
+  application's open tabs again — its screens, dashboards and its own pages — so each reads from the environment picked
+  instead of keeping what it loaded from the previous one (a page could otherwise show a file of one environment and
+  fail to read it in the other). When one of those tabs holds unsaved changes, the switch asks first, as the language
+  switch does. An application's own pages (`/app/<app>/…`), its cutover plans and its screens' list now belong to it:
+  a switch of application that closes the other applications' tabs closes them too.
+
 - **Languages are something an installation holds, no longer a list in the code.** The interface offers every
   language it has texts for: the ones the product ships (a locale file each: English and French today) and the ones
   an installation adds — one file per language in its `locales` folder, next to the other config files

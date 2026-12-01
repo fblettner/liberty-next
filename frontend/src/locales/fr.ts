@@ -76,6 +76,7 @@ const fr: Resources = {
     unsavedClose: 'Cette page contient des modifications non enregistrées. La fermer et les perdre ?',
     unsavedCloseAll_one: 'Une page ouverte contient des modifications non enregistrées. Tout fermer et les perdre ?',
     unsavedCloseAll_other: '{{count}} pages ouvertes contiennent des modifications non enregistrées. Tout fermer et les perdre ?',
+    unsavedPool: 'Un autre environnement redessine les pages ouvertes de cette application : les modifications non enregistrées seraient perdues. Changer quand même ?',
     unsavedLanguage: 'Changer de langue redessine toutes les pages ouvertes : les modifications non enregistrées seraient perdues. Changer quand même ?',
     unsavedDiscard: 'Perdre les modifications',
     unsavedStay: 'Rester',
