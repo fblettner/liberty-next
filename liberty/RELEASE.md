@@ -7,6 +7,7 @@
   picked, every text missing there taken from English, and draws the page again when the language changes or the
   installation's texts arrive. An installation that adds a language or rewords a text in its own `locales` folder
   (under `[apps.<app>.<section>]`) now reaches the applications' pages too, without a rebuild.
+  A page is opened once the installation's texts are read (at most five seconds), so it never first draws without them.
 
 - **Another environment picked, the application's open pages read again.** An application whose connectors span
   several environments (pools) offers them under the application picker; picking another one now draws that

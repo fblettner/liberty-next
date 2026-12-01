@@ -48,7 +48,17 @@ export function languages(): LanguageInfo[] {
 /** Read the installation's languages and texts and lay them over the build's; the language the reader had picked is
  *  taken up when it is one of them. Never throws: an installation without any, or a server that does not answer,
  *  leaves the build's languages. *url*: the route, resolved by the caller (the API client reads this module). */
-export async function loadInstalledLanguages(url: string): Promise<void> {
+export function loadInstalledLanguages(url: string): Promise<void> {
+  ready = readInstalled(url)
+  return ready
+}
+let ready: Promise<void> | null = null
+/** Settled once the installation's languages are read (or could not be): what an application's page waits for, so that
+ *  its texts (`sdk.useTexts`) are there when it first draws — at most *ms*, then it goes on with the build's. */
+export function installedLanguagesRead(ms = 5000): Promise<void> {
+  return Promise.race([ready ?? Promise.resolve(), new Promise<void>((done) => setTimeout(done, ms))])
+}
+async function readInstalled(url: string): Promise<void> {
   try {
     const res = await fetch(url)
     if (!res.ok) return

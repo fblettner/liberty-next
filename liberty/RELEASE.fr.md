@@ -8,6 +8,8 @@
   change ou que les textes de l'installation arrivent. Une installation qui ajoute une langue ou reformule un texte dans
   son propre dossier `locales` (sous `[apps.<app>.<section>]`) atteint désormais aussi les pages des applications, sans
   reconstruction.
+  Une page s'ouvre une fois les textes de l'installation lus (cinq secondes au plus) : elle ne se dessine jamais d'abord
+  sans eux.
 
 - **Un autre environnement choisi, les pages ouvertes de l'application relues.** Une application dont les connecteurs
   couvrent plusieurs environnements (pools) les propose sous le choix de l'application ; en choisir un autre redessine

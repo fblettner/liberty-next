@@ -11,6 +11,7 @@ import { useTranslation } from 'react-i18next'
 import { useLocation } from 'react-router-dom'
 import { FileCode2 } from 'lucide-react'
 import { apiFetch } from '../../api/client'
+import { installedLanguagesRead } from '../../i18n'
 import { Banner, Centered, PageLayout } from '../../common'
 import { DrillCrumbs } from '../../common/DrillCrumbs'
 import { findMenuLabel } from '../../services/menuLabels'
@@ -27,6 +28,7 @@ type Loaded = { Page: ComponentType } | { problem: 'missing' | 'forbidden' | 'br
 const loads = new Map<string, Promise<Loaded>>()
 
 async function load(app: string, page: string): Promise<Loaded> {
+  await installedLanguagesRead()          // the page's texts (sdk.useTexts) are in the installation's languages
   const res = await apiFetch(`/api/pages/${encodeURIComponent(app)}/${encodeURIComponent(page)}`)
   if (res.status === 404) return { problem: 'missing' }
   if (res.status === 403) return { problem: 'forbidden' }
