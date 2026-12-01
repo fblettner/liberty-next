@@ -79,6 +79,8 @@ export interface StatWidgetWire {
   change_in_points?: boolean
   /** a column of the row giving the card's colour (red when issues are found), over `tone` */
   tone_column?: string | null
+  /** a small card: consecutive compact cards make a strip at their natural height (a row of health tiles) */
+  compact?: boolean
   /** a coloured edge on the card (a theme colour) */
   tone?: string
   /** a route a click opens; `{COLUMN}` filled from the first row, the dashboard's filters and period added */

@@ -202,6 +202,10 @@ class StatWidget(WidgetBase):
         description="With a dashboard period: also read the figure over the period before and show its change, good or bad.",
     )
     lower_is_better: bool = Field(default=False, description="A rise is bad (a queue to correct, rejections): the change is red when it goes up.")
+    compact: bool = Field(
+        default=False,
+        description="A small card: consecutive compact cards make a strip at their natural height, a smaller figure (a row of health tiles).",
+    )
     tone_column: str | None = Field(
         default=None,
         description="A column of the row giving the card's colour (blue, green, red, orange, purple, yellow, muted): a figure coloured by what it says (red when issues are found). Over ``tone``.",

@@ -4127,6 +4127,7 @@ const fr: Resources = {
       dRefreshSecondsHint: 'Vide : à la demande',
       refreshSecondsHint: 'Vide : avec le tableau de bord (un flux en direct : 5)',
       statToneColumn: 'Couleur lue dans une colonne (green, orange, red…)',
+      statCompact: 'Petite carte (une bande de cartes)',
       wDescription: 'Sous-titre',
       wDescriptionHint: 'Ce que le chiffre couvre — affiché sous le titre',
       inline: 'Spécification en ligne',

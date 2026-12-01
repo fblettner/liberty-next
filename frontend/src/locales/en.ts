@@ -4133,6 +4133,7 @@ const en = {
       dRefreshSecondsHint: 'Blank: on demand',
       refreshSecondsHint: 'Blank: with the dashboard (a live feed: 5)',
       statToneColumn: 'Colour from a column (green, orange, red…)',
+      statCompact: 'Small card (a strip of them)',
       wDescription: 'Subtitle',
       wDescriptionHint: 'What the figure covers — shown under the title',
       inline: 'Inline spec',

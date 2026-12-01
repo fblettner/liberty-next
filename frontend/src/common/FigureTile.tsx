@@ -15,7 +15,7 @@ export function figureTone(tone: string | null | undefined): string | undefined 
   return tone ? TONES[tone] ?? tone : undefined
 }
 
-const Tile = styled.button<{ $click: boolean; $edge?: string }>`
+const Tile = styled.button<{ $click: boolean; $edge?: string; $small?: boolean }>`
   text-align: left; padding: 14px 16px; border-radius: ${radius.lg}; border: 1px solid ${colors.border};
   border-left: 3px solid ${(p) => p.$edge ?? colors.border}; background: var(--bg-modal); font-family: ${fonts.sans};
   color: ${colors.text.primary}; cursor: ${(p) => (p.$click ? 'pointer' : 'default')}; min-width: 0; width: 100%; height: 100%;
@@ -29,6 +29,7 @@ const Tile = styled.button<{ $click: boolean; $edge?: string }>`
   & .c { font-size: ${fontSize.sm}; margin-top: 2px; display: flex; gap: 6px; align-items: baseline; color: ${colors.text.muted}; flex-wrap: wrap; }
   & .good { color: ${colors.green.main}; font-weight: 600; } & .bad { color: ${colors.red.main}; font-weight: 600; } & .flat { color: ${colors.text.muted}; font-weight: 600; }
   & .h { font-size: ${fontSize.sm}; color: ${colors.text.muted}; margin-top: 4px; line-height: 1.4; }
+  ${(p) => (p.$small ? `padding: 10px 14px; gap: 0; & .v { font-size: 17px; margin-top: 2px; } & .h { margin-top: 2px; font-size: ${fontSize.micro}; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }` : '')}
 `
 
 export interface FigureTileProps {
@@ -43,11 +44,13 @@ export interface FigureTileProps {
   /** what a click opens (the rows behind the figure) */
   onClick?: () => void
   title?: string
+  /** a small card (a row of health tiles): a smaller figure, its line kept to one */
+  small?: boolean
 }
 
-export function FigureTile({ label, value, change, hint, tone, onClick, title }: FigureTileProps) {
+export function FigureTile({ label, value, change, hint, tone, onClick, title, small }: FigureTileProps) {
   return (
-    <Tile type="button" $click={!!onClick} $edge={figureTone(tone)} onClick={onClick} title={title} tabIndex={onClick ? 0 : -1} data-figure>
+    <Tile type="button" $click={!!onClick} $edge={figureTone(tone)} $small={small} onClick={onClick} title={title} tabIndex={onClick ? 0 : -1} data-figure>
       {label != null && label !== '' && <div className="l">{label}</div>}
       <div className="v">{value}</div>
       {change && <div className="c"><span className={change.feel}>{change.text}</span>{change.after != null && <span>{change.after}</span>}</div>}

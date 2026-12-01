@@ -290,7 +290,8 @@
   while it is on screen; a *Live* switch in its bar turns it off, and a hidden tab does not read. A widget may have a
   rhythm of its own on top (a live feed read every 5 seconds on a dashboard read every 30). A figure card may take its
   colour from a column of its row (*Colour from a column*, `tone_column`): red when issues are found, green when all
-  runs. All three are set in the dashboard and widget editors.
+  runs. A figure card may be *small* (`compact`): consecutive small cards make a strip at their natural height, with a
+  smaller figure (a row of health tiles). All are set in the dashboard and widget editors.
 
 ## 7.0.105 — 2026-11-29
 

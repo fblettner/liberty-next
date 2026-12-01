@@ -113,6 +113,8 @@ export function WidgetEditorModal({
   // a list's total in its heading (a work queue's size)
   const [listTotal, setListTotal] = useState(initial.total === true)
   const [statCompare, setStatCompare] = useState({ on: initial.compare_previous === true, lower: initial.lower_is_better === true, points: initial.change_in_points === true })
+  // a small card, in a strip of them at their natural height
+  const [statCompact, setStatCompact] = useState(initial.compact === true)
   const setP = (k: string, v: string) => setPlain((cur) => ({ ...cur, [k]: v }))
   // text / links (no query behind them)
   const [markdown, setMarkdown] = useState(str(initial.markdown))
@@ -212,6 +214,7 @@ export function WidgetEditorModal({
       base.connector = connector; base.query = query
       put(['value_column', 'format', 'unit', 'sub', 'tone', 'tone_column', 'open'])
       if (statCompare.on) { base.compare_previous = true; if (statCompare.lower) base.lower_is_better = true; if (statCompare.points) base.change_in_points = true }
+      if (statCompact) base.compact = true
     } else if (kind === 'list') {
       if (!connector || !query) return setError(t('settings.dash.errConnQuery'))
       if (!plain.title_column) return setError(t('settings.dash.errTitleColumn'))
@@ -245,7 +248,7 @@ export function WidgetEditorModal({
   }
 
   // Unsaved-changes guard (Save / Discard / Keep editing) — matches the chart + dashboard editors.
-  const draftKey = JSON.stringify({ texts, kind, label, description, colSpan, rowSpan, refreshSeconds, chartMode, savedChartId, spec, connector, query, column, aggregation, comparePrevious, columns, maxRows, plain, markdown, links, linkColumns })
+  const draftKey = JSON.stringify({ texts, kind, label, description, colSpan, rowSpan, refreshSeconds, statCompact, chartMode, savedChartId, spec, connector, query, column, aggregation, comparePrevious, statCompare, columns, maxRows, plain, markdown, links, linkColumns })
   const initialKey = useRef<string | null>(null)
   if (initialKey.current === null) initialKey.current = draftKey
   const dirty = draftKey !== initialKey.current
@@ -532,6 +535,7 @@ export function WidgetEditorModal({
                 <Input value={plain.open} onChange={(e) => setP('open', e.target.value)} placeholder="/screen/<app>/<screen>?STATUS={STATUS}" title={t('settings.dash.openHint')} />
               </Field>
               <div style={{ display: 'flex', gap: 18, flexWrap: 'wrap' }}>
+                <Checkbox checked={statCompact} onChange={setStatCompact} label={t('settings.dash.statCompact')} />
                 <Checkbox checked={statCompare.on} onChange={(v) => setStatCompare((c) => ({ ...c, on: v }))} label={t('settings.dash.comparePrevious')} />
                 {statCompare.on && <Checkbox checked={statCompare.lower} onChange={(v) => setStatCompare((c) => ({ ...c, lower: v }))} label={t('settings.dash.lowerIsBetter')} />}
                 {statCompare.on && <Checkbox checked={statCompare.points} onChange={(v) => setStatCompare((c) => ({ ...c, points: v }))} label={t('settings.dash.changeInPoints')} />}

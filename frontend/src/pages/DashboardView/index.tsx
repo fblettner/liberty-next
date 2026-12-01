@@ -45,6 +45,12 @@ const Grid = styled.div`
     & > * { grid-column: 1 / -1 !important; }
   }
 `
+// a strip of compact figure cards: the same 12 columns, each card at its natural height (a row of health tiles)
+const Strip = styled.div`
+  display: grid; grid-template-columns: repeat(12, 1fr); gap: 14px; grid-auto-rows: auto;
+  @media (max-width: 1100px) { grid-template-columns: repeat(6, 1fr); }
+  @media (max-width: 700px) { grid-template-columns: 1fr; & > * { grid-column: 1 / -1 !important; } }
+`
 const WidgetFrame = styled.div<{ $cs: number; $rs: number }>`
   grid-column: span ${({ $cs }) => $cs};
   grid-row: span ${({ $rs }) => $rs};
@@ -169,11 +175,19 @@ export default function DashboardView({ dashboardId }: { dashboardId: string }) 
             seg.text ? (
               seg.text.type === 'links' ? <LinksWidget key={k} widget={seg.text} natural /> : <TextWidget key={k} widget={seg.text} />
             ) : (
-              <Grid key={k}>
-                {seg.widgets.map((w, i) => (
-                  <WidgetCell key={i} widget={w} filters={filters} filterValues={filterValues} period={period} selection={selection} refreshKey={refreshKey} />
-                ))}
-              </Grid>
+              seg.strip ? (
+                <Strip key={k} data-dash-strip>
+                  {seg.widgets.map((w, i) => (
+                    <WidgetCell key={i} widget={w} filters={filters} filterValues={filterValues} period={period} selection={selection} refreshKey={refreshKey} />
+                  ))}
+                </Strip>
+              ) : (
+                <Grid key={k}>
+                  {seg.widgets.map((w, i) => (
+                    <WidgetCell key={i} widget={w} filters={filters} filterValues={filterValues} period={period} selection={selection} refreshKey={refreshKey} />
+                  ))}
+                </Grid>
+              )
             )
           ))
         )}
@@ -184,17 +198,24 @@ export default function DashboardView({ dashboardId }: { dashboardId: string }) 
 
 /** The widget list cut into runs: a full-width text or links widget stands alone (rendered at its
  *  natural height — no fixed row, no inner scrollbar), the widgets between them form one grid. */
-type Segment = { text: TextWidgetWire | LinksWidgetWire; widgets?: undefined } | { text?: undefined; widgets: DashboardWidget[] }
+type Segment = { text: TextWidgetWire | LinksWidgetWire; widgets?: undefined; strip?: undefined } | { text?: undefined; widgets: DashboardWidget[]; strip: boolean }
 function segments(widgets: DashboardWidget[]): Segment[] {
   const out: Segment[] = []
   let run: DashboardWidget[] = []
+  let strip = false
   for (const w of widgets) {
     if ((w.type === 'text' || w.type === 'links') && w.col_span >= 12) {
-      if (run.length) { out.push({ widgets: run }); run = [] }
+      if (run.length) { out.push({ widgets: run, strip }); run = [] }
       out.push({ text: w })
-    } else run.push(w)
+      continue
+    }
+    // consecutive compact figure cards make a strip of their own, at their natural height
+    const compact = w.type === 'stat' && w.compact === true
+    if (run.length && compact !== strip) { out.push({ widgets: run, strip }); run = [] }
+    strip = compact
+    run.push(w)
   }
-  if (run.length) out.push({ widgets: run })
+  if (run.length) out.push({ widgets: run, strip })
   return out
 }
 
