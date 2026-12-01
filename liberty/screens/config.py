@@ -547,6 +547,17 @@ class OpenUrlAction(_PromptableMixin, _ActionBase):
         return v
 
 
+class DownloadAction(_ActionBase):
+    """Hand a TEXT to the user as a file — what an earlier step of the chain returned (a function that converts a
+    document, an endpoint that answers an export) or a column of the row. The text is taken from ``source``; the
+    file's name is a template like a message's."""
+
+    type: Literal["download"] = "download"
+    source: str = Field(description="Where the text is: a column of the row / a field of the form, or an earlier step's answer (``convert.first_row.xml``).")
+    filename: str = Field(description="The file's name; ``{NAME}`` takes a value of the row, the form or an earlier step (``{DOC}_{DCT}.xml``, ``{convert.first_row.name}``).")
+    content_type: str = Field(default="text/plain", description="The file's media type (``application/xml``, ``text/csv``…).")
+
+
 class SetFieldAction(_ActionBase):
     """Change the value of a field on the current form (only meaningful from a dialog context).
     ``target`` is the destination field; ``value`` is a literal or ``source`` reads from another
@@ -728,7 +739,7 @@ class ReturnAction(_ActionBase):
 # subclass when validating a raw dict (so screens.toml's `[[on_save]] type = "run_query"` validates).
 Action = Annotated[
     Union[
-        RunQueryAction, CallApiAction, CallPluginAction, CallActionAction, NavigateAction, OpenUrlAction, SetFieldAction,
+        RunQueryAction, CallApiAction, CallPluginAction, CallActionAction, NavigateAction, OpenUrlAction, DownloadAction, SetFieldAction,
         ConfirmAction, NotifyAction, SendNotificationAction, RefreshAction,
         ChainAction, IfAction, LoopAction, ReturnAction,
     ],
@@ -1187,6 +1198,17 @@ class Screen(BaseModel):
         ),
     )
     auto_load: bool = Field(default=False, description="Run the read query as soon as the screen opens, with no Run click.")
+    period_columns: list[str] = Field(
+        default_factory=list,
+        json_schema_extra={"x_enum_ref": "SCREEN_COLUMNS"},
+        description=(
+            "Date columns the screen's PERIOD applies to — shown as one period picker at the top of the screen, above "
+            "the filters (presets, calendar), instead of one period per column in the filter panel. With several "
+            "columns the picker offers which date the period is on (archived on / document date); the first is the "
+            "default. Each must be a date column flagged ``filter``; the period it opens on is that column's "
+            "``filter_period``. Empty: no period bar."
+        ),
+    )
     audit_table: str | None = Field(
         default=None,
         description=(

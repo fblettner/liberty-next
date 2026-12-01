@@ -30,7 +30,7 @@ export interface FieldCondition {
  *  the right widget without round-tripping the dictionary lookup. */
 export type DisplayRule =
   | { kind: 'boolean'; true_value: string; false_value?: string }
-  | { kind: 'enum'; values: { value: string; label: string }[]; /** enum set's name — dropdown empty-option label */ title?: string }
+  | { kind: 'enum'; values: { value: string; label: string; tone?: string | null }[]; /** enum set's name — dropdown empty-option label */ title?: string }
   | { kind: 'auto_fill'; source: 'current_date' | 'login_user' | string }
   | {
       kind: 'lookup'
@@ -44,6 +44,8 @@ export type DisplayRule =
       /** Columns this lookup can flow back on a pick — the menu a column's ``return_binds`` picks
        *  from. No longer auto-mapped by dd; the explicit mapping lives on ``Column.return_binds``. */
       return_params?: string[]
+      /** The column of the list that says each value's colour: the value is then shown as a coloured tag. */
+      tone?: string
       /** Extra result columns shown beside code + label in the dropdown (display only). */
       display_fields?: string[]
       /** The value is an identifier nobody reads: the dropdown lists the label (and display fields) only. */
@@ -289,6 +291,13 @@ export type Action =
       new_tab?: boolean
     })
   | (ActionCommon & {
+      /** Hand a text to the user as a file: what an earlier step returned, or a column of the row. */
+      type: 'download'
+      source: string
+      filename: string
+      content_type?: string
+    })
+  | (ActionCommon & {
       type: 'set_field'
       target: string
       value?: string | null
@@ -379,6 +388,8 @@ export interface ScreenListItem {
    *  query, saved through an API connector's endpoints). */
   save_connector?: string | null
   auto_load: boolean
+  /** The date columns the screen's period applies to: one picker at the top, with the choice of the date. */
+  period_columns?: string[]
   /** Phase 3 — kept as a bool for back-compat with frontend code that checks "is this screen
    *  audited"; derived server-side from ``audit_table`` presence. */
   audit: boolean

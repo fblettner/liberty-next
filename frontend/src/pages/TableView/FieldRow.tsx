@@ -6,12 +6,13 @@
 // from the parent (they fold both the static flag and the per-condition rule). Values are
 // kept in the parent's `formValues` map by column name (the read result's case — which is
 // what the row already uses).
+import { lookupTones, toneOf } from '../../services/tones'
 import { CodeField } from './CodeField'
 import { codeFileName, codeFormat } from '../../services/codeText'
 import { useMemo } from 'react'
 import { useTranslation } from 'react-i18next'
 import styled from '@emotion/styled'
-import { Checkbox, DatePicker, DateTimePicker, Field, Input, SearchSelect, Textarea, matchOption } from '../../common'
+import { Checkbox, DatePicker, DateTimePicker, Field, Input, SearchSelect, Tag, Textarea, matchOption } from '../../common'
 import type { Column } from '../../types/connectors'
 import type { ScreenField } from '../../types/screens'
 import { type LookupSpec, lookupKey, lookupOptions, lookupCellColumns, useLookupTables } from '../../services/lookups'
@@ -155,12 +156,22 @@ export function FieldRow({
   } else if (disabled && effectiveRule?.kind === 'enum') {
     // A disabled enum shows its label, not the stored code.
     const opt = effectiveRule.values.find((v) => v.value === textValue)
-    widget = <ReadOnlyBox aria-readonly>{opt?.label ?? (textValue || <span style={{ color: colors.text.muted }}>—</span>)}</ReadOnlyBox>
+    const tone = toneOf(opt?.tone)
+    widget = tone && opt
+      ? <ReadOnlyBox aria-readonly><Tag $sans $tone={tone}>{opt.label}</Tag></ReadOnlyBox>
+      : <ReadOnlyBox aria-readonly>{opt?.label ?? (textValue || <span style={{ color: colors.text.muted }}>—</span>)}</ReadOnlyBox>
   } else if (disabled && effectiveRule?.kind === 'lookup') {
     // A disabled lookup shows its description beside the code, matched like the dropdown does
     // (matchOption: exact, then JDE-padding tolerant) — a read-only screen's UDC values.
     const opt = lookupData ? matchOption(lookupOptions(lookupData), textValue) : undefined
-    widget = (
+    const tone = lookupData && effectiveRule.tone
+      ? lookupTones(lookupData.rows, lookupData.vKey, lookupData.byColLower.get(effectiveRule.tone.toLowerCase()) ?? effectiveRule.tone).get(textValue.trim())
+      : undefined
+    widget = tone && textValue ? (
+      <ReadOnlyBox aria-readonly>
+        <Tag $sans $tone={tone}>{effectiveRule.hide_value && opt ? opt.label : [textValue.trim(), opt && opt.label !== opt.value ? opt.label : ''].filter(Boolean).join(' – ')}</Tag>
+      </ReadOnlyBox>
+    ) : (
       <ReadOnlyBox aria-readonly>
         {textValue
           ? (effectiveRule.hide_value && opt ? <>{opt.label}</> : <>{textValue}{opt && opt.label !== opt.value && <span style={{ color: colors.text.secondary }}> — {opt.label}</span>}</>)

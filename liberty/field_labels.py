@@ -173,6 +173,7 @@ LABELS: dict[str, dict[str, Label]] = {
     "EnumValue": {
         "value": ("Code", "The value stored in the database."),
         "label": ("Label", "What is shown in place of the code."),
+        "tone": ("Colour", "Shows the value as a coloured tag; blank for plain text."),
         "l": _TRANSLATIONS,
     },
     "LookupDef": {
@@ -182,6 +183,7 @@ LABELS: dict[str, dict[str, Label]] = {
         "union": ("More sources", "Other queries whose lines are added to the list, from any database."),
         "value": ("Code column", "The column of the query that holds the stored code."),
         "label": ("Label column", "The column of the query shown in place of the code."),
+        "tone": ("Colour column", "The column of the query that says each value's colour (green, red…); blank for plain text."),
         "group": ("Group", "Not used."),
         "key_columns": ("Key columns", "Other columns that tell two lines with the same code apart."),
         "return_params": ("Columns handed back", "Columns of the picked line that may fill other fields of the record."),
@@ -247,6 +249,7 @@ LABELS.update({
         "l": ("Label translations", "The label in the other languages."),
         "description_l": ("Description translations", "The description in the other languages."),
         "connector": ("Application of the data", "The application that holds the queries; blank for this screen's own."),
+        "period_columns": ("Period at the top", "The date columns the screen's period applies to, shown as one picker above the filters."),
         "read_query": ("Read", "The query that returns the rows shown."),
         "update_query": ("Save a change", "The query that saves a changed record."),
         "insert_query": ("Add", "The query that adds a record."),
@@ -520,6 +523,12 @@ LABELS.update({
         "param_binds": ("Values handed over", "Which values of the row fill the filters of what is opened."),
         "inline": ("Open in place", "Open over this grid with a Back button instead of in a new tab."),
         "record": ("Open its form", "Open the screen's record form on the record found, instead of its list."),
+    },
+    "DownloadAction": {
+        "type": _STEP_TYPE,
+        "source": ("Text taken from", "The column, the field or the earlier step's answer that holds the text."),
+        "filename": ("File name", "The name of the file; a value of the row is written in braces: {NAME}."),
+        "content_type": ("Kind of file", "The file's media type, such as application/xml or text/csv."),
     },
     "OpenUrlAction": {
         "type": _STEP_TYPE,

@@ -56,7 +56,7 @@ const screenQuery = (a: { saveConnector?: string | null; screenRef?: { app: stri
 
 /** Write the main row + each related group. Returns the main write's rowcount + the server-assigned
  *  binds (the sequence PK on add) so the caller can thread them into on_save / nested savers. */
-export async function saveScreenRow(a: SaveScreenRowArgs): Promise<{ rowcount: number; resolvedBinds: Row }> {
+export async function saveScreenRow(a: SaveScreenRowArgs): Promise<{ rowcount: number; resolvedBinds: Row; said: { message?: string | null; warnings?: string | null } }> {
   const groupByCol = new Map<string, string | null>()
   for (const c of a.columns) groupByCol.set(c.name.toLowerCase(), c.group ?? null)
   const groupOf = (name: string) => groupByCol.get(name.toLowerCase()) ?? null
@@ -87,7 +87,7 @@ export async function saveScreenRow(a: SaveScreenRowArgs): Promise<{ rowcount: n
   }
   const own = isEdit ? { ...mainSaved, ...mainSent, ...originalKeys(mainSaved) } : mainSent
   const mainParams = a.context ? { ...a.context, ...own } : own
-  const resp = await api.post<{ rowcount?: number; resolved_binds?: Row }>(
+  const resp = await api.post<{ rowcount?: number; resolved_binds?: Row; message?: string | null; warnings?: string | null }>(
     `/api/sql/${enc(a.saveConnector || a.connector)}/${enc(mainQuery)}${screenQuery(a)}`, { params: withUpper(mainParams) },
   )
   const resolved = resp.resolved_binds ?? {}
@@ -129,7 +129,7 @@ export async function saveScreenRow(a: SaveScreenRowArgs): Promise<{ rowcount: n
     await api.post(`/api/sql/${enc(gConn)}/${enc(gQuery)}`, { params: withUpper(gParams) })
   }
 
-  return { rowcount: resp.rowcount ?? 0, resolvedBinds: resolved }
+  return { rowcount: resp.rowcount ?? 0, resolvedBinds: resolved, said: { message: resp.message, warnings: resp.warnings } }
 }
 
 export interface DeleteScreenRowArgs {

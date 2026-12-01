@@ -30,6 +30,12 @@ export function fillTextTemplate(template: string, resolve: (name: string) => un
   })
 }
 
+/** A file name fit to be saved: no path, nothing a file system refuses; `file` when nothing is left. */
+export function fileNameOf(name: string): string {
+  const clean = name.split(/[\\/]/).pop()!.replace(/[<>:"|?*]+/g, '_').split('').filter((c) => c.charCodeAt(0) >= 32).join('').trim().replace(/^\.+/, '')
+  return clean || 'file'
+}
+
 /** The URL when it may be opened — an absolute http(s) address or a path of this server — else
  *  null (``javascript:``, ``data:``, a protocol-relative ``//host`` …). */
 export function safeUrl(url: string): string | null {

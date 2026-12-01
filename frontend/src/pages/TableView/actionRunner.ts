@@ -17,8 +17,8 @@
 //
 // Slice B does *not* tackle: navigate (URL push from the runner), set_field side-effects,
 // confirm modals from inside the runner (the dialog injects its own confirm provider).
-import { api, ApiError, environmentOf } from '../../api/client'
-import { fillTextTemplate, fillUrlTemplate, safeUrl } from '../../services/urlTemplate'
+import { api, ApiError, environmentOf, saveBlob } from '../../api/client'
+import { fileNameOf, fillTextTemplate, fillUrlTemplate, safeUrl } from '../../services/urlTemplate'
 import type { Action, Condition, ParamBind, PromptField, SharedAction } from '../../types/screens'
 
 export type Row = Record<string, unknown>
@@ -75,6 +75,8 @@ export interface ActionRunnerDeps {
    *  when the action pins a specific screen). When unset, ``navigate`` actions land a soft
    *  warning (ScreenDialog has no navigation target; row-menu / toolbar do). */
   /** `inline`: the action's own choice; undefined = follow the app's `drill_inline` default. */
+  /** Hands a file to the user (a `download` step); the browser's own save when absent. */
+  saveFile?: (blob: Blob, name: string) => void
   navigate?: (to: string, connector: string, params: Record<string, string>, screen?: string | null, inline?: boolean, record?: boolean) => void
   /** Opens an ``open_url`` action's URL — ``window.open`` when unset (injected by the tests). */
   openUrl?: (url: string, newTab: boolean) => void
@@ -633,6 +635,17 @@ async function runOneAction(
           // (don't silently auto-confirm; that could fire something irreversible).
           result.warnings.push(`confirm '${a.id}': no confirm provider`)
         }
+        break
+      }
+      case 'download': {
+        // A text handed over as a file: taken from the firing context (an earlier step's answer, a column of the row),
+        // the name filled like a message. Nothing to hand over is an error — an empty file would pass for the real one.
+        const text = resolveSource(a.source, ctx, formCtx)
+        if (text === null || text === undefined || text === '') throw new Error(`download '${a.id}': nothing to download (${a.source})`)
+        const name = fileNameOf(fillTextTemplate(a.filename, (n) => resolveSource(n, ctx, formCtx)))
+        const blob = new Blob([typeof text === 'string' ? text : JSON.stringify(text, null, 2)], { type: a.content_type || 'text/plain' })
+        if (deps.saveFile) deps.saveFile(blob, name)
+        else saveBlob(blob, name)
         break
       }
       case 'open_url': {

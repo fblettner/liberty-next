@@ -179,6 +179,8 @@ async def api_write(conn: APIConnector, endpoint_name: str, params: dict[str, An
     }
     if result.warnings:
         out["warnings"] = result.warnings
+    if result.message:
+        out["message"] = result.message        # what the server says it did: the screen shows it once the form is closed
     return out
 
 

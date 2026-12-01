@@ -75,6 +75,7 @@ class ApiResult:
     mapped: dict[str, Any] = field(default_factory=dict)
     error: str | None = None
     warnings: str | None = None        # what the server answered at the endpoint's warning_fields: said, the call stands
+    message: str | None = None         # what the server says it did (the endpoint's message_field), for the user
     duration_ms: float = 0.0
     # a FILE the server answered (a PDF, an image, an archive — anything not text): its bytes as they came and its type;
     # ``body`` is then None (decoding it as text would spoil it). Kept for the server's own code (a function hands it to
@@ -95,6 +96,7 @@ class ApiResult:
             "mapped": self.mapped,
             "error": self.error,
             "warnings": self.warnings,
+            "message": self.message,
             "duration_ms": round(self.duration_ms, 3),
             **({"content_type": self.content_type, "content_size": len(self.content)} if self.content is not None else {}),
         }
@@ -444,6 +446,7 @@ class APIConnector:
                     "filter_op_suffix": e.filter_op_suffix,
                     "error_fields": list(e.error_fields),
                     "warning_fields": list(e.warning_fields),
+                    "message_field": e.message_field,
                     "response_field": e.response_field,
                     "response_map": e.response_map,
                     "params": [
@@ -851,6 +854,7 @@ class APIConnector:
             # an HTTP error keeps the server's own words when the endpoint says where they are
             error=refused if ok else _http_error(resp.status_code, parsed, endpoint.error_fields),
             warnings=warned,
+            message=_said(parsed, endpoint.message_field) if ok and refused is None else None,
             duration_ms=duration_ms,
             content=content,
             content_type=content_type if content is not None else None,
@@ -919,7 +923,8 @@ class APIConnector:
             connector=self.name, endpoint=endpoint.name, success=refused is None, status_code=200, url=url,
             body=json.dumps(parsed), json=parsed, extracted=extract_path(parsed, endpoint.response_field) if refused is None else None,
             mapped={name: extract_path(parsed, path) for name, path in endpoint.response_map.items()} if refused is None and endpoint.response_map else {},
-            error=refused, warnings=_errors_in(parsed, endpoint.warning_fields), duration_ms=(time.perf_counter() - started) * 1000.0,
+            error=refused, warnings=_errors_in(parsed, endpoint.warning_fields),
+            message=_said(parsed, endpoint.message_field) if refused is None else None, duration_ms=(time.perf_counter() - started) * 1000.0,
         )
 
     async def _call_action(self, endpoint: EndpointDef, merged: dict[str, Any], absent: set[str] | None = None) -> ApiResult:
@@ -1075,6 +1080,16 @@ def _select(parsed: Any, path: str) -> Any:
     if not isinstance(items, list):
         return None
     return [i for i in items if isinstance(i, dict) and str(i.get(m["key"].strip())) == m["value"].strip()]
+
+
+def _said(parsed: Any, path: str | None) -> str | None:
+    """What the server says it did (an endpoint's ``message_field``), as a text — ``None`` when it says nothing."""
+    if not path or parsed is None:
+        return None
+    value = extract_path(parsed, path)
+    if value in (None, "", [], {}):
+        return None
+    return (value if isinstance(value, str) else json.dumps(value, ensure_ascii=False, default=str)).strip()[:1000] or None
 
 
 def _errors_in(parsed: Any, paths: list[str]) -> str | None:

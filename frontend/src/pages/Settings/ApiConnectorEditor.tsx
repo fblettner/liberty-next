@@ -90,6 +90,8 @@ export type Endpoint = {
   error_fields?: string[] | null
   /** Where the server puts its warnings: reported with the answer, the call stands. */
   warning_fields?: string[] | null
+  /** Where the server says in words what it did: shown after a screen's save. */
+  message_field?: string | null
   response_map?: Record<string, string>
   params?: Array<{ name: string; label?: string | null; default?: string | null; help?: string | null; example?: string | null; choices?: string[] | null; required?: boolean; lookup?: string | null; lookup_connector?: string | null; lookup_binds?: Record<string, string> | null }>
 }
@@ -1508,6 +1510,15 @@ export function EndpointEditor({ value, onChange, sourceLabel, onRefresh, onModi
           }}
           placeholder="errors, result.messages"
           title={t('settings.api.endpoint.errorFieldsHint')}
+        />
+      </FieldRow>
+      <FieldRow>
+        <label title={t('settings.api.endpoint.messageFieldHint')}>{t('settings.api.endpoint.messageField')}</label>
+        <Input
+          value={value.message_field ?? ''}
+          onChange={(e) => set({ message_field: e.target.value || undefined })}
+          placeholder="statusMessage"
+          title={t('settings.api.endpoint.messageFieldHint')}
         />
       </FieldRow>
       <FieldRow>

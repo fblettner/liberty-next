@@ -7,7 +7,7 @@ import { useEffect, useMemo, useState, type ReactNode } from 'react'
 import { useTranslation } from 'react-i18next'
 import styled from '@emotion/styled'
 import {
-  Bell, Boxes, CornerDownLeft, Database, ExternalLink, FileText, Flag, GitBranch, Globe, LayoutList, Link2, MessageSquare,
+  Bell, Boxes, CornerDownLeft, Database, Download, ExternalLink, FileText, Flag, GitBranch, Globe, LayoutList, Link2, MessageSquare,
   PenLine, Play, Plus, RefreshCw, Repeat, Trash2,
 } from 'lucide-react'
 import { colors, fontSize, fonts, radius, shadow } from '../../theme'
@@ -35,6 +35,7 @@ const LOOK: Record<string, { tone: Tone; icon: ReactNode }> = {
   confirm: { tone: 'yellow', icon: <MessageSquare size={15} /> },
   navigate: { tone: 'purple', icon: <CornerDownLeft size={15} /> },
   open_url: { tone: 'purple', icon: <ExternalLink size={15} /> },
+  download: { tone: 'purple', icon: <Download size={15} /> },
   refresh: { tone: 'blue', icon: <RefreshCw size={15} /> },
 }
 /** The kinds a "+" offers, in the order a service is usually built — what only a screen does (navigate, confirm…) is left out. */
@@ -110,6 +111,7 @@ export function stepSummary(a: Row): string {
     case 'send_notification': return text(a.rule)
     case 'navigate': return text(a.screen) || text(a.to)
     case 'open_url': return text(a.url)
+    case 'download': return text(a.filename)
     default: return ''
   }
 }

@@ -5,6 +5,7 @@ import { AuthProvider } from "./auth/AuthContext";
 import { WorkspaceProvider } from "./workspace/WorkspaceContext";
 import { TabsProvider } from "./tabs/TabsContext";
 import { ModalsProvider } from "./common/Modals";
+import { ToastsProvider } from "./common/Toasts";
 import { SioProvider } from "./sio/SioContext";
 import { BrandingProvider } from "./branding/BrandingContext";
 import App from "./App";
@@ -42,6 +43,7 @@ createRoot(document.getElementById("root")!).render(
     <BrowserRouter basename={routerBasename(basePath())}>
       <BrandingProvider>
         <ModalsProvider>
+          <ToastsProvider>
           <AuthProvider>
             <SioProvider>
               <WorkspaceProvider>
@@ -51,6 +53,7 @@ createRoot(document.getElementById("root")!).render(
               </WorkspaceProvider>
             </SioProvider>
           </AuthProvider>
+          </ToastsProvider>
         </ModalsProvider>
       </BrandingProvider>
     </BrowserRouter>

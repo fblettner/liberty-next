@@ -125,7 +125,7 @@ export type DisplayRule =
        *  (the v1 default; the DB column must accept NULL). */
       false_value?: string
     }
-  | { kind: 'enum'; values: { value: string; label: string }[]; /** the enum set's name — shown as a dropdown's empty-option label */ title?: string }
+  | { kind: 'enum'; values: { value: string; label: string; /** the colour the value is shown in, as a tag */ tone?: string | null }[]; /** the enum set's name — shown as a dropdown's empty-option label */ title?: string }
   | {
       /** Form-layer auto-fill — seeds the field on dialog open (add mode only). ``source``
        *  is a built-in id the runtime resolves via the auth-builtins layer: ``current_date``
@@ -149,6 +149,8 @@ export type DisplayRule =
       /** Columns this lookup can flow back on a pick — the menu a column's ``return_binds`` picks
        *  from. No longer auto-mapped by dd; the explicit mapping lives on ``Column.return_binds``. */
       return_params?: string[]
+      /** The column of the list that says each value's colour: the value is then shown as a coloured tag. */
+      tone?: string
       /** Extra result columns shown beside code + label in the dropdown (display only). */
       display_fields?: string[]
       /** The value is an identifier nobody reads: the dropdown lists the label (and display fields) only. */

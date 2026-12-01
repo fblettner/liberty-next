@@ -149,3 +149,21 @@ describe('confirm names the environment', () => {
     }
   })
 })
+
+describe('download', () => {
+  it('hands over a text of the chain, named from the row and the chain', async () => {
+    const { runChain } = await import('./actionRunner')
+    const saved: { name: string; type: string; size: number }[] = []
+    const deps = { defaultConnector: 'app', saveFile: (blob: Blob, name: string) => { saved.push({ name, type: blob.type, size: blob.size }) } }
+    const step = { id: 'save', type: 'download', source: 'INPUT.xml', filename: '{DOC}_{INPUT.suffix}', content_type: 'application/xml' }
+    const ok = await runChain([step as never], { xml: '<a/>', suffix: 'cii.xml' }, { DOC: '8001' }, deps as never)
+    expect(ok.error ?? '').toBe('')
+    expect(saved).toEqual([{ name: '8001_cii.xml', type: 'application/xml', size: 4 }])
+  })
+  it('refuses to hand over nothing', async () => {
+    const { runChain } = await import('./actionRunner')
+    const out = await runChain([{ id: 'save', type: 'download', source: 'MISSING', filename: 'x.txt' } as never], {}, {}, { defaultConnector: 'app', saveFile: () => {} } as never)
+    expect(out.ok).toBe(false)
+    expect(out.error).toContain('nothing to download')
+  })
+})

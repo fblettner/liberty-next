@@ -11,6 +11,7 @@
 // (the raw code, editable) + "<label>" (the resolved label, derived & read-only); lookup
 // queries are fetched once via services/lookups.useLookupBatch. Each column also declares its
 // filter kind so DataTable's per-column filter row shows the right control.
+import { enumTones, lookupTones } from '../../services/tones'
 import { useCallback, useMemo, useState } from 'react'
 import { useBranding } from '../../branding/BrandingContext'
 import type { DrillTarget } from '../../services/drill'
@@ -22,7 +23,7 @@ import { Check, X, Plus, Copy, ClipboardPaste, Upload, Edit3, Zap, FileSpreadshe
 import type { Column, QueryResult } from '../../types/connectors'
 import type { Action, ScreenDetail } from '../../types/screens'
 import { api, apiDownload, ApiError } from '../../api/client'
-import { Banner, ErrorDetails } from '../../common'
+import { Banner, ErrorDetails, Tag } from '../../common'
 import { DataTable } from '../../common/DataTable'
 import type { FilterMeta } from '../../common/DataTableFilter'
 import type { SharedGridView } from '../../services/gridViews'
@@ -755,6 +756,8 @@ export function ResultTable({
         // The lookup's ``display_fields`` → extra table columns in the filter dropdown too (it uses
         // the same SearchSelect as the dialog/grid). Resolve the keys once; emit one cell per field.
         const dispKeys = data ? (r.display_fields ?? []).map((f) => data.byColLower.get(f.toLowerCase()) ?? f) : []
+        // each code's colour, when the lookup names the column that says it (a status list): the label is a tag
+        const tones = lookupTones(data?.rows, data?.vKey ?? r.value, r.tone ? (data?.byColLower.get(r.tone.toLowerCase()) ?? r.tone) : undefined)
         const cellsOf = (row: Record<string, unknown>) =>
           dispKeys.length ? dispKeys.map((k) => { const x = row[k]; return x == null ? '' : String(x).trim() }) : undefined
         // Same option shape as the dialog/grid picker — mono CODE column, the description as label,
@@ -802,6 +805,8 @@ export function ResultTable({
             const { text, kind, isNull } = ruleCell(raw, c, undefined, map)
             // ``resolved`` (composite/key-column hit) wins over the value-only ``map`` so the right
             // label shows when the same code maps to different labels across key-column values.
+            const tone = isNull ? undefined : tones.get(String(raw ?? '').trim())
+            if (tone) return <Tag $sans $tone={tone} title={String(raw ?? '')} style={{ whiteSpace: 'nowrap' }}>{resolved ?? text}</Tag>
             return span(resolved ?? text, isNull ? 'null' : (resolved ? 'lookup' : kind), align, isNull ? undefined : String(raw ?? ''))
           },
         })
@@ -852,6 +857,8 @@ export function ResultTable({
             const aw = activeRulesWhen(c.rules_when, info.row.original as Record<string, unknown>)
             const cc = aw ? { ...c, rule: aw.rule ?? undefined } : c
             const { text, kind, isNull } = ruleCell(v, cc, aw ? undefined : emap, undefined)
+            const tone = isNull || cc.rule?.kind !== 'enum' ? undefined : enumTones(cc.rule.values).get(String(v ?? '').trim())
+            if (tone) return <Tag $sans $tone={tone} title={String(v ?? '')} style={{ whiteSpace: 'nowrap' }}>{text}</Tag>
             return span(text, isNull ? 'null' : kind, align, isNull ? undefined : String(v ?? ''))
           },
         })

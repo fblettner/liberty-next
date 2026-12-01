@@ -38,7 +38,7 @@ Row = dict[str, Any]
 _PLACEHOLDER = re.compile(r"\{([A-Za-z0-9_.$@#]+)\}|#([A-Z][A-Z0-9_.]*)#")
 _PROMPTABLE = ("run_query", "call_api", "call_plugin", "navigate", "chain", "call_action")
 # the steps that only move the browser: an action made of nothing else has nothing to run here
-_BROWSER_ONLY = ("navigate", "open_url", "refresh", "set_field", "return", "notify", "confirm")
+_BROWSER_ONLY = ("navigate", "open_url", "download", "refresh", "set_field", "return", "notify", "confirm")
 
 
 class ActionInputError(ScreenWriteError):
@@ -270,6 +270,8 @@ def outline(actions: Any, state: Any, _seen: tuple[str, ...] = ()) -> dict[str, 
                 prompt(sh.prompt_fields)
                 for st in sh.steps or []:
                     walk(st, (*seen, a.ref))
+        elif a.type == "download":
+            browser.append(f"download {a.filename}")
         elif a.type in ("navigate", "open_url"):
             browser.append(f"{a.type} {getattr(a, 'to', None) or getattr(a, 'screen', None) or getattr(a, 'url', '')}".strip())
         for child in _children(a):
@@ -445,6 +447,8 @@ async def _run_one(a: Any, chain: Row, form: Mapping[str, Any], deps: ChainDeps,
             result.confirmed.append(fill_text(a.message, chain, deps.display if deps.display is not None else form, deps))
         elif a.type == "refresh":
             pass
+        elif a.type == "download":
+            result.skipped.append(f"{label}: the screen would hand over the file {fill_text(a.filename, chain, form, deps)}")
         elif a.type == "open_url":
             result.skipped.append(f"{label}: the screen would open {fill_text(a.url, chain, form, deps)}")
         elif a.type == "navigate":

@@ -97,6 +97,10 @@ class QueryResultOut(_Closed):
     truncated: bool = Field(description="The row cap (``_limit`` / the screen's max_rows) cut the result.")
     duration_ms: float
     resolved_binds: dict[str, Any] = Field(description="Values the server filled in for empty binds (a sequence-assigned key on an insert).")
+    available: int | None = Field(default=None, description="The rows the source holds for the request, when it says so (an endpoint's ``total_field``).")
+    server_sort: bool = Field(default=False, description="The source sorts by itself (an endpoint's ``sort_param``): ``_sort`` / ``_dir`` are applied by its server.")
+    message: str | None = Field(default=None, description="A save through an API endpoint: what the server says it did (``message_field``).")
+    warnings: str | None = Field(default=None, description="A save through an API endpoint: what the server warned about (``warning_fields``).")
 
 
 class ApiResultOut(_Closed):
@@ -112,6 +116,7 @@ class ApiResultOut(_Closed):
     mapped: dict[str, Any] = Field(default_factory=dict, description="The endpoint's ``map`` of fields.")
     error: str | None = None
     warnings: str | None = None
+    message: str | None = None
     duration_ms: float
 
 

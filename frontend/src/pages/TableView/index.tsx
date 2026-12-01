@@ -9,7 +9,7 @@ import { useLocation, useSearchParams } from 'react-router-dom'
 import { Table as TableIcon, Play, BarChart3, Network, LayoutList, Square } from 'lucide-react'
 import { api, ApiError, streamNDJSON } from '../../api/client'
 import type { Column, ConnectorMeta, QueryResult, SqlQueryMeta } from '../../types/connectors'
-import { PageLayout, Input, Field, Banner, Centered, Tag, Mono, Row, Segment, Segmented, Stack, ParamInput, SpinnerRing, useModals } from '../../common'
+import { DateRangeFilter, PageLayout, Input, Field, Banner, Centered, Tag, Mono, Row, Segment, Segmented, Stack, ParamInput, SpinnerRing, useModals } from '../../common'
 import { DrillCrumbs } from '../../common/DrillCrumbs'
 import { colors, radius, fontSize, fonts } from '../../theme'
 import { useWorkspace } from '../../workspace/WorkspaceContext'
@@ -21,8 +21,9 @@ import type { ScreenDetail } from '../../types/screens'
 import { Meta } from './styled'
 import { ResultTable } from './ResultTable'
 import { FilterPanel, type ServerFilter } from './FilterPanel'
-import { defaultPeriods, filterBinds, seededFilter } from '../../services/serverFilters'
+import { defaultPeriods, filterBinds, isDateColumn, seededFilter } from '../../services/serverFilters'
 import { heldMore, screenInputs, sortBinds } from '../../services/serverSort'
+import { periodColumns, periodState, withPeriod } from '../../services/screenPeriod'
 // ChartView pulls in Recharts (~75 kB gz) — split into its own chunk so the table view's
 // initial load stays tight. The chunk only fetches when the operator toggles to Chart mode.
 const ChartView = lazy(() => import('./ChartView').then((m) => ({ default: m.ChartView })))
@@ -195,6 +196,13 @@ export default function TableView({ connector, query, screenApp, screenId, embed
     () => (screen?.columns?.length ? screen.columns : (meta?.columns ?? [])).filter((c) => c.filter),
     [screen, meta],
   )
+  // The screen's period at the top (``period_columns``): one picker for these date columns, which then leave the
+  // filter panel. It lives in ``filters`` like a column's own period — at most one of them carries it.
+  const periodCols = useMemo(() => periodColumns(screen?.period_columns, filterCols.filter(isDateColumn)), [screen, filterCols])
+  const periodNames = useMemo(() => periodCols.map((c) => c.name), [periodCols])
+  const panelCols = useMemo(() => (periodNames.length ? filterCols.filter((c) => !periodNames.includes(c.name)) : filterCols), [filterCols, periodNames])
+  const [periodBasis, setPeriodBasis] = useState<string | undefined>(undefined)
+  const period = useMemo(() => periodState(periodNames, filters, periodBasis), [periodNames, filters, periodBasis])
   const filterBindNames = useMemo(() => {
     const s = new Set<string>()
     for (const c of filterCols) { s.add(c.name); s.add(`${c.name}_op`); s.add(`${c.name}_from`); s.add(`${c.name}_to`) }
@@ -586,12 +594,27 @@ export default function TableView({ connector, query, screenApp, screenId, embed
           `flex: 1` and flexes into whatever's left. The TanStack table scrolls *inside*
           itself — the filter panel and toolbar stay fixed. */}
       <Stack gap={14} style={{ flex: 1, minHeight: 0 }}>
-        {filterCols.length > 0 && (
+        {periodNames.length > 0 && (
+          <Row data-screen-period>
+            <DateRangeFilter
+              preset={period.preset}
+              range={period.range}
+              onChange={(preset, range) => setFilters((f) => withPeriod(f, periodNames, period.basis, preset, range))}
+              basis={periodNames.length > 1 ? {
+                value: period.basis,
+                options: periodCols.map((c) => ({ value: c.name, label: c.label ?? c.name })),
+                // the same period, on the other date
+                onChange: (v) => { setPeriodBasis(v); setFilters((f) => withPeriod(f, periodNames, v, period.preset, period.range)) },
+              } : undefined}
+            />
+          </Row>
+        )}
+        {panelCols.length > 0 && (
           <FilterPanel
-            cols={filterCols}
+            cols={panelCols}
             values={filters}
             onChange={(name, next) => setFilters((f) => ({ ...f, [name]: next }))}
-            onClearAll={() => setFilters({})}
+            onClearAll={() => setFilters((f) => Object.fromEntries(Object.entries(f).filter(([k]) => periodNames.includes(k))))}
             autoLoad={autoLoad}
           />
         )}

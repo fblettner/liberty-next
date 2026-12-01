@@ -33,3 +33,12 @@ describe('fillTextTemplate', () => {
     expect(fillTextTemplate('No placeholder here.', r)).toBe('No placeholder here.')
   })
 })
+
+describe('fileNameOf', () => {
+  it('keeps a plain name and drops what a file system refuses', async () => {
+    const { fileNameOf } = await import('./urlTemplate')
+    expect(fileNameOf('8001_RM_00020.cii.xml')).toBe('8001_RM_00020.cii.xml')
+    expect(fileNameOf('../../etc/pass:wd?.txt')).toBe('pass_wd_.txt')
+    expect(fileNameOf('  ')).toBe('file')
+  })
+})

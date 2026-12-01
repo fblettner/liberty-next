@@ -729,3 +729,14 @@ def test_open_url_action() -> None:
     for bad in ("javascript:alert(1)", " DATA:text/html,x"):
         with _pytest.raises(ValueError, match="http"):
             ta.validate_python({"id": "x", "type": "open_url", "url": bad})
+
+
+def test_a_download_step_is_an_action_of_a_screen() -> None:
+    from liberty.screens.config import DownloadAction, parse_screens
+
+    file = parse_screens({"screens": {"app": {"docs": {"read_query": "docs", "row_menu": [
+        {"id": "cii", "type": "chain", "steps": [
+            {"id": "conv", "type": "call_plugin", "callable": "app.docs:j_convert", "bind_result": True},
+            {"id": "save", "type": "download", "source": "conv.first_row.xml", "filename": "{DOC}.xml", "content_type": "application/xml"}]}]}}}})
+    step = file.screens["app"]["docs"].row_menu[0].steps[1]
+    assert isinstance(step, DownloadAction) and (step.source, step.filename) == ("conv.first_row.xml", "{DOC}.xml")

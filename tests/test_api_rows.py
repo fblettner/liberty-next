@@ -293,3 +293,20 @@ async def test_empty_and_not_empty_on_a_column_the_server_does_not_filter() -> N
     hints = [ColumnHint(name="B", filter=True)]
     assert [r["A"] for r in (await _read(conn, "plain", {"B_op": "empty"}, column_hints=hints))[1]] == ["x", "y"]
     assert [r["A"] for r in (await _read(conn, "plain", {"B_op": "notEmpty"}, column_hints=hints))[1]] == ["z"]
+
+
+@pytest.mark.asyncio
+async def test_a_save_carries_what_the_server_says_it_did() -> None:
+    from liberty.connectors.api_rows import api_write
+
+    def handler(request: httpx.Request) -> httpx.Response:
+        return httpx.Response(200, json={"status": {"text": "Stored, validation failed"}, "findings": [{"message": "BR-01: no number"}, {"message": "BR-02: no date"}]})
+
+    cfg = ApiConnectorConfig(type="api", base_url="https://pa.test", endpoints=[
+        EndpointDef(name="save", method="POST", path="/doc", body='{"xml": "{{XML}}"}', params=[ParamDef(name="XML")], writable=True,
+                    message_field="status.text", warning_fields=["findings"]),
+        EndpointDef(name="quiet", method="POST", path="/doc", body='{"xml": "{{XML}}"}', params=[ParamDef(name="XML")], writable=True)])
+    conn = APIConnector("pa", cfg, client=httpx.AsyncClient(transport=httpx.MockTransport(handler)))
+    out = await api_write(conn, "save", {"XML": "<a/>"}, statement_type="UPDATE")
+    assert out["message"] == "Stored, validation failed" and out["warnings"] == "BR-01: no number; BR-02: no date"
+    assert "message" not in await api_write(conn, "quiet", {"XML": "<a/>"}, statement_type="UPDATE")     # a server that says nothing

@@ -17,6 +17,8 @@ import styled from '@emotion/styled'
 import { useTranslation } from 'react-i18next'
 import { Copy, Lock as LockIcon, Maximize2, Minimize2, Save, Trash2, X, Zap } from 'lucide-react'
 import { ApiError } from '../../api/client'
+import { useToasts } from '../../common/Toasts'
+import { savedToast } from '../../services/toasts'
 import { Banner, Button, ConfirmModal, ErrorDetails, Modal, ModalBody, ModalFooter, ModalHeader, NestedOverlay, NestedScreenDialogModal, Overlay, Row as FlexRow, ScreenDialogModal, SpinnerRing, useViewport } from '../../common'
 import { useWorkspace } from '../../workspace/WorkspaceContext'
 import type { Column } from '../../types/connectors'
@@ -84,6 +86,12 @@ const FieldGrid = styled.div<{ $cols: number }>`
   ${media.tablet} { grid-template-columns: minmax(0, 1fr); }
 `
 
+// what a save or an action said, kept in sight between the scrolling body and the buttons
+const SaidStrip = styled.div`
+  flex-shrink: 0; display: flex; flex-direction: column; gap: 8px; padding: 10px 20px 12px; max-height: 32vh; overflow: auto;
+  border-top: 1px solid ${colors.border};
+`
+
 export function ScreenDialog({
   open, mode, screen, columns, row, connector, keyColumns, saveContext, onClose, onSaved, nested = false,
 }: {
@@ -116,6 +124,7 @@ export function ScreenDialog({
   nested?: boolean
 }) {
   const { t } = useTranslation()
+  const toasts = useToasts()
   const { sharedActions } = useWorkspace()
   const dlg = screen.dialog
   // Filter tabs by mode (v1's tab_disable_add/_edit → hide_on_add/_edit). An empty list after the
@@ -686,7 +695,7 @@ export function ScreenDialog({
       // Write the main row + any related 1:1 column groups in one pass — the multi-table split
       // lives in the shared saveScreenRow helper (also used by the grid). Captures the server-
       // assigned SEQUENCE PK on add.
-      const { rowcount: mainRowcount, resolvedBinds } = await saveScreenRow({
+      const { rowcount: mainRowcount, resolvedBinds, said } = await saveScreenRow({
         connector,
         saveConnector: screen.save_connector,
         screenRef: { app: screen.app, id: screen.id },
@@ -775,9 +784,13 @@ export function ScreenDialog({
       }
       // success — surface any non-fatal warnings (notify messages, skipped stubs with
       // stop_on_error=false) but proceed to close + refresh.
-      if (result.warnings.length > 0) {
-        console.info('on_save warnings:', result.warnings)
-      }
+      // What the save said stays on screen once the form is closed: the server's own words on what it did
+      // (an endpoint's ``message_field``), what it warned about, and the messages of the on-save steps.
+      const record = (keyColumns ?? []).map((k) => valueFor(k, ctx)).filter((v) => v !== null && v !== undefined && v !== '').join(' ')
+      const about = [screen.label || screen.id, record].filter(Boolean).join(' · ')
+      const notice = savedToast(about, said)
+      if (notice) toasts.show(notice)
+      if (result.warnings.length > 0) toasts.show({ tone: 'info', title: about, message: result.warnings.join(' · '), sticky: false })
       onSaved()
       onClose()
       void result.refresh  // refresh is implied by onSaved() — the caller (TableView) re-runs the read.
@@ -785,7 +798,7 @@ export function ScreenDialog({
       setSaving(false)
       setError(e instanceof ApiError ? e.message : String(e))
     }
-  }, [mode, screen, tabs, formValues, savedRow, connector, onClose, onSaved, t, colByName, runOnSaveActions, saveContext])
+  }, [mode, screen, tabs, formValues, savedRow, connector, onClose, onSaved, t, colByName, runOnSaveActions, saveContext, toasts, keyColumns])
 
   // Resolve a field's effective hidden / required / disabled per render — `*_when` lists, when
   // non-empty, override the static flags. The eval runs against the live `formValues`, so as the
@@ -950,23 +963,29 @@ export function ScreenDialog({
               </span>
             </Banner>
           )}
-          {error && <ErrorDetails message={error} />}
-          {actionStatus && (
-            <Banner $tone={actionStatus.tone}>
-              <span style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
-                <span style={{ flex: 1 }}>{actionStatus.message}</span>
-                <button
-                  type="button"
-                  onClick={() => setActionStatus(null)}
-                  style={{ background: 'transparent', border: 'none', cursor: 'pointer', color: 'inherit', padding: 0, display: 'inline-flex' }}
-                  aria-label={t('common.cancel')}
-                >
-                  <X size={12} />
-                </button>
-              </span>
-            </Banner>
-          )}
         </ModalBody>
+        {/* What a save or an action said: between the body and the buttons, never scrolled out of sight —
+            a tall field (an XML shown as code) used to push it below the fold. */}
+        {(error || actionStatus) && (
+          <SaidStrip data-dialog-said>
+            {error && <ErrorDetails message={error} />}
+            {actionStatus && (
+              <Banner $tone={actionStatus.tone}>
+                <span style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
+                  <span style={{ flex: 1 }}>{actionStatus.message}</span>
+                  <button
+                    type="button"
+                    onClick={() => setActionStatus(null)}
+                    style={{ background: 'transparent', border: 'none', cursor: 'pointer', color: 'inherit', padding: 0, display: 'inline-flex' }}
+                    aria-label={t('common.cancel')}
+                  >
+                    <X size={12} />
+                  </button>
+                </span>
+              </Banner>
+            )}
+          </SaidStrip>
+        )}
         <ModalFooter>
           {/* Tab actions live on the LEFT of the footer (always visible — they used to sit
               inside the scrolling body, so on a tall tab content the user had to scroll past

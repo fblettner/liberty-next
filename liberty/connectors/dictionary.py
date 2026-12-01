@@ -173,6 +173,10 @@ class DictionaryEntry(BaseModel):
         return self.label
 
 
+#: the colours a coded value may be shown in (the frontend's ``Tag`` tones)
+Tone = Literal["neutral", "blue", "green", "red", "orange", "purple", "yellow"]
+
+
 class EnumValue(BaseModel):
     """One member of an ``[enums.*]`` set — a code (``value``) and its display label
     (with optional per-language overrides). v1's ``ly_enum_val`` + ``ly_enum_val_l``."""
@@ -181,6 +185,7 @@ class EnumValue(BaseModel):
 
     value: str = Field(description="The code stored in the cell (e.g. ``JDE``).")
     label: str | None = Field(default=None, description="What to show in place of the code (e.g. ``JD Edwards``).")
+    tone: Tone | None = Field(default=None, description="Show this value as a coloured tag in the grid and the form (a status: green when done, red when refused). Blank: plain text.")
     l: dict[str, str] = Field(
         default_factory=dict,
         title="Translations",
@@ -286,6 +291,7 @@ class LookupDef(BaseModel):
         description="Result column to display instead of the code.",
         json_schema_extra={"x_group": "Target", "x_enum_ref": "LOOKUP_DD_FIELDS"},
     )
+    tone: str | None = Field(default=None, description="The column of the list that says each value's colour (``neutral``, ``blue``, ``green``, ``red``, ``orange``, ``purple``, ``yellow``): the value is then shown as a coloured tag in the grid and the form — a status list whose query says which statuses are errors. Blank: plain text.")
     group: str | None = Field(
         default=None,
         description="Optional grouping key (not currently used).",
@@ -504,6 +510,8 @@ class DictionaryFile(BaseModel):
             "value": lk.value,
             "label": lk.label,
         }
+        if lk.tone:
+            wire["tone"] = lk.tone          # the column of the list that says each value's colour
         # The lookup's human description — used as the dropdown's empty-option label (see enum above).
         if getattr(lk, "description", None):
             wire["title"] = lk.description
@@ -595,7 +603,7 @@ class DictionaryFile(BaseModel):
                 return None
             enum_wire: dict[str, Any] = {
                 "kind": "enum",
-                "values": [{"value": v.value, "label": v.label_for(language)} for v in ed.values],
+                "values": [{"value": v.value, "label": v.label_for(language), **({"tone": v.tone} if v.tone else {})} for v in ed.values],
             }
             # The enum set's own name — the frontend shows it as the empty-option label in a
             # dropdown ("Security Type" instead of a bare "none") so an unset field still reads.
