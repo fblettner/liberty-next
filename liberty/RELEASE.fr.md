@@ -385,12 +385,12 @@
   Un panneau sans rien à dire dans son en-tête (ni titre, ni badge, ni étape, ni icône) ne dessine pas de bandeau.
 
 - **Le menu d'une ligne apparaît là où se pose le regard, sur la ligne survolée.** La case « ⋯ » encadrée dans sa propre
-  première colonne, sur chaque ligne, disparaît : une ligne survolée montre une petite barre au bord droit visible de la
-  grille — quel que soit le défilement horizontal d'une grille large — avec un bouton pour chacune de ses actions de
-  ligne qui a une icône (un clic : monter / descendre, ouvrir… ; seulement celles proposées sur cette ligne), puis « ⋮ »
-  pour tout le menu. Un clic droit ouvre toujours le menu n'importe où sur la ligne. Sans survol (écran tactile) seul le
+  première colonne, sur chaque ligne, disparaît : une ligne survolée montre une petite barre au bord gauche visible de
+  la grille — quel que soit le défilement horizontal d'une grille large — avec « ⋮ » pour tout le menu, puis un bouton
+  pour chacune de ses actions de ligne qui a une icône (un clic : monter / descendre, ouvrir… ; seulement celles
+  proposées sur cette ligne). Un clic droit ouvre toujours le menu n'importe où sur la ligne. Sans survol (écran tactile) seul le
   « ⋮ », discret ; en largeur téléphone il ouvre l'en-tête de la carte comme avant.
-  Le menu s'ouvre sous le « ⋮ », vers la gauche ; un menu ouvert par un clic droit reste dans la fenêtre (à gauche ou
+  Le menu s'ouvre sous le « ⋮ », vers la droite ; un menu ouvert par un clic droit reste dans la fenêtre (à gauche ou
   au-dessus quand il dépasserait un bord). Ses entrées ne disent que leur libellé — plus l'identifiant de l'action en
   info-bulle, ni sa nature (chain, navigate…) à côté.
 

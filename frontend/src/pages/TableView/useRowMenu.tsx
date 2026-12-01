@@ -76,9 +76,9 @@ export function useRowMenu({
     () => (Array.isArray(screen?.row_menu) ? (screen!.row_menu as Action[]) : []),
     [screen],
   )
-  // where the menu opens: under the row's "⋮" button (its right edge, the menu going left — the button sits at the
-  // grid's right edge), or at the right-click; `top` = the button's top, to open above it near the window's bottom
-  const [menuState, setMenuState] = useState<{ row: DataRow; x: number; y: number; top?: number; fromButton?: boolean } | null>(null)
+  // where the menu opens: under the row's "⋮" button (its left edge, the menu going right — the button sits at the
+  // grid's left edge), or at the right-click; `top` = the button's top, to open above it near the window's bottom
+  const [menuState, setMenuState] = useState<{ row: DataRow; x: number; y: number; top?: number } | null>(null)
   const closeMenu = useCallback(() => setMenuState(null), [])
   const openRowMenu = useCallback((row: DataRow, e: React.MouseEvent<HTMLElement>) => {
     if (rowMenu.length === 0 || editMode) return
@@ -87,17 +87,17 @@ export function useRowMenu({
     const btn = (e.currentTarget as HTMLElement | null)?.closest?.('button')
     if (btn) {
       const r = btn.getBoundingClientRect()
-      setMenuState({ row, x: r.right, y: r.bottom + 4, top: r.top - 4, fromButton: true })
+      setMenuState({ row, x: r.left, y: r.bottom + 4, top: r.top - 4 })
     } else setMenuState({ row, x: e.clientX, y: e.clientY })
   }, [rowMenu.length, editMode, onCurrentRow])
-  // drawn, the menu is measured and kept inside the window: left of its anchor when it comes from the button or
-  // would cross the right edge, above it when it would cross the bottom
+  // drawn, the menu is measured and kept inside the window: left of its anchor when it would cross the right edge,
+  // above it when it would cross the bottom
   const menuRef = useRef<HTMLDivElement | null>(null)
   useLayoutEffect(() => {
     const el = menuRef.current
     if (!el || !menuState) return
     const { width, height } = el.getBoundingClientRect()
-    const left = menuState.fromButton || menuState.x + width > window.innerWidth - 8 ? menuState.x - width : menuState.x
+    const left = menuState.x + width > window.innerWidth - 8 ? menuState.x - width : menuState.x
     const top = menuState.y + height > window.innerHeight - 8 ? (menuState.top ?? menuState.y) - height : menuState.y
     el.style.left = `${Math.max(8, left)}px`
     el.style.top = `${Math.max(8, top)}px`

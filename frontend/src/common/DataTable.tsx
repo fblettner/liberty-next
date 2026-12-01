@@ -476,21 +476,21 @@ const CardMoreBtn = styled.button`
   font-family: ${fonts.sans}; font-size: ${fontSize.micro};
   &:hover { color: ${colors.blue.main}; border-color: ${colors.blue.border}; }
 `
-// The row's tools: a cell of no width at the row's end, pinned to the visible right edge of the grid (a wide grid
-// scrolled sideways still shows them where the eye is); its bar — the row's quick actions, then the menu — appears on
-// the hovered row, over the last cells, faded in from the left. Without hover (a touch screen) only the menu, faint.
+// The row's tools: a cell of no width at the row's start, pinned to the visible left edge of the grid (a wide grid
+// scrolled sideways still shows them where the eye is); its bar — the menu, then the row's quick actions — appears on
+// the hovered row, over the first cells, fading out to the right. Without hover (a touch screen) only the menu, faint.
 const ToolsTd = styled.td`
-  position: sticky; right: 0; width: 1px; min-width: 1px; max-width: 1px; padding: 0 !important; border-bottom-color: transparent !important;
+  position: sticky; left: 0; width: 1px; min-width: 1px; max-width: 1px; padding: 0 !important; border-bottom-color: transparent !important;
   overflow: visible; z-index: 1; background: transparent !important;
   & > div {
-    position: absolute; right: 6px; top: 50%; transform: translateY(-50%); display: flex; align-items: center; gap: 4px;
-    padding: 3px 4px 3px 26px; border-radius: ${radius.md};
-    background: linear-gradient(90deg, transparent 0, ${colors.bg.dropdown} 24px);
+    position: absolute; left: 6px; top: 50%; transform: translateY(-50%); display: flex; align-items: center; gap: 4px;
+    padding: 3px 26px 3px 4px; border-radius: ${radius.md};
+    background: linear-gradient(270deg, transparent 0, ${colors.bg.dropdown} 24px);
     opacity: 0; pointer-events: none; transition: opacity 0.12s;
   }
   tr:hover > & > div, tr:focus-within > & > div { opacity: 1; pointer-events: auto; }
   @media (hover: none) {
-    & > div { opacity: 0.7; pointer-events: auto; background: none; padding-left: 0; }
+    & > div { opacity: 0.7; pointer-events: auto; background: none; padding-right: 0; }
     & .dt-quick { display: none; }
   }
 `
@@ -1093,6 +1093,22 @@ export function DataTable<T extends object>({
         onClick={onClick} onContextMenu={onContextMenu}
         style={clickable ? { cursor: 'pointer' } : undefined}
       >
+        {menuCol && (
+          <ToolsTd className="dt-tools">
+            {!groupLike && (
+              <div data-row-tools>
+                <ToolBtn type="button" title={rowMenuButton!.title} aria-label={rowMenuButton!.title} data-row-menu
+                  onClick={(e) => { e.stopPropagation(); rowMenuButton!.onClick(row.original, e) }}>
+                  {rowMenuButton!.icon === 'drill' ? <CornerDownRight size={13} /> : <MoreVertical size={13} />}
+                </ToolBtn>
+                {(rowQuickActions ?? []).filter((a) => !a.offered || a.offered(row.original)).map((a) => (
+                  <ToolBtn key={a.id} type="button" className="dt-quick" title={a.title} aria-label={a.title} data-row-quick={a.id}
+                    onClick={(e) => { e.stopPropagation(); a.onClick(row.original, e) }}>{a.icon}</ToolBtn>
+                ))}
+              </div>
+            )}
+          </ToolsTd>
+        )}
         {cells.map((cell) => (
           <Td
             key={cell.id}
@@ -1144,22 +1160,6 @@ export function DataTable<T extends object>({
             )}
           </Td>
         ))}
-        {menuCol && (
-          <ToolsTd className="dt-tools">
-            {!groupLike && (
-              <div data-row-tools>
-                {(rowQuickActions ?? []).filter((a) => !a.offered || a.offered(row.original)).map((a) => (
-                  <ToolBtn key={a.id} type="button" className="dt-quick" title={a.title} aria-label={a.title} data-row-quick={a.id}
-                    onClick={(e) => { e.stopPropagation(); a.onClick(row.original, e) }}>{a.icon}</ToolBtn>
-                ))}
-                <ToolBtn type="button" title={rowMenuButton!.title} aria-label={rowMenuButton!.title} data-row-menu
-                  onClick={(e) => { e.stopPropagation(); rowMenuButton!.onClick(row.original, e) }}>
-                  {rowMenuButton!.icon === 'drill' ? <CornerDownRight size={13} /> : <MoreVertical size={13} />}
-                </ToolBtn>
-              </div>
-            )}
-          </ToolsTd>
-        )}
         {compact && cardMore > 0 && !groupLike && (
           <Td data-card="toggle">
             <CardMoreBtn type="button" onClick={(e) => { e.stopPropagation(); toggleCard(row.id) }}>
@@ -1361,7 +1361,8 @@ export function DataTable<T extends object>({
           <thead>
             {showFilters && (
               <tr ref={filterRowRef}>
-                {menuCol && <FilterTh style={{ width: 30 }} />}
+                {/* the row's tools column: one pixel, the bar floats over the first cells */}
+                {menuCol && <FilterTh style={{ width: 1, minWidth: 1, maxWidth: 1, padding: 0 }} />}
                 {table.getHeaderGroups()[0]?.headers.map((h) => (
                   <FilterTh key={h.id}>
                     <ColumnFilterControl column={h.column} />
@@ -1371,6 +1372,7 @@ export function DataTable<T extends object>({
             )}
             {table.getHeaderGroups().map((hg) => (
               <tr key={hg.id}>
+                {menuCol && <Th style={{ width: 1, minWidth: 1, maxWidth: 1, padding: 0 }} aria-label={rowMenuButton!.title} />}
                 {hg.headers.map((h) => {
                   const canSort = h.column.getCanSort()
                   const sorted = h.column.getIsSorted()

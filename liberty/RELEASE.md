@@ -343,12 +343,12 @@
   A panel with nothing to say in its heading (no title, badge, step or icon) draws no heading strip.
 
 - **A row's menu appears where the eye is, on the hovered row.** The bordered "⋯" box in its own first column, on every
-  row, is gone: a hovered row shows a small bar at the visible right edge of the grid — however far a wide grid is
-  scrolled sideways — with a button for each of its row actions that has an icon (one click: move up / down, open…;
-  only those offered on that row), then "⋮" for the whole menu. A right-click still opens the menu anywhere on the row.
+  row, is gone: a hovered row shows a small bar at the visible left edge of the grid — however far a wide grid is
+  scrolled sideways — with "⋮" for the whole menu, then a button for each of its row actions that has an icon (one
+  click: move up / down, open…; only those offered on that row). A right-click still opens the menu anywhere on the row.
   Without hover (a touch screen) only the "⋮", faint; at phone width it starts the card's heading as before.
-  The menu opens under the "⋮", towards the left; a menu opened by a right-click is kept inside the window (to the left
-  or above when it would cross an edge). Its entries say their label only — no longer the action's id as a tooltip, nor
+  The menu opens under the "⋮", towards the right; a menu opened by a right-click is kept inside the window (to the
+  left or above when it would cross an edge). Its entries say their label only — no longer the action's id as a tooltip, nor
   its kind (chain, navigate…) beside it.
 
 ## 7.0.105 — 2026-11-29
