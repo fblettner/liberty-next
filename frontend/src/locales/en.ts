@@ -1000,6 +1000,7 @@ const en = {
     onCancelFailed: 'on_cancel action failed: {{message}}',
     unsavedTitle: 'Unsaved changes',
     insertName: 'Insert a name…',
+    checklist: { ticked: '{{n}} of {{m}} ticked', all: 'All', none: 'None' },
     unsavedMessage: 'You have unsaved changes. Save them, discard them, or stay in the dialog?',
     unsavedStay: 'Stay',
     unsavedDiscard: 'Discard',

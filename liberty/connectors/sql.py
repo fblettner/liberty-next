@@ -892,6 +892,8 @@ class Column:
     separator: str = ","
     # a text with names inserted in braces (``ColumnHint.insert_names``): the lookup that offers them, resolved
     insert_rule: dict[str, Any] | None = None
+    # several codes shown as cards to tick (``ColumnHint.checklist``): the lookup columns grouping them and hinting each
+    checklist: dict[str, Any] | None = None
     # Conditional RULE overrides (``ColumnHint.rules_when``). Each ``{field, value, rule}``: when
     # sibling ``field`` == ``value``, render with ``rule`` (a fully-resolved DisplayRule, or null →
     # plain) instead of the base ``rule``. First match wins; evaluated per row / form state. Every
@@ -963,6 +965,8 @@ class Column:
             d["separator"] = self.separator
         if self.insert_rule:
             d["insert_rule"] = self.insert_rule
+        if self.checklist:
+            d["checklist"] = self.checklist
         if self.rules_when:
             d["rules_when"] = self.rules_when
         if self.width is not None:
@@ -3200,6 +3204,7 @@ def _resolve_hint(
         show=h.show,
         multiple=h.multiple, separator=h.separator or ",",
         insert_rule=_resolve_conditional_rule("LOOKUP", h.insert_names, dictionary, connector=connector, language=language) if h.insert_names else None,
+        checklist={"group": h.checklist_group, "hint": h.checklist_hint} if h.checklist and h.multiple else None,
         rules_when=[
             {"field": w.field, "value": w.value,
              "rule": _resolve_conditional_rule(w.rules, w.rules_values, dictionary, connector=connector, language=language, false_value=w.false_value),

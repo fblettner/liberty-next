@@ -669,6 +669,21 @@ class ColumnHint(BaseModel):
         json_schema_extra={"x_group": "Rules", "x_visible_when": {"field": "multiple", "value": True}},
         description="What separates the codes in the value of a column holding several (``,`` by default).",
     )
+    checklist: bool = Field(
+        default=False,
+        json_schema_extra={"x_group": "Rules", "x_visible_when": {"field": "multiple", "value": True}},
+        description="A column holding several codes: in the record form, its choices as cards to tick (grouped, each with a hint), instead of a list.",
+    )
+    checklist_group: str | None = Field(
+        default=None,
+        json_schema_extra={"x_group": "Rules", "x_visible_when": {"field": "checklist", "value": True}},
+        description="A column of the lookup's rows whose values head the groups of cards (a page's menu, an action's view).",
+    )
+    checklist_hint: str | None = Field(
+        default=None,
+        json_schema_extra={"x_group": "Rules", "x_visible_when": {"field": "checklist", "value": True}},
+        description="A column of the lookup's rows shown under each card's label (what the choice gives).",
+    )
     insert_names: str | None = Field(
         default=None,
         json_schema_extra={"x_group": "Rules", "x_enum_ref": "LOOKUP_IDS"},

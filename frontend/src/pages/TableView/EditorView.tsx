@@ -62,7 +62,7 @@ export function EditorView({ rows, columns, screen, connector, onSaved }: {
   return (
     <Frame data-editor-view>
       <NavSplit>
-        <NavList groups={groups} value={adding ? null : cur ? keyOf(cur) : null} empty={t('table.reader.none')}
+        <NavList groups={groups} value={adding ? null : cur ? keyOf(cur) : null} empty={t('table.reader.none')} width="min(260px, 30%)"
           header={mayAdd ? (
             <Button $size="sm" $variant="ghost" style={{ width: '100%', marginTop: 10 }} data-editor-new
               onClick={() => void leave(() => { setAdding(true); setRound((n) => n + 1) })}>

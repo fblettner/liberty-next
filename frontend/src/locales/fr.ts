@@ -1002,6 +1002,7 @@ const fr: Resources = {
     onCancelFailed: 'L’action on_cancel a échoué : {{message}}',
     unsavedTitle: 'Modifications non enregistrées',
     insertName: 'Insérer un nom…',
+    checklist: { ticked: '{{n}} sur {{m}} cochés', all: 'Tous', none: 'Aucun' },
     unsavedMessage: 'Vous avez des modifications non enregistrées. Les enregistrer, les abandonner, ou rester dans le dialogue ?',
     unsavedStay: 'Rester',
     unsavedDiscard: 'Annuler les modifications',

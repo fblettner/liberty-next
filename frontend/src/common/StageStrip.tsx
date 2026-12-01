@@ -17,7 +17,7 @@ const Wire = styled.div`
   &::after { content: ''; position: absolute; right: 0; top: -3px; border-left: 6px solid ${colors.border}; border-top: 4px solid transparent; border-bottom: 4px solid transparent; }
 `
 const Card = styled.button<{ $tone: StageTone; $on: boolean; $compact?: boolean; $dense?: boolean }>`
-  flex: 1 1 0; min-width: ${(p) => (p.$dense ? 96 : p.$compact ? 112 : 170)}px; text-align: left; cursor: pointer;
+  flex: 1 1 0; min-width: ${(p) => (p.$dense ? 96 : p.$compact ? 100 : 170)}px; text-align: left; cursor: pointer;
   padding: ${(p) => (p.$dense ? '5px 9px' : '9px 11px')}; display: flex; gap: ${(p) => (p.$dense ? 8 : 3)}px;
   flex-direction: ${(p) => (p.$dense ? 'row' : 'column')}; align-items: ${(p) => (p.$dense ? 'center' : 'stretch')};
   ${(p) => (p.$dense ? '& .chip { width: 20px !important; height: 20px !important; } & .more { display: none; } & .kind { flex-shrink: 0; } & .what { flex: 1; min-width: 0; }' : '')}

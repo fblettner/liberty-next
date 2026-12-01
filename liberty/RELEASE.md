@@ -306,6 +306,11 @@
 - **An answer read in a panel.** A *Notify* step may show its text in a panel (*Read in a panel*, `panel`): a dialog with
   the text laid out as Markdown, for a long answer — what a dry run would do — rather than a passing message.
 
+- **Choices as cards to tick.** A column holding several codes may show its choices as cards in the record form
+  (*As cards to tick*, `checklist`): grouped by a column of its lookup (*Cards grouped by*), each with a hint under its
+  label (*Card hint*), "n of m ticked" and All / None per group — the way an access editor grants pages and actions.
+  In the editor view, a long list of stages fits beside its list (narrower cards, the list narrower too).
+
 ## 7.0.105 — 2026-11-29
 
 - **A job's interface step lists the interfaces for whoever edits jobs.** It read them through a superuser's route: a

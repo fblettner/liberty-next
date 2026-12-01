@@ -342,6 +342,12 @@
   `panel`) : une fenêtre avec le texte mis en forme (Markdown), pour une réponse longue — ce que ferait un essai — plutôt
   qu'un message passager.
 
+- **Des choix en cartes à cocher.** Une colonne qui contient plusieurs codes peut montrer ses choix en cartes dans la
+  fiche (*En cartes à cocher*, `checklist`) : regroupées par une colonne de sa liste (*Cartes regroupées par*), chacune
+  avec une aide sous son libellé (*Aide de la carte*), « n sur m cochés » et Tous / Aucun par groupe — comme un éditeur
+  d'accès accorde pages et actions. Dans la vue édition, une longue suite d'étapes tient à côté de sa liste (cartes plus
+  étroites, la liste aussi).
+
 ## 7.0.105 — 2026-11-29
 
 - **L'étape d'interface d'une tâche liste les interfaces pour qui modifie les tâches.** Elle les lisait par une route

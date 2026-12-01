@@ -22,6 +22,8 @@ import { cssColor, formatLink, isDateTimeColumn, localDateTime } from '../../ser
 import { OpenFormatted } from './FormatValue'
 import { PairsField } from './PairsField'
 import { InsertNames } from './InsertNames'
+import { ChecklistField } from './ChecklistField'
+import { checklistGroups } from '../../services/checklist'
 import { insertName } from '../../services/insertName'
 import { useWorkspace } from '../../workspace/WorkspaceContext'
 import { type Row, resolveBindList, applyRulesWhen, activeRulesWhen } from './dialogHelpers'
@@ -164,7 +166,17 @@ export function FieldRow({
     const toneOfCode = (code: string) => (effectiveRule.kind === 'enum'
       ? toneOf(effectiveRule.values.find((v) => v.value === code)?.tone)
       : lookupData && effectiveRule.tone ? lookupTones(lookupData.rows, lookupData.vKey, lookupData.byColLower.get(effectiveRule.tone.toLowerCase()) ?? effectiveRule.tone).get(code) : undefined)
-    widget = disabled ? (
+    // the choices as cards to tick, grouped, each with its hint (``checklist``: a lookup's rows)
+    const cards = column.checklist && effectiveRule.kind === 'lookup' && lookupData
+      ? checklistGroups(lookupData.rows, {
+          value: lookupData.vKey, label: lookupData.lKey,
+          group: column.checklist.group ? (lookupData.byColLower.get(column.checklist.group.toLowerCase()) ?? column.checklist.group) : null,
+          hint: column.checklist.hint ? (lookupData.byColLower.get(column.checklist.hint.toLowerCase()) ?? column.checklist.hint) : null,
+        })
+      : null
+    widget = cards ? (
+      <ChecklistField groups={cards} codes={codes} disabled={disabled} onChange={(next) => onChange(field.name, next.length ? joinCodes(next, sep) : null)} />
+    ) : disabled ? (
       <ReadOnlyBox aria-readonly style={{ display: 'flex', flexWrap: 'wrap', gap: 6 }}>
         {codes.length ? codes.map((code) => <Tag key={code} $sans $tone={toneOfCode(code) ?? 'neutral'} title={code}>{options.find((o) => o.value === code)?.label ?? code}</Tag>)
           : <span style={{ color: colors.text.muted }}>—</span>}
