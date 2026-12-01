@@ -207,6 +207,15 @@
   une date JD Edwards à 0 comme sans date). *Différent de* garde désormais les lignes sans valeur, sur toutes les
   bases (il les écartait, et sur Oracle avec `trim_strings` une colonne remplie de blancs aussi). Le fil d'Ariane des
   écrans et celui des pages sont un même composant.
+- **Une fonction d'application répond tout de suite.** Chaque appel d'une fonction d'application — le `call` d'une
+  page, un point d'accès servi par une fonction, donc chaque lecture d'un écran posé dessus — relisait et analysait
+  tous les fichiers des plugins pour savoir ce qui peut être appelé : environ 200 ms par appel sur une installation
+  de 390 fonctions. La liste est désormais gardée, et un fichier n'est relu que s'il a changé (une fonction ajoutée
+  ou modifiée est vue en deux secondes, sans redémarrage). Mesuré : la lecture d'un écran par une fonction passe de
+  260 ms à 40 ms, le temps de la source elle-même.
+- **Un lien qui ouvre un écran peut porter sa période.** `<COLONNE>_from` / `<COLONNE>_to` dans le lien deviennent
+  la période de l'écran sur cette date ; sur un écran avec une période en haut, celle du lien remplace celle du
+  lecteur (un lien sans période montre toutes les dates).
 
 ## 7.0.105 — 2026-11-29
 

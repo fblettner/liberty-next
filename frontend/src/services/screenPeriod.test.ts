@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { periodColumns, periodState, withPeriod } from './screenPeriod'
+import { linkedBound, periodColumns, periodState, withPeriod } from './screenPeriod'
 
 const COLS = ['CREATED', 'DOCUMENT_DATE']
 
@@ -35,5 +35,14 @@ describe('withPeriod', () => {
   it('every date removes the period', () => {
     const f = { ...other, CREATED: { op: 'period', val: '2026-11-01', to: '2026-11-30' } }
     expect(withPeriod(f, COLS, 'CREATED', 'all', { dateFrom: '', dateTo: '' })).toEqual(other)
+  })
+})
+
+describe('linkedBound', () => {
+  it('reads a period bound a link gives on a date column', () => {
+    expect(linkedBound('UPDATED_from', ['UPDATED', 'ISSUE_DATE'])).toEqual({ column: 'UPDATED', end: 'from' })
+    expect(linkedBound('issue_date_TO', ['UPDATED', 'ISSUE_DATE'])).toEqual({ column: 'ISSUE_DATE', end: 'to' })
+    expect(linkedBound('KCO_from', ['UPDATED'])).toBeNull()
+    expect(linkedBound('STATUS', ['UPDATED'])).toBeNull()
   })
 })

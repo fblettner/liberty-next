@@ -10,6 +10,8 @@ from __future__ import annotations
 import textwrap
 from pathlib import Path
 
+import pytest
+
 from liberty.jobs.discover import discover_callables
 
 
@@ -128,3 +130,42 @@ def test_discover_sorted_alphabetically(tmp_path: Path) -> None:
         "z:j_alpha",
         "z:j_zeta",
     ]
+
+
+def test_discover_keeps_its_answer_and_sees_a_changed_file(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    """Asked at every call of a plugin function: the files are not read again, a changed one is."""
+    import ast as ast_module
+
+    from liberty.jobs import discover
+
+    discover.forget_callables()
+    _write(tmp_path / "app" / "one.py", "def j_first(): ...\n")
+    _write(tmp_path / "app" / "two.py", "def j_second(): ...\n")
+    parsed: list[str] = []
+    real_parse = ast_module.parse
+    monkeypatch.setattr(discover.ast, "parse", lambda source, filename="<unknown>", **kw: (parsed.append(Path(filename).name), real_parse(source, filename=filename, **kw))[1])
+
+    assert [c.callable for c in discover_callables(tmp_path)] == ["app.one:j_first", "app.two:j_second"]
+    assert sorted(parsed) == ["one.py", "two.py"]
+
+    # asked again at once: nothing is read
+    parsed.clear()
+    assert len(discover_callables(tmp_path)) == 2
+    assert parsed == []
+
+    # the moment has passed, one file changed, one was added, none removed: only those are parsed
+    _write(tmp_path / "app" / "two.py", "def j_second(): ...\ndef j_third(): ...\n")
+    _write(tmp_path / "app" / "new.py", "def j_new(): ...\n")
+    discover._recent.clear()
+    assert [c.callable for c in discover_callables(tmp_path)] == ["app.new:j_new", "app.one:j_first", "app.two:j_second", "app.two:j_third"]
+    assert sorted(parsed) == ["new.py", "two.py"]
+
+    # a file removed is no longer offered
+    (tmp_path / "app" / "one.py").unlink()
+    discover._recent.clear()
+    assert "app.one:j_first" not in [c.callable for c in discover_callables(tmp_path)]
+    assert not any(k.endswith("one.py") for k in discover._parsed)
+
+    # a caller cannot change what is kept
+    discover_callables(tmp_path).clear()
+    assert discover_callables(tmp_path)

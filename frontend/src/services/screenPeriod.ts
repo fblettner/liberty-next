@@ -41,3 +41,12 @@ export function topPeriodNames(screen: { period_columns?: string[]; columns?: { 
   const named = periodColumns(screen.period_columns, dates)
   return [...named, ...dates.filter((c) => c.filter_place === 'top' && !named.includes(c))].map((c) => c.name)
 }
+
+/** A link's ``<COLUMN>_from`` / ``<COLUMN>_to`` as the bound of a period on one of *dateColumns* (matched without
+ *  regard to case), or null when the name is something else. */
+export function linkedBound(name: string, dateColumns: string[]): { column: string; end: 'from' | 'to' } | null {
+  const m = /^(.+)_(from|to)$/i.exec(name)
+  if (!m) return null
+  const column = dateColumns.find((c) => c.toLowerCase() === m[1].toLowerCase())
+  return column ? { column, end: m[2].toLowerCase() as 'from' | 'to' } : null
+}

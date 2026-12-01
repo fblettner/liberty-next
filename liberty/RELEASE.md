@@ -187,6 +187,14 @@
   *is empty* / *is not empty*; these two need no value (a text of blanks counts as empty, a JD Edwards date of 0 as no
   date). *Different from* now keeps the rows with no value, on every database (it used to drop them, and on Oracle
   with `trim_strings` a blank-padded column as well). The screens' drill crumbs and the pages' share one component.
+- **A function of an application answers at once.** Each call of an application's function — a page's `call`, an
+  endpoint served by a function, so every read of a screen on such an endpoint — read and parsed every plugin file
+  again to know what may be called: about 200 ms a call on an installation with 390 functions. The list is now kept,
+  and a file is parsed again only when it changed (a new or changed function is seen within two seconds, without a
+  restart). Measured: a screen's read through a function from 260 ms to 40 ms, the source's own time.
+- **A link that opens a screen may carry its period.** `<COLUMN>_from` / `<COLUMN>_to` in the link become the
+  screen's period on that date; on a screen with a period at the top, the link's period replaces the reader's own
+  (a link without a period shows every date).
 
 ## 7.0.105 — 2026-11-29
 

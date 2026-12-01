@@ -35,6 +35,7 @@ callable that wasn't discovered)."""
 from __future__ import annotations
 
 import ast
+import time
 import logging
 from dataclasses import dataclass, asdict
 from pathlib import Path
@@ -83,6 +84,20 @@ def framework_callables() -> list[Callable]:
     return out
 
 
+#: how long the whole answer is reused without looking at the files again (a function added shows within this)
+KEEP_S = 2.0
+#: a parsed file's entry points, by resolved path: ``((mtime_ns, size), callables)``
+_parsed: dict[str, tuple[tuple[int, int], list[Callable]]] = {}
+#: the last answer per plugins root: ``(when, callables)``
+_recent: dict[str, tuple[float, list[Callable]]] = {}
+
+
+def forget_callables() -> None:
+    """Drop what is kept (a reload, a test that rewrites a plugin file within the same second)."""
+    _parsed.clear()
+    _recent.clear()
+
+
 def discover_callables(plugins_root: Path) -> list[Callable]:
     """Walk *plugins_root* and return every ``j_<name>`` entry point found.
 
@@ -104,7 +119,16 @@ def discover_callables(plugins_root: Path) -> list[Callable]:
     """
     if not plugins_root.is_dir():
         return []
+    # Asked at EVERY call of a plugin function (the allow-list of ``POST /api/plugins/run``, an endpoint served by a
+    # function): reading and parsing every plugin file each time cost ~200 ms a call on a real install. The answer
+    # is kept a moment, and a file is parsed again only when it changed (its time and size).
+    root_key = str(plugins_root)
+    kept = _recent.get(root_key)
+    now = time.monotonic()
+    if kept is not None and now - kept[0] < KEEP_S:
+        return list(kept[1])
     results: list[Callable] = []
+    seen: set[str] = set()
     for py in plugins_root.glob("**/*.py"):
         # Filter out the housekeeping + private files BEFORE doing any work.
         if "__pycache__" in py.parts:
@@ -121,6 +145,18 @@ def discover_callables(plugins_root: Path) -> list[Callable]:
 
         rel = py.relative_to(plugins_root).with_suffix("")
         module = ".".join(rel.parts)
+        file_key = str(resolved)
+        seen.add(file_key)
+        try:
+            stat = resolved.stat()
+            stamp = (stat.st_mtime_ns, stat.st_size)
+        except OSError:
+            stamp = None
+        parsed = _parsed.get(file_key)
+        if stamp is not None and parsed is not None and parsed[0] == stamp:
+            results.extend(parsed[1])
+            continue
+        found: list[Callable] = []
         try:
             source = py.read_text(encoding="utf-8")
             tree = ast.parse(source, filename=str(py))
@@ -138,16 +174,22 @@ def discover_callables(plugins_root: Path) -> list[Callable]:
                 continue
             if not node.name.startswith("j_"):
                 continue
-            results.append(Callable(
+            found.append(Callable(
                 callable=f"{module}:{node.name}",
                 module=module,
                 name=node.name,
                 is_async=isinstance(node, ast.AsyncFunctionDef),
                 docstring=_first_line(ast.get_docstring(node)),
             ))
+        if stamp is not None:
+            _parsed[file_key] = (stamp, found)
+        results.extend(found)
 
+    for gone in [k for k in _parsed if k.startswith(str(plugins_root.resolve())) and k not in seen]:
+        del _parsed[gone]                       # a file removed since
     results.sort(key=lambda c: c.callable)
-    return results
+    _recent[root_key] = (now, results)
+    return list(results)
 
 
 def _first_line(text: str | None) -> str | None:
