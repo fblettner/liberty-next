@@ -8,9 +8,10 @@ mints its *own* access + refresh JWTs (the IdP's tokens are never propagated).
 from __future__ import annotations
 
 import asyncio
+import dataclasses
 import hashlib
 import logging
-from typing import Annotated, Any
+from typing import Annotated, Any, Literal
 
 from urllib.parse import urlencode
 
@@ -437,10 +438,17 @@ async def reset_password(
 # -- personal access tokens --------------------------------------------------- #
 
 PERSONAL_TOKEN_PERMISSION = "mcp:use"
+# A token another system calls /api with — its own permission, never `api:…` (a role holding every API
+# connector, `api:*`, would hold it by accident).
+API_TOKEN_PERMISSION = "token:api"
+TOKEN_PERMISSIONS = {"mcp": PERSONAL_TOKEN_PERMISSION, "api": API_TOKEN_PERMISSION}
 
 
 class PersonalTokenRequest(BaseModel):
-    days: int = Field(default=90, ge=1, description="How long the token is valid; capped by `[ai] mcp_token_max_days`.")
+    days: int = Field(default=90, ge=1, description="How long the token is valid; capped by `[ai] mcp_token_max_days` "
+                                                     "(an `api` token: `[auth] api_token_max_days`).")
+    use: Literal["mcp", "api"] = Field(default="mcp", description="`mcp`: an MCP client (Claude), permission `mcp:use`; "
+                                                                   "`api`: another system calling `/api`, permission `token:api`.")
 
 
 class PersonalToken(BaseModel):
@@ -463,7 +471,7 @@ async def account_for_personal_claims(claims: dict, backend: AuthBackend) -> Use
     """The account behind the claims of a personal access token (or of the OAuth code / refresh
     token that leads to one), re-read from the store as ``/auth/refresh`` does: a deactivated
     account, a password change (the token is bound to the hash it was issued for), a lost
-    ``mcp:use`` apply at the next call. Raises :class:`TokenError`."""
+    ``mcp:use`` (``token:api`` for an ``api`` token) apply at the next call. Raises :class:`TokenError`."""
     user = await backend.get_by_id(str(claims.get("sub")))
     if user is None or not user.is_active:
         raise TokenError("the account is inactive or gone")
@@ -471,8 +479,9 @@ async def account_for_personal_claims(claims: dict, backend: AuthBackend) -> Use
         raise TokenError("the token was ended by a password change")
     if user.must_change_password and user.provider == "local":
         raise TokenError("the account must change its password first")
-    if not principal_for(user).has_permission(PERSONAL_TOKEN_PERMISSION):
-        raise TokenError(f"the account no longer holds {PERSONAL_TOKEN_PERMISSION}")
+    needed = TOKEN_PERMISSIONS.get(str(claims.get("use") or "mcp"), PERSONAL_TOKEN_PERMISSION)
+    if not principal_for(user).has_permission(needed):
+        raise TokenError(f"the account no longer holds {needed}")
     return user
 
 
@@ -482,36 +491,53 @@ async def principal_from_personal_token(token: str, tokens: TokenService, backen
     the consent it comes from (``gid``): with *grants* (:mod:`liberty.auth.oauth_grants`) it is
     refused once the user ended that client's access. Raises :class:`TokenError`."""
     claims = tokens.decode(token, expected_type=PERSONAL)
+    if claims.get("use", "mcp") != "mcp":
+        raise TokenError("this token is for the /api routes, not for the MCP endpoint")
     if grants is not None and claims.get("gid") and not await grants.active(str(claims["gid"])):
         raise TokenError("this client's access was ended by the user")
     return principal_for(await account_for_personal_claims(claims, backend))
+
+
+async def principal_from_api_token(token: str, tokens: TokenService, backend: AuthBackend) -> Principal:
+    """The caller behind a personal token made for ``/api`` (``use = api``): the account as it is
+    now (:func:`account_for_personal_claims`), never a superuser — a system calling the API holds
+    the permissions its account lists, nothing passes them by. Raises :class:`TokenError`."""
+    claims = tokens.decode(token, expected_type=PERSONAL)
+    if claims.get("use") != "api":
+        raise TokenError("this token is for the MCP endpoint, not for the /api routes")
+    return dataclasses.replace(principal_for(await account_for_personal_claims(claims, backend)), is_superuser=False)
 
 
 @router.post(
     "/tokens",
     response_model=PersonalToken,
     summary="Create a personal access token",
-    responses={403: {"description": "The caller lacks `mcp:use`."}},
+    responses={403: {"description": "The caller lacks `mcp:use` (an `api` token: `token:api`)."}},
 )
 async def create_personal_token(
     body: PersonalTokenRequest,
     request: Request,
-    principal: Annotated[Principal, Depends(require_permission(PERSONAL_TOKEN_PERMISSION))],
+    principal: CurrentPrincipal,
     backend: Annotated[AuthBackend, Depends(get_auth_backend)],
     tokens: Annotated[TokenService, Depends(get_token_service)],
 ) -> PersonalToken:
-    """A token the caller gives an external client (Claude, through the MCP endpoint) to act as
+    """A token the caller gives an external client — Claude through the MCP endpoint (`use = mcp`),
+    or another system calling the `/api` routes (`use = api`: never as a superuser) — to act as
     them: every call re-reads the account, so it carries the caller's current permissions and
     data scope, never more. It is shown once and not stored. It ends at its expiry, when the
     account is deactivated or loses `mcp:use`, and when the account's password changes — which is
     how to end one that leaked."""
+    needed = TOKEN_PERMISSIONS[body.use]
+    if not principal.has_permission(needed):
+        raise HTTPException(status.HTTP_403_FORBIDDEN, detail=f"Missing permission: {needed}")
     user = await backend.get_by_id(principal.id)
     if user is None or not user.is_active:
         raise HTTPException(status.HTTP_404_NOT_FOUND, detail="User not found")
-    cap = max(1, int(getattr(request.app.state.settings.ai, "mcp_token_max_days", 366) or 366))
-    days = min(body.days, cap)
-    issued = tokens.personal_token(subject=user.id, password_fingerprint=_password_fingerprint(user.password_hash), ttl=days * 86400)
-    _log.info("personal access token issued for %s (%d days)", user.username, days)
+    settings = request.app.state.settings
+    cap = (getattr(settings.auth, "api_token_max_days", 366) if body.use == "api" else getattr(settings.ai, "mcp_token_max_days", 366)) or 366
+    days = min(body.days, max(1, int(cap)))
+    issued = tokens.personal_token(subject=user.id, password_fingerprint=_password_fingerprint(user.password_hash), ttl=days * 86400, use=body.use)
+    _log.info("personal access token (%s) issued for %s (%d days)", body.use, user.username, days)
     return PersonalToken(token=issued.token, expires_at=issued.expires_at, days=days)
 
 

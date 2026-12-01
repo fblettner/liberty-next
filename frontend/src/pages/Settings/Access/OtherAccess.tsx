@@ -41,7 +41,9 @@ export default function OtherAccess({ value, onChange, dashboardIds }: Props) {
   const itemOpts = useMemo<SearchSelectOption[]>(() => {
     if (type === 'connector') return sqlConns.map((c) => ({ value: `sql:${c.name}:*`, label: `${c.name}  (${t('settings.access.allQueries')})`, mono: `sql:${c.name}:*` }))
     if (type === 'query') return sqlConns.flatMap((c) => c.queries.map((q) => ({ value: `sql:${c.name}:${q.name}`, label: `${c.name} · ${q.label || q.name}`, mono: `sql:${c.name}:${q.name}` })))
-    if (type === 'api') return apiConns.flatMap((c) => c.endpoints.map((e) => ({ value: `api:${c.name}:${e.name}`, label: `${c.name} · ${e.label || e.name}`, mono: `api:${c.name}:${e.name}` })))
+    // first: a personal token another system calls /api with (as the account, never a superuser) — then the endpoints
+    if (type === 'api') return [{ value: 'token:api', label: t('settings.access.apiToken'), mono: 'token:api' },
+      ...apiConns.flatMap((c) => c.endpoints.map((e) => ({ value: `api:${c.name}:${e.name}`, label: `${c.name} · ${e.label || e.name}`, mono: `api:${c.name}:${e.name}` })))]
     if (type === 'dashboard') return dashboardIds.map((d) => ({ value: `dashboard:${d}`, label: d, mono: `dashboard:${d}` }))
     if (type === 'explorer') return sqlConns.map((c) => ({ value: `explorer:${c.name}:*`, label: `${c.name}  (${t('settings.access.allModels')})`, mono: `explorer:${c.name}:*` }))
     if (type === 'job') return [{ value: 'job:*', label: t('settings.access.allJobs'), mono: 'job:*' }, ...jobIds.map((j) => ({ value: `job:${j}`, label: j, mono: `job:${j}` }))]

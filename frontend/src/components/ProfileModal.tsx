@@ -3,7 +3,8 @@
 //                for local accounts), role, settings access. Save → PATCH /auth/profile.
 //   • Security — change password (current / new / confirm). Save → POST /auth/change-password.
 //   • Access tokens — for who holds `mcp:use`: a personal access token for an external client
-//                (Claude, through the /mcp endpoint). POST /auth/tokens; shown once.
+//                (Claude, through the /mcp endpoint); for who holds `token:api`: one for another system
+//                calling /api (never as a superuser). POST /auth/tokens; shown once.
 // OIDC accounts are read-only here (their profile + password live at the identity provider).
 // Reads the *live* record from GET /auth/profile so edits show immediately (the JWT claims only
 // refresh on next login).
@@ -15,6 +16,7 @@ import { useAuth } from '../auth/AuthContext'
 import { api, apiDownload, ApiError, resolveApiPath } from '../api/client'
 import { can } from '../services/permissions'
 import { Overlay, Modal, ModalBody, ModalFooter, Button, Tag, FieldLabel, Input, PasswordInput, Banner } from '../common'
+import { Segmented, Segment } from '../common/Segmented'
 import { colors, fontSize, fonts, radius } from '../theme'
 import { attributeToText, describeScope, type ScopeRule, type RuleWords } from '../pages/Settings/Access/scopeRules'
 
@@ -121,9 +123,14 @@ export function ProfileModal({ onClose }: { onClose: () => void }) {
   const roleChip = profile?.roles?.[0] ?? (profile?.is_superuser ? t('profile.superuser') : null)
 
   const switchTab = (next: 'profile' | 'security' | 'tokens') => { setTab(next); setError(null); setStatus(null) }
-  // a personal access token is for who may use the MCP endpoint (the server checks it again)
-  const mayToken = can(user, 'mcp:use')
+  // a personal access token: for an MCP client (Claude) with `mcp:use`, for another system calling /api with
+  // `token:api` (the server checks both again)
+  const mayMcp = can(user, 'mcp:use')
+  const mayApi = can(user, 'token:api')
+  const mayToken = mayMcp || mayApi
+  const [use, setUse] = useState<'mcp' | 'api'>(mayMcp ? 'mcp' : 'api')
   const mcpUrl = new URL(resolveApiPath('/mcp'), window.location.origin).href
+  const apiUrl = new URL(resolveApiPath('/api'), window.location.origin).href
 
   // The clients connected through the sign-in (Claude by OAuth): listed so one can be ended
   // without changing the password, which would end them all.
@@ -133,7 +140,7 @@ export function ProfileModal({ onClose }: { onClose: () => void }) {
       .then((r) => setGrants(r.grants ?? []))
       .catch(() => setGrants([]))          // the MCP endpoint is off, or the list is not kept: nothing to show
   }, [])
-  useEffect(() => { if (mayToken) loadGrants() }, [mayToken, loadGrants])
+  useEffect(() => { if (mayMcp) loadGrants() }, [mayMcp, loadGrants])
   const endGrant = async (id: string) => {
     setError(null)
     try {
@@ -156,7 +163,7 @@ export function ProfileModal({ onClose }: { onClose: () => void }) {
   const createToken = async () => {
     setBusy(true); setError(null); setStatus(null)
     try {
-      setToken(await api.post<{ token: string; expires_at: number; days: number }>('/auth/tokens', { days }))
+      setToken(await api.post<{ token: string; expires_at: number; days: number }>('/auth/tokens', { days, use }))
     } catch (e) {
       setError(e instanceof ApiError ? e.message : String(e))
     } finally { setBusy(false) }
@@ -228,8 +235,13 @@ export function ProfileModal({ onClose }: { onClose: () => void }) {
 
           {tab === 'tokens' ? (
             <>
-              <Note>{t('profile.tokenIntro')}</Note>
-              <ReadRow><span className="k">{t('profile.tokenUrl')}</span><span className="v" style={{ fontFamily: fonts.mono }}>{mcpUrl}</span></ReadRow>
+              {mayMcp && mayApi && (
+                <Segmented>{(['mcp', 'api'] as const).map((u) => (
+                  <Segment key={u} on={use === u} onClick={() => { setUse(u); setToken(null) }}>{u === 'mcp' ? t('profile.tokenForMcp') : t('profile.tokenForApi')}</Segment>))}</Segmented>
+              )}
+              <Note>{use === 'api' ? t('profile.apiTokenIntro') : t('profile.tokenIntro')}</Note>
+              <ReadRow><span className="k">{use === 'api' ? t('profile.apiTokenUrl') : t('profile.tokenUrl')}</span><span className="v" style={{ fontFamily: fonts.mono }}>{use === 'api' ? apiUrl : mcpUrl}</span></ReadRow>
+              {use === 'api' && <Note>{t('profile.apiTokenHow')}</Note>}
               {token ? (
                 <>
                   <Field>
@@ -246,7 +258,7 @@ export function ProfileModal({ onClose }: { onClose: () => void }) {
                 </Field>
               )}
               <Note>{t('profile.tokenEnds')}</Note>
-              {grants.length > 0 && (
+              {use === 'mcp' && grants.length > 0 && (
                 <Field>
                   <FieldLabel>{t('profile.clientsTitle')}</FieldLabel>
                   {grants.map((g) => (
@@ -259,11 +271,13 @@ export function ProfileModal({ onClose }: { onClose: () => void }) {
               )}
               {/* Claude Desktop from this machine, for a server that is not on the internet: the file holds
                   this address and no secret; the token is pasted in the extension's settings. */}
-              <div>
-                <Button $size="sm" $variant="ghost" disabled={busy} title={t('profile.extensionHint')} onClick={() => void downloadExtension()}>
-                  <Download size={13} /> {t('profile.extensionDownload')}
-                </Button>
-              </div>
+              {use === 'mcp' && (
+                <div>
+                  <Button $size="sm" $variant="ghost" disabled={busy} title={t('profile.extensionHint')} onClick={() => void downloadExtension()}>
+                    <Download size={13} /> {t('profile.extensionDownload')}
+                  </Button>
+                </div>
+              )}
             </>
           ) : tab === 'profile' ? (
             <>

@@ -2,6 +2,15 @@
 
 ## 7.0.106 — unreleased
 
+- **A token for another system calling `/api`.** A user holding the new permission `token:api` (Access → a role →
+  API, first line) creates, in their profile's Access tokens tab, a token *for another system* — an interface, a
+  script, a partner's server — sent as `Authorization: Bearer …` (`POST /auth/tokens` with `use = api`; the longest is
+  `[auth] api_token_max_days`, 366 by default). It is taken on the `/api/…` routes only — never the administration,
+  `/auth` or the assistant — and acts as the account as it is at each call: the permissions its roles give and its
+  data scope, **never as a superuser**. It ends at its expiry, when the account is deactivated or loses `token:api`,
+  and when its password changes. Kept apart from the Claude (MCP) token: each is refused where the other goes.
+- An action that only opens a page or a screen (`open_url`, `navigate`) no longer says "<action> · Done" when the user
+  comes back to the screen.
 - **A document designer for the applications' pages (page contract version 19).** `sdk.PdfView` draws a PDF page by
   page (pdf.js, loaded the first time a page draws one) and lays over it the regions a server says it drew, clicked to
   pick one, the page fitting its frame; `ui.DocDesigner` is a designer's frame — the whole document's settings in a

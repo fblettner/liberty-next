@@ -127,6 +127,7 @@ interface AuthSection {
   refresh_reuse_grace: number
   login_max_failures: number
   login_window_seconds: number
+  api_token_max_days: number
 }
 interface JobsSection { enabled: boolean; pool: string; run_log_max_lines: number; files_dir: string | null; max_upload_mb: number }
 interface ChangesetsSection { enabled: boolean; pool: string; retention_days: number }
@@ -224,7 +225,7 @@ const DEFAULTS: {
     author: '', primary_color: '', primary_color_light: '',
     cover_eyebrow: '', cover_ref: '', footer_left: '',
   },
-  auth: { backend: 'toml', pool: 'default', jwt_issuer: 'liberty-next', access_token_ttl: 3600, refresh_token_ttl: 1209600, refresh_reuse_grace: 60, login_max_failures: 10, login_window_seconds: 300 },
+  auth: { backend: 'toml', pool: 'default', jwt_issuer: 'liberty-next', access_token_ttl: 3600, refresh_token_ttl: 1209600, refresh_reuse_grace: 60, login_max_failures: 10, login_window_seconds: 300, api_token_max_days: 366 },
   jobs: { enabled: true, pool: 'default', run_log_max_lines: 5000, files_dir: null, max_upload_mb: 200 },
   changesets: { enabled: true, pool: 'default', retention_days: 0 },
 }
@@ -564,6 +565,7 @@ export default function AppBuilder() {
             <FieldGrid>
               <NumField label={t('settings.app.authMaxFailures')} value={auth.login_max_failures} min={1} onChange={(v) => setAuth({ ...auth, login_max_failures: v })} />
               <NumField label={t('settings.app.authWindow')} value={auth.login_window_seconds} min={10} onChange={(v) => setAuth({ ...auth, login_window_seconds: v })} />
+              <NumField label={t('settings.app.apiTokenDays')} value={auth.api_token_max_days ?? 366} min={1} onChange={(v) => setAuth({ ...auth, api_token_max_days: v })} />
             </FieldGrid>
           </>,
         ),

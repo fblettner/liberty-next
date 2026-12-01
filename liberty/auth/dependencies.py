@@ -1,7 +1,8 @@
 """FastAPI dependencies for authentication and authorisation.
 
 * :func:`get_current_principal` — require a valid ``access`` JWT, return a
-  :class:`Principal` built from its claims (no DB hit);
+  :class:`Principal` built from its claims (no DB hit); on an ``/api/`` route a personal token made
+  for the API is taken too (the account re-read);
 * :func:`optional_principal` — same, but ``None`` instead of 401 when absent;
 * :func:`require_permission` / :func:`require_role` — dependency factories that
   401 if unauthenticated, 403 if the principal lacks the permission/role;
@@ -24,7 +25,7 @@ from liberty.auth.oidc import OIDCClient
 from liberty.auth.principal import Principal
 from liberty.auth.principal import current_principal
 from liberty.auth.scope import current_scope, current_username
-from liberty.auth.tokens import ACCESS, TokenError, TokenService
+from liberty.auth.tokens import ACCESS, PERSONAL, TokenError, TokenService
 from liberty.connectors.api import current_pool
 
 _bearer = HTTPBearer(auto_error=False, description="Liberty access token")
@@ -82,10 +83,35 @@ def _principal_from_credentials(
 _ALLOWED_BEFORE_CHANGE = frozenset({"/auth/me", "/auth/change-password"})
 
 
+async def _principal_of_request(request: Request, creds: HTTPAuthorizationCredentials | None, tokens: TokenService) -> Principal | None:
+    """The caller of a request: an access token (the browser), or — on a route under ``/api/`` only — a
+    personal token made for the API (``use = api``: another system; the account re-read, never a
+    superuser, see :func:`liberty.auth.routes.principal_from_api_token`)."""
+    try:
+        return _principal_from_credentials(creds, tokens)
+    except HTTPException as refused:
+        first = refused
+    path = getattr(request.scope.get("route"), "path", "") or ""
+    if creds is None or not path.startswith("/api/"):
+        raise first
+    try:
+        claims = tokens.decode(creds.credentials, expected_type=PERSONAL)
+    except TokenError:
+        raise first from None                           # not a personal token: the access token's own refusal stands
+    if claims.get("use") != "api":
+        raise first
+    from liberty.auth.routes import principal_from_api_token   # routes imports this module
+    try:
+        return await principal_from_api_token(creds.credentials, tokens, request.app.state.auth_backend)
+    except TokenError as exc:
+        raise HTTPException(status.HTTP_401_UNAUTHORIZED, detail=f"Invalid token: {exc}",
+                            headers={"WWW-Authenticate": "Bearer"}) from exc
+
+
 async def get_current_principal(
     request: Request, creds: _BearerDep, tokens: Annotated[TokenService, Depends(get_token_service)]
 ) -> Principal:
-    principal = _principal_from_credentials(creds, tokens)
+    principal = await _principal_of_request(request, creds, tokens)
     if principal is None:
         raise _UNAUTHENTICATED
     # Row-level data scope for everything this request runs (contextvars are per task, so one

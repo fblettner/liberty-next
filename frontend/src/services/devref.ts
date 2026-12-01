@@ -90,7 +90,7 @@ export const CONFIG_LABELS: Record<string, string> = {
   'auth.backend': 'settings.app.authBackend', 'auth.pool': 'settings.app.authPool', 'auth.jwt_issuer': 'settings.app.authIssuer',
   'auth.access_token_ttl': 'settings.app.authAccessTtl', 'auth.refresh_token_ttl': 'settings.app.authRefreshTtl',
   'auth.refresh_reuse_grace': 'settings.app.authGrace', 'auth.login_max_failures': 'settings.app.authMaxFailures',
-  'auth.login_window_seconds': 'settings.app.authWindow', 'auth.jwt_secret': 'developer.labels.jwtSecret',
+  'auth.login_window_seconds': 'settings.app.authWindow', 'auth.api_token_max_days': 'settings.app.apiTokenDays', 'auth.jwt_secret': 'developer.labels.jwtSecret',
   'auth.jwt_algorithm': 'developer.labels.jwtAlgorithm', 'auth.toml_path': 'developer.labels.authFile',
   'oidc.enabled': 'settings.app.oidcEnabled', 'oidc.discovery_url': 'settings.app.oidcDiscoveryUrl', 'oidc.client_id': 'settings.app.oidcClientId',
   'oidc.client_secret': 'settings.app.oidcClientSecret', 'oidc.scopes': 'settings.app.oidcScopes', 'oidc.username_claim': 'settings.app.oidcUsernameClaim',

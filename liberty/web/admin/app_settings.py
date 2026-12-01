@@ -75,7 +75,7 @@ _NOTIFY_SAFE_KEYS = {
 # algorithm and the file paths stay in the file (liberty.devref.FILE_ONLY says why).
 _AUTH_SAFE_KEYS = {
     "backend", "pool", "jwt_issuer", "access_token_ttl", "refresh_token_ttl", "refresh_reuse_grace",
-    "login_max_failures", "login_window_seconds",
+    "login_max_failures", "login_window_seconds", "api_token_max_days",
 }
 _JOBS_SAFE_KEYS = {"enabled", "pool", "run_log_max_lines", "files_dir", "max_upload_mb"}
 _CHANGESETS_SAFE_KEYS = {"enabled", "pool", "retention_days"}

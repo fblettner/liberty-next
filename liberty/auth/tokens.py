@@ -163,9 +163,12 @@ class TokenService:
     def refresh_token(self, *, subject: str) -> IssuedToken:
         return self._encode({"sub": subject}, self.config.refresh_ttl, REFRESH)
 
-    def personal_token(self, *, subject: str, password_fingerprint: str, ttl: int) -> IssuedToken:
-        """A personal access token valid *ttl* seconds (see :data:`PERSONAL`)."""
-        return self._encode({"sub": subject, "pwf": password_fingerprint}, ttl, PERSONAL)
+    def personal_token(self, *, subject: str, password_fingerprint: str, ttl: int, use: str = "mcp") -> IssuedToken:
+        """A personal access token valid *ttl* seconds (see :data:`PERSONAL`); *use*: ``mcp`` (the
+        MCP endpoint — the claim is left out, as tokens were before) or ``api`` (another system
+        calling ``/api``: claim ``use``)."""
+        claims = {"sub": subject, "pwf": password_fingerprint} | ({"use": use} if use != "mcp" else {})
+        return self._encode(claims, ttl, PERSONAL)
 
     def mint(self, typ: str, claims: dict, ttl: int) -> IssuedToken:
         """A signed token of kind *typ* — the OAuth kinds (:data:`OAUTH_CLIENT` …), whose claims

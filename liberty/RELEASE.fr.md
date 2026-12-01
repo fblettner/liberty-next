@@ -2,6 +2,16 @@
 
 ## 7.0.106 — non publiée
 
+- **Un jeton pour un autre système qui appelle `/api`.** Un utilisateur qui détient la nouvelle permission
+  `token:api` (Accès → un rôle → API, première ligne) crée, dans l'onglet Jetons d'accès de son profil, un jeton *pour
+  un autre système* — une interface, un script, le serveur d'un partenaire — envoyé en `Authorization: Bearer …`
+  (`POST /auth/tokens` avec `use = api` ; la durée la plus longue est `[auth] api_token_max_days`, 366 par défaut). Il
+  n'est accepté que sur les routes `/api/…` — jamais l'administration, `/auth` ou l'assistant — et agit comme le compte
+  tel qu'il est à chaque appel : les permissions de ses rôles et son périmètre de données, **jamais en
+  super-utilisateur**. Il prend fin à son expiration, quand le compte est désactivé ou perd `token:api`, et quand son
+  mot de passe change. Séparé du jeton Claude (MCP) : chacun est refusé là où va l'autre.
+- Une action qui ne fait qu'ouvrir une page ou un écran (`open_url`, `navigate`) n'affiche plus « <action> · Terminé »
+  au retour sur l'écran.
 - **Un concepteur de documents pour les pages des applications (contrat des pages version 19).** `sdk.PdfView`
   dessine un PDF page par page (pdf.js, chargé la première fois qu'une page en dessine un) et pose dessus les zones
   qu'un serveur dit avoir dessinées, cliquées pour en choisir une, la page à la largeur de son cadre ; `ui.DocDesigner`

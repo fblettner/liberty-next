@@ -336,6 +336,9 @@ class AuthSettings(BaseModel):
     # POST /auth/login answers 429 + Retry-After. 0 failures = throttle off.
     login_max_failures: int = 10
     login_window_seconds: int = 300
+    # Personal tokens for another system calling /api (permission `token:api`): the longest one
+    # may be asked for, in days.
+    api_token_max_days: int = Field(default=366, ge=1)
 
 
 class OIDCSettings(BaseModel):

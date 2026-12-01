@@ -422,6 +422,8 @@ export function ResultTable({
       return
     }
     if (result.cancelled) return   // soft cancel — no banner
+    // an action that only opens a page or a screen did nothing to report: no "· Done" when the user comes back
+    if (!result.warnings.length && (a.type === 'open_url' || a.type === 'navigate')) return
     // Intentional notify messages → status banner. Otherwise a clean "<label> · done" — a
     // successful run reports success, NOT a per-step dump (0-row notices are console diagnostics).
     const msg = result.warnings.length > 0 ? result.warnings.join(' · ') : `${a.label || a.id} · ${t('common.done')}`
