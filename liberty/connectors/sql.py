@@ -883,6 +883,8 @@ class Column:
     # LOOKUP/ENUM: show only the code column in the grid, not the resolved-label column
     # (``ColumnHint.hide_label``).
     hide_label: bool = False
+    # LOOKUP/ENUM: one grid column showing the label, the code, or both (``ColumnHint.show``).
+    show: str | None = None
     # Conditional RULE overrides (``ColumnHint.rules_when``). Each ``{field, value, rule}``: when
     # sibling ``field`` == ``value``, render with ``rule`` (a fully-resolved DisplayRule, or null →
     # plain) instead of the base ``rule``. First match wins; evaluated per row / form state. Every
@@ -945,6 +947,8 @@ class Column:
             d["default_when"] = self.default_when
         if self.hide_label:
             d["hide_label"] = True
+        if self.show:
+            d["show"] = self.show
         if self.rules_when:
             d["rules_when"] = self.rules_when
         if self.width is not None:
@@ -3175,6 +3179,7 @@ def _resolve_hint(
         lookup_param_binds=[b.model_dump(mode="json", exclude_none=True) for b in h.lookup_param_binds],
         default_when=[w.as_dict() for w in h.default_when],
         hide_label=h.hide_label,
+        show=h.show,
         rules_when=[
             {"field": w.field, "value": w.value,
              "rule": _resolve_conditional_rule(w.rules, w.rules_values, dictionary, connector=connector, language=language, false_value=w.false_value),

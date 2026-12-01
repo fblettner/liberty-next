@@ -114,11 +114,13 @@ export default function ConnectorsBuilder() {
   // a link may open the page on a connector, and its "Create from…" on a generator (services/deepLinks.ts)
   const location = useLocation()
   const [asked, setAsked] = useState<{ connector: string; generator?: string; query?: string; n: number } | null>(null)
+  const [askedEndpoint, setAskedEndpoint] = useState<{ connector: string; name: string; n: number } | null>(null)
   useEffect(() => {
     const link = connectorLink(location.pathname, location.search)
     if (!link) return
     setSel(link.connector)
     setAsked(link.create ? { connector: link.connector, generator: link.create, query: link.q, n: Date.now() } : null)
+    setAskedEndpoint(link.endpoint ? { connector: link.connector, name: link.endpoint, n: Date.now() } : null)
   }, [location.pathname, location.search])
   // "Clone app" modal — duplicates the source app's config (connector, dictionary
   // overlay, menus, screens) under a new name pointing at a new pool. The on-disk
@@ -1072,7 +1074,7 @@ export default function ConnectorsBuilder() {
                 // (no need to save first). SchemaNavigator was the previous render path; it
                 // surfaced 20+ flat fields including OAuth2 ones that didn't apply to a basic
                 // connector and vice versa, which made the editor noisy and hard to scan.
-                <ApiConnectorEditor name={sel!} value={selConn as ApiConnectorEditorValue} hasMenu={appSet.has(sel!)} licenceLocked={alwaysLicensed.has(sel!)} sqlConnectors={sqlPools} openGenerator={asked && asked.connector === sel ? asked : null} onChange={(v) => update(sel!, v as unknown as Record<string, unknown>)} />
+                <ApiConnectorEditor name={sel!} value={selConn as ApiConnectorEditorValue} hasMenu={appSet.has(sel!)} licenceLocked={alwaysLicensed.has(sel!)} sqlConnectors={sqlPools} openGenerator={asked && asked.connector === sel ? asked : null} openEndpoint={askedEndpoint && askedEndpoint.connector === sel ? askedEndpoint : null} onChange={(v) => update(sel!, v as unknown as Record<string, unknown>)} />
               )}
               {/* Tables view = CRUD-grouped tables ONLY. Custom (non-CRUD) queries live in their
                   own tab now, so this list isn't mixed with them anymore. */}

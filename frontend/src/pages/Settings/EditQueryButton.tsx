@@ -23,6 +23,8 @@ import { Edit3, Copy, Plus } from 'lucide-react'
 import { Button, useModals } from '../../common'
 import { api } from '../../api/client'
 import { EditQueryModal } from './EditQueryModal'
+import { EditEndpointModal } from './EditEndpointModal'
+import { useWorkspace } from '../../workspace/WorkspaceContext'
 import { flattenConnectorSections } from './connectorTables'
 import { validateId, suggestCloneId } from '../../services/idValidator'
 
@@ -39,6 +41,9 @@ export interface EditQueryButtonProps {
 export function EditQueryButton({ connector, queryName, onSaved, title, size = 'sm' }: EditQueryButtonProps) {
   const { t } = useTranslation()
   const [open, setOpen] = useState(false)
+  // what is picked may be an ENDPOINT of an API connector (a screen reads it as it reads a query): it is edited
+  // in the endpoint editor — the query editor would answer "not found"
+  const isApi = useIsApiConnector(connector)
   if (!connector || !queryName) return null
   return (
     <>
@@ -50,16 +55,24 @@ export function EditQueryButton({ connector, queryName, onSaved, title, size = '
       >
         <Edit3 size={13} />
       </Button>
-      {open && (
-        <EditQueryModal
-          connector={connector}
-          queryName={queryName}
-          onClose={() => setOpen(false)}
-          onSaved={onSaved}
-        />
-      )}
+      {open && (isApi
+        ? <EditEndpointModal connector={connector} endpointName={queryName} onClose={() => setOpen(false)} onSaved={onSaved} />
+        : (
+          <EditQueryModal
+            connector={connector}
+            queryName={queryName}
+            onClose={() => setOpen(false)}
+            onSaved={onSaved}
+          />
+        ))}
     </>
   )
+}
+
+/** True when *connector* is an API connector: what it holds are endpoints, made and copied in its own editor. */
+function useIsApiConnector(connector: string | null | undefined): boolean {
+  const { connectors } = useWorkspace()
+  return !!connector && (connectors ?? []).some((c) => c.name === connector && c.type === 'api')
 }
 
 // ── Clone ───────────────────────────────────────────────────────────────────────
@@ -76,7 +89,8 @@ export function CloneQueryButton({ connector, queryName, onSaved, title, size = 
   const { t } = useTranslation()
   const modals = useModals()
   const [seed, setSeed] = useState<{ queryName: string; seed: Record<string, unknown> } | null>(null)
-  if (!connector || !queryName) return null
+  const isApi = useIsApiConnector(connector)
+  if (!connector || !queryName || isApi) return null   // an endpoint is copied in the API connector's editor
   const startClone = async () => {
     // Fetch the source query so the seed is a deep copy of its current on-disk values.
     // Same endpoint EditQueryModal hits — cheap (the registry is in memory on the backend).
@@ -147,7 +161,8 @@ export function AddQueryButton({ connector, onSaved, title, size = 'sm', existin
   const { t } = useTranslation()
   const modals = useModals()
   const [seed, setSeed] = useState<{ queryName: string; seed: Record<string, unknown> } | null>(null)
-  if (!connector) return null
+  const isApi = useIsApiConnector(connector)
+  if (!connector || isApi) return null   // an endpoint is added in the API connector's editor (a SQL query there would be refused)
   const startAdd = async () => {
     const existing = existingNames ?? []
     const newName = (await modals.prompt({

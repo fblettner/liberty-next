@@ -385,6 +385,11 @@ export default function TableView({ connector, query, screenApp, screenId, embed
   const runRef = useRef(run)
   useEffect(() => { runRef.current = run }, [run])
   useEffect(() => { if (sortAsked) void runRef.current() }, [sortAsked])
+  // A period picked in the bar at the top re-reads the list at once on a screen that loads by itself (``auto_load``):
+  // the period is the first thing a reader changes, it needs no click on Run. Elsewhere Run stays the reader's.
+  const [periodPicked, setPeriodPicked] = useState(0)
+  const autoLoadsRef = useRef(false)
+  useEffect(() => { if (periodPicked && autoLoadsRef.current) void runRef.current() }, [periodPicked])
 
   // Abort the in-flight stream when the screen unmounts (tab close / route change). Without
   // this the server keeps the cursor open until the client connection drops — wasteful, and
@@ -409,6 +414,7 @@ export default function TableView({ connector, query, screenApp, screenId, embed
   // bool for back-compat with connectors-only setups.
   const autoLoad = screen?.auto_load ?? meta?.auto_load ?? false
   const autoRan = useRef(false)
+  useEffect(() => { autoLoadsRef.current = autoLoad && meta?.statement_type === 'SELECT' }, [autoLoad, meta])
   useEffect(() => { autoRan.current = false }, [connector, query])
   useEffect(() => {
     if (!autoLoad || meta?.statement_type !== 'SELECT' || autoRan.current || result || busy) return
@@ -599,12 +605,12 @@ export default function TableView({ connector, query, screenApp, screenId, embed
             <DateRangeFilter
               preset={period.preset}
               range={period.range}
-              onChange={(preset, range) => setFilters((f) => withPeriod(f, periodNames, period.basis, preset, range))}
+              onChange={(preset, range) => { setFilters((f) => withPeriod(f, periodNames, period.basis, preset, range)); setPeriodPicked((n) => n + 1) }}
               basis={periodNames.length > 1 ? {
                 value: period.basis,
                 options: periodCols.map((c) => ({ value: c.name, label: c.label ?? c.name })),
                 // the same period, on the other date
-                onChange: (v) => { setPeriodBasis(v); setFilters((f) => withPeriod(f, periodNames, v, period.preset, period.range)) },
+                onChange: (v) => { setPeriodBasis(v); setFilters((f) => withPeriod(f, periodNames, v, period.preset, period.range)); setPeriodPicked((n) => n + 1) },
               } : undefined}
             />
           </Row>

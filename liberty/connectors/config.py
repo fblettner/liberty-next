@@ -633,6 +633,16 @@ class ColumnHint(BaseModel):
             "needed. The picker dropdown still shows code + label. Default: label shown."
         ),
     )
+    show: Literal["label", "both", "code"] | None = Field(
+        default=None,
+        json_schema_extra={"x_group": "Rules"},
+        description=(
+            "A LOOKUP / ENUM column shown as ONE grid column — the Data Explorer's choice for a coded field: "
+            "``both`` = the code and its label together (``RI · Invoice``), ``label`` = the label alone, ``code`` = the "
+            "code alone. Blank: two columns, the code and its label (the default). Filtering, sorting and the export "
+            "use the text shown; editing still picks a code."
+        ),
+    )
     lookup_param_binds: list[ParamBind] = Field(
         default_factory=list,
         json_schema_extra={"x_group": "Rules"},

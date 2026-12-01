@@ -11,6 +11,7 @@
 // filter's value (v1's ly_tbl_filters). Both share one network round-trip per
 // (connector, query) via the module-level promise cache.
 import { useEffect, useState } from 'react'
+import i18n from 'i18next'
 import { api } from '../api/client'
 import type { QueryResult } from '../types/connectors'
 
@@ -150,7 +151,9 @@ async function fetchUnion(spec: LookupSpec): Promise<LookupData> {
 }
 
 function fetchLookup(spec: LookupSpec): Promise<LookupData> {
-  const key = specKey(spec)
+  // per language: a list's labels are said in the reader's language by the server (the dictionary's, an endpoint's
+  // ``LIBERTY_LANG``), so a list read in English must not serve a reader who switched to French
+  const key = `${i18n.language ?? ''}|${specKey(spec)}`
   let p = cache.get(key)
   if (!p) {
     // Multi-source lookups union their parts (each on its own connector) — see fetchUnion.
@@ -181,11 +184,9 @@ function fetchLookup(spec: LookupSpec): Promise<LookupData> {
         // this is what makes the Language column show "Français" instead of "Fahrenheit" for "F".
         // If the SQL *does* have a WHERE on the param (some future query), the URL bind already
         // narrowed server-side and the filter here is a no-op.
-        const paramFilters: Array<[string, string]> = spec.params
-          ? Object.entries(spec.params)
-              .filter(([, v]) => v !== '' && v != null)
-              .map(([k, v]) => [(byColLower.get(k.toLowerCase()) ?? k), String(v).trim()])
-          : []
+        // A parameter that is NOT a column of the result cannot narrow its rows: the query (or the endpoint) took
+        // it — the name of a value list, say — and answered only what it asked for. Filtering on it dropped every row.
+        const paramFilters = paramRowFilters(spec.params, byColLower)
         const rows: Record<string, unknown>[] = []
         for (const row of r.rows) {
           let keep = true
@@ -218,6 +219,13 @@ function fetchLookup(spec: LookupSpec): Promise<LookupData> {
 function useLookupSelector<T>(specs: LookupSpec[], select: (d: LookupData) => T): Map<string, T> {
   const [out, setOut] = useState<Map<string, T>>(() => new Map())
   const depKey = specs.map(specKey).sort().join('|')
+  // the lists are read again when the reader changes language
+  const [language, setLanguage] = useState(() => i18n.language)
+  useEffect(() => {
+    const follow = (l: string) => setLanguage(l)
+    i18n.on('languageChanged', follow)
+    return () => { i18n.off('languageChanged', follow) }
+  }, [])
 
   useEffect(() => {
     if (specs.length === 0) return
@@ -236,7 +244,7 @@ function useLookupSelector<T>(specs: LookupSpec[], select: (d: LookupData) => T)
       })
     return () => { cancelled = true }
     // eslint-disable-next-line react-hooks/exhaustive-deps -- depKey covers specs; select is a stable module fn
-  }, [depKey])
+  }, [depKey, language])
 
   return out
 }
@@ -258,3 +266,17 @@ export { specKey as lookupKey }
 /** One lookup's rows, fetched on demand (the same session cache the hooks use) — for code outside
  *  React that needs a list the grid has not loaded (the Import check). */
 export const loadLookup = fetchLookup
+
+
+/** The static parameters of a lookup that also narrow its rows in the browser: those named like a column of the
+ *  result (`[actual column, wanted value]`). A parameter the result has no column for was the query's (or the
+ *  endpoint's) own to apply. */
+export function paramRowFilters(params: Record<string, string> | undefined, byColLower: Map<string, string>): Array<[string, string]> {
+  const out: Array<[string, string]> = []
+  for (const [k, v] of Object.entries(params ?? {})) {
+    if (v === '' || v == null) continue
+    const col = byColLower.get(k.toLowerCase())
+    if (col) out.push([col, String(v).trim()])
+  }
+  return out
+}

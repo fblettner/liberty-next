@@ -165,6 +165,9 @@ interface ApiConnectorEditorProps {
   /** A link asked for "Create from…" (services/deepLinks.ts): the endpoints open, the dialog on this generator
    *  and text; `n` changes with each ask. */
   openGenerator?: { generator?: string; query?: string; n: number } | null
+  /** A link asked for one endpoint (the Dictionary's "edit" on a lookup read from an endpoint): the endpoints
+   *  open on it; `n` changes with each ask. */
+  openEndpoint?: { name: string; n: number } | null
 }
 
 // ── small styled atoms (matches the screenshot's borderless look) ──────────────────────────
@@ -249,13 +252,13 @@ const queryFromString = (s: string): Record<string, string> => {
 // ── main component ─────────────────────────────────────────────────────────────────────────
 type TabKey = 'connection' | 'auth' | 'environments' | 'endpoints' | 'webhooks' | 'test'
 
-export default function ApiConnectorEditor({ name, value, hasMenu, licenceLocked, sqlConnectors, onChange, openGenerator }: ApiConnectorEditorProps) {
+export default function ApiConnectorEditor({ name, value, hasMenu, licenceLocked, sqlConnectors, onChange, openGenerator, openEndpoint }: ApiConnectorEditorProps) {
   const { t } = useTranslation()
   const [tab, setTab] = useState<TabKey>('connection')
   const fig = apiFigures(value as unknown as Record<string, unknown>)
   // Reset to the Connection tab when the operator switches connectors — otherwise they may
   // be left looking at the Test tab of a different connector's data.
-  const askedN = openGenerator?.n
+  const askedN = openGenerator?.n ?? openEndpoint?.n
   // eslint-disable-next-line react-hooks/exhaustive-deps -- on another connector; a link's ask is the effect below
   useEffect(() => { setTab(askedN ? 'endpoints' : 'connection') }, [name])
   useEffect(() => { if (askedN) setTab('endpoints') }, [askedN])
@@ -290,7 +293,7 @@ export default function ApiConnectorEditor({ name, value, hasMenu, licenceLocked
       {tab === 'connection' && <ConnectionTab value={value} patch={patch} hasMenu={hasMenu} licenceLocked={licenceLocked} />}
       {tab === 'auth' && <AuthTab value={value} patch={patch} />}
       {tab === 'environments' && <ApiEnvironmentsTab value={value} patch={patch} sqlConnectors={sqlConnectors ?? []} />}
-      {tab === 'endpoints' && <EndpointsTab connectorName={name} value={value} patch={patch} openGenerator={openGenerator} />}
+      {tab === 'endpoints' && <EndpointsTab connectorName={name} value={value} patch={patch} openGenerator={openGenerator} openEndpoint={openEndpoint} />}
       {tab === 'webhooks' && <WebhooksTab />}
       {tab === 'test' && <TestTab connectorName={name} value={value} />}
     </Stack>
@@ -728,8 +731,8 @@ function AuthTab({
 
 // ── Endpoints tab ──────────────────────────────────────────────────────────────────────────
 function EndpointsTab({
-  connectorName, value, patch, openGenerator,
-}: { connectorName: string; value: ApiConnector; patch: (p: Partial<ApiConnector>) => void; openGenerator?: { generator?: string; query?: string; n: number } | null }) {
+  connectorName, value, patch, openGenerator, openEndpoint,
+}: { connectorName: string; value: ApiConnector; patch: (p: Partial<ApiConnector>) => void; openGenerator?: { generator?: string; query?: string; n: number } | null; openEndpoint?: { name: string; n: number } | null }) {
   const { t } = useTranslation()
   const modals = useModals()
   const endpoints = useMemo(() => value.endpoints ?? [], [value.endpoints])
@@ -741,6 +744,15 @@ function EndpointsTab({
   const [wideIdx, setWideIdx] = useState<number | null>(null)
   const openRef = useRef<HTMLDivElement | null>(null)
   useEffect(() => { openRef.current?.scrollIntoView({ block: 'nearest', behavior: 'smooth' }) }, [openIdx])
+  // a link asked for one endpoint: it is opened (its group unfolded, the search cleared so it is listed)
+  const askedEndpoint = openEndpoint?.name, askedEndpointN = openEndpoint?.n
+  useEffect(() => {
+    if (!askedEndpoint) return
+    const i = endpoints.findIndex((e) => e.name === askedEndpoint)
+    if (i < 0) return
+    setSearch(''); setFolded(new Set()); setOpenIdx(i)
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- once per ask, not on each edit of the list
+  }, [askedEndpoint, askedEndpointN])
   // Shown under their group's heading (the ungrouped ones first), in alphabetical order, narrowed by
   // the search box; each row keeps its place in the saved list (`i`), which is what the edits address.
   const [search, setSearch] = useState('')

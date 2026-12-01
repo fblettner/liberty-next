@@ -6,6 +6,8 @@
 // per-app dictionaries map onto these so two migrated apps can't clash on a `dd_id`. Save validates
 // the whole `DictionaryFile` then rewrites the file (via tomlkit), then reloads. No rename yet —
 // delete + re-add. Renders the body only; pages/Liberty wraps the page.
+import { useNavigate } from 'react-router-dom'
+import { endpointLink, rowEndpoints } from '../../services/deepLinks'
 import { useEffect, useMemo, useRef, useState } from 'react'
 import styled from '@emotion/styled'
 import { Save, Plus, Trash2, Search, Edit3, BookText, Undo2, Copy, GitBranch, FileSpreadsheet } from 'lucide-react'
@@ -22,6 +24,7 @@ import { lookupQueryParamNames } from './actionCandidates'
 import { AddScopeModal } from './AddScopeModal'
 import { FindUsagesModal, type FindUsagesTarget } from './FindUsagesModal'
 import { EditQueryModal } from './EditQueryModal'
+import { EditEndpointModal } from './EditEndpointModal'
 import { GenerateQueryModal } from './GenerateQueryModal'
 import { ScopeBar as ScopeRow } from './ScopeBar'
 import { DictionaryScan } from './DictionaryScan'
@@ -124,6 +127,8 @@ function setSection(
 
 export default function DictionaryBuilder() {
   const { t } = useTranslation()
+  const navigate = useNavigate()
+  const [editEndpointTarget, setEditEndpointTarget] = useState<{ connector: string; endpoint: string } | null>(null)
   const modals = useModals()
   const { focusApp: currentApp, refresh: refreshWorkspace, connectors: wsConnectors } = useWorkspace()
   const [schemas, setSchemas] = useState<ConfigSchemas | null>(null)
@@ -284,9 +289,13 @@ export default function DictionaryBuilder() {
         const desc = typeof ls.query?.description === 'string' ? ls.query.description : (typeof ls.query?.label === 'string' ? ls.query.label : '')
         lookupQueries.push({ value: ls.name, label: desc || ls.name, mono: ls.name })
       }
+    } else if (conn?.type === 'api' && kind === 'lookups') {
+      // (a sequence runs inside the INSERT's SQL connection: no endpoint there)
+      // an API connector's endpoints that answer rows: a lookup reads them as it reads a query
+      lookupQueries.push(...rowEndpoints(conn.endpoints))
     }
     base.LOOKUP_QUERIES = {
-      label: effectiveConn ? `Read queries — ${effectiveConn}` : 'Read queries (pick a connector first)',
+      label: effectiveConn ? `${conn?.type === 'api' ? 'Endpoints that answer rows' : 'Read queries'} — ${effectiveConn}` : 'Read queries (pick a connector first)',
       values: lookupQueries,
     }
     // LOOKUP_DD_FIELDS = union of dd entries from three places, ordered last-wins:
@@ -775,11 +784,15 @@ export default function DictionaryBuilder() {
                 onEditQuery={(conn, queryName) => {
                   const resolved = conn || (scope || null)
                   if (!resolved) return
+                  // an endpoint of an API connector is edited where endpoints are: the Connectors page, open on it
+                  if (connectors?.[resolved]?.type === 'api') { setEditEndpointTarget({ connector: resolved, endpoint: queryName }); return }
                   setEditQueryTarget({ connector: resolved, queryName })
                 }}
                 onCloneQuery={async (conn, queryName) => {
                   const resolved = conn || (scope || null)
                   if (!resolved) return
+                  // an endpoint is copied, added and generated in the API connector's own editor
+                  if (connectors?.[resolved]?.type === 'api') { navigate(endpointLink(resolved, queryName)); return }
                   try {
                     const d = await api.get<ConnectorsDoc>('/admin/config/connectors/parsed')
                     const conns = flattenConnectorSections(d.connectors)
@@ -806,6 +819,7 @@ export default function DictionaryBuilder() {
                 onAddQuery={async (conn) => {
                   const resolved = conn || (scope || null)
                   if (!resolved) return
+                  if (connectors?.[resolved]?.type === 'api') { navigate(`/liberty/connectors?${new URLSearchParams({ connector: resolved }).toString()}`); return }
                   try {
                     const d = await api.get<ConnectorsDoc>('/admin/config/connectors/parsed')
                     const conns = flattenConnectorSections(d.connectors)
@@ -828,6 +842,7 @@ export default function DictionaryBuilder() {
                   ? (conn) => {
                       const resolved = conn || (scope || null)
                       if (!resolved) return
+                      if (connectors?.[resolved]?.type === 'api') { navigate(`/liberty/connectors?${new URLSearchParams({ connector: resolved }).toString()}`); return }
                       setGenerateTarget({ connector: resolved })
                     }
                   : undefined}
@@ -870,6 +885,10 @@ export default function DictionaryBuilder() {
           // SequenceDef.query references showing in the picker.
           onSaved={load}
         />
+      )}
+      {editEndpointTarget && (
+        <EditEndpointModal connector={editEndpointTarget.connector} endpointName={editEndpointTarget.endpoint}
+          onClose={() => setEditEndpointTarget(null)} onSaved={load} />
       )}
       {generateTarget && sel && (
         <GenerateQueryModal

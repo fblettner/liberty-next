@@ -44,8 +44,11 @@ const Box = styled.span<{ $checked: boolean; $indeterminate: boolean }>`
   transition: background-color 0.15s, border-color 0.15s, box-shadow 0.15s;
   pointer-events: none;  /* clicks pass through to the input that sits on top */
   /* Focus ring on the box, driven by the input's :focus-visible — keeps the ring keyboard-only. */
-  ${HiddenInput}:focus-visible + & { box-shadow: ${shadow.focus}; }
-  ${Wrap}:hover & { border-color: ${colors.blue.border}; }
+  /* Plain element selectors (the input just before the box, the label around both), not the styled components
+     themselves: a component used as a selector needs Emotion's compiler plugin, which this build does not have —
+     the dev server threw on every page showing a checkbox, and the built app silently dropped both rules. */
+  input:focus-visible + & { box-shadow: ${shadow.focus}; }
+  label:hover & { border-color: ${colors.blue.border}; }
 `
 
 export interface CheckboxProps

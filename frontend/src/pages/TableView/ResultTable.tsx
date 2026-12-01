@@ -12,6 +12,7 @@
 // queries are fetched once via services/lookups.useLookupBatch. Each column also declares its
 // filter kind so DataTable's per-column filter row shows the right control.
 import { enumTones, lookupTones } from '../../services/tones'
+import { shownText } from '../../services/explorer'
 import { useCallback, useMemo, useState } from 'react'
 import { useBranding } from '../../branding/BrandingContext'
 import type { DrillTarget } from '../../services/drill'
@@ -777,10 +778,39 @@ export function ResultTable({
               return { value: label || code, label: label || code, mono: code, cells: cellsOf(row) }
             })
           : undefined
+        if (c.show === 'both' || c.show === 'label') {
+          // ONE column, as the Data Explorer shows a coded field: the label, or the code and its label — what is
+          // filtered, sorted and exported (`code` alone is the plain code column below)
+          const show = c.show
+          const merged = (row: DataRow, v: unknown): string => {
+            if (v === null || v === undefined || v === '') return ''
+            return shownText(String(v).trim(), resolveLabel(row, v), show)
+          }
+          const mergedOpts = lookupOptsByCode?.map((o) => { const text = shownText(o.value.trim(), o.label, show); return { ...o, value: text, label: text, mono: '' } })
+          out.push({
+            id: c.name,
+            header: colHeader(c),
+            accessorFn: (row) => merged(row as DataRow, row[c.name]),
+            size: c.width ?? undefined,
+            ...filterPropsFor(uni ? 'enum' : 'lookup', uni ? uni.byLabel : mergedOpts, undefined, undefined, c.wrap),
+            cell: (info) => {
+              const g = grouped(info, align); if (g) return g
+              if (editMode && !isGroupRow(info) && !cellLocked(c, info.row.original as DataRow)) return editCellFor(c, info)
+              const raw = cur(info.row.original as DataRow, c.name)
+              const text = merged(info.row.original as DataRow, raw)
+              // nothing stored reads as the other cells do: "null" for a missing value, blank for an empty text
+              if (!text) return raw === null || raw === undefined ? span('null', 'null', align) : span('', 'plain', align)
+              const tone = tones.get(String(raw ?? '').trim())
+              if (tone) return <Tag $sans $tone={tone} title={String(raw ?? '')} style={{ whiteSpace: 'nowrap' }}>{text}</Tag>
+              return span(text, 'lookup', align, String(raw ?? ''))
+            },
+          })
+          continue
+        }
         out.push({
           id: c.name,
           // hide_label → this is the ONLY column for the field, so drop the "(ID)" suffix.
-          header: c.hide_label ? colHeader(c) : colHeader(c) + idSuffix,
+          header: c.hide_label || c.show === 'code' ? colHeader(c) : colHeader(c) + idSuffix,
           accessorFn: (row) => row[c.name],
           size: c.width ?? undefined,
           ...filterPropsFor(uni ? 'enum' : 'lookup', uni ? uni.byCode : lookupOptsByCode, align, uni ? undefined : lookupCellColumns(r)),
@@ -792,7 +822,7 @@ export function ResultTable({
             return span(isNull ? 'null' : text, isNull ? 'null' : 'plain', align)
           },
         })
-        if (!c.hide_label) out.push({
+        if (!c.hide_label && c.show !== 'code') out.push({
           id: `${c.name}__lookup`,
           header: colHeader(c),
           accessorFn: (row) => { const v = row[c.name]; return v === null || v === undefined ? '' : (resolveLabel(row as DataRow, v) ?? String(v)) },
@@ -822,9 +852,33 @@ export function ResultTable({
         // mono CODE column + the label, matching the dialog/grid enum picker (was concatenated).
         const optsByCode = c.rule.values.map((v) => ({ value: v.value, label: v.label || v.value, mono: v.value }))
         const optsByLabel = c.rule.values.map((v) => ({ value: v.label || v.value, label: v.label || v.value, mono: v.value }))
+        if (c.show === 'both' || c.show === 'label') {
+          const show = c.show
+          const tonesOf = enumTones(c.rule.values)
+          const merged = (v: unknown): string => (v === null || v === undefined || v === '' ? '' : shownText(String(v).trim(), emap?.get(String(v)), show))
+          out.push({
+            id: c.name,
+            header: colHeader(c),
+            accessorFn: (row) => merged(row[c.name]),
+            size: c.width ?? undefined,
+            ...filterPropsFor('enum', uni ? uni.byLabel : optsByCode.map((o) => { const text = shownText(o.value.trim(), o.label, show); return { value: text, label: text, mono: '' } }), undefined, undefined, c.wrap),
+            cell: (info) => {
+              const g = grouped(info, align); if (g) return g
+              if (editMode && !isGroupRow(info) && !cellLocked(c, info.row.original as DataRow)) return editCellFor(c, info)
+              const raw = cur(info.row.original as DataRow, c.name)
+              const text = merged(raw)
+              // nothing stored reads as the other cells do: "null" for a missing value, blank for an empty text
+              if (!text) return raw === null || raw === undefined ? span('null', 'null', align) : span('', 'plain', align)
+              const tone = tonesOf.get(String(raw ?? '').trim())
+              if (tone) return <Tag $sans $tone={tone} title={String(raw ?? '')} style={{ whiteSpace: 'nowrap' }}>{text}</Tag>
+              return span(text, 'enum', align, String(raw ?? ''))
+            },
+          })
+          continue
+        }
         out.push({
           id: c.name,
-          header: c.hide_label ? colHeader(c) : colHeader(c) + idSuffix,
+          header: c.hide_label || c.show === 'code' ? colHeader(c) : colHeader(c) + idSuffix,
           accessorFn: (row) => row[c.name],
           size: c.width ?? undefined,
           ...filterPropsFor('enum', uni ? uni.byCode : optsByCode, align),
@@ -836,7 +890,7 @@ export function ResultTable({
             return span(isNull ? 'null' : text, isNull ? 'null' : 'plain', align)
           },
         })
-        if (!c.hide_label) out.push({
+        if (!c.hide_label && c.show !== 'code') out.push({
           id: `${c.name}__enum`,
           header: colHeader(c),
           accessorFn: (row) => {

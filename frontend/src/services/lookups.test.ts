@@ -21,3 +21,14 @@ describe('lookupOptions', () => {
     expect(options[1]).toMatchObject({ value: '58DE-0002', label: 'Periodic processing', cells: ['G02'] })
   })
 })
+
+describe('paramRowFilters', () => {
+  it('narrows on the parameters that are columns of the result, and only those', async () => {
+    const { paramRowFilters } = await import('./lookups')
+    const cols = new Map([['drsy', 'DRSY'], ['drrt', 'DRRT'], ['code', 'code']])
+    expect(paramRowFilters({ SY: '01', DRSY: ' 01 ', drrt: 'ST', EMPTY: '' }, cols)).toEqual([['DRSY', '01'], ['DRRT', 'ST']])
+    // a value list named by a parameter the rows do not carry: nothing to narrow, every row is kept
+    expect(paramRowFilters({ NAME: 'list-dct' }, new Map([['code', 'code'], ['label', 'label']]))).toEqual([])
+    expect(paramRowFilters(undefined, cols)).toEqual([])
+  })
+})

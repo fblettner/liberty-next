@@ -197,6 +197,8 @@ export interface Column {
   default_when?: { field: string; value: string | string[]; default: string; lock?: boolean }[]
   /** LOOKUP/ENUM: show only the code column in the grid, not the resolved-label column. */
   hide_label?: boolean
+  /** LOOKUP/ENUM: one grid column showing the label, the code or both (the Explorer's `CodeShow`); absent = two columns. */
+  show?: 'label' | 'both' | 'code' | null
   /** Conditional rule overrides: when sibling `field` == `value`, use `rule` (a resolved display
    *  rule, or null → plain) instead of the base `rule`. First match wins; evaluated per row/form.
    *  Each entry carries its OWN `lookup_param_binds` + `return_binds` (independent of the column's

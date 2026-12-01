@@ -4,6 +4,7 @@
 //
 // The choices' source is one string in the file; services/jobParams.ts reads it into the fields
 // shown here and writes it back (a source it does not know is kept as written).
+import { rowEndpoints } from '../../services/deepLinks'
 import { useTranslation } from 'react-i18next'
 import styled from '@emotion/styled'
 import { Plus, Trash2 } from 'lucide-react'
@@ -35,10 +36,15 @@ export function UserParamsEditor({ value, onChange, steps, connectors }: {
   const { t } = useTranslation()
   const set = (i: number, patch: Partial<UserParamConfig>) => onChange(value.map((p, j) => (j === i ? { ...p, ...patch } : p)))
   const sql = connectors.filter((c) => c.type === 'sql')
-  const connectorOpts: SearchSelectOption[] = sql.map((c) => ({ value: c.name, label: c.name, mono: c.name }))
+  // where a parameter's choices are read: a SQL connector's query, or an API connector's endpoint that answers rows
+  const readable = connectors.filter((c) => c.type === 'sql' || rowEndpoints(c.type === 'api' ? c.endpoints : []).length > 0)
+  const connectorOpts: SearchSelectOption[] = readable.map((c) => ({ value: c.name, label: c.name, mono: c.name }))
   const everyConnector: SearchSelectOption[] = connectors.map((c) => ({ value: c.name, label: c.name, mono: c.name }))
-  const queryOpts = (connector: string): SearchSelectOption[] =>
-    (sql.find((c) => c.name === connector)?.queries ?? []).map((q) => ({ value: q.name, label: q.description || q.label || q.name, mono: q.name }))
+  const queryOpts = (connector: string): SearchSelectOption[] => {
+    const api = connectors.find((c) => c.name === connector && c.type === 'api')
+    if (api?.type === 'api') return rowEndpoints(api.endpoints)
+    return (sql.find((c) => c.name === connector)?.queries ?? []).map((q) => ({ value: q.name, label: q.description || q.label || q.name, mono: q.name }))
+  }
   const kinds: { value: Kind; label: string }[] = [
     { value: 'none', label: t('nomaflow.editor.userParams.kindNone') },
     { value: 'fixed', label: t('nomaflow.editor.userParams.kindFixed') },

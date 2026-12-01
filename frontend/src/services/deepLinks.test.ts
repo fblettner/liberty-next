@@ -16,3 +16,21 @@ describe('links that open a page on something', () => {
     expect(connectorLink('/liberty/screens', '?connector=x')).toBeNull()
   })
 })
+
+describe('an endpoint of an API connector', () => {
+  it('is opened by a link to the Connectors page', async () => {
+    const { connectorLink, endpointLink } = await import('./deepLinks')
+    const link = endpointLink('nomaubl', 'statuses')
+    expect(link).toBe('/liberty/connectors?connector=nomaubl&endpoint=statuses')
+    const [path, search] = link.split('?')
+    expect(connectorLink(path, `?${search}`)).toEqual({ connector: 'nomaubl', endpoint: 'statuses' })
+  })
+  it('a lookup is offered the endpoints that answer rows, by label', async () => {
+    const { rowEndpoints } = await import('./deepLinks')
+    expect(rowEndpoints([
+      { name: 'statuses', label: 'Statuses', rows_field: 'rows' }, { name: 'build_info', label: 'Version' },
+      { name: 'save', rows_field: 'rows', writable: true }, { name: 'documents', rows_field: 'documents' },
+    ])).toEqual([{ value: 'documents', label: 'documents', mono: 'documents' }, { value: 'statuses', label: 'Statuses', mono: 'statuses' }])
+    expect(rowEndpoints(undefined)).toEqual([])
+  })
+})

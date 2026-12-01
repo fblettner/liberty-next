@@ -291,7 +291,7 @@ class LookupDef(BaseModel):
         description="Result column to display instead of the code.",
         json_schema_extra={"x_group": "Target", "x_enum_ref": "LOOKUP_DD_FIELDS"},
     )
-    tone: str | None = Field(default=None, description="The column of the list that says each value's colour (``neutral``, ``blue``, ``green``, ``red``, ``orange``, ``purple``, ``yellow``): the value is then shown as a coloured tag in the grid and the form — a status list whose query says which statuses are errors. Blank: plain text.")
+    tone: str | None = Field(default=None, json_schema_extra={"x_group": "Target"}, description="The column of the list that says each value's colour (``neutral``, ``blue``, ``green``, ``red``, ``orange``, ``purple``, ``yellow``): the value is then shown as a coloured tag in the grid and the form — a status list whose query says which statuses are errors. Blank: plain text.")
     group: str | None = Field(
         default=None,
         description="Optional grouping key (not currently used).",
