@@ -315,6 +315,10 @@
   aussi hautes que leurs lignes. Une liste plus longue garde la grille entière (recherche, filtres, export) dans un cadre
   à elle. Une grille sans habillage qui tient sur une page n'affiche plus de pagination.
 
+- **La date d'une invite peut valoir un jour relatif à aujourd'hui.** Un champ d'invite d'action peut avoir `today`,
+  `today-7` ou `today+30` comme valeur par défaut : le champ s'ouvre sur ce jour (le premier jour d'un contrôle une semaine
+  avant, par exemple).
+
 ## 7.0.105 — 2026-11-29
 
 - **L'étape d'interface d'une tâche liste les interfaces pour qui modifie les tâches.** Elle les lisait par une route

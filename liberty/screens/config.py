@@ -246,7 +246,7 @@ class PromptField(BaseModel):
     disabled: bool = Field(default=False, description="Render the prompt field read-only (only meaningful with a ``default``).")
     required: bool = Field(default=False, description="Prompt cannot be confirmed without a value.")
     colspan: int | None = Field(default=None, description="How many columns of the prompt grid this field spans.")
-    default: str | None = Field(default=None, description="Pre-fill the prompt with this value.")
+    default: str | None = Field(default=None, description="Pre-fill the prompt with this value; a date field may say a day relative to today: ``today``, ``today-7``, ``today+30``.")
     lookup_param_binds: list[ParamBind] = Field(
         default_factory=list,
         description=(

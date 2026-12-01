@@ -1,6 +1,6 @@
 // Period presets, the previous-period rule and the range label.
 import { describe, expect, it } from 'vitest'
-import { formatRange, previousPeriod, rangeForPreset } from './period'
+import { formatRange, previousPeriod, rangeForPreset, relativeDay } from './period'
 
 const today = new Date(2026, 9, 27) // 27 Oct 2026, a Tuesday
 
@@ -44,5 +44,16 @@ describe('formatRange', () => {
     expect(formatRange({ dateFrom: '2026-09-01', dateTo: '2026-09-30' }, 'en')).toMatch(/^1 – (Sep|Sept) 30, 2026$|^1 – 30 Sep/)
     expect(formatRange({ dateFrom: '2026-10-25', dateTo: '2026-10-25' }, 'en')).toMatch(/Oct 25, 2026|25 Oct 2026/)
     expect(formatRange({ dateFrom: '', dateTo: '' }, 'en')).toBe('')
+  })
+})
+
+describe('relativeDay', () => {
+  const today = new Date(2026, 11, 1)
+  it('says a day relative to today as that day, any other value as it is', () => {
+    expect(relativeDay('today', today)).toBe('2026-12-01')
+    expect(relativeDay('today-7', today)).toBe('2026-11-24')
+    expect(relativeDay(' TODAY + 31 ', today)).toBe('2027-01-01')
+    expect(relativeDay('2026-10-01', today)).toBe('2026-10-01')
+    expect(relativeDay('IN', today)).toBe('IN')
   })
 })

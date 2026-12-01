@@ -94,3 +94,13 @@ export function formatRange(r: DateRange, lang: string): string {
 }
 
 export const isPreset = (v: unknown): v is DatePreset => typeof v === 'string' && (DATE_PRESETS as string[]).includes(v)
+
+/** A default that says a day relative to today — ``today``, ``today-7``, ``today+30`` — as that day (``yyyy-mm-dd``);
+ *  any other value as it is. What a prompt's date field (a check's first day) is filled with when it opens. */
+export function relativeDay(value: string, today: Date = new Date()): string {
+  const m = /^\s*today\s*(?:([+-])\s*(\d{1,4}))?\s*$/i.exec(value)
+  if (!m) return value
+  const d = new Date(today.getFullYear(), today.getMonth(), today.getDate())
+  if (m[1]) d.setDate(d.getDate() + (m[1] === '-' ? -1 : 1) * Number(m[2]))
+  return toIso(d)
+}

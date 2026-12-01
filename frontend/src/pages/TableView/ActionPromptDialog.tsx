@@ -22,6 +22,7 @@ import { Banner, Button, Modal, ModalBody, ModalFooter, ModalHeader, NestedOverl
 import type { Column } from '../../types/connectors'
 import type { PromptField, ScreenField } from '../../types/screens'
 import { evalConditions, type Row } from './dialogHelpers'
+import { relativeDay } from '../../services/period'
 import { CellWrap, FieldRow } from './FieldRow'
 import { media } from '../../theme'
 
@@ -66,7 +67,8 @@ export function ActionPromptDialog({
     if (!open) return
     const seeded: Row = {}
     for (const f of fields) {
-      if (f.default != null && f.default !== '') seeded[f.name] = f.default
+      // a day relative to today (``today-7``) is that day, as the prompt opens
+      if (f.default != null && f.default !== '') seeded[f.name] = relativeDay(String(f.default))
     }
     setValues(seeded)
   }, [open, fields])

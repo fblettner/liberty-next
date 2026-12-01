@@ -283,6 +283,9 @@
   the whole grid (search, filters, export) in a box of its own. A grid without its chrome that fits one page no longer
   shows a pager.
 
+- **A prompt's date may default to a day relative to today.** An action's prompt field may say `today`, `today-7` or
+  `today+30` as its default: the field opens on that day (a check's first day a week back, for example).
+
 ## 7.0.105 — 2026-11-29
 
 - **A job's interface step lists the interfaces for whoever edits jobs.** It read them through a superuser's route: a
