@@ -441,6 +441,7 @@ def _list_view(screen: Screen, *, app: str, language: str | None) -> dict[str, A
         "treeview": screen.treeview.model_dump(mode="json") if screen.treeview else None,
         # the reader view (cards + the picked record as a page) — None when the screen has none
         "reader": screen.reader.model_dump(mode="json") if screen.reader else None,
+        "rows": screen.rows.model_dump(mode="json") if screen.rows else None,
         # Saved chart id (charts.toml) — when set, the TableView's Chart tab
         # pre-fills its spec from that chart instead of the empty session
         # default. Blank → keep the existing localStorage-seeded behaviour.

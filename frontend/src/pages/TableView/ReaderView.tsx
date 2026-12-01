@@ -8,12 +8,11 @@ import styled from '@emotion/styled'
 import { useTranslation } from 'react-i18next'
 import { Banner, Chip, Chips, Facts, Input, NavList, NavPanel, NavSplit, Section, Tag, type ChipTone, type NavGroup } from '../../common'
 import type { Tone } from '../../common/Tag'
-import type { Column, QueryResult } from '../../types/connectors'
+import type { QueryResult } from '../../types/connectors'
 import type { ScreenDetail } from '../../types/screens'
-import { lookupKey, useLookupTables, type LookupSpec } from '../../services/lookups'
-import { enumTones, lookupTones, toneOf } from '../../services/tones'
-import { cell, fillText, found, inChip, pickedRow, readerChips, readerGroups, textBlocks, type Describe, type Described, type Row } from '../../services/reader'
-import { specForRule } from './importRules'
+import { toneOf } from '../../services/tones'
+import { cell, fillText, found, inChip, pickedRow, readerChips, readerGroups, textBlocks, type Row } from '../../services/reader'
+import { useDescribe } from './useDescribe'
 import { NestedTableView } from './NestedTab'
 import { colors, fontSize, fonts } from '../../theme'
 
@@ -32,44 +31,7 @@ export function ReaderView({ result, screen, connector }: { result: QueryResult;
   const { t } = useTranslation()
   const reader = screen.reader!
   const rows = result.rows as Row[]
-  const byName = useMemo(() => new Map(result.columns.map((c) => [c.name.toLowerCase(), c])), [result.columns])
-  const colOf = (name: string): Column | undefined => byName.get(name.toLowerCase())
-
-  // the lists the coded columns read their labels and colours from (fetched once, shared with the grid's cache)
-  const specs = useMemo(() => {
-    const out: LookupSpec[] = []
-    for (const c of result.columns) { const s = specForRule(c.rule, undefined, {}); if (s && !out.some((o) => lookupKey(o) === lookupKey(s))) out.push(s) }
-    return out
-  }, [result.columns])
-  const tables = useLookupTables(specs)
-
-  const describe: Describe = useMemo(() => {
-    const kept = new Map<string, Described>()
-    return (name: string, value: unknown): Described => {
-      if (value === null || value === undefined || value === '') return { text: '' }
-      const col = colOf(name)
-      const raw = String(value).trim()
-      const key = `${name}\u0000${raw}`
-      const hit = kept.get(key)
-      if (hit) return hit
-      let d: Described = { text: raw }
-      const rule = col?.rule
-      if (rule?.kind === 'enum') {
-        d = { text: rule.values.find((v) => String(v.value) === raw)?.label || raw, tone: enumTones(rule.values).get(raw) }
-      } else if (rule?.kind === 'lookup') {
-        const s = specForRule(rule, undefined, {})
-        const data = s ? tables.get(lookupKey(s)) : undefined
-        const toneKey = rule.tone ? (data?.byColLower.get(rule.tone.toLowerCase()) ?? rule.tone) : undefined
-        d = { text: data?.map.get(raw) || raw, tone: lookupTones(data?.rows, data?.vKey ?? rule.value, toneKey).get(raw) }
-      } else if (rule?.kind === 'boolean') {
-        d = { text: raw === rule.true_value ? t('common.yes') : t('common.no') }
-      }
-      kept.set(key, d)
-      return d
-    }
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [byName, tables, t])
-  const labelOf = (name: string) => colOf(name)?.label || name
+  const { describe, colOf, labelOf } = useDescribe(result.columns)
   const yesOf = (name: string) => { const r = colOf(name)?.rule; return r?.kind === 'boolean' ? r.true_value : null }
   const keyCols = screen.key_columns?.length ? screen.key_columns : [result.columns[0]?.name ?? '']
   const keyOf = (r: Row) => keyCols.map((k) => String(cell(r, k) ?? '')).join('\u0001')

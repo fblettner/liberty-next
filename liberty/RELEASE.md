@@ -243,6 +243,11 @@
   `dimensions` as a foldable hierarchy with subtotals, a `column` spread across, the `measures` to choose among, each
   value's share (`percent`), a total row and Excel. A bars widget may colour each bar from a column (`tone_column`).
   Both edited in the card editor.
+- **A screen can be a list, the nomaflow way: the rows view.** A screen's `rows` (designer → Views) draws its rows as
+  nomaflow draws its jobs: folding groups under one or two columns, each row its title over a mono line, chosen columns
+  as text or coloured tags, and the row actions that have an `icon` as buttons at its end (the others in the row's
+  menu); a click on the title opens the record. Search, filters and the toolbar stay; the Table view is one click
+  away. Dates read in the reader's time zone there and in the reader view.
 
 ## 7.0.105 — 2026-11-29
 

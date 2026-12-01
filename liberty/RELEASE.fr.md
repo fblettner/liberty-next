@@ -270,6 +270,12 @@
   tableau croisé du Data Explorer : les `dimensions` en hiérarchie repliable avec sous-totaux, une `column` répartie en
   colonnes, les `measures` au choix, la part de chaque valeur (`percent`), une ligne de total et Excel. Un widget barres
   peut colorer chaque barre depuis une colonne (`tone_column`). Les deux se règlent dans l'éditeur de carte.
+- **Un écran peut être une liste, à la façon de nomaflow : la vue liste.** Le réglage `rows` d'un écran (concepteur →
+  Vues) dessine ses lignes comme nomaflow ses tâches : des groupes repliables sous une ou deux colonnes, chaque ligne son
+  titre sur une ligne à chasse fixe, des colonnes choisies en texte ou en étiquettes colorées, et les actions de ligne
+  qui ont une `icon` en boutons à son bout (les autres dans le menu de la ligne) ; un clic sur le titre ouvre
+  l'enregistrement. Recherche, filtres et barre restent ; la vue Table est à un clic. Les dates s'y lisent dans le
+  fuseau du lecteur, comme dans la vue lecture.
 
 ## 7.0.105 — 2026-11-29
 

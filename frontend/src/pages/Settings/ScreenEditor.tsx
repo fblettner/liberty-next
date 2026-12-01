@@ -14,6 +14,7 @@
 // All mutations go through `onChange(nextScreen)` — the parent (ScreensBuilder) owns the dirty
 // flag and the save call. `screenSchema` carries the full `$defs` map so we can pick out
 // `ScreenDialog` / `ScreenTab` / `ScreenField` / `ParamBind` for the per-section sub-schemas.
+import { MENU_ICON_NAMES } from '../../components/SidebarMenu'
 import { useContext, useEffect, useMemo, useState, type ReactNode } from 'react'
 import styled from '@emotion/styled'
 import { useTranslation } from 'react-i18next'
@@ -96,7 +97,7 @@ type RowClickMode = 'none' | 'dialog' | 'route'
 // Columns tab's pickers do.
 // Also here, because they are drawn above the list: the period at the top (``period_columns``) and the counted groups
 // (``facets``), and the reader view (``reader``: cards and the picked record as a page).
-const VIEWS_KEYS = ['views', 'period_columns', 'top_bar', 'facets', 'reader'] as const
+const VIEWS_KEYS = ['views', 'period_columns', 'top_bar', 'facets', 'reader', 'rows'] as const
 
 type TabKey = 'general' | 'queries' | 'columns' | 'views' | 'summary' | 'dialog' | 'actions' | 'rowmenu' | 'export'
 
@@ -333,6 +334,8 @@ export default function ScreenEditor({ app, id, value, schema, siblingScreenIds 
       mono: id,
     }))
     base.CHART_IDS = { label: 'Saved charts', values: chartValues }
+    // ICON_NAMES — the icons the application can draw (an action's icon: a button on the rows view's lines)
+    base.ICON_NAMES = { label: 'Icons', values: MENU_ICON_NAMES.map((n) => ({ value: n, label: n })) }
     // ROW_MENU_ACTIONS — this screen's row-menu actions, for a column's ``drill`` (a link-style cell).
     const rowMenu = Array.isArray(value.row_menu) ? (value.row_menu as Record<string, unknown>[]) : []
     base.ROW_MENU_ACTIONS = { label: 'Row menu actions', values: rowMenu.filter((a) => typeof a.id === 'string' && a.id).map((a) => ({ value: String(a.id), label: typeof a.label === 'string' && a.label ? a.label : String(a.id), mono: String(a.id) })) }
@@ -1052,7 +1055,7 @@ export default function ScreenEditor({ app, id, value, schema, siblingScreenIds 
             root={{
               label: t('settings.screens.editor.viewsCrumb', { id }),
               schema: viewsSchema,
-              value: { views: currentViews, period_columns: value.period_columns ?? [], top_bar: value.top_bar ?? [], facets: value.facets ?? null, reader: value.reader ?? null },
+              value: { views: currentViews, period_columns: value.period_columns ?? [], top_bar: value.top_bar ?? [], facets: value.facets ?? null, reader: value.reader ?? null, rows: value.rows ?? null },
               onChange: (v) => {
                 // the three in ONE change (a setProp per key would each start from the same stale value); an empty
                 // list or an empty group setting is not written
@@ -1065,7 +1068,9 @@ export default function ScreenEditor({ app, id, value, schema, siblingScreenIds 
                 // the reader is kept once it says what a card shows
                 const r = v.reader as { title?: string } | null | undefined
                 const reader = r && r.title ? r : null
-                for (const [key, val] of [['views', views], ['period_columns', periods], ['top_bar', top], ['facets', facets], ['reader', reader]] as const) {
+                const rv = v.rows as { title?: string } | null | undefined
+                const rows = rv && rv.title ? rv : null
+                for (const [key, val] of [['views', views], ['period_columns', periods], ['top_bar', top], ['facets', facets], ['reader', reader], ['rows', rows]] as const) {
                   if (val === null) delete next[key]
                   else next[key] = val
                 }

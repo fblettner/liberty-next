@@ -284,6 +284,7 @@ LABELS.update({
         "summary": ("Summary view", "A view that counts the rows per group and opens a group on demand."),
         "value_diff": ("Before / after view", "Show, for a row holding a recorded change, each value before and after."),
         "treeview": ("Tree view", "Show the rows as a tree, each under its parent."),
+        "rows": ("Rows view", "Show the rows as a grouped list with icon buttons, as the nomaflow jobs page does."),
         "reader": ("Reader view", "Read the rows as cards and the picked one as a page: chips with counts, a grouped list, its texts under their headings."),
         "chart_id": ("Chart", "The saved chart the Chart view opens with."),
         "export": ("Export to workbooks", "Export one Excel file per group and one sheet per sub-group."),
@@ -422,6 +423,12 @@ LABELS.update({
         "sql_column": ("Column of the statement", "The column that holds the recorded statement to read the values from."),
         "operation_column": ("Column of the operation", "The column that says add, change or delete; blank reads it from the statement."),
     },
+    "ScreenRows": {
+        "title": ("Row title", "What a row says first: a column or a text with columns in braces."),
+        "subtitle": ("Second line", "A line under the title in a fixed-width font: a column or a text with columns in braces."),
+        "group_by": ("Grouped under", "One or two columns whose values head folding groups."),
+        "columns": ("Columns shown", "The columns shown on each row: a coded one as a coloured tag."),
+    },
     "ScreenReader": {
         "title": ("Card title", "What a card says first: a column or a text with columns in braces: {CODE} · {NAME}."),
         "subtitle": ("Card second line", "A column or a text with columns in braces; blank shows none."),
@@ -489,6 +496,7 @@ LABELS.update({
         "id": ("Id", "A short name for this step or button, unique in the screen."),
         "label": ("Label", "The text of the button or of the menu entry."),
         "l": _TRANSLATIONS,
+        "icon": ("Icon", "A row action with an icon is a button on each row of the rows view."),
         "stop_on_error": ("Stop on error", "When this step fails, do not run the following ones."),
         "visible_when": ("Offered when", "A row-menu entry: the rows it is offered on (a column equal to a value); empty for every row."),
     },

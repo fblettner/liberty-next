@@ -354,6 +354,8 @@ interface ActionCommon {
   label?: string | null
   stop_on_error?: boolean
   /** A row-menu entry: offered only on the rows where every condition holds; absent or empty = every row. */
+  /** an icon: a row action that has one is a button on each row of the rows view */
+  icon?: string | null
   visible_when?: FieldCondition[]
 }
 
@@ -437,6 +439,8 @@ export interface ScreenListItem {
   treeview?: ScreenTreeview | null
   /** The reader view (cards + the picked record as a page) — when set, the screen opens on it. */
   reader?: ScreenReader | null
+  /** The rows view (a grouped list with icon buttons) — when set, the screen opens on it. */
+  rows?: ScreenRowsCfg | null
   /** Saved chart id (charts.toml) — when set, the TableView's Chart tab pre-fills its spec
    *  from that chart instead of the empty session default. Null = keep the localStorage
    *  session-seeded behaviour from before Phase F landed. */
@@ -508,6 +512,14 @@ export interface SheetSpec {
 /** Parent / child hierarchy config for the TableView's Tree mode. Walked at render time:
  *  each row is a node, ``parent`` column value points at another row's ``child`` value,
  *  ``label`` is the displayed text. Rows with unresolvable parents become roots. */
+/** A screen's rows view (`Screen.rows`): grouped folding rows, columns as text or tags, icon buttons. */
+export interface ScreenRowsCfg {
+  title: string
+  subtitle?: string | null
+  group_by?: string[]
+  columns?: string[]
+}
+
 /** A screen's reader view (`Screen.reader`, liberty/screens/config.py). */
 export interface ScreenReader {
   title: string

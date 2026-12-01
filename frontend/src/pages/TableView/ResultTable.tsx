@@ -46,6 +46,7 @@ import { runChain } from './actionRunner'
 
 import { cellAlign, colHeader, columnVisibleNow, editCtrlOf, filterKindOf, filterPropsFor, type Align, type DataRow, type FilterOpt } from './resultColumns'
 import { splitCodes } from '../../services/multiCodes'
+import { RowsView } from './RowsView'
 import { EditCell, type LookupOpt } from './EditCell'
 import { useRowMenu } from './useRowMenu'
 import { useBatchEdit } from './useBatchEdit'
@@ -123,7 +124,7 @@ const TickedNote = styled.span`
 const bannerTone = (tone?: 'info' | 'ok' | 'warn' | 'error'): 'ok' | 'error' | 'warning' | 'info' => (tone === 'warn' ? 'warning' : tone ?? 'ok')
 
 export function ResultTable({
-  result, connector, query, updateQuery, insertQuery, deleteQuery, keyColumns, onSaved, runControl, maxRowsControl, activeFilters, screen, addSeed, saveContext, nestedDialog, renderDetail, embedded, getSubRows, onRowExpand, subRowCount, tableId: tableIdOverride, onCurrentRow, onDrill, onSort, serverPaging, viewExtra, onViewExtra,
+  result, connector, query, updateQuery, insertQuery, deleteQuery, keyColumns, onSaved, runControl, maxRowsControl, activeFilters, screen, addSeed, saveContext, nestedDialog, renderDetail, embedded, getSubRows, onRowExpand, subRowCount, tableId: tableIdOverride, onCurrentRow, onDrill, onSort, serverPaging, viewExtra, onViewExtra, rowsView,
 }: {
   result: QueryResult
   connector: string
@@ -154,6 +155,8 @@ export function ResultTable({
   addSeed?: Record<string, unknown>
   /** Values every save of this screen carries under the row's own: the parameters an API screen was read with. */
   saveContext?: Record<string, unknown>
+  /** Draw the rows as the screen's rows view (`Screen.rows`) instead of the grid. */
+  rowsView?: boolean
   /** Render this grid's Add/Edit ScreenDialog as a NESTED sub-dialog (smaller, raised z-index) —
    *  set when ResultTable is embedded inside a parent dialog's nested-table tab. */
   nestedDialog?: boolean
@@ -1216,6 +1219,12 @@ export function ResultTable({
         sharedViews={embedded ? undefined : sharedViews}
         initialPageSize={screen?.page_size ?? undefined}
         renderDetail={effectiveRenderDetail}
+        renderRows={rowsView && screen?.rows ? (rows) => (
+          <RowsView rows={rows as Record<string, unknown>[]} columns={result.columns} cfg={screen.rows!} rowMenu={rowMenu}
+            onOpen={rowClickRoute ? (row) => { onCurrentRow?.(row as DataRow); openRouteForRow(row) } : hasDialog ? (row) => { onCurrentRow?.(row as DataRow); openDialogForRow(row) } : undefined}
+            onAction={(a, row) => { onCurrentRow?.(row as DataRow); void runRowAction(a, row as DataRow) }}
+            onMenu={rowMenu.length > 0 ? (row, e) => openRowMenu(row as DataRow, e) : undefined} />
+        ) : undefined}
         chromeless={embedded}
         getSubRows={getSubRows}
         onRowExpand={onRowExpand}

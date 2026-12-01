@@ -119,6 +119,9 @@ export interface DataTableProps<T extends object> {
    *  content (e.g. a lazily-fetched nested grid). Rows are rendered non-virtualized in this mode
    *  (detail panels have variable height), so it's for bounded result sets like aggregate summaries. */
   renderDetail?: (row: T) => React.ReactNode
+  /** Draw the rows yourself instead of the grid (a screen's rows view): handed the rows searched, filtered and sorted by
+   *  the toolbar, every one of them (no pager); the toolbar stays. */
+  renderRows?: (rows: T[]) => React.ReactNode
   /** Hide the toolbar row (search + Views/Filters/Group/Columns/Export). For an embedded grid —
    *  e.g. a summary's expanded detail panel — where that chrome is noise (search via the main
    *  table view instead). Pagination + the grid itself still render. */
@@ -316,6 +319,9 @@ const MiniLink = styled.button`
 // own scrollbar so the filter panel, search row, etc. above the table stay fixed regardless
 // of how many rows-per-page the user picks. `<thead>` rows are `position: sticky; top: 0`
 // inside this box, so the column headers stay visible while the body scrolls.
+// what holds the rows a caller draws itself (renderRows): it scrolls, the toolbar stays above
+const RowsArea = styled.div`flex: 1; min-height: 0; overflow: auto; display: flex; flex-direction: column; gap: 12px;`
+
 const TableScroll = styled.div<{ $keepRoom?: boolean }>`
   flex: 1; min-height: 0; overflow: auto;
   border: 1px solid ${colors.border}; border-radius: ${radius.lg}; scrollbar-width: thin;
@@ -506,7 +512,7 @@ const colHeaderText = (col: { id: string; columnDef: { header?: unknown } }): st
 
 // ── component ───────────────────────────────────────────────────────────────
 export function DataTable<T extends object>({
-  columns, data, tableId, sharedViews, toolbar, toolbarAfterSearch, toolbarRight, toolbarEnd, noExport, exportFilename = 'export', initialPageSize: initialPageSizeProp, initialColumnVisibility, initialGrouping, rowClassName, onRowClick, onRowContextMenu, rowMenuButton, onPasteRows, renderDetail, chromeless, getSubRows, onRowExpand, subRowCount, serverPaging, onSort, viewExtra, onViewExtra,
+  columns, data, tableId, sharedViews, toolbar, toolbarAfterSearch, toolbarRight, toolbarEnd, noExport, exportFilename = 'export', initialPageSize: initialPageSizeProp, initialColumnVisibility, initialGrouping, rowClassName, onRowClick, onRowContextMenu, rowMenuButton, onPasteRows, renderDetail, renderRows, chromeless, getSubRows, onRowExpand, subRowCount, serverPaging, onSort, viewExtra, onViewExtra,
 }: DataTableProps<T>) {
   const { t } = useTranslation()
   // Phone-width window: the rows read as cards (the Table's media rule); what follows it here is the
@@ -1299,6 +1305,10 @@ export function DataTable<T extends object>({
       </ToolbarRow>
       )}
 
+      {renderRows ? (
+        // the rows drawn by the caller (a screen's rows view): searched, filtered and sorted here, not paged
+        <RowsArea data-rows-view>{renderRows(table.getPrePaginationRowModel().rows.map((r) => r.original))}</RowsArea>
+      ) : (<>
       <TableScroll ref={tableScrollRef} $keepRoom={!chromeless}>
         {/* Stretch-when-narrow, scroll-when-wide. ``minWidth`` = sum of natural column widths
             keeps each column at least content-fit, but the styled ``width: 100%`` lets the
@@ -1461,6 +1471,7 @@ export function DataTable<T extends object>({
           <PagBtn onClick={() => pager.go(pager.pages)} disabled={pager.page >= pager.pages} title={t('common.last')}><ChevronsRight size={13} /></PagBtn>
         </PagRight>
       </PaginationRow>
+      </>)}
       {saveModalOpen && (
         <Overlay onClick={() => setSaveModalOpen(false)} style={{ zIndex: 2000 }}>
           <Modal style={{ width: 420 }} onClick={(e) => e.stopPropagation()}>

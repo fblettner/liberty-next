@@ -277,6 +277,11 @@ class _ActionBase(BaseModel):
     id: str = Field(description="Stable id within the screen.")
     label: str | None = Field(default=None, description="Display label (button caption / log line).")
     l: dict[str, str] = Field(default_factory=dict, title="Translations", description="The label per language (a row-menu entry, a button).", json_schema_extra={"x_group": "Translations", "x_key_enum_ref": "SUPPORTED_LANGUAGES"})
+    icon: str | None = Field(
+        default=None,
+        description="An icon: a row action that has one is drawn as an icon button on each row of the rows view (its label as the tooltip).",
+        json_schema_extra={"x_enum_ref": "ICON_NAMES"},
+    )
     stop_on_error: bool = Field(
         default=True,
         description="When this action raises, abort the rest of the action list. Set false to make this action best-effort.",
@@ -911,6 +916,28 @@ class ScreenDialog(BaseModel):
     )
 
 
+class ScreenRows(BaseModel):
+    """The rows as a list, the way the nomaflow jobs page draws them: gathered under one or two columns' values (each a
+    heading that folds, with its count), each row its title over a mono line, a few columns as text or coloured tags,
+    and the row actions that have an icon as buttons at its end (the others stay in its menu). A click on a row opens
+    its record. When set, the screen opens on this view; the Table view stays one click away."""
+
+    model_config = ConfigDict(extra="forbid")
+
+    title: str = Field(description="What a row says first: a column, or a text with {COLUMN} placeholders.")
+    subtitle: str | None = Field(default=None, description="The line under the title, in a fixed-width font (an id): a column or a text with {COLUMN} placeholders.")
+    group_by: list[str] = Field(
+        default_factory=list, max_length=2,
+        description="One or two columns the rows are gathered under, each value a heading that folds.",
+        json_schema_extra={"x_enum_ref": "SCREEN_COLUMNS"},
+    )
+    columns: list[str] = Field(
+        default_factory=list,
+        description="The columns shown on each row after the title: a coded one as a coloured tag, a long text cut to one line.",
+        json_schema_extra={"x_enum_ref": "SCREEN_COLUMNS"},
+    )
+
+
 class ScreenReader(BaseModel):
     """The rows READ rather than scanned — a reference list, a catalogue, a set of rules: chips with counts and a
     search at the top, the rows as cards on the left (grouped, each with a coloured badge), the picked one on the
@@ -1453,6 +1480,10 @@ class Screen(BaseModel):
             "Lets operators inspect what a change touched without a separate values table (so that "
             "table can be purged and the detail is still reconstructable from the statement)."
         ),
+    )
+    rows: ScreenRows | None = Field(
+        default=None,
+        description="Show the rows as a grouped list with icon buttons (the nomaflow jobs page's look). The screen then opens on this view.",
     )
     reader: ScreenReader | None = Field(
         default=None,
