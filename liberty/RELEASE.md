@@ -2,6 +2,13 @@
 
 ## 7.0.106 — unreleased
 
+- **A document designer for the applications' pages (page contract version 19).** `sdk.PdfView` draws a PDF page by
+  page (pdf.js, loaded the first time a page draws one) and lays over it the regions a server says it drew, clicked to
+  pick one, the page fitting its frame; `ui.DocDesigner` is a designer's frame — the whole document's settings in a
+  strip, its sections in print order (dragged, added from a palette, removed), the preview in the middle, the picked
+  section's settings beside; `ui.BlockTree` an outline of nested parts. `sdk.parseRegions` reads a server's regions
+  (NomaUBL's X-Pdf-Regions). An API connector's call now keeps the response's headers (`ApiResult.headers`).
+
 - **The API reference from the Liberty menu.** Document now opens the HTTP API's reference in a new tab: to try a
   route (`/docs`) or to read it (`/redoc`) — what an outside program calls.
 - **The application picker shows more at once.** It opens up to 640 pixels tall (the window allowing), every

@@ -82,6 +82,9 @@ class ApiResult:
     # a page); not in :meth:`to_dict`, only its type and size
     content: bytes | None = None
     content_type: str | None = None
+    # the response's headers (names lower-cased): what a server says beside its body — a file's name, a PDF's layout
+    # (NomaUBL's X-Pdf-Regions); for the server's own code, not in :meth:`to_dict`
+    headers: dict[str, str] = field(default_factory=dict)
 
     def to_dict(self) -> dict[str, Any]:
         return {
@@ -859,6 +862,7 @@ class APIConnector:
             duration_ms=duration_ms,
             content=content,
             content_type=content_type if content is not None else None,
+            headers={k.lower(): v for k, v in resp.headers.items()},
         )
 
     async def _call_plugin(self, endpoint: EndpointDef, merged: dict[str, Any], absent: set[str] | None = None) -> ApiResult:

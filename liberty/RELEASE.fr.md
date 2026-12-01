@@ -2,6 +2,14 @@
 
 ## 7.0.106 — non publiée
 
+- **Un concepteur de documents pour les pages des applications (contrat des pages version 19).** `sdk.PdfView`
+  dessine un PDF page par page (pdf.js, chargé la première fois qu'une page en dessine un) et pose dessus les zones
+  qu'un serveur dit avoir dessinées, cliquées pour en choisir une, la page à la largeur de son cadre ; `ui.DocDesigner`
+  est le cadre d'un concepteur — les réglages du document entier dans un bandeau, ses sections dans l'ordre
+  d'impression (glissées, ajoutées depuis une palette, retirées), l'aperçu au milieu, les réglages de la section choisie
+  à côté ; `ui.BlockTree` la structure d'éléments imbriqués. `sdk.parseRegions` lit les zones d'un serveur (le
+  X-Pdf-Regions de NomaUBL). L'appel d'un connecteur API garde désormais les en-têtes de la réponse (`ApiResult.headers`).
+
 - **La référence de l'API depuis le menu Liberty.** Document ouvre la référence de l'API HTTP dans un nouvel onglet :
   pour essayer une route (`/docs`) ou pour la lire (`/redoc`) — ce qu'appelle un programme extérieur.
 - **Le choix de l'application en montre davantage.** Il s'ouvre jusqu'à 640 pixels de haut (si la fenêtre le permet),

@@ -1269,6 +1269,8 @@ const fr: Resources = {
     apiDocs: 'Référence de l’API (à essayer)',
     apiRedoc: 'Référence de l’API (à lire)',
   },
+  pdfView: { none: 'Pas encore de document.', unreadable: 'Le PDF n’a pas pu être dessiné : {{e}}' },
+  docDesigner: { sections: 'Sections, dans l’ordre d’impression', add: 'Ajouter une section', remove: 'Retirer la section', drag: 'Glisser à une autre place', pick: 'Choisissez une section — dans la liste ou sur la page.' },
   docReports: {
     copies: 'Copies conservées',
     copiesNote: 'Chaque rapport généré est conservé sur le serveur (.reports à côté de la configuration)',

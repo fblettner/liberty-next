@@ -27,6 +27,8 @@ import { Diagram } from '../../common/Diagram'
 import { PageRecord } from './PageRecord'
 import { PageScreen } from './PageScreen'
 import { PageCodeEditor } from './PageCodeEditor'
+import { PagePdfView } from './PagePdfView'
+import { parseRegions } from '../../services/pdfRegions'
 import { PageImport } from './PageImport'
 import { PageChart, PageKpi } from './PageChart'
 import { PagePivot } from './PagePivot'
@@ -45,7 +47,7 @@ import { pageFacts, setPageContext } from '../../services/aiContext'
 // 8: `Record` (a screen's record form, opened from the page)
 // 9: `Grid` takes `toolbarEnd` / `noExport` · `Import` (the screens' import dialog) · `workbook` (an Excel file of sheets)
 // 10: `pool()` (the environment picked for the application: what a page keeps in the browser is kept per environment)
-export const PAGE_SDK_VERSION = 18
+export const PAGE_SDK_VERSION = 19
 
 /** The values a page's link carries (``/app/<app>/<page>?doc=9012``), one per tab: what ``sdk.useParams`` reads. */
 export const PageParamsContext = createContext<Record<string, string>>({})
@@ -105,6 +107,13 @@ export interface PageSdk {
    *  puts a name where the cursor is. `original={text}` (version 18): the two texts side by side, *original* on the left
    *  and *value* on the right, the differences marked (read only). */
   CodeEditor: typeof PageCodeEditor
+  /** A PDF drawn page by page, the regions a server says it drew laid over it — clicked to pick one (version 19):
+   *  `<sdk.PdfView data={bytes | blob | base64} regions={…} picked={id} onPick={setId} scale={1.4} loading />`. With
+   *  `ui.DocDesigner` (a document's sections, its preview, the picked section's settings) and `ui.BlockTree` (an
+   *  outline of nested parts), what a document designer is built from. Loaded the first time a page draws one. */
+  PdfView: typeof PagePdfView
+  /** the regions a server sent as (base64) JSON — NomaUBL's X-Pdf-Regions — as PdfView takes them. Since version 19. */
+  parseRegions: typeof parseRegions
   /** The screens' own import dialog, opened from the page: an Excel file loaded through the SCREENS — their rules per
    *  value, their lists, their insert and update, the same check then save:
    *  `<Import screens={[{ app: 'shop', screen: 'orders' }]} onClose={…} onSaved={(n) => …} />`. Several screens: a
@@ -211,6 +220,8 @@ export function buildSdk(app: string, page: string): PageSdk {
     Record: PageRecord,
     Screen: PageScreen,
     CodeEditor: PageCodeEditor,
+    PdfView: PagePdfView,
+    parseRegions,
     Import: PageImport,
     workbook: async (name, sheets) => {
       const XLSX = await import('xlsx')

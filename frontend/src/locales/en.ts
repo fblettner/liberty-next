@@ -1267,6 +1267,8 @@ const en = {
     apiDocs: 'API reference (try it)',
     apiRedoc: 'API reference (to read)',
   },
+  pdfView: { none: 'No document yet.', unreadable: 'The PDF could not be drawn: {{e}}' },
+  docDesigner: { sections: 'Sections, in print order', add: 'Add a section', remove: 'Remove the section', drag: 'Drag to another place', pick: 'Pick a section — in the list or on the page.' },
   docReports: {
     copies: 'Kept copies',
     copiesNote: 'Every report built is kept on the server (.reports next to the configuration)',

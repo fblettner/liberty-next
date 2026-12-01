@@ -802,6 +802,7 @@ async def test_a_file_answered_is_kept_as_bytes() -> None:
     conn = APIConnector("x", cfg, client=httpx.AsyncClient(transport=httpx.MockTransport(handler)))
     r = await conn.call("pdf")
     assert r.success and r.content == pdf and r.content_type == "application/pdf" and r.body is None and r.json is None
+    assert r.headers["content-type"] == "application/pdf"
     assert r.to_dict()["content_size"] == len(pdf) and "content" not in r.to_dict()
     j = await conn.call("json")
     assert j.content is None and j.json == {"ok": True} and "content_type" not in j.to_dict()
