@@ -340,6 +340,7 @@
   screen's own buttons (add, bulk edit, its actions) and the search —, the grid's tools (run again, rows read, views,
   filters, group, columns, export, the view switch) folded behind one "⋯" button that unfolds them in place, the "n
   rows · ms" line left out unless it has a warning to give. Every grid inside follows, a form's nested grid too.
+  A panel with nothing to say in its heading (no title, badge, step or icon) draws no heading strip.
 
 ## 7.0.105 — 2026-11-29
 

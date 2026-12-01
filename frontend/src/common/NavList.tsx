@@ -129,7 +129,8 @@ const SideBody = styled.div<{ $wide?: boolean; $flush?: boolean }>`display: flex
   padding: ${(p) => (p.$flush ? '0' : '14px')}; max-width: ${(p) => (p.$wide ? 'none' : '1120px')};`
 
 export interface PanelProps {
-  icon?: ReactNode; title: ReactNode
+  /** none (nor badge, step, icon): no heading strip — a page whose bar above already names what the panel holds */
+  icon?: ReactNode; title?: ReactNode
   /** what the panel holds or its actions, at the end of its heading */
   badge?: ReactNode
   /** a step's number before the title (a page that reads as steps: 1, 2, 3…) */
@@ -158,7 +159,7 @@ export interface PanelProps {
 export function Panel({ icon, title, badge, step, wide, flush, plain, sub, toolbar, footer, fill, style, children, beside, ...data }: PanelProps & { beside?: boolean }) {
   return (
     <Side $beside={beside} $fill={fill} style={style} data-nav-panel={beside ? '' : undefined} data-panel {...data}>
-      {plain ? (
+      {title == null && badge == null && step == null && icon == null ? null : plain ? (
         <PlainHead>{icon && <span className="icon">{icon}</span>}<span className="text"><span className="title">{title}</span>{sub != null && sub !== '' && <span className="sub">{sub}</span>}</span>{badge != null && <span className="badge">{badge}</span>}</PlainHead>
       ) : (
         <SideHead>{step != null && <span className="step">{step}</span>}{icon && <span className="icon">{icon}</span>}<span className="title">{title}</span>{badge != null && <span className="badge">{badge}</span>}</SideHead>

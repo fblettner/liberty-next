@@ -382,6 +382,7 @@
   grille (relire, lignes lues, vues, filtres, regrouper, colonnes, exporter, le choix de la vue) repliés derrière un
   bouton « ⋯ » qui les déplie sur place, la ligne « n lignes · ms » omise sauf avertissement. Toutes les grilles à
   l'intérieur suivent, la grille imbriquée d'une fiche aussi.
+  Un panneau sans rien à dire dans son en-tête (ni titre, ni badge, ni étape, ni icône) ne dessine pas de bandeau.
 
 ## 7.0.105 — 2026-11-29
 
