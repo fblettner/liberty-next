@@ -23,7 +23,7 @@ import { ResultTable } from './ResultTable'
 import { FilterPanel, type ServerFilter } from './FilterPanel'
 import { defaultPeriods, filterBinds, isDateColumn, seededFilter } from '../../services/serverFilters'
 import { heldMore, pagedBy, screenInputs, sortBinds } from '../../services/serverSort'
-import { linkedBound, periodColumns, periodState, topPeriodNames, withPeriod } from '../../services/screenPeriod'
+import { linkedBound, monthBounds, periodColumns, periodState, topPeriodNames, withPeriod } from '../../services/screenPeriod'
 import { applyChoices, choicesOf, type ScreenChoices } from '../../services/screenChoices'
 import { facetBinds, facetGroups, pickedValues, withPicked } from '../../services/facets'
 import { FacetBar } from './FacetBar'
@@ -563,11 +563,13 @@ export default function TableView({ connector, query, screenApp, screenId, embed
     const nextParams: Record<string, string> = {}
     const nextFilters: Record<string, ServerFilter> = {}
     searchParams.forEach((v, k) => {
-      // a PERIOD on a date filter column: ``<COLUMN>_from`` / ``<COLUMN>_to`` (either bound alone is a period too)
+      // a PERIOD on a date filter column: ``<COLUMN>_from`` / ``<COLUMN>_to`` (either bound alone is a period too), or a
+      // month: ``<COLUMN>_month``
       const bound = linkedBound(k, [...filterCols.values()].filter(isDateColumn).map((c) => c.name))
       if (bound) {
         const cur = nextFilters[bound.column] ?? { op: 'period', val: '', to: '', preset: 'custom' as const }
-        nextFilters[bound.column] = bound.end === 'from' ? { ...cur, val: v } : { ...cur, to: v }
+        const month = bound.end === 'month' ? monthBounds(v) : null           // ``<COLUMN>_month=2026-04``: that whole month
+        nextFilters[bound.column] = month ? { ...cur, val: month.from, to: month.to } : bound.end === 'from' ? { ...cur, val: v } : { ...cur, to: v }
         return
       }
       if (declared.has(k)) nextParams[k] = v

@@ -643,7 +643,9 @@ def select_events(
         def api_events() -> AsyncIterator[Any]:
             return api_row_events(
                 api_conn, query, params, dictionary=connectors.dictionary, language=language, max_rows=max_rows,
-                column_hints=column_hints, screen_max_rows=screen_max_rows, dictionary_scope=dict_scope,
+                # an endpoint read without a screen (a dashboard widget) still takes its columns' labels from its
+                # connector's dictionary
+                column_hints=column_hints, screen_max_rows=screen_max_rows, dictionary_scope=dict_scope or connector,
                 chunk_size=chunk_size or 100, scope=scope,
             )
         return api_conn, api_events

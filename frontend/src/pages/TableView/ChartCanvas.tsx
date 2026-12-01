@@ -11,6 +11,7 @@
 //
 // The renderChart function (the per-type chart picker) lives here too so it stays next to the
 // helpers it depends on. ChartView's `renderChart` (used by its preview path) re-imports.
+import { figureTone } from '../../common/FigureTile'
 import { useCallback, useId, useMemo, type ReactNode } from 'react'
 import styled from '@emotion/styled'
 import {
@@ -61,9 +62,11 @@ const TooltipValue = styled.span`color: ${colors.text.primary}; font-variant-num
 
 // A series' colour: the spec's own, else the shared palette's (common/chartLook.tsx). Exported so the
 // ChartView's series editor shows the same colour as the swatch placeholder + the initial value of a colour picker.
+// (figureTone: the theme colours by name, common/FigureTile)
 export const seriesColorAt = (index: number, spec?: { colors?: string[] }): string => {
-  const override = spec?.colors?.[index]
-  return override && override.trim() ? override : SERIES_COLORS[index % SERIES_COLORS.length]
+  const override = spec?.colors?.[index]?.trim()
+  // a theme colour by its name (green, orange…) as the figure cards take it, else a CSS colour as given
+  return override ? figureTone(override) ?? override : SERIES_COLORS[index % SERIES_COLORS.length]
 }
 
 export interface ChartCanvasProps {

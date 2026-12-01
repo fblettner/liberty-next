@@ -257,6 +257,12 @@
   un point ou une part de graphique, une ligne de liste ou une barre ouvre les lignes derrière (`open`, une route
   remplie depuis l'élément cliqué, les filtres ajoutés) ; un filtre atteint le paramètre d'un point d'accès du nom de
   son élément. Tout se règle dans les éditeurs de tableau de bord et de carte.
+- **Un point d'accès lu par un tableau de bord parle le dictionnaire.** Lu sans écran, les colonnes d'un point d'accès
+  que nomme le dictionnaire du connecteur prennent leur entrée (libellé dans la langue du lecteur, format, liste) : la
+  légende d'un graphique et les colonnes d'une liste se lisent comme sur un écran. Les couleurs d'un graphique peuvent
+  être celles du thème par leur nom (`green`, `orange`…), et un widget barres dessine ses barres en dégradé, comme un
+  graphique.
+- **Un lien peut donner un mois.** `<COLONNE>_month=2026-04` ouvre un écran sur tout ce mois (la barre d'un mois).
 
 ## 7.0.105 — 2026-11-29
 

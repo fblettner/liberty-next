@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { linkedBound, periodColumns, periodState, withPeriod } from './screenPeriod'
+import { linkedBound, monthBounds, periodColumns, periodState, withPeriod } from './screenPeriod'
 
 const COLS = ['CREATED', 'DOCUMENT_DATE']
 
@@ -44,5 +44,15 @@ describe('linkedBound', () => {
     expect(linkedBound('issue_date_TO', ['UPDATED', 'ISSUE_DATE'])).toEqual({ column: 'ISSUE_DATE', end: 'to' })
     expect(linkedBound('KCO_from', ['UPDATED'])).toBeNull()
     expect(linkedBound('STATUS', ['UPDATED'])).toBeNull()
+  })
+})
+
+describe('monthBounds', () => {
+  it('gives a month\'s first and last day', () => {
+    expect(monthBounds('2026-02')).toEqual({ from: '2026-02-01', to: '2026-02-28' })
+    expect(monthBounds('2024-02')).toEqual({ from: '2024-02-01', to: '2024-02-29' })
+    expect(monthBounds('2026-04')?.to).toBe('2026-04-30')
+    expect(monthBounds('2026-13')).toBeNull()
+    expect(monthBounds('April')).toBeNull()
   })
 })

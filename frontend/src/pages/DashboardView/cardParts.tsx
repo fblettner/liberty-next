@@ -34,5 +34,7 @@ export const Pill = styled.span<{ $tone: Tone }>`
   display: inline-block; margin-top: 4px; padding: 2px 8px; border-radius: ${radius.sm}; font-size: ${fontSize.micro};
   background: ${({ $tone }) => toneBg($tone)}; color: ${({ $tone }) => toneColor($tone)};
 `
-export const Track = styled.div`height: 8px; border-radius: 4px; background: ${colors.bg.input}; overflow: hidden;`
-export const Fill = styled.div<{ $w: number }>`height: 8px; border-radius: 4px; width: ${({ $w }) => Math.max(0, Math.min(100, $w))}%; background: ${colors.blue.main};`
+export const Track = styled.div`height: 14px; border-radius: 6px; background: ${colors.bg.input}; overflow: hidden;`
+// the bar the way a chart draws one: a gradient that deepens towards its value, rounded at its end
+export const Fill = styled.div<{ $w: number }>`height: 100%; border-radius: 6px; width: ${({ $w }) => Math.max(0, Math.min(100, $w))}%;
+  background: linear-gradient(90deg, color-mix(in srgb, ${colors.blue.main} 35%, transparent), ${colors.blue.main}); transition: width 0.4s ease;`

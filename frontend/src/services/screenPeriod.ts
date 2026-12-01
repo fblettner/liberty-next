@@ -44,9 +44,19 @@ export function topPeriodNames(screen: { period_columns?: string[]; columns?: { 
 
 /** A link's ``<COLUMN>_from`` / ``<COLUMN>_to`` as the bound of a period on one of *dateColumns* (matched without
  *  regard to case), or null when the name is something else. */
-export function linkedBound(name: string, dateColumns: string[]): { column: string; end: 'from' | 'to' } | null {
-  const m = /^(.+)_(from|to)$/i.exec(name)
+export function linkedBound(name: string, dateColumns: string[]): { column: string; end: 'from' | 'to' | 'month' } | null {
+  const m = /^(.+)_(from|to|month)$/i.exec(name)
   if (!m) return null
   const column = dateColumns.find((c) => c.toLowerCase() === m[1].toLowerCase())
-  return column ? { column, end: m[2].toLowerCase() as 'from' | 'to' } : null
+  return column ? { column, end: m[2].toLowerCase() as 'from' | 'to' | 'month' } : null
+}
+
+/** A month a link gives (``<COLUMN>_month=2026-04``) as its first and last day; null when it is not one. */
+export function monthBounds(month: string): { from: string; to: string } | null {
+  const m = /^(\d{4})-(\d{2})$/.exec(month.trim())
+  if (!m) return null
+  const y = Number(m[1]), mo = Number(m[2])
+  if (mo < 1 || mo > 12) return null
+  const last = new Date(Date.UTC(y, mo, 0)).getUTCDate()
+  return { from: `${m[1]}-${m[2]}-01`, to: `${m[1]}-${m[2]}-${String(last).padStart(2, '0')}` }
 }

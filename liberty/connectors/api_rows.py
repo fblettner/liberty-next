@@ -399,6 +399,10 @@ def _columns(endpoint: EndpointDef, parsed: Any, rows: list[dict[str, Any]], hin
     titles = extract_path(parsed, endpoint.labels_field) if endpoint.labels_field else None
     key_of = endpoint.row_map or {n: n for n in names}
     discovered = [Column(name=n, label=str(titles[key_of[n]]) if isinstance(titles, dict) and titles.get(key_of[n]) else None) for n in names]
+    if not hints and dictionary_scope:
+        # read without a screen (a dashboard widget): a column the connector's dictionary names takes its entry — its
+        # label, format and list — as a screen column of that name would
+        hints = [ColumnHint(name=n) for n in names if dictionary.find_entry(n, connector=dictionary_scope) is not None]
     columns = _apply_column_hints(discovered, hints or [], dictionary, language, connector=dictionary_scope)
     by_name = {c.name: c for c in discovered}
     for c in columns:

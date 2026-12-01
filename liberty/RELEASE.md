@@ -232,6 +232,11 @@
   list's line or on a bars row opens the rows behind it (`open`, a route filled from what was clicked, the filters
   added); a filter reaches an endpoint's parameter of its item's name. Everything edited in the dashboard and card
   editors.
+- **An endpoint read by a dashboard speaks the dictionary.** Read without a screen, an endpoint's columns that the
+  connector's dictionary names take their entry (label in the reader's language, format, list): a chart's legend and a
+  list's columns read as on a screen. A chart's colours may be the theme's by name (`green`, `orange`…), and a bars
+  widget draws its bars with a gradient, as a chart does.
+- **A link can give a month.** `<COLUMN>_month=2026-04` opens a screen on that whole month (a chart's bar per month).
 
 ## 7.0.105 — 2026-11-29
 
