@@ -628,6 +628,13 @@ def _check_unused_connectors(state: Any, idx: _Index, out: list[Issue]) -> None:
     # Explorer models' entities, the notification rules' actions
     referenced |= connectors_named_outside(state)
     referenced |= _connectors_serving_or_tested(state)
+    # a connector that says which applications it serves (``applications``), one of them with a menu: that application
+    # reads it, through its pages' and jobs' functions when nothing of the configuration names it
+    registry = getattr(state, "connectors", None)
+    for name in idx.conn_names - referenced:
+        cfg = getattr(registry.get(name), "config", None) if registry is not None else None
+        if set(getattr(cfg, "applications", None) or []) & set(idx.menu_items_by_app):
+            referenced.add(name)
     for name in sorted(idx.conn_names - referenced):
         out.append(Issue("warning", "Unused connector",
                          f"connector '{name}' is referenced by nothing and has no menu", _connector_deep_link(name)))

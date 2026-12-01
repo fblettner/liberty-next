@@ -17,7 +17,7 @@ import { enumTones, lookupTones } from '../../services/tones'
 import { shownText } from '../../services/explorer'
 import { useCallback, useMemo, useState, useEffect } from 'react'
 import { useBranding } from '../../branding/BrandingContext'
-import type { DrillTarget } from '../../services/drill'
+import { drillOfUrl, type DrillTarget } from '../../services/drill'
 import { useTranslation } from 'react-i18next'
 import { useLocation, useNavigate } from 'react-router-dom'
 import type { ColumnDef, VisibilityState } from '@tanstack/react-table'
@@ -288,8 +288,19 @@ export function ResultTable({
     // pathname + active tab id through location.state so the destination's BackButton can
     // (a) navigate back and (b) close the drill tab in one click — that's the "same tab"
     // feel the operator wants without re-architecting URL↔tab coupling.
+    // a page or a screen of this application opens over the grid, the crumbs leading back
+    const inPlace = onDrill ? drillOfUrl(url) : null
+    if (inPlace && onDrill) { onDrill(inPlace); return }
     navigate(url, { state: { from: location.pathname, fromTabId: activeId } })
-  }, [rowClickRoute, navigate, location.pathname, activeId])
+  }, [rowClickRoute, navigate, location.pathname, activeId, onDrill])
+  // an address of this application opened in the same tab: a page or a screen over the grid (crumbs lead back),
+  // another path by the router; a new tab, or an outside address, by the browser
+  const openUrlHere = useCallback((url: string, newTab: boolean) => {
+    const inPlace = !newTab && onDrill ? drillOfUrl(url) : null
+    if (inPlace && onDrill) onDrill(inPlace)
+    else if (url.startsWith('/') && !newTab) navigate(url)
+    else window.open(url, newTab ? '_blank' : '_self', 'noopener')
+  }, [onDrill, navigate])
   // Another screen's record form opened over this one, on the record *bound* finds: a row click's proxy
   // (``row_click_screen``) and a navigate step that asks for the form (``record``).
   const openRecord = useCallback(async (app: string, target: string, fallbackConn: string, bound: Record<string, string>) => {
@@ -380,7 +391,7 @@ export function ResultTable({
     const result = await runChain([a], {}, (saveContext ?? {}) as Record<string, unknown>, {
       context,
       // an address of this application opens inside it (a page, another screen) unless a new tab is asked for
-      openUrl: (url, newTab) => { if (url.startsWith('/') && !newTab) navigate(url); else window.open(url, newTab ? '_blank' : '_self', 'noopener') },
+      openUrl: openUrlHere,
       defaultConnector: connector,
       requestPrompt,
       confirm: confirmStep,
@@ -410,7 +421,7 @@ export function ResultTable({
     setActionStatus({ message: msg, tone: bannerTone(result.tone) })
     if (context) setTicked(new Set())      // the rows acted on are read again: their ticks go
     onSaved?.()
-  }, [connector, onSaved, navigate, requestPrompt, confirmStep, sharedActions, onDrill, drillInlineDefault, openRecordOf, saveContext])
+  }, [connector, onSaved, navigate, requestPrompt, confirmStep, sharedActions, onDrill, drillInlineDefault, openRecordOf, saveContext, openUrlHere])
 
   // the columns to actually show: drop any whose `visible_when` filter doesn't match right now
   // (TableView passes a memoized `activeFilters`, so this stays referentially stable across
@@ -437,7 +448,7 @@ export function ResultTable({
   // The row context menu (right-click / the row's handle) — its state, runner and popup.
   const { rowMenu, openRowMenu, runRowAction, rowMenuHandle, rowMenuPopup } = useRowMenu({
     screen, connector, editMode, requestPrompt, confirmStep, sharedActions, drillInlineDefault, navigate, onCurrentRow, onSaved, onDrill,
-    onMessage: showRowMessage, onRecord: openRecordOf,
+    onMessage: showRowMessage, onRecord: openRecordOf, openUrl: openUrlHere,
   })
 
 

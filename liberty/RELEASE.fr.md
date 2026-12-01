@@ -300,6 +300,16 @@
   d'accès qui renvoie des lignes était signalé comme requête manquante. Il passe maintenant, comme un écran sur ce point
   d'accès. Un point d'accès sans lignes, ou qui n'existe pas, reste une erreur, dite comme telle.
 
+- **Une page ouverte depuis un écran y ramène.** Une action d'écran qui ouvre une adresse de l'application dans le même
+  onglet (`open_url` sans *nouvel onglet*, ou la route du clic sur une ligne), quand cette adresse est une page d'une
+  application (`/app/<app>/<page>?…`) ou un écran (`/screen/<app>/<id>?…`), l'ouvre maintenant sur place par-dessus
+  l'écran, comme un détail sur place : la barre au-dessus dit *Retour · l'écran › la page*, et Retour ramène à l'écran tel
+  qu'il était (ses lignes, sa fiche choisie, ses filtres). Avant, une action de ligne rechargeait toute l'application et un
+  clic sur une ligne ouvrait un autre onglet. Une autre adresse s'ouvre comme avant.
+- **Intégrité : un connecteur au service d'une application est utilisé.** Un connecteur qui nomme les applications qu'il
+  sert (`applications`), dont l'une a un menu, n'est plus signalé comme inutilisé : cette application le lit par ses
+  propres fonctions (un serveur de licences lu par une page, par exemple).
+
 ## 7.0.105 — 2026-11-29
 
 - **L'étape d'interface d'une tâche liste les interfaces pour qui modifie les tâches.** Elle les lisait par une route

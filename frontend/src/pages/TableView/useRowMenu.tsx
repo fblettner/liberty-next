@@ -38,7 +38,7 @@ const RowMenuErr = styled.div`
 `
 
 export function useRowMenu({
-  screen, connector, editMode, requestPrompt, confirmStep, sharedActions, drillInlineDefault, navigate, onCurrentRow, onSaved, onDrill, onMessage, onRecord,
+  screen, connector, editMode, requestPrompt, confirmStep, sharedActions, drillInlineDefault, navigate, onCurrentRow, onSaved, onDrill, onMessage, onRecord, openUrl,
 }: {
   /** A navigate step that opens a screen's record form (`record`): the grid opens it over itself. */
   onRecord?: (app: string, screen: string, params: Record<string, string>) => void
@@ -52,6 +52,8 @@ export function useRowMenu({
   /** The app's default for a drill whose action does not say (`[app] drill_inline`). */
   drillInlineDefault: boolean
   navigate: (url: string) => void
+  /** Opens an `open_url` action's address (a page of this application in place, over the grid). */
+  openUrl?: (url: string, newTab: boolean) => void
   onCurrentRow?: (row: DataRow) => void
   onSaved?: () => void
   onDrill?: (target: DrillTarget) => void
@@ -95,6 +97,8 @@ export function useRowMenu({
   const runRowAction = useCallback(async (a: Action, ctx: DataRow) => {
     setMenuBusy(a.id); setMenuError(null)
     const result = await runChain([a], {}, ctx, {
+      // an address opened from a row: the menu closes first (a page opened in place draws over the grid)
+      openUrl: openUrl ? (url, newTab) => { setMenuBusy(null); closeMenu(); openUrl(url, newTab) } : undefined,
       defaultConnector: connector,
       requestPrompt,
       confirm: confirmStep,
@@ -130,7 +134,7 @@ export function useRowMenu({
     // Notify-action messages collect on ``result.warnings``: shown in the grid's status banner,
     // as a toolbar action's are.
     if (result.warnings.length > 0) onMessage?.(result.warnings.join(' · '), result.tone)
-  }, [connector, onSaved, closeMenu, navigate, requestPrompt, confirmStep, sharedActions, onDrill, drillInlineDefault, onMessage, onRecord])
+  }, [connector, onSaved, closeMenu, navigate, requestPrompt, confirmStep, sharedActions, onDrill, drillInlineDefault, onMessage, onRecord, openUrl])
   // The row's action handle (the grid's leading cell): a single navigate action fires at once —
   // a drill — the handle showing the action's label; several actions open the row menu.
   const rowMenuHandle = useMemo(() => {

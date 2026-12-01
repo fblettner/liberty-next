@@ -30,6 +30,8 @@ import { FacetBar } from './FacetBar'
 import { TopParam, TopSegments, asSegments } from './TopParam'
 // ChartView pulls in Recharts (~75 kB gz) — split into its own chunk so the table view's
 // initial load stays tight. The chunk only fetches when the operator toggles to Chart mode.
+// an application's page opened in place over the screen (lazy: the pages' contract only when one is opened)
+const AppPage = lazy(() => import('../AppPage'))
 const ChartView = lazy(() => import('./ChartView').then((m) => ({ default: m.ChartView })))
 // TreeView is much smaller (no third-party tree lib — recursive React) but follows the same
 // lazy pattern for consistency. Only loads when the operator toggles to Tree mode AND only
@@ -710,6 +712,8 @@ export default function TableView({ connector, query, screenApp, screenId, embed
       const scr = drill.screen ? findScreenById(drill.connector, drill.screen) : null
       const crumbsBelow = [...crumbs, { label: friendlyName, onClick: () => setDrill(null) }]
       const embeddedDrill = { binds: drill.params, crumbs: crumbsBelow, onBack: () => setDrill(null), active: onThisTab }
+      // an application's page opened in place (an `open_url` / row click to `/app/<app>/<page>`), the crumbs leading back
+      if (drill.page) return <Suspense fallback={<Centered />}><AppPage app={drill.connector} page={drill.page} params={drill.params} embedded={embeddedDrill} /></Suspense>
       if (drill.screen && !scr) return <Banner $tone="error">{t('table.drillScreenMissing', { screen: drill.screen, app: drill.connector })}</Banner>
       return scr
         ? <TableView connector={scr.connector} query={scr.read_query} screenApp={drill.connector} screenId={drill.screen ?? undefined} embedded={embeddedDrill} />

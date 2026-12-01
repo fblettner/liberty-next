@@ -103,6 +103,11 @@ def test_unused_connector_and_orphan_screen_warn() -> None:
     from types import SimpleNamespace as NS
     state.explorer = NS(explorer={"jde": {"sales": NS(entities={"orders": NS(screen="lonely", query="f0004_get", connector=None), "lines": NS(screen=None, query="f0004_get", connector=None)})}})
     assert not any(c[1] == "Orphan screen" for c in _cats(check_integrity(state)))
+    # a connector that says it serves an application with a menu is read by that application (its pages' functions)
+    state.connectors._conns["ais_backup"].config.applications = ["jde"]
+    assert not any(c[1] == "Unused connector" for c in _cats(check_integrity(state)))
+    state.connectors._conns["ais_backup"].config.applications = ["nothing"]
+    assert any(c[1] == "Unused connector" for c in _cats(check_integrity(state)))
 
 
 def test_unused_query_warns_and_referenced_query_does_not() -> None:

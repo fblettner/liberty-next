@@ -268,6 +268,16 @@
   reported as a missing query. It now passes, as a screen on that endpoint does. An endpoint without rows, or one that does
   not exist, is still an error, said as such.
 
+- **A page opened from a screen comes back to it.** A screen's action that opens an address of the application in the
+  same tab (`open_url` without *new tab*, or the row click's route), when that address is an application's page
+  (`/app/<app>/<page>?…`) or a screen (`/screen/<app>/<id>?…`), now opens it in place over the screen, like an in-place
+  drill: the bar above it says *Back · the screen › the page*, and Back returns to the screen as it was left (its rows,
+  its picked record, its filters). Before, a row action reloaded the whole application and a row click opened another
+  tab. Another address opens as before.
+- **Integrity: a connector serving an application is in use.** A connector that names the applications it serves
+  (`applications`), one of them with a menu, is no longer reported as unused: that application reads it through its own
+  functions (a licence server read by a page, for example).
+
 ## 7.0.105 — 2026-11-29
 
 - **A job's interface step lists the interfaces for whoever edits jobs.** It read them through a superuser's route: a
