@@ -26,8 +26,8 @@ const Read = styled.div`display: flex; flex-direction: column; gap: 16px; font-s
   & .pairs { display: grid; grid-template-columns: auto 1fr; gap: 8px 12px; align-items: baseline; }`
 const Code = styled(Tag)`padding: 0 6px; min-width: 38px; justify-content: center;`
 
-// a nested list read under the record: a height of its own, its grid scrolling inside
-const Nested = styled.div`display: flex; flex-direction: column; height: 440px; min-height: 0;`
+// a nested list read under the record: its own height (a short one as tall as its rows, a long one a box), its grid scrolling inside
+const Nested = styled.div`display: flex; flex-direction: column; min-height: 0;`
 
 const chipTone = (t: Tone | undefined): ChipTone | undefined => (t === 'yellow' ? 'orange' : t)
 
@@ -136,7 +136,7 @@ export function ReaderView({ rows, columns, screen, connector, rowMenu, onAction
               {note && <Banner $tone="info" style={{ whiteSpace: 'pre-wrap' }}>{note}</Banner>}
               {nestedTabs.map((tab) => tab.type === 'nested_table' && (
                 <Section key={`${tab.id}|${keyOf(cur)}`} title={tab.label || tab.id}>
-                  <Nested><NestedTableView tab={tab} parentFormValues={cur} parentConnector={connector} app={screen.app} parentReadOnly /></Nested>
+                  <Nested><NestedTableView tab={tab} parentFormValues={cur} parentConnector={connector} app={screen.app} parentReadOnly compact /></Nested>
                 </Section>
               ))}
             </Read>

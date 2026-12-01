@@ -278,6 +278,11 @@
   (`applications`), one of them with a menu, is no longer reported as unused: that application reads it through its own
   functions (a licence server read by a page, for example).
 
+- **Light lists under a picked record.** In the reader view, a record's related lists (its form's list tabs) that are
+  read only and hold at most 15 rows are drawn light: no toolbar, no pager, as tall as their rows. A longer list keeps
+  the whole grid (search, filters, export) in a box of its own. A grid without its chrome that fits one page no longer
+  shows a pager.
+
 ## 7.0.105 — 2026-11-29
 
 - **A job's interface step lists the interfaces for whoever edits jobs.** It read them through a superuser's route: a

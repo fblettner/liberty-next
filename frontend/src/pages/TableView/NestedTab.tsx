@@ -340,8 +340,11 @@ export function NestedFormView({
 // A related-rows table embedded inline. References another v2 Screen by id; loads its
 // read query narrowed by `param_binds` resolved against parent form state.
 
+/** A list this short, read only, is drawn light under a reader's record: no toolbar, as tall as its rows. */
+export const COMPACT_ROWS = 15
+
 export function NestedTableView({
-  tab, parentFormValues, parentConnector, app, parentReadOnly = false,
+  tab, parentFormValues, parentConnector, app, parentReadOnly = false, compact = false,
 }: {
   tab: NestedTableTab
   parentFormValues: Row
@@ -353,6 +356,9 @@ export function NestedTableView({
   /** The parent screen / dialog is read-only — force the embedded grid view-only too (no Add /
    *  Delete / inline edit), even if the nested screen isn't itself flagged ``read_only``. */
   parentReadOnly?: boolean
+  /** Under a reader's record: a short read-only list without the grid's toolbar, as tall as its rows (a long one keeps
+   *  the whole grid, its search and filters, in a box of its own). */
+  compact?: boolean
 }) {
   const { t } = useTranslation()
   const connector = effectiveConnector(tab, parentConnector)
@@ -405,10 +411,14 @@ export function NestedTableView({
   // BOOLEAN dots, ENUM labels), edit, row-click dialog, filters/group/columns/export. The only
   // nested-specific bit is the parent FK: ``addSeed`` pre-fills it on Add, and a save refetches the
   // narrowed result. ``key`` resets the grid's internal state when the target screen changes.
+  // under a reader's record: a short list light (no toolbar, its own height), a long one the whole grid in a box
+  const light = compact && !!effNestedScreen?.read_only && result.rows.length <= COMPACT_ROWS
+  const height = compact ? (light ? 44 + Math.max(1, result.rows.length) * 35 : 440) : undefined
   return (
-    <TableWrap>
+    <TableWrap style={height ? { height, flex: 'none' } : undefined} data-nested-compact={light ? '' : undefined}>
       <ResultTable
         key={`nested-${app}-${tab.screen}`}
+        embedded={light || undefined}
         result={result}
         connector={nestedConnector}
         query={nestedScreen.read_query}

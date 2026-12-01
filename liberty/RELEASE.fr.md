@@ -310,6 +310,11 @@
   sert (`applications`), dont l'une a un menu, n'est plus signalé comme inutilisé : cette application le lit par ses
   propres fonctions (un serveur de licences lu par une page, par exemple).
 
+- **Des listes légères sous la fiche choisie.** Dans la vue lecture, les listes liées d'une fiche (les onglets liste de
+  son formulaire) en lecture seule et d'au plus 15 lignes sont dessinées légères : sans barre d'outils ni pagination,
+  aussi hautes que leurs lignes. Une liste plus longue garde la grille entière (recherche, filtres, export) dans un cadre
+  à elle. Une grille sans habillage qui tient sur une page n'affiche plus de pagination.
+
 ## 7.0.105 — 2026-11-29
 
 - **L'étape d'interface d'une tâche liste les interfaces pour qui modifie les tâches.** Elle les lisait par une route

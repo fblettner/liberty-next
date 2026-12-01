@@ -1440,6 +1440,8 @@ export function DataTable<T extends object>({
         </Table>
       </TableScroll>
 
+      {/* a grid without its chrome (a short list under a record) that fits one page has no pager to show */}
+      {(!chromeless || serverPaging || table.getPageCount() > 1) && (
       <PaginationRow>
         <PagLeft>
           {!serverPaging && <span>{t('table.rowsPerPage')}</span>}
@@ -1471,6 +1473,7 @@ export function DataTable<T extends object>({
           <PagBtn onClick={() => pager.go(pager.pages)} disabled={pager.page >= pager.pages} title={t('common.last')}><ChevronsRight size={13} /></PagBtn>
         </PagRight>
       </PaginationRow>
+      )}
       </>)}
       {saveModalOpen && (
         <Overlay onClick={() => setSaveModalOpen(false)} style={{ zIndex: 2000 }}>
