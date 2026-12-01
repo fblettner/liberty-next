@@ -119,9 +119,10 @@ export function FilterBar({ filters, values, onChange, period, updatedAt, onRefr
         if (f.choices && f.choices.length <= 4) {
           const v = values[f.id] ?? ''
           return (
-            <Cell key={f.id}>
+            // a switch takes its own width (the cell's minimum is a list's)
+            <Cell key={f.id} style={{ minWidth: 0 }}>
               <Label>{f.label}</Label>
-              <Segmented role="group" aria-label={f.label} data-filter={f.id}>
+              <Segmented tall role="group" aria-label={f.label} data-filter={f.id}>
                 {f.allow_all !== false && <Segment on={!v} onClick={() => onChange(f.id, '')}>{allLabel}</Segment>}
                 {f.choices.map((c) => <Segment key={c.value} on={v === c.value} onClick={() => onChange(f.id, c.value)}>{c.label}</Segment>)}
               </Segmented>

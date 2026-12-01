@@ -372,6 +372,11 @@
   au chargement de la configuration (un appel n'atteignait que l'un d'eux, sans rien dire), comme un connecteur SQL
   refuse deux requêtes de même nom. Icônes *arrowup* / *arrowdown* pour les actions.
 
+- **Les interrupteurs d'une barre de filtres s'alignent sur ses champs.** Dans la barre de filtres d'un tableau de bord
+  et la ligne du haut d'un écran, quelques choix montrés en interrupteur ont la hauteur de la période à côté : leurs
+  libellés et leurs bords sont sur une ligne ; un interrupteur prend sa propre largeur (une liste garde son minimum).
+  L'interrupteur partagé a cette hauteur en option (`Segmented tall`).
+
 ## 7.0.105 — 2026-11-29
 
 - **L'étape d'interface d'une tâche liste les interfaces pour qui modifie les tâches.** Elle les lisait par une route

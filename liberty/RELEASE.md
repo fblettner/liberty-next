@@ -332,6 +332,10 @@
   Two endpoints of one name in an API connector are refused when the configuration loads (a call reached only one of
   them, without a word), as a SQL connector refuses two queries of one name. Icons *arrowup* / *arrowdown* for actions.
 
+- **A filter bar's switches line up with its fields.** In a dashboard's filter bar and a screen's top line, a few
+  choices shown as a switch are as tall as the period beside them, so their labels and edges are on one line; a switch
+  takes its own width (a list keeps its minimum). The shared switch has the height as an option (`Segmented tall`).
+
 ## 7.0.105 — 2026-11-29
 
 - **A job's interface step lists the interfaces for whoever edits jobs.** It read them through a superuser's route: a

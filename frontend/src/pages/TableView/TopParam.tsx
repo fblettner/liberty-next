@@ -71,7 +71,7 @@ export function TopSegments({ col, value, allLabel, onChange }: {
   if (col.rule?.kind !== 'enum') return null
   const picked = value && value.op === 'equals' ? value.val : ''
   return (
-    <Segmented role="group" aria-label={col.label ?? col.name} data-top-segments={col.name} title={col.label ?? col.name}>
+    <Segmented tall role="group" aria-label={col.label ?? col.name} data-top-segments={col.name} title={col.label ?? col.name}>
       <Segment on={!picked} onClick={() => onChange({ op: 'equals', val: '' })}>{allLabel}</Segment>
       {col.rule.values.map((v) => (
         <Segment key={v.value} on={picked === v.value} onClick={() => onChange({ op: 'equals', val: v.value })}>{v.label || v.value}</Segment>
