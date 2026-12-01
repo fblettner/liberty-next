@@ -364,11 +364,12 @@ export function ResultTable({
   }, [screen])
   const runScreenAction = useCallback(async (a: Action, context?: Record<string, unknown>) => {
     setActionBusy(a.id); setActionStatus(null)
-    // Toolbar actions have no row context — ``formCtx = {}``. Prompt-collected values land
-    // under ``INPUT.<name>`` in the chain context (the runner orchestrates the prompt-before-
-    // fire). Same ``runChain`` recursion the row-menu uses → ChainAction / IfAction / LoopAction
-    // workflows fire correctly from a toolbar button too (NOMAJDE's "Create Role" etc.).
-    const result = await runChain([a], {}, {}, {
+    // Toolbar actions have no row: what they bind from is the screen's run — its parameters and filters as last
+    // sent (``saveContext``: a list picked at the top, a company…), so a button acts on what the screen shows.
+    // Prompt-collected values land under ``INPUT.<name>`` in the chain context (the runner orchestrates the prompt-
+    // before-fire). Same ``runChain`` recursion the row-menu uses → ChainAction / IfAction / LoopAction workflows
+    // fire correctly from a toolbar button too (NOMAJDE's "Create Role" etc.).
+    const result = await runChain([a], {}, (saveContext ?? {}) as Record<string, unknown>, {
       context,
       // an address of this application opens inside it (a page, another screen) unless a new tab is asked for
       openUrl: (url, newTab) => { if (url.startsWith('/') && !newTab) navigate(url); else window.open(url, newTab ? '_blank' : '_self', 'noopener') },
@@ -401,7 +402,7 @@ export function ResultTable({
     setActionStatus({ message: msg, tone: bannerTone(result.tone) })
     if (context) setTicked(new Set())      // the rows acted on are read again: their ticks go
     onSaved?.()
-  }, [connector, onSaved, navigate, requestPrompt, confirmStep, sharedActions, onDrill, drillInlineDefault, openRecordOf])
+  }, [connector, onSaved, navigate, requestPrompt, confirmStep, sharedActions, onDrill, drillInlineDefault, openRecordOf, saveContext])
 
   // the columns to actually show: drop any whose `visible_when` filter doesn't match right now
   // (TableView passes a memoized `activeFilters`, so this stays referentially stable across

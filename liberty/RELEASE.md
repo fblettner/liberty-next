@@ -204,6 +204,14 @@
 - **A screen's header says what it is for.** It shows the screen's description, in the reader's language, instead of
   the query's technical name and kind (still shown for a query opened bare, and as the description's tooltip).
 - An endpoint's `LIBERTY_LANG` parameter is no longer offered as an input on a screen: the server fills it.
+- **A page can show a screen: `sdk.Screen` (page contract version 13).** `<sdk.Screen app screen values />` shows a
+  framework screen inside an application's page, opened on the values given (its parameters and filters): its grid or
+  reader, record form, saves and actions, without a header of its own; the values the page gives are not offered again
+  at its top. A page keeps its own frame (a catalogue, a list beside a panel) and stops re-making lists and forms.
+- **A choice at the top can be a lookup.** A parameter shown at the top whose dictionary entry is a LOOKUP is a
+  searchable list of its values with their labels (it was a plain field).
+- **A toolbar button acts on what the screen shows.** Its binds read the screen's parameters and filters as last run
+  (a list picked at the top, a company), where they used to find nothing.
 
 ## 7.0.105 — 2026-11-29
 

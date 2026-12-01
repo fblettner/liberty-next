@@ -226,6 +226,15 @@
 - **L'en-tête d'un écran dit à quoi il sert.** Il montre la description de l'écran, dans la langue du lecteur, au lieu
   du nom technique de la requête et de sa nature (toujours montrés pour une requête ouverte seule, et en infobulle).
 - Le paramètre `LIBERTY_LANG` d'un point d'accès n'est plus proposé en saisie sur un écran : le serveur le remplit.
+- **Une page peut montrer un écran : `sdk.Screen` (contrat des pages version 13).** `<sdk.Screen app screen values />`
+  montre un écran du framework dans une page d'application, ouvert sur les valeurs données (ses paramètres et
+  filtres) : sa grille ou sa lecture, son formulaire, ses enregistrements et ses actions, sans en-tête propre ; les
+  valeurs que donne la page ne sont pas reproposées en haut. Une page garde son cadre (un catalogue, une liste à côté
+  d'un panneau) et ne refait plus listes ni formulaires.
+- **Un choix en haut peut être une recherche.** Un paramètre montré en haut dont l'entrée du dictionnaire est une
+  LOOKUP est une liste à chercher de ses valeurs avec leurs libellés (c'était un champ simple).
+- **Un bouton de la barre agit sur ce que montre l'écran.** Ses liaisons lisent les paramètres et filtres de l'écran tels
+  que lancés en dernier (une liste choisie en haut, une société), là où elles ne trouvaient rien.
 
 ## 7.0.105 — 2026-11-29
 

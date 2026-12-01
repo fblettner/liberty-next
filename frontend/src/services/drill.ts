@@ -16,7 +16,9 @@ export interface Crumb { label: string; onClick: () => void }
 /** What a nested TableView receives: its binds, the crumbs above it, how to close it. */
 export interface EmbeddedDrill { binds: Record<string, string>; crumbs: Crumb[]; onBack: () => void
   /** Whether the tab the panel lives in is the active route (the parent's own flag). */
-  active: boolean }
+  active: boolean
+  /** Shown inside an application's page (`sdk.Screen`): no header of its own, no crumbs — the page frames it. */
+  inPage?: boolean }
 
 /** The binds as the URL would carry them (empty values dropped, order stable) — the key the
  *  TableView's drill seeding reacts to, identical in both modes. */

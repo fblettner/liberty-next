@@ -25,6 +25,7 @@ import { colors, fontSize, fonts, radius, shadow } from '../../theme'
 import { PageGrid } from './PageGrid'
 import { Diagram } from '../../common/Diagram'
 import { PageRecord } from './PageRecord'
+import { PageScreen } from './PageScreen'
 import { PageImport } from './PageImport'
 import { PageChart, PageKpi } from './PageChart'
 import { PagePivot } from './PagePivot'
@@ -41,7 +42,7 @@ import { pageFacts, setPageContext } from '../../services/aiContext'
 // 8: `Record` (a screen's record form, opened from the page)
 // 9: `Grid` takes `toolbarEnd` / `noExport` · `Import` (the screens' import dialog) · `workbook` (an Excel file of sheets)
 // 10: `pool()` (the environment picked for the application: what a page keeps in the browser is kept per environment)
-export const PAGE_SDK_VERSION = 12
+export const PAGE_SDK_VERSION = 13
 
 /** The values a page's link carries (``/app/<app>/<page>?doc=9012``), one per tab: what ``sdk.useParams`` reads. */
 export const PageParamsContext = createContext<Record<string, string>>({})
@@ -90,6 +91,10 @@ export interface PageSdk {
    *  `<Record app="shop" screen="orders" mode="add" values={{ CUSTOMER: 'C1' }} onClose={…} onSaved={…} />`.
    *  `mode="edit"`: `values` are the record's key values, read through the screen. Since version 8. */
   Record: typeof PageRecord
+  /** A framework screen shown inside the page, opened on `values` (its parameters and filters by name): its grid or
+   *  reader, record form, saves and actions — `<sdk.Screen app="nomaubl" screen="value_lists" values={{ LIST_NAME }} />`.
+   *  No header of its own: the page frames it. Since version 13. */
+  Screen: typeof PageScreen
   /** The screens' own import dialog, opened from the page: an Excel file loaded through the SCREENS — their rules per
    *  value, their lists, their insert and update, the same check then save:
    *  `<Import screens={[{ app: 'shop', screen: 'orders' }]} onClose={…} onSaved={(n) => …} />`. Several screens: a
@@ -189,6 +194,7 @@ export function buildSdk(app: string, page: string): PageSdk {
     Grid: PageGrid,
     Diagram,
     Record: PageRecord,
+    Screen: PageScreen,
     Import: PageImport,
     workbook: async (name, sheets) => {
       const XLSX = await import('xlsx')

@@ -242,7 +242,9 @@ export default function TableView({ connector, query, screenApp, screenId, embed
     } catch { /* the counts are a help: the list stands without them */ }
   }, [facetDef])
   // What the screen shows at the top, on the period's line (``top_bar``): parameters of the read and filter columns.
-  const topNames = useMemo(() => (screen?.top_bar ?? []), [screen])
+  // (inside an application's page, the values the page gives are its own: not offered again at the top)
+  const pinned = useMemo(() => new Set(embedded?.inPage ? Object.keys(embedded.binds).map((k) => k.toLowerCase()) : []), [embedded])
+  const topNames = useMemo(() => (screen?.top_bar ?? []).filter((n) => !pinned.has(n.toLowerCase())), [screen, pinned])
   // the filter columns shown there: those named in ``top_bar``, then those whose own setting places them at the top
   const topCols = useMemo(() => {
     const fits = (c: Column | undefined): c is Column => !!c && !periodNames.includes(c.name) && c.name !== facetDef?.column
@@ -324,13 +326,14 @@ export default function TableView({ connector, query, screenApp, screenId, embed
     const seen = new Set<string>()
     const out: string[] = []
     for (const n of [...meta.bind_params, ...meta.params.map((p) => p.name)]) {
-      if (!seen.has(n) && !filterBindNames.has(n) && !topNames.some((x) => x.toLowerCase() === n.toLowerCase())) {  // filter columns get their own panel, the top's parameters their own line
+      // filter columns get their own panel, the top's parameters their own line, the page's own values none
+      if (!seen.has(n) && !filterBindNames.has(n) && !pinned.has(n.toLowerCase()) && !topNames.some((x) => x.toLowerCase() === n.toLowerCase())) {
         seen.add(n)
         out.push(n)
       }
     }
     return out
-  }, [meta, filterBindNames, topNames])
+  }, [meta, filterBindNames, topNames, pinned])
 
   // Live row count while the streaming SELECT is in flight — surfaced on the Run button so
   // the operator sees "Running… 1,200 rows" instead of an undifferentiated spinner. Reset to
@@ -692,11 +695,12 @@ export default function TableView({ connector, query, screenApp, screenId, embed
         ? <TableView connector={scr.connector} query={scr.read_query} screenApp={drill.connector} screenId={drill.screen ?? undefined} embedded={embeddedDrill} />
         : <TableView connector={drill.connector} query={drill.query} embedded={embeddedDrill} />
     })()}
-    {embedded && !drill && (
+    {embedded && !embedded.inPage && !drill && (
       <DrillCrumbs crumbs={crumbs} here={friendlyName} onBack={embedded.onBack} />
     )}
     <div style={{ display: drill ? 'none' : 'flex', flexDirection: 'column', flex: 1, minHeight: 0 }}>
     <PageLayout
+      embedded={embedded?.inPage}
       icon={<TableIcon size={18} />}
       // a screen says what it is for (its description, in the reader's language); the query's technical name and
       // kind are for a query opened bare (the connector explorer)
