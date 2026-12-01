@@ -1044,6 +1044,8 @@ class StreamMeta:
     chunk_size: int
     # an endpoint whose server sorts (``sort_param``): the grid asks it for the order instead of sorting what it holds
     server_sort: bool = False
+    # an endpoint that returns its rows page by page (``page_param``): the grid's pager asks it for each page
+    server_pages: bool = False
 
 
 @dataclass(slots=True, frozen=True)

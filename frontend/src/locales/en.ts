@@ -2526,6 +2526,8 @@ const en = {
         moreFieldHint: 'Where the server says there is more than it returned (a dot-path): the screen then says the result is truncated',
         totalField: 'Total of the rows',
         totalFieldHint: 'Where the server says how many rows it holds for the request (a dot-path): the screen then says “first 300 of 12,480”',
+        pageParam: 'Page parameter',
+        pageParamHint: 'The parameter that carries the page asked for (1 = the first): the screen’s pager then asks the server for each page, so every row can be reached — with the row limit as the page’s size and the total of the rows',
         sortParam: 'Sort parameter',
         sortParamHint: 'The parameter that carries the column to sort on: the screen’s sort is then done by the server, on everything it holds',
         sortDirParam: 'Sort direction parameter',

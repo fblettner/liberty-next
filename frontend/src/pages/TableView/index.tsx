@@ -22,8 +22,9 @@ import { Meta } from './styled'
 import { ResultTable } from './ResultTable'
 import { FilterPanel, type ServerFilter } from './FilterPanel'
 import { defaultPeriods, filterBinds, isDateColumn, seededFilter } from '../../services/serverFilters'
-import { heldMore, screenInputs, sortBinds } from '../../services/serverSort'
-import { periodColumns, periodState, withPeriod } from '../../services/screenPeriod'
+import { heldMore, pagedBy, screenInputs, sortBinds } from '../../services/serverSort'
+import { periodColumns, periodState, topPeriodNames, withPeriod } from '../../services/screenPeriod'
+import { applyChoices, choicesOf, type ScreenChoices } from '../../services/screenChoices'
 import { facetBinds, facetGroups, pickedValues, withPicked } from '../../services/facets'
 import { FacetBar } from './FacetBar'
 import { TopParam } from './TopParam'
@@ -88,6 +89,8 @@ export default function TableView({ connector, query, screenApp, screenId, embed
   // by (connector, query) only and stay mounted, so they don't remount on re-navigation). Without
   // this the operator sees ALL rows instead of the selected row's.
   const drillKey = searchParams.toString()
+  const drillKeyRef = useRef(drillKey)
+  useEffect(() => { drillKeyRef.current = drillKey }, [drillKey])
   const lastDrillKey = useRef<string | null>(null)
   const [meta, setMeta] = useState<SqlQueryMeta | null>(null)
   const [metaErr, setMetaErr] = useState<string | null>(null)
@@ -174,13 +177,24 @@ export default function TableView({ connector, query, screenApp, screenId, embed
     let cancelled = false
     api
       .get<ScreenDetail>(`/api/screens/${encodeURIComponent(stub.app)}/${encodeURIComponent(stub.id)}`)
-      .then((s) => {
+      .then(async (s) => {
         if (cancelled) return
         setScreen(s)
         // The periods the date filters open on (a column's ``filter_period``) — set with the screen,
         // so the first (auto-load) run already applies them; a filter already set keeps its value.
         const periods = defaultPeriods((s.columns ?? []).filter((c) => c.filter))
-        if (Object.keys(periods).length) setFilters((cur) => ({ ...periods, ...cur }))
+        // … then what THIS user last chose at the top of this screen (its period and the date it is on, the
+        // choices beside it), kept on the server: it wins over the screen's own opening period. Not when the
+        // screen is opened from a link that says what to show.
+        const tops = topPeriodNames(s)
+        let last: ScreenChoices | null = null
+        if ((tops.length > 0 || (s.top_bar?.length ?? 0) > 0) && drillKeyRef.current === '') {
+          last = await api.get<{ views: { name: string; payload: ScreenChoices }[] }>(`/api/views/screen?key=${encodeURIComponent(`${s.app}/${s.id}`)}`)
+            .then((r) => r.views.find((v) => v.name === 'choices')?.payload ?? null).catch(() => null)
+          if (cancelled) return
+        }
+        if (Object.keys(periods).length || last) setFilters((cur) => applyChoices(last, { ...periods, ...cur }, {}, tops).filters)
+        if (last?.params) setParams((cur) => ({ ...cur, ...last!.params }))
         // Drill-down filter seeding moved to the ``applyDrill`` effect below — it reads the screen
         // + URL reactively so it doesn't depend on this fetch winning a race or being captured at
         // the right moment.
@@ -244,6 +258,36 @@ export default function TableView({ connector, query, screenApp, screenId, embed
   )
   const [periodBasis, setPeriodBasis] = useState<string | undefined>(undefined)
   const period = useMemo(() => periodState(periodNames, filters, periodBasis), [periodNames, filters, periodBasis])
+  // What the reader chose at the top is KEPT for this user and this screen (a moment after each change), so the
+  // screen opens on it the next time; and every choice — the top, the filters, the groups ticked — goes with a
+  // saved grid view (services/screenChoices.ts).
+  const topParamNames = useMemo(
+    () => topLine.filter((n) => !topCols.some((c) => c.name.toLowerCase() === n.toLowerCase()))
+      .map((n) => meta?.params.find((p) => p.name.toLowerCase() === n.toLowerCase())?.name).filter((n): n is string => !!n),
+    [topLine, topCols, meta],
+  )
+  const keepTimer = useRef<number | undefined>(undefined)
+  useEffect(() => {
+    if (!screenReady || !screen || drillKey !== '' || (periodNames.length === 0 && topLine.length === 0)) return
+    const payload = choicesOf(filters, params, periodNames, { columns: topCols.map((c) => c.name), params: topParamNames, basis: periodBasis })
+    window.clearTimeout(keepTimer.current)
+    keepTimer.current = window.setTimeout(() => {
+      api.put('/api/views/screen', { key: `${screen.app}/${screen.id}`, name: 'choices', payload }).catch(() => { /* not kept: the next visit opens on the screen's own */ })
+    }, 800)
+    return () => window.clearTimeout(keepTimer.current)
+  }, [filters, params, periodNames, topCols, topParamNames, periodBasis, screen, screenReady, drillKey, topLine.length])
+  const viewExtra = useCallback(
+    () => ({ choices: choicesOf(filters, params, periodNames, { params: (meta?.params ?? []).map((p) => p.name), basis: periodBasis }) }),
+    [filters, params, periodNames, meta, periodBasis],
+  )
+  const onViewExtra = useCallback((extra: Record<string, unknown>) => {
+    const kept = extra.choices as ScreenChoices | undefined
+    if (!kept) return
+    setFilters((f) => applyChoices(kept, f, {}, periodNames, { replace: true }).filters)
+    if (kept.params) setParams((cur) => ({ ...cur, ...kept.params }))
+    if (kept.period) setPeriodBasis(kept.period.basis)
+    setPeriodPicked((n) => n + 1)
+  }, [periodNames])
   const filterBindNames = useMemo(() => {
     const s = new Set<string>()
     for (const c of filterCols) { s.add(c.name); s.add(`${c.name}_op`); s.add(`${c.name}_from`); s.add(`${c.name}_to`) }
@@ -316,6 +360,10 @@ export default function TableView({ connector, query, screenApp, screenId, embed
     for (const [k, v] of Object.entries(params)) if (v !== '') sent[k] = v
     Object.assign(sent, filterBinds(filters))   // a value → <col> + <col>_op, a period → <col>_from / <col>_to
     Object.assign(sent, sortBinds(gridSort.current))   // a server that sorts is asked for the grid's order (ignored by any other)
+    // the page asked of a server that pages: the one the pager asked for, the first after anything else changed
+    const page = keepPage.current ? pageAsked.current : 1
+    keepPage.current = false; pageAsked.current = page
+    if (page > 1) sent._page = String(page)
     if (facetDef) void loadFacets(facetBinds(sent, facetDef.column))   // the groups' counts, for the same period and choices
     const limit = maxRows.trim()  // `_limit=N` overrides the connector/pool/query row cap for this run
     try {
@@ -344,6 +392,8 @@ export default function TableView({ connector, query, screenApp, screenId, embed
         let streamErr: string | null = null
 
         let serverSort = false
+        let serverPages = false
+        let pageSize = 0
         const flush = (finalEvent?: { truncated: boolean; duration_ms: number; available?: number | null }) => {
           const dur = finalEvent ? finalEvent.duration_ms : (performance.now() - startedAt)
           // Copy `allRows` so React sees a new array reference (and TanStack's row model
@@ -360,12 +410,13 @@ export default function TableView({ connector, query, screenApp, screenId, embed
             truncated: finalEvent?.truncated ?? false,
             available: finalEvent?.available ?? null,
             server_sort: serverSort,
+            server_pages: serverPages, page, page_size: pageSize,
           })
         }
 
         await streamNDJSON(path, { method: 'GET', signal: ctrl.signal }, (data) => {
           const ev = data as
-            | { kind: 'meta'; columns: Column[]; cap: number; chunk_size: number; server_sort?: boolean }
+            | { kind: 'meta'; columns: Column[]; cap: number; chunk_size: number; server_sort?: boolean; server_pages?: boolean }
             | { kind: 'rows'; rows: Record<string, unknown>[]; sent: number }
             | { kind: 'done'; total: number; truncated: boolean; duration_ms: number; rowcount: number; available?: number | null }
             | { kind: 'error'; detail: string }
@@ -373,6 +424,7 @@ export default function TableView({ connector, query, screenApp, screenId, embed
           if (ev.kind === 'meta') {
             cols = ev.columns
             serverSort = !!ev.server_sort
+            serverPages = !!ev.server_pages; pageSize = ev.cap
             allRows = []
             // Seed the grid with the columns immediately — empty rows yet, but the headers
             // + filter row paint right away while the first chunk is still in flight.
@@ -418,6 +470,11 @@ export default function TableView({ connector, query, screenApp, screenId, embed
   // again in that order — else the sort would only reorder the rows in hand. With every row in hand, or a
   // source that does not sort, the grid's own sort is the whole answer and nothing is asked.
   const gridSort = useRef<{ id: string; desc: boolean }[]>([])
+  // The page of a server that returns its rows page by page (an endpoint's `page_param`): the pager asks for it and
+  // the list is read again; any other read (Run, a filter, a sort, the period) starts again at the first page.
+  const pageAsked = useRef(1)
+  const keepPage = useRef(false)
+  const askPage = useCallback((n: number) => { pageAsked.current = Math.max(1, n); keepPage.current = true; void runRef.current() }, [])
   const [sortAsked, setSortAsked] = useState(0)
   const partial = !!result?.server_sort && !!result.truncated
   const onGridSort = useCallback((sorting: { id: string; desc: boolean }[]) => {
@@ -741,7 +798,7 @@ export default function TableView({ connector, query, screenApp, screenId, embed
               <Meta style={{ flex: 1 }}>
                 {t(effectiveResult.row_count === 1 ? 'table.rows_one' : 'table.rows_other', { count: effectiveResult.row_count })} ·{' '}
                 {effectiveResult.duration_ms.toFixed(1)} {t('common.ms')}
-                {effectiveResult.truncated && (
+                {effectiveResult.truncated && !pagedBy(effectiveResult) && (
                   <span style={{ color: colors.red.main }}> · {heldMore(effectiveResult)
                     ? t('table.shownOf', { n: effectiveResult.rows.length.toLocaleString(i18n.language), total: (effectiveResult.available ?? 0).toLocaleString(i18n.language) })
                     : t('table.truncatedTo', { n: effectiveResult.rows.length })}</span>
@@ -815,6 +872,9 @@ export default function TableView({ connector, query, screenApp, screenId, embed
                 onCurrentRow={setCurrentRow}
                 onDrill={setDrill}
                 onSort={onGridSort}
+                viewExtra={viewExtra}
+                onViewExtra={onViewExtra}
+                serverPaging={pagedBy(effectiveResult) ? { page: effectiveResult.page ?? 1, pageSize: effectiveResult.page_size ?? effectiveResult.rows.length, total: effectiveResult.available ?? 0, onPage: askPage } : undefined}
                 runControl={runBtn}
                 maxRowsControl={maxRowsField}
                 activeFilters={activeFilters}

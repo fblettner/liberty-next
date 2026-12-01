@@ -75,6 +75,7 @@ export type Endpoint = {
   limit_param?: string | null
   /** What the server can do with a list: say its total, sort, take a filter's operator. */
   total_field?: string | null
+  page_param?: string | null
   sort_param?: string | null
   sort_dir_param?: string | null
   sort_asc?: string
@@ -1439,6 +1440,14 @@ export function EndpointEditor({ value, onChange, sourceLabel, onRefresh, onModi
               onChange={(e) => set({ total_field: e.target.value || undefined })}
               placeholder="data.total"
               title={t('settings.api.endpoint.totalFieldHint')}
+            />
+          </FieldRow>
+          <FieldRow>
+            <label title={t('settings.api.endpoint.pageParamHint')}>{t('settings.api.endpoint.pageParam')}</label>
+            <SearchSelect
+              value={value.page_param ?? ''}
+              onChange={(v) => set({ page_param: v || undefined })}
+              options={[{ value: '', label: t('settings.api.endpoint.limitParamNone') }, ...(value.params ?? []).map((p) => ({ value: p.name, label: p.label ? `${p.name} — ${p.label}` : p.name }))]}
             />
           </FieldRow>
           <FieldRow>

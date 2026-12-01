@@ -210,6 +210,21 @@ _TEXT_OPS = ("contains", "equals", "notEquals", "startsWith", "endsWith")
 SERVER_OPS = (*_TEXT_OPS, "empty", "notEmpty")
 #: the grid's sort, asked of the server: the column and its direction (``asc`` / ``desc``)
 SORT_PARAM, DIR_PARAM = "_sort", "_dir"
+#: the page of the server's rows the grid asks for (1 = the first), for an endpoint that pages (``page_param``)
+PAGE_PARAM = "_page"
+
+
+def page_params(endpoint: EndpointDef, params: dict[str, Any] | None) -> dict[str, Any]:
+    """The page the grid asks for (``_page``) as the endpoint's own parameter, when its server pages (``page_param``)
+    — a whole number from 1; anything else is the first page."""
+    name = next((p.name for p in endpoint.params if endpoint.page_param and p.name.lower() == endpoint.page_param.lower()), None)
+    if name is None:
+        return {}
+    try:
+        page = int(str((params or {}).get(PAGE_PARAM) or 1))
+    except ValueError:
+        page = 1
+    return {name: max(1, page)}
 
 
 def operator_params(endpoint: EndpointDef, params: dict[str, Any] | None) -> dict[str, Any]:
@@ -398,7 +413,8 @@ async def api_row_events(
         raise ApiRowsError(f"{conn.name}.{endpoint_name}: not an endpoint a screen can read (no rows_field)")
     started = time.perf_counter()
     # the filters' values, their operators for a server that takes them, the grid's sort for a server that sorts
-    sent_params = {**endpoint_params(endpoint, params), **operator_params(endpoint, params), **sort_params(endpoint, params)}
+    sent_params = {**endpoint_params(endpoint, params), **operator_params(endpoint, params), **sort_params(endpoint, params),
+                   **page_params(endpoint, params)}
     limit = max_rows if max_rows is not None else screen_max_rows
     limit_name = next((p.name for p in endpoint.params if endpoint.limit_param and p.name.lower() == endpoint.limit_param.lower()), None)
     if limit_name is not None and limit is not None:
@@ -436,7 +452,8 @@ async def api_row_events(
     # a limit of 0 asks for the columns only (the screen editor's column list), as for a query
     rows = [] if max_rows == 0 else rows[:cap]
     size = max(1, min(chunk_size or DEFAULT_CHUNK_SIZE, 5000))
-    yield StreamMeta(columns=columns, cap=cap, chunk_size=size, server_sort=bool(sort_params(endpoint, {SORT_PARAM: "x"})))
+    yield StreamMeta(columns=columns, cap=cap, chunk_size=size, server_sort=bool(sort_params(endpoint, {SORT_PARAM: "x"})),
+                     server_pages=bool(page_params(endpoint, {})) and available is not None)
     sent = 0
     for start in range(0, len(rows), size):
         chunk = rows[start:start + size]

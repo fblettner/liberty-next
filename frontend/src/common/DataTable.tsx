@@ -144,6 +144,10 @@ export interface DataTableProps<T extends object> {
    *  itself and returned only its first rows — the consumer asks it again in that order. The grid still
    *  sorts what it holds. */
   onSort?: (sorting: { id: string; desc: boolean }[]) => void
+  /** What the owner keeps WITH a saved view beside the grid's layout (a screen: its period, its choices at the top,
+   *  its filters): read when a view is saved, handed back when one is applied. */
+  viewExtra?: () => Record<string, unknown> | undefined
+  onViewExtra?: (extra: Record<string, unknown>) => void
 }
 
 // One-time cleanup of the obsolete `dt-*` localStorage layout (the pre-DB grid state). Grid
@@ -502,7 +506,7 @@ const colHeaderText = (col: { id: string; columnDef: { header?: unknown } }): st
 
 // ── component ───────────────────────────────────────────────────────────────
 export function DataTable<T extends object>({
-  columns, data, tableId, sharedViews, toolbar, toolbarAfterSearch, toolbarRight, toolbarEnd, noExport, exportFilename = 'export', initialPageSize: initialPageSizeProp, initialColumnVisibility, initialGrouping, rowClassName, onRowClick, onRowContextMenu, rowMenuButton, onPasteRows, renderDetail, chromeless, getSubRows, onRowExpand, subRowCount, serverPaging, onSort,
+  columns, data, tableId, sharedViews, toolbar, toolbarAfterSearch, toolbarRight, toolbarEnd, noExport, exportFilename = 'export', initialPageSize: initialPageSizeProp, initialColumnVisibility, initialGrouping, rowClassName, onRowClick, onRowContextMenu, rowMenuButton, onPasteRows, renderDetail, chromeless, getSubRows, onRowExpand, subRowCount, serverPaging, onSort, viewExtra, onViewExtra,
 }: DataTableProps<T>) {
   const { t } = useTranslation()
   // Phone-width window: the rows read as cards (the Table's media rule); what follows it here is the
@@ -605,6 +609,10 @@ export function DataTable<T extends object>({
   // Apply a saved view onto the grid state. A full apply (not a merge) so switching FROM a wide
   // view TO a narrow one actually hides the extra columns; the screen's ``hidden`` defaults are
   // layered under the view's visibility.
+  const onViewExtraRef = useRef(onViewExtra)
+  useEffect(() => { onViewExtraRef.current = onViewExtra }, [onViewExtra])
+  const viewExtraRef = useRef(viewExtra)
+  useEffect(() => { viewExtraRef.current = viewExtra }, [viewExtra])
   const applyView = useCallback((v: GridView) => {
     setColumnVisibility(v.visibility ? { ...(initialColumnVisibility ?? {}), ...v.visibility } : { ...(initialColumnVisibility ?? {}) })
     setColumnOrder(v.order ?? [])
@@ -613,6 +621,7 @@ export function DataTable<T extends object>({
     setGrouping(v.grouping ?? [])
     setExpanded(v.grouping?.length ? true : {})
     setPagination((p) => ({ ...p, pageIndex: 0, pageSize: typeof v.pageSize === 'number' ? v.pageSize : initialPageSize }))
+    if (v.extra) onViewExtraRef.current?.(v.extra)        // the owner's own part of the view
   }, [initialColumnVisibility, initialPageSize])
 
   // The base/default layout — the screen's configured visibility + grouping, no sort/filters.
@@ -680,6 +689,7 @@ export function DataTable<T extends object>({
   const currentView = useCallback((): GridView => ({
     visibility: columnVisibility, order: columnOrder, sorting,
     filters: columnFilters, grouping, pageSize: pagination.pageSize,
+    ...(viewExtraRef.current?.() ? { extra: viewExtraRef.current() } : {}),
   }), [columnVisibility, columnOrder, sorting, columnFilters, grouping, pagination.pageSize])
 
   // "Save as…" — persist the current presentation under a (new or existing) name. The naming

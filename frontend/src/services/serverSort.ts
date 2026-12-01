@@ -11,12 +11,12 @@ export function heldMore(result: { rows: unknown[]; available?: number | null })
 }
 
 /** The parameters of an endpoint a screen shows as inputs: all but those it fills by itself — the row limit
- *  (`limit_param`, the grid's "Max rows"), the sort (`sort_param`, `sort_dir_param`) and each filter's operator
+ *  (`limit_param`, the grid's "Max rows"), the sort (`sort_param`, `sort_dir_param`), the page (`page_param`) and each filter's operator
  *  (a parameter named `<another parameter><filter_op_suffix>`). */
 export function screenInputs<P extends { name: string }>(e: {
-  params: P[]; limit_param?: string | null; sort_param?: string | null; sort_dir_param?: string | null; filter_op_suffix?: string | null
+  params: P[]; limit_param?: string | null; sort_param?: string | null; sort_dir_param?: string | null; page_param?: string | null; filter_op_suffix?: string | null
 }): P[] {
-  const own = new Set([e.limit_param, e.sort_param, e.sort_dir_param].filter((n): n is string => !!n).map((n) => n.toLowerCase()))
+  const own = new Set([e.limit_param, e.sort_param, e.sort_dir_param, e.page_param].filter((n): n is string => !!n).map((n) => n.toLowerCase()))
   const names = new Set(e.params.map((p) => p.name.toLowerCase()))
   const suffix = (e.filter_op_suffix ?? '').toLowerCase()
   return e.params.filter((p) => {
@@ -24,4 +24,9 @@ export function screenInputs<P extends { name: string }>(e: {
     if (own.has(low)) return false
     return !(suffix && low.endsWith(suffix) && names.has(low.slice(0, -suffix.length)))
   })
+}
+
+/** True when the rows in hand are ONE PAGE of what a paging server holds: the grid's pager then asks for the others. */
+export function pagedBy(result: { server_pages?: boolean; available?: number | null; page_size?: number } | null | undefined): boolean {
+  return !!result?.server_pages && typeof result.available === 'number' && !!result.page_size && result.available > result.page_size
 }

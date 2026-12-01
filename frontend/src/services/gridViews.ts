@@ -19,6 +19,8 @@ export interface GridView {
   filters?: ColumnFiltersState
   grouping?: GroupingState
   pageSize?: number
+  /** What the grid's owner keeps with the view — a screen's period, its choices at the top, its filters. */
+  extra?: Record<string, unknown>
 }
 
 /** A user's named saved view for a key. */

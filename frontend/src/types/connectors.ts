@@ -63,6 +63,7 @@ export interface ApiEndpointMeta {
   rows_field?: string | null
   limit_param?: string | null   // the parameter a screen fills from its own row limit
   sort_param?: string | null    // the parameters that carry the grid's sort to a server that sorts
+  page_param?: string | null    // the parameter that carries the page asked of a server that pages
   sort_dir_param?: string | null
   filter_op_suffix?: string | null   // what names the parameter carrying a filter's operator (NAME + suffix)
   action?: string | null        // the shared action that serves the endpoint, when one does
@@ -276,6 +277,10 @@ export interface QueryResult {
   available?: number | null
   /** An endpoint whose server sorts (`sort_param`): the grid's sort is asked of it. */
   server_sort?: boolean
+  /** An endpoint that returns its rows page by page (`page_param`): the page in hand and its size. */
+  server_pages?: boolean
+  page?: number
+  page_size?: number
 }
 
 export interface ApiResult {

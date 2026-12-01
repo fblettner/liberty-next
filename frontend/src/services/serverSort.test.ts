@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { heldMore, screenInputs, sortBinds } from './serverSort'
+import { heldMore, pagedBy, screenInputs, sortBinds } from './serverSort'
 
 describe('sortBinds', () => {
   it('sends the first sorted column and its direction', () => {
@@ -29,5 +29,15 @@ describe('screenInputs', () => {
   })
   it('keeps everything for an endpoint that says nothing', () => {
     expect(screenInputs({ params }).length).toBe(7)
+  })
+})
+
+describe('pagedBy', () => {
+  it('is true when a paging server holds more than one page', () => {
+    expect(pagedBy({ server_pages: true, available: 48000, page_size: 500 })).toBe(true)
+    expect(pagedBy({ server_pages: true, available: 300, page_size: 500 })).toBe(false)      // everything is in hand
+    expect(pagedBy({ server_pages: false, available: 48000, page_size: 500 })).toBe(false)
+    expect(pagedBy({ server_pages: true, available: null, page_size: 500 })).toBe(false)
+    expect(pagedBy(null)).toBe(false)
   })
 })

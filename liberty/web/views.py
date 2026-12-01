@@ -33,7 +33,8 @@ router = APIRouter(prefix="/api/views", tags=["views"])
 #                  ``*``): added to the context of their questions (liberty/ai/routes.py);
 #   page         — what an application's page keeps of the user's last visit (key ``<app>/<page>``, name
 #                  ``period``: the period last picked — sdk.usePeriod, frontend pages/AppPage/usePagePeriod.ts).
-_KINDS = {"grid", "chart", "chat", "ai_note", "page"}
+# ``screen``: a user's last choices on a screen (the period at the top, the choices beside it)
+_KINDS = {"grid", "chart", "chat", "ai_note", "page", "screen"}
 
 
 class ViewBody(BaseModel):

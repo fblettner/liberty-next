@@ -442,6 +442,7 @@ class APIConnector:
                     "limit_param": e.limit_param,
                     # the parameters a screen fills by itself (its sort, a filter's operator): not inputs of their own
                     "sort_param": e.sort_param,
+                    "page_param": e.page_param,
                     "sort_dir_param": e.sort_dir_param,
                     "filter_op_suffix": e.filter_op_suffix,
                     "error_fields": list(e.error_fields),

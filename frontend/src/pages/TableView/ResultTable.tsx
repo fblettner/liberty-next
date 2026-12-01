@@ -121,7 +121,7 @@ const TickedNote = styled.span`
 const bannerTone = (tone?: 'info' | 'ok' | 'warn' | 'error'): 'ok' | 'error' | 'warning' | 'info' => (tone === 'warn' ? 'warning' : tone ?? 'ok')
 
 export function ResultTable({
-  result, connector, query, updateQuery, insertQuery, deleteQuery, keyColumns, onSaved, runControl, maxRowsControl, activeFilters, screen, addSeed, saveContext, nestedDialog, renderDetail, embedded, getSubRows, onRowExpand, subRowCount, tableId: tableIdOverride, onCurrentRow, onDrill, onSort,
+  result, connector, query, updateQuery, insertQuery, deleteQuery, keyColumns, onSaved, runControl, maxRowsControl, activeFilters, screen, addSeed, saveContext, nestedDialog, renderDetail, embedded, getSubRows, onRowExpand, subRowCount, tableId: tableIdOverride, onCurrentRow, onDrill, onSort, serverPaging, viewExtra, onViewExtra,
 }: {
   result: QueryResult
   connector: string
@@ -135,6 +135,11 @@ export function ResultTable({
   onDrill?: (target: DrillTarget) => void
   /** The grid's sort, said to the screen (a server that sorts is asked again in that order). */
   onSort?: (sorting: { id: string; desc: boolean }[]) => void
+  /** The rows are one page of what the server holds: the pager shows the server's pages and asks for another. */
+  serverPaging?: { page: number; pageSize: number; total: number; onPage: (page: number) => void }
+  /** The screen's choices kept with a saved view, and handed back when one is applied. */
+  viewExtra?: () => Record<string, unknown> | undefined
+  onViewExtra?: (extra: Record<string, unknown>) => void
   runControl?: React.ReactNode    // the Run button — sits just right of the grid's search box
   maxRowsControl?: React.ReactNode  // the Max-rows input — sits at the far right, before the Filters button
   activeFilters?: Record<string, string>  // current server-filter values — drives `visible_when` columns
@@ -1163,6 +1168,9 @@ export function ResultTable({
         columns={columns}
         data={data}
         onSort={onSort}
+        serverPaging={serverPaging}
+        viewExtra={viewExtra}
+        onViewExtra={onViewExtra}
         // Persist column visibility/order PER SCREEN, not per query: several screens can share one
         // read_query (a copy with different hidden columns), so a query-only key made them collide
         // — hiding a column on one bled into the others. Fall back to the query when there's no

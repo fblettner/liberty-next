@@ -1,7 +1,7 @@
 // A screen's period at the top (`Screen.period_columns`): ONE period, on one of several date columns. It lives in
 // the screen's filters like a date column's own period — at most one of the period columns carries it. No React here.
 import type { DatePreset, DateRange } from './period'
-import type { ServerFilter } from './serverFilters'
+import { isDateColumn, type ServerFilter } from './serverFilters'
 
 export interface PeriodState {
   /** The date column the period is on. */
@@ -32,4 +32,12 @@ export function withPeriod<F extends Record<string, ServerFilter | undefined>>(f
   for (const c of columns) delete next[c]
   if (basis && (range.dateFrom || range.dateTo)) next[basis] = { op: 'period', val: range.dateFrom, to: range.dateTo, preset }
   return next as F
+}
+
+/** The date columns a screen's period applies to, from the screen itself: those it names (``period_columns``),
+ *  then the date filter columns placed at the top (``filter_place``). */
+export function topPeriodNames(screen: { period_columns?: string[]; columns?: { name: string; filter?: boolean; filter_place?: string; format?: string | null; type?: string | null }[] }): string[] {
+  const dates = (screen.columns ?? []).filter((c) => c.filter && isDateColumn(c as Parameters<typeof isDateColumn>[0]))
+  const named = periodColumns(screen.period_columns, dates)
+  return [...named, ...dates.filter((c) => c.filter_place === 'top' && !named.includes(c))].map((c) => c.name)
 }

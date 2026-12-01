@@ -332,3 +332,26 @@ async def test_a_period_the_endpoint_takes_is_the_servers_to_apply() -> None:
     # a period the endpoint does not take is still applied on the rows
     _meta, rows, _done = await _read(conn, "docs", {"DAY_from": "2026-02-01"}, column_hints=hints)
     assert [r["N"] for r in rows] == ["F2"]
+
+
+@pytest.mark.asyncio
+async def test_a_server_that_pages_is_asked_for_the_page_the_grid_wants() -> None:
+    from liberty.connectors.api_rows import page_params
+
+    asked: list = []
+
+    def handler(request: httpx.Request) -> httpx.Response:
+        asked.append(dict(request.url.params))
+        return httpx.Response(200, json={"items": [{"n": f"F{request.url.params.get('page')}"}], "total": 1200})
+
+    paged = EndpointDef(name="docs", path="/docs?page={{PAGE}}&size={{MAX}}", rows_field="items", total_field="total", limit_param="MAX", page_param="PAGE",
+                        params=[ParamDef(name="PAGE", default="1"), ParamDef(name="MAX", default="500")])
+    cfg = ApiConnectorConfig(type="api", base_url="https://pa.test", endpoints=[paged, EndpointDef(name="plain", path="/list", rows_field="items")])
+    conn = APIConnector("pa", cfg, client=httpx.AsyncClient(transport=httpx.MockTransport(handler)))
+    assert page_params(paged, {"_page": "3"}) == {"PAGE": 3} and page_params(paged, {"_page": "x"}) == {"PAGE": 1} and page_params(paged, {}) == {"PAGE": 1}
+    assert page_params(cfg.endpoints[1], {"_page": "3"}) == {}
+    meta, rows, done = await _read(conn, "docs", {"_page": "3"}, max_rows=500)
+    assert asked[-1] == {"page": "3", "size": "500"} and rows == [{"n": "F3"}]
+    assert meta.server_pages and done.available == 1200
+    meta, _rows, _done = await _read(conn, "plain", {"_page": "3"})
+    assert not meta.server_pages and "page" not in asked[-1]

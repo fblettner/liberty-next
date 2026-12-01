@@ -2524,6 +2524,8 @@ const fr: Resources = {
         moreFieldHint: 'Où le serveur indique qu’il y a plus que ce qu’il a retourné (chemin à points) : l’écran signale alors un résultat tronqué',
         totalField: 'Total des lignes',
         totalFieldHint: 'Où le serveur dit combien de lignes il détient pour la demande (chemin à points) : l’écran dit alors « 300 premières sur 12 480 »',
+        pageParam: 'Paramètre de page',
+        pageParamHint: 'Le paramètre qui porte la page demandée (1 = la première) : le pagineur de l’écran demande alors chaque page au serveur, toutes les lignes sont accessibles — avec la limite de lignes comme taille de page et le total des lignes',
         sortParam: 'Paramètre de tri',
         sortParamHint: 'Le paramètre qui porte la colonne de tri : le tri de l’écran est alors fait par le serveur, sur tout ce qu’il détient',
         sortDirParam: 'Paramètre du sens de tri',
