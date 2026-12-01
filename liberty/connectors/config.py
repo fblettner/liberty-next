@@ -441,6 +441,14 @@ class ColumnHint(BaseModel):
     )
     # ── Display — how the column renders in the grid / header ─────────────────────────────
     label: str | None = Field(default=None, json_schema_extra={"x_group": "Display"}, description="Display title in the grid header and the dialog field.")
+    help: str | None = Field(
+        default=None, json_schema_extra={"x_group": "Display"},
+        description="A short line said under the field in the record form (blank = the dictionary item's).",
+    )
+    help_l: dict[str, str] = Field(
+        default_factory=dict, title="Help translations", description="The help line per language.",
+        json_schema_extra={"x_group": "Display", "x_key_enum_ref": "SUPPORTED_LANGUAGES"},
+    )
     hidden: bool = Field(default=False, json_schema_extra={"x_group": "Display"}, description="Hide this column by default. The operator can un-hide it via the grid's Columns menu.")
     format: str | None = Field(
         default=None,

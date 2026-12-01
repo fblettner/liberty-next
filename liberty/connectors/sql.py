@@ -758,7 +758,7 @@ from liberty.connectors.base import (
 )
 from liberty.connectors.config import ColumnHint, QueryDef, SqlConnectorConfig, _crud_slot_to_querydef
 from liberty.connectors.db import PoolRegistry
-from liberty.connectors.dictionary import DictionaryEntry, DictionaryFile, SequenceDef
+from liberty.connectors.dictionary import DictionaryEntry, DictionaryFile, SequenceDef, help_in
 from liberty.connectors.sqltext import (  # noqa: F401 — re-exported: callers import them from here
     _AGG_IDENT,
     _ASSIGN_TOKEN_RE,
@@ -894,6 +894,8 @@ class Column:
     insert_rule: dict[str, Any] | None = None
     # several codes shown as cards to tick (``ColumnHint.checklist``): the lookup columns grouping them and hinting each
     checklist: dict[str, Any] | None = None
+    # a short line said under the field in the record form (``ColumnHint.help``, else the dictionary item's)
+    help: str | None = None
     # Conditional RULE overrides (``ColumnHint.rules_when``). Each ``{field, value, rule}``: when
     # sibling ``field`` == ``value``, render with ``rule`` (a fully-resolved DisplayRule, or null →
     # plain) instead of the base ``rule``. First match wins; evaluated per row / form state. Every
@@ -967,6 +969,8 @@ class Column:
             d["insert_rule"] = self.insert_rule
         if self.checklist:
             d["checklist"] = self.checklist
+        if self.help:
+            d["help"] = self.help
         if self.rules_when:
             d["rules_when"] = self.rules_when
         if self.width is not None:
@@ -3205,6 +3209,7 @@ def _resolve_hint(
         multiple=h.multiple, separator=h.separator or ",",
         insert_rule=_resolve_conditional_rule("LOOKUP", h.insert_names, dictionary, connector=connector, language=language) if h.insert_names else None,
         checklist={"group": h.checklist_group, "hint": h.checklist_hint} if h.checklist and h.multiple else None,
+        help=help_in(h.help, h.help_l, language) or (entry.help_for(language) if entry is not None else None),
         rules_when=[
             {"field": w.field, "value": w.value,
              "rule": _resolve_conditional_rule(w.rules, w.rules_values, dictionary, connector=connector, language=language, false_value=w.false_value),

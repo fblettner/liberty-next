@@ -68,12 +68,21 @@ export function PasswordInput(props: ComponentProps<typeof Input>) {
   )
 }
 
-/** A labelled form field — the uppercase label above whatever control you pass. */
-export function Field({ label, children, htmlFor }: { label: string; children: ReactNode; htmlFor?: string }) {
+// a field's help line: one muted line under the control, the whole text on a click (as GridField's)
+const FieldHelp = styled.div<{ $open: boolean }>`
+  margin-top: 4px; font-size: ${fontSize.sm}; color: ${colors.text.muted}; font-family: ${fonts.sans}; cursor: pointer;
+  ${(p) => (p.$open ? '' : 'overflow: hidden; text-overflow: ellipsis; white-space: nowrap;')}
+  &:hover { color: ${colors.text.secondary}; }
+`
+
+/** A labelled form field — the uppercase label above whatever control you pass, its help line under it. */
+export function Field({ label, children, htmlFor, help }: { label: string; children: ReactNode; htmlFor?: string; help?: string | null }) {
+  const [open, setOpen] = useState(false)
   return (
     <div>
       <FieldLabel htmlFor={htmlFor}>{label}</FieldLabel>
       {children}
+      {help && <FieldHelp $open={open} title={open ? undefined : help} onClick={() => setOpen((o) => !o)} data-field-help>{help}</FieldHelp>}
     </div>
   )
 }

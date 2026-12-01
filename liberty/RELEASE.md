@@ -316,6 +316,11 @@
   screen as a page draws it, kept as it was left when another tab is picked. The entry is shown to whoever may read one
   of its screens, or is given the entry; giving the entry gives its screens. Set in the menu builder.
 
+- **A field says what it is for.** A dictionary item, or a screen column, may carry a help line (*Help*, `help`, with
+  its translations `help_l`): the record form says it under the field, on one line, the whole text on a click; the
+  column's own wins over the item's. Set in the dictionary builder and the screen designer. A form drawn as stages says
+  each stage's line as a card does: a code as its label, a day as it reads (no longer the raw code).
+
 ## 7.0.105 — 2026-11-29
 
 - **A job's interface step lists the interfaces for whoever edits jobs.** It read them through a superuser's route: a

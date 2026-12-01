@@ -163,6 +163,8 @@ LABELS: dict[str, dict[str, Label]] = {
         "sensitive": ("Sensitive data", "Personal or confidential: left out of what the AI assistant is given."),
         "lookup_params": ("List parameters", "Fixed values given to the list's query, such as the code of the list to read."),
         "l": ("Translations", "The label in the other languages."),
+        "help": ("Help", "A short line said under the field in a record form: what to type, what it changes."),
+        "help_l": ("Help translations", "The help line in the other languages."),
         "override": _KEEP,
     },
     "EnumDef": {
@@ -307,6 +309,8 @@ LABELS.update({
         "dd": ("Dictionary item", "The dictionary item that gives this column its label, format and list."),
         "key": ("Key", "This column identifies the record, alone or with the other key columns."),
         "label": ("Label", "The name shown above the column and the field; blank uses the dictionary's."),
+        "help": ("Help", "A short line said under the field in the record form; blank uses the dictionary's."),
+        "help_l": ("Help translations", "The help line in the other languages."),
         "hidden": ("Hidden", "Not shown at first; the user can show it from the Columns menu."),
         "format": ("Format", "How the value is shown: text, number, date, yes / no… Blank uses the dictionary's."),
         "align": ("Alignment", "Left, right or centred; blank follows the kind of value."),

@@ -358,7 +358,7 @@ export function FieldRow({
 
   return (
     <CellWrap $span={Math.max(1, field.colspan ?? 1)}>
-      <Field label={`${label}${required ? ' *' : ''}`}>{widget}</Field>
+      <Field label={`${label}${required ? ' *' : ''}`} help={column?.help}>{widget}</Field>
     </CellWrap>
   )
 }

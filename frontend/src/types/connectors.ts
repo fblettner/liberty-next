@@ -208,6 +208,8 @@ export interface Column {
   insert_rule?: DisplayRule | null
   /** several codes shown as cards to tick (`checklist`): the lookup columns grouping them and hinting each */
   checklist?: { group?: string | null; hint?: string | null } | null
+  /** a short line said under the field in the record form (`help`, else the dictionary item's) */
+  help?: string | null
   separator?: string
   /** Conditional rule overrides: when sibling `field` == `value`, use `rule` (a resolved display
    *  rule, or null → plain) instead of the base `rule`. First match wins; evaluated per row/form.

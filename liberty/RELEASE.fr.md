@@ -354,6 +354,12 @@
   est choisi. L'entrée est montrée à qui peut lire l'un de ses écrans, ou à qui elle est donnée ; donner l'entrée donne ses
   écrans. Se règle dans le constructeur de menus.
 
+- **Un champ dit à quoi il sert.** Une rubrique du dictionnaire, ou une colonne d'écran, peut porter une ligne d'aide
+  (*Aide*, `help`, avec ses traductions `help_l`) : la fiche la dit sous le champ, sur une ligne, le texte entier d'un
+  clic ; celle de la colonne l'emporte sur celle de la rubrique. Se règle dans le constructeur du dictionnaire et le
+  concepteur d'écrans. Une fiche dessinée en étapes dit la ligne de chaque étape comme une carte : un code par son
+  libellé, un jour tel qu'il se lit (et non plus le code brut).
+
 ## 7.0.105 — 2026-11-29
 
 - **L'étape d'interface d'une tâche liste les interfaces pour qui modifie les tâches.** Elle les lisait par une route

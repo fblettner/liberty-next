@@ -156,6 +156,16 @@ class DictionaryEntry(BaseModel):
         description="Per-language label overrides.",
         json_schema_extra={"x_group": "Translations", "x_key_enum_ref": "SUPPORTED_LANGUAGES"},
     )
+    help: str | None = Field(
+        default=None,
+        description="A short line said under the field in a record form: what to type, what it changes.",
+    )
+    help_l: dict[str, str] = Field(
+        default_factory=dict,
+        title="Help translations",
+        description="The help line per language.",
+        json_schema_extra={"x_group": "Translations", "x_key_enum_ref": "SUPPORTED_LANGUAGES"},
+    )
     # Upgrade-safety flag — see Screen.override for the full story. Default False.
     override: bool = Field(
         default=False,
@@ -171,6 +181,16 @@ class DictionaryEntry(BaseModel):
         if language and self.l:
             return self.l.get(language) or self.label
         return self.label
+
+    def help_for(self, language: str | None) -> str | None:
+        """The help line in *language* if a translation exists, else the default one."""
+        return help_in(self.help, self.help_l, language)
+
+
+def help_in(text: str | None, texts: dict[str, str], language: str | None) -> str | None:
+    """A help line in *language* (its translation), else the default text; blank = none."""
+    out = (texts.get(language) if language and texts else None) or text
+    return (out or "").strip() or None
 
 
 #: the colours a coded value may be shown in (the frontend's ``Tag`` tones)

@@ -35,6 +35,8 @@ import { resolveAutoFill, runChain } from './actionRunner'
 import { useDirtyGuard } from '../../tabs/dirtyGuard'
 import StageStrip, { type StageTone } from '../../common/StageStrip'
 import { iconFor } from '../../components/SidebarMenu'
+import { fillText } from '../../services/reader'
+import { useDescribe } from './useDescribe'
 
 /** Narrow a ScreenTab to FormTab — the original "grid of fields" kind. A tab without a
  *  ``type`` discriminator is treated as a form (matches `parse_screens` backward compat).
@@ -74,15 +76,6 @@ const InlineCard = styled.div`
   & > div:nth-of-type(2) { flex: 1; min-height: 0; overflow: auto; }
 `
 const STAGE_TONES: StageTone[] = ['blue', 'green', 'purple', 'orange']
-/** A tab's stage line: its ``summary`` with each {FIELD} filled from the record (a list of codes as it is). */
-export function stageLine(summary: string | null | undefined, values: Record<string, unknown>): string {
-  if (!summary) return ''
-  const lower = new Map(Object.entries(values).map(([k, v]) => [k.toLowerCase(), v]))
-  return summary.replace(/\{([A-Za-z0-9_]+)\}/g, (_, name: string) => {
-    const v = lower.get(name.toLowerCase())
-    return v === null || v === undefined ? '' : String(v)
-  }).replace(/\s*·\s*$/, '').trim()
-}
 const TabStrip = styled.div`
   display: flex; gap: 4px; margin-bottom: 12px; border-bottom: 1px solid ${colors.border};
   /* Phone-width window: the tabs scroll sideways in their bar (overflow-y pinned: with only
@@ -150,6 +143,7 @@ export function ScreenDialog({
   heading?: string
 }) {
   const { t } = useTranslation()
+  const { describe } = useDescribe(columns)
   const showPanel = usePanel()   // a notify step marked `panel`: its text read in a dialog
   const toasts = useToasts()
   const { sharedActions } = useWorkspace()
@@ -910,7 +904,8 @@ export function ScreenDialog({
                     stages={tabs.map((tab, i) => {
                       const Icon = iconFor(tab.icon ?? undefined) ?? Zap
                       return { id: tab.id, tone: STAGE_TONES[i % STAGE_TONES.length], icon: <Icon size={14} />, title: tab.label || tab.id,
-                        what: stageLine(tab.summary, { ...row, ...formValues }) || '—' }
+                        // its ``summary`` filled as a card says it: a code as its label, a day as it reads
+                        what: fillText(tab.summary, { ...row, ...formValues }, describe) || '—' }
                     })} />
                 </div>
               ) : tabs.length > 1 && (

@@ -392,3 +392,20 @@ def test_a_text_column_offers_names_to_insert_from_a_lookup() -> None:
     assert d["insert_rule"]["kind"] == "lookup" and d["insert_rule"]["query"] == "names"
     plain = _apply_column_hints([Column(name="BODY", type=None)], [ColumnHint(name="BODY")], dictionary, "en", connector="erp")
     assert "insert_rule" not in plain[0].to_dict()
+
+
+def test_a_field_says_its_help_in_the_language_asked() -> None:
+    """``help``: the screen column's line wins, else the dictionary item's, each in the request's language."""
+    from liberty.connectors.dictionary import parse_dictionary
+    from liberty.connectors.sql import Column, _apply_column_hints
+
+    dictionary = parse_dictionary({"connectors": {"erp": {"entries": {"DIR": {"label": "Directory", "help": "A mounted share.",
+                                                                               "help_l": {"fr": "Un partage monté."}}}}}})
+    def said(hint: ColumnHint, lang: str) -> str | None:
+        return _apply_column_hints([Column(name="DIR", type=None)], [hint], dictionary, lang, connector="erp")[0].to_dict().get("help")
+
+    assert said(ColumnHint(name="DIR"), "en") == "A mounted share."
+    assert said(ColumnHint(name="DIR"), "fr") == "Un partage monté."
+    assert said(ColumnHint(name="DIR", help="Here only.", help_l={"fr": "Ici seulement."}), "fr") == "Ici seulement."
+    assert said(ColumnHint(name="DIR", help="Here only."), "de") == "Here only."
+    assert said(ColumnHint(name="DIR", dd=""), "en") is None
