@@ -14,6 +14,8 @@ import { cached } from '../../services/widgetCache'
 import { Banner, SpinnerRing } from '../../common'
 import { useWorkspace } from '../../workspace/WorkspaceContext'
 import { ChartCanvas } from '../TableView/ChartCanvas'
+import { useNavigate } from 'react-router-dom'
+import { openPath } from '../../services/widgets'
 import type { QueryResult } from '../../types/connectors'
 import type { ChartWidgetWire, DashboardFilterWire, DashboardPeriodWire } from '../../types/dashboards'
 import type { ChartSpec } from '../../types/charts'
@@ -49,6 +51,7 @@ export interface ChartWidgetProps {
 }
 
 export function ChartWidget({ widget, filters, filterValues, period, selection, refreshKey = 0 }: ChartWidgetProps) {
+  const navigate = useNavigate()
   const [result, setResult] = useState<QueryResult | null>(null)
   const [error, setError] = useState<string | null>(null)
   const { findScreen } = useWorkspace()
@@ -115,5 +118,7 @@ export function ChartWidget({ widget, filters, filterValues, period, selection, 
     ...(widget.spec.colors ? { colors: widget.spec.colors } : {}),
     ...(widget.spec.y_axis ? { yAxis: widget.spec.y_axis } : {}),
   }
-  return <ChartCanvas result={result} spec={runtimeSpec} connector={widget.connector} height={chartHeight} header={header} />
+  // a click on a bar, a point or a slice opens the rows behind it (``open``): its X value fills the X column's placeholder
+  const pick = widget.open ? (x: unknown) => navigate(openPath(widget.open!, { [runtimeSpec.x]: x, X: x }, filters, filterValues)) : undefined
+  return <ChartCanvas result={result} spec={runtimeSpec} connector={widget.connector} height={chartHeight} header={header} onPick={pick} />
 }

@@ -251,6 +251,12 @@
   stat fait de la carte un lien : une route (`/screen/<app>/<écran>?STATUS={STATUS}`) remplie depuis la première ligne,
   les filtres du tableau de bord ajoutés — les lignes derrière le chiffre, à un clic. Les deux se règlent dans
   l'éditeur de tableau de bord.
+- **Tableaux de bord : ce que faisait une page de synthèse, configuré.** Un filtre peut proposer quelques choix fixes
+  (`choices`, quatre au plus en segments ; `allow_all = false` en choisit toujours un) ; une carte stat se compare à la
+  période précédente (`compare_previous`, `lower_is_better`, `change_in_points` pour un taux) ; un clic sur une barre,
+  un point ou une part de graphique, une ligne de liste ou une barre ouvre les lignes derrière (`open`, une route
+  remplie depuis l'élément cliqué, les filtres ajoutés) ; un filtre atteint le paramètre d'un point d'accès du nom de
+  son élément. Tout se règle dans les éditeurs de tableau de bord et de carte.
 
 ## 7.0.105 — 2026-11-29
 

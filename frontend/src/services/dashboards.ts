@@ -18,3 +18,18 @@ export function exportPeriod(range: DateRange, basis: string): DashboardExportBo
 export function downloadDashboardExport(dashboardId: string, body: DashboardExportBody): Promise<void> {
   return postDownload(`/api/dashboards/${encodeURIComponent(dashboardId)}/export`, body, `dashboard.${body.format}`)
 }
+
+/** A dashboard filter's fixed choices written as lines — `value = label` — for its editor. */
+export function choicesText(choices: { value: string; label: string }[] | undefined): string {
+  return (choices ?? []).map((c) => (c.label && c.label !== c.value ? `${c.value} = ${c.label}` : c.value)).join('\n')
+}
+
+/** The `value = label` lines of a filter's editor as its choices (a line without `=` is its own label), blanks left out. */
+export function parseChoices(text: string): { value: string; label: string }[] {
+  return text.split('\n').map((l) => l.trim()).filter(Boolean).map((l) => {
+    const at = l.indexOf('=')
+    const value = (at > 0 ? l.slice(0, at) : l).trim()
+    const label = (at > 0 ? l.slice(at + 1) : '').trim()
+    return { value, label: label || value }
+  }).filter((c) => c.value)
+}

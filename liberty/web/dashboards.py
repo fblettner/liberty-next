@@ -80,6 +80,7 @@ def _resolve_chart_widget(w: ChartWidget, charts: ChartsFile, scope: str) -> dic
             "connector": ref.connector,
             "query": ref.query,
             "spec": ref.spec.model_dump(mode="json", exclude_none=True),
+            **({"open": w.open} if w.open else {}),
         }
     # Inline mode — validator on ChartWidget already ensured all three are set.
     assert w.connector and w.query and w.spec
@@ -92,6 +93,7 @@ def _resolve_chart_widget(w: ChartWidget, charts: ChartsFile, scope: str) -> dic
         "connector": w.connector,
         "query": w.query,
         "spec": w.spec.model_dump(mode="json", exclude_none=True),
+        **({"open": w.open} if w.open else {}),
     }
 
 
@@ -217,19 +219,22 @@ def _resolve_filters(dashboard: Dashboard, principal: Principal, language: str |
     of the dashboard is unaffected."""
     out: list[dict[str, Any]] = []
     for f in dashboard.filters:
-        if not principal.has_permission(f"sql:{f.options.connector}:{f.options.query}"):
+        if f.options is not None and not principal.has_permission(f"sql:{f.options.connector}:{f.options.query}"):
             continue
         out.append({
             "id": f.id,
             "label": _localize({"label": f.label}, f.l, language)["label"],
             "dictionary_key": f.dictionary_key,
             **({"default_value": f.default_value} if f.default_value else {}),
-            "options": {
+            **({"allow_all": False} if not f.allow_all else {}),
+            **({"options": {
                 "connector": f.options.connector,
                 "query": f.options.query,
                 "value_column": f.options.value_column,
                 "label_column": f.options.label_column,
-            },
+            }} if f.options is not None else {}),
+            **({"choices": [{"value": c.value, "label": (c.l.get((language or "")[:2]) if c.l else None) or c.label} for c in f.choices]}
+               if f.choices else {}),
         })
     return out
 
@@ -386,6 +391,10 @@ async def _filter_rows(resolved: dict[str, Any], values: dict[str, str], run: An
         if not v:
             continue
         shown = v
+        fixed = next((c["label"] for c in f.get("choices") or [] if c["value"] == v), None)
+        if fixed is not None or not f.get("options"):
+            out.append((f["label"], fixed or v))
+            continue
         try:
             o = f["options"]
             res = await run(o["connector"], o["query"], {})

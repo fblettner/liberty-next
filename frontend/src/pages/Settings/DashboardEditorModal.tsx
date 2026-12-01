@@ -9,7 +9,8 @@ import { useEffect, useRef, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import styled from '@emotion/styled'
 import { Plus, Pencil, Trash2, GripVertical, BarChart3, Hash, Table as TableIcon, LayoutDashboard, List as ListIcon, BarChartHorizontal, FileText, Link2, Workflow } from 'lucide-react'
-import { Button, Checkbox, Input, Field, Banner, ObjectTitle, SaveProblems, SearchSelect, LocalizedTexts, useModals, type SearchSelectOption } from '../../common'
+import { Button, Checkbox, Input, Field, Banner, ObjectTitle, SaveProblems, SearchSelect, Segment, Segmented, Textarea, LocalizedTexts, useModals, type SearchSelectOption } from '../../common'
+import { choicesText, parseChoices } from '../../services/dashboards'
 import type { SaveFailure } from '../../services/saveProblems'
 import { prunedLocalized, type Localized } from '../../services/localized'
 import { api } from '../../api/client'
@@ -184,7 +185,7 @@ export function DashboardEditorModal({
   // Normalise on load: restore the `type` the parsed-config endpoint dropped (see widgetType), so
   // the canvas renders live previews and saved widgets keep their discriminator.
   const [widgets, setWidgets] = useState<Raw[]>(Array.isArray(initial.widgets) ? (initial.widgets as Raw[]).map((w) => ({ ...w, type: widgetType(w) })) : [])
-  const [filters, setFilters] = useState<Raw[]>(Array.isArray(initial.filters) ? (initial.filters as Raw[]).map((f) => ({ ...f, options: { ...(f.options as Raw) } })) : [])
+  const [filters, setFilters] = useState<Raw[]>(Array.isArray(initial.filters) ? (initial.filters as Raw[]).map((f) => (Array.isArray(f.choices) && (f.choices as unknown[]).length ? { ...f, choicesText: choicesText(f.choices as { value: string; label: string }[]) } : { ...f, options: { ...(f.options as Raw) } })) : [])
   const [period, setPeriod] = useState<Raw | null>(initial.period && typeof initial.period === 'object' ? { ...(initial.period as Raw), basis: Array.isArray((initial.period as Raw).basis) ? ((initial.period as Raw).basis as Raw[]).map((b) => ({ ...b })) : [] } : null)
   const [editIdx, setEditIdx] = useState<number | null>(null)
   const [newIdx, setNewIdx] = useState<number | null>(null)  // a just-added widget; cancel removes it
@@ -303,7 +304,14 @@ export function DashboardEditorModal({
     if (filters.some((f) => !(sstr(f.id) && sstr(f.label)))) return setError(t('settings.dash.errFilter'))
     // `connector` (the owning scope) is the dict path key — the builder places the record under
     // it, so we don't write it into the body.
-    const cleanFilters = filters.filter((f) => sstr(f.id) && sstr(f.label)).map((f) => { const { l, ...rest } = f; const said = prunedLocalized(l as Localized | undefined); return said ? { ...rest, l: said } : rest })
+    const cleanFilters = filters.filter((f) => sstr(f.id) && sstr(f.label)).map((f) => {
+      const { l, choicesText: text, ...rest } = f
+      // fixed choices (written as lines) replace the options query; "All" offered is the default, not written
+      if (typeof text === 'string') { delete rest.options; rest.choices = parseChoices(text) } else delete rest.choices
+      if (rest.allow_all !== false) delete rest.allow_all
+      const said = prunedLocalized(l as Localized | undefined)
+      return said ? { ...rest, l: said } : rest
+    })
     if (cleanFilters.length) rec.filters = cleanFilters
     if (period) {
       const p: Raw = {}
@@ -509,6 +517,21 @@ export function DashboardEditorModal({
                   <Field label={t('settings.dash.filter.dictKey')}>
                     <Input value={sstr(f.dictionary_key)} onChange={(e) => patchFilter(i, { dictionary_key: e.target.value })} placeholder="APPS_ID" />
                   </Field>
+                  <Field label={t('settings.dash.filter.source')}>
+                    <Segmented>
+                      <Segment on={typeof f.choicesText !== 'string'} onClick={() => patchFilter(i, { choicesText: undefined, options: { connector: '', query: '', value_column: '', label_column: '', ...(f.options as Raw) } })}>{t('settings.dash.filter.sourceQuery')}</Segment>
+                      <Segment on={typeof f.choicesText === 'string'} onClick={() => patchFilter(i, { choicesText: sstr(f.choicesText), options: undefined })} data-filter-choices>{t('settings.dash.filter.sourceChoices')}</Segment>
+                    </Segmented>
+                  </Field>
+                  {typeof f.choicesText === 'string' ? (
+                    <>
+                      <Field label={t('settings.dash.filter.choices')}>
+                        <Textarea rows={3} value={sstr(f.choicesText)} placeholder={t('settings.dash.filter.choicesHint')} title={t('settings.dash.filter.choicesHint')}
+                          onChange={(e) => patchFilter(i, { choicesText: e.target.value })} style={{ fontFamily: fonts.mono }} />
+                      </Field>
+                      <Checkbox checked={f.allow_all !== false} label={t('settings.dash.filter.allowAll')} onChange={(v) => patchFilter(i, { allow_all: v })} />
+                    </>
+                  ) : (<>
                   <Field label={t('settings.dash.filter.connector')}>
                     <SearchSelect sort value={sstr(o.connector)}
                       onChange={(v) => patchFilterOpt(i, { connector: v, query: '' })}
@@ -526,6 +549,7 @@ export function DashboardEditorModal({
                   <Field label={t('settings.dash.filter.labelColumn')}>
                     <Input value={sstr(o.label_column)} onChange={(e) => patchFilterOpt(i, { label_column: e.target.value })} placeholder="APPS_NAME" />
                   </Field>
+                  </>)}
                   {/* the value the dashboard opens on — blank: every value */}
                   <Field label={t('settings.dash.filter.defaultValue')}>
                     <Input data-filter-default value={sstr(f.default_value)} placeholder={t('settings.dash.filter.defaultValueNone')}

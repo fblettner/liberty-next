@@ -4,7 +4,8 @@ import { useTranslation } from 'react-i18next'
 import styled from '@emotion/styled'
 import { Banner, SpinnerRing } from '../../common'
 import { resolveColumnName, toNumber } from '../../services/chartData'
-import { barShares, formatValue } from '../../services/widgets'
+import { barShares, formatValue , openPath } from '../../services/widgets'
+import { useNavigate } from 'react-router-dom'
 import type { BarsWidgetWire } from '../../types/dashboards'
 import { Card, Empty, Fill, Muted, Scroll, Sub, Title, Track } from './cardParts'
 import { useWidgetResult, type WidgetCommon } from './useWidgetResult'
@@ -19,6 +20,7 @@ const Head = styled.div`
 
 export function BarsWidget({ widget, ...common }: { widget: BarsWidgetWire } & WidgetCommon) {
   const { t, i18n } = useTranslation()
+  const navigate = useNavigate()
   const lang = i18n.language || 'en'
   const { result, error } = useWidgetResult(widget.connector, widget.query, common)
   const rows = result ? result.rows.slice(0, widget.max_rows) : []
@@ -38,7 +40,8 @@ export function BarsWidget({ widget, ...common }: { widget: BarsWidgetWire } & W
         : (
           <Scroll>
             {rows.map((r, i) => (
-              <Row key={i}>
+              <Row key={i} {...(widget.open ? { role: 'link', tabIndex: 0, style: { cursor: 'pointer' },
+                onClick: () => navigate(openPath(widget.open!, r, common.filters, common.filterValues)) } : {})}>
                 <Head>
                   <span>{String(r[labelC] ?? '')}{subC && r[subC] != null && <span className="s">{String(r[subC])}</span>}</span>
                   <span className="v">{formatValue(r[valueC], widget.format, widget.unit, lang)}</span>

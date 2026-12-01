@@ -79,13 +79,24 @@ def query_permission(connectors: Any, connector: str, query: str) -> str:
 read_permission = query_permission
 
 
+#: a dashboard's dictionary bind (liberty/web/connectors.py ``DD_PARAM_PREFIX``)
+DD_PREFIX = "_dd_"
+
+
 def endpoint_params(endpoint: EndpointDef, params: dict[str, Any] | None) -> dict[str, Any]:
     """The request's parameters the endpoint has — matched without regard to case (a screen sends
-    its filters by column name), everything else dropped."""
+    its filters by column name), a dashboard's dictionary bind on the parameter of its item's name, everything else
+    dropped."""
     names = {p.name.lower(): p.name for p in endpoint.params}
     out: dict[str, Any] = {}
     for key, value in (params or {}).items():
         actual = names.get(str(key).lower())
+        # a dictionary bind a dashboard sends for its filter (``_dd_<ITEM>``, ``_dd_<ITEM>_from`` / ``_to``): the
+        # endpoint's own parameter of that name, when it has one — and a value given by name wins over it
+        if actual is None and str(key).startswith(DD_PREFIX):
+            actual = names.get(str(key)[len(DD_PREFIX):].lower())
+            if actual is not None and any(str(k).lower() == actual.lower() for k in params or {}):
+                continue
         if isinstance(value, str):
             # a screen's value may come padded — a lookup on a database that stores codes blank-padded
             # (JD Edwards: ``'         E'``) offers them as stored; an API takes the value itself

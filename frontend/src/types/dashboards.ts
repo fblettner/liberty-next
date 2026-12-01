@@ -18,6 +18,8 @@ export interface ChartWidgetWire {
   connector: string
   query: string
   spec: SavedChartSpec
+  /** a route a click on a row (a chart's bar, point or slice) opens: `{COLUMN}` filled from it, the filters added */
+  open?: string
 }
 
 export interface KpiWidgetWire {
@@ -71,6 +73,10 @@ export interface StatWidgetWire {
   format?: ValueFormat
   unit?: string
   sub?: string
+  /** with a period: the figure over the period before, and its change */
+  compare_previous?: boolean
+  lower_is_better?: boolean
+  change_in_points?: boolean
   /** a coloured edge on the card (a theme colour) */
   tone?: string
   /** a route a click opens; `{COLUMN}` filled from the first row, the dashboard's filters and period added */
@@ -97,6 +103,8 @@ export interface ListWidgetWire {
   tone_column?: string
   tag_column?: string
   max_rows: number
+  /** a route a click on a row (a chart's bar, point or slice) opens: `{COLUMN}` filled from it, the filters added */
+  open?: string
 }
 
 /** A ranked list with a proportion bar per row. */
@@ -116,6 +124,8 @@ export interface BarsWidgetWire {
   share: 'total' | 'max'
   note?: string
   max_rows: number
+  /** a route a click on a row (a chart's bar, point or slice) opens: `{COLUMN}` filled from it, the filters added */
+  open?: string
 }
 
 /** A block of Markdown — an overview's introduction. */
@@ -176,7 +186,12 @@ export interface DashboardFilterWire {
   label: string
   dictionary_key: string
   default_value?: string
-  options: DashboardFilterOptionsWire
+  /** where the choices come from: a lookup query — or `choices` */
+  options?: DashboardFilterOptionsWire
+  /** a few fixed choices (up to four are drawn as segments) */
+  choices?: { value: string; label: string }[]
+  /** false: no "All" — a choice is always picked */
+  allow_all?: boolean
 }
 
 export interface PeriodBasisWire {

@@ -226,6 +226,12 @@
   uppercase label, the figure, its change and a line under it. `open` on a figure or stat widget makes the card a link:
   a route (`/screen/<app>/<screen>?STATUS={STATUS}`) filled from the first row, the dashboard's filters added — the rows
   behind the figure, one click away. Both set in the dashboard editor.
+- **Dashboards: what a synthesis page did, configured.** A filter can offer a few fixed choices (`choices`, up to four
+  drawn as segments; `allow_all = false` always picks one); a stat card compares with the previous period
+  (`compare_previous`, `lower_is_better`, `change_in_points` for a rate); a click on a chart's bar, point or slice, on a
+  list's line or on a bars row opens the rows behind it (`open`, a route filled from what was clicked, the filters
+  added); a filter reaches an endpoint's parameter of its item's name. Everything edited in the dashboard and card
+  editors.
 
 ## 7.0.105 — 2026-11-29
 

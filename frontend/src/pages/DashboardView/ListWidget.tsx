@@ -3,13 +3,15 @@
 import { useTranslation } from 'react-i18next'
 import { Banner, SpinnerRing } from '../../common'
 import { resolveColumnName } from '../../services/chartData'
-import { formatValue, toneOf } from '../../services/widgets'
+import { formatValue, toneOf , openPath } from '../../services/widgets'
+import { useNavigate } from 'react-router-dom'
 import type { ListWidgetWire } from '../../types/dashboards'
 import { Card, Dot, Empty, Line, Main, Muted, Num, Pill, Scroll, Sub, Title } from './cardParts'
 import { useWidgetResult, type WidgetCommon } from './useWidgetResult'
 
 export function ListWidget({ widget, ...common }: { widget: ListWidgetWire } & WidgetCommon) {
   const { t, i18n } = useTranslation()
+  const navigate = useNavigate()
   const lang = i18n.language || 'en'
   const { result, error } = useWidgetResult(widget.connector, widget.query, common)
   const col = (name?: string) => (result && name ? resolveColumnName(result, name) : null)
@@ -31,7 +33,9 @@ export function ListWidget({ widget, ...common }: { widget: ListWidgetWire } & W
               const tone = toneOf(toneC ? r[toneC] : null)
               const count = countC ? r[countC] : null
               return (
-                <Line key={i}>
+                <Line key={i} {...(widget.open ? { role: 'link', tabIndex: 0, style: { cursor: 'pointer' },
+                  onClick: () => navigate(openPath(widget.open!, r, common.filters, common.filterValues)),
+                  onKeyDown: (e: { key: string }) => { if (e.key === 'Enter') navigate(openPath(widget.open!, r, common.filters, common.filterValues)) } } : {})}>
                   {toneC && <Dot $tone={tone} />}
                   <Main>
                     {/* the tag sits on the title line: a row stays two lines high on both sides */}

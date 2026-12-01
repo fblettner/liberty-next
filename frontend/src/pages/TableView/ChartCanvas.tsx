@@ -79,13 +79,15 @@ export interface ChartCanvasProps {
    *  (which triggers Recharts' "width(0) and height(0)" warning during loading transitions).
    *  Recharts' own type narrows percentage strings to the `${number}%` template; we mirror it. */
   height?: number | `${number}%`
+  /** a click on a bar, a point or a slice hands its X value (the rows behind it are opened by the caller) */
+  onPick?: (x: unknown) => void
   /** Shown at the top inside the chart's card (a dashboard widget's title + description). */
   header?: ReactNode
 }
 
 /** The rendering half of a chart — used by ChartView (with an editable spec above) and
  *  DashboardView's chart widget (no editing). */
-export function ChartCanvas({ result, spec, connector, emptyMessage, noDataMessage, height = '100%', header }: ChartCanvasProps) {
+export function ChartCanvas({ result, spec, connector, emptyMessage, noDataMessage, height = '100%', header, onPick }: ChartCanvasProps) {
   const allCols = useMemo(() => result.columns.filter((c) => !c.hidden), [result])
   const data = useMemo(() => buildChartData(result, spec), [result, spec])
   const showLegend = spec.showLegend ?? (spec.series ? true : spec.y.length > 1)
@@ -129,7 +131,7 @@ export function ChartCanvas({ result, spec, connector, emptyMessage, noDataMessa
     <Frame>
       {header}
       <ResponsiveContainer width="100%" height={height}>
-        {renderChart(spec, data, allCols, { showLegend, formatX, seriesName, gradId })}
+        {renderChart(spec, data, allCols, { showLegend, formatX, seriesName, gradId, onPick })}
       </ResponsiveContainer>
     </Frame>
   )
@@ -167,6 +169,8 @@ interface RenderOpts {
   /** Per-canvas id (from React's `useId`) used to namespace the SVG gradient defs we emit so
    *  multiple charts on the same page don't share / overwrite each other's `<linearGradient>`. */
   gradId: string
+  /** a click on a bar, a point or a slice: the X value it stands for (a dashboard opens the rows behind it) */
+  onPick?: (x: unknown) => void
 }
 
 // Shared axis / tick / grid styling — flat, minimal, modern. Same vocabulary across line / bar /
@@ -182,6 +186,14 @@ const formatTick = (v: unknown): string => (typeof v === 'number' && Number.isFi
 const Y_AXIS_WIDTH = 56
 
 /** The per-type chart picker — same shape across consumers so an axis tweak only needs one edit. */
+/** The X value of what a click on a chart landed on (recharts hands the active index, older versions the payload). */
+function pickedX(state: unknown, data: { x?: unknown }[], onPick?: (x: unknown) => void): void {
+  const st = (state ?? {}) as { activeIndex?: unknown; activeTooltipIndex?: unknown; activePayload?: { payload?: { x?: unknown } }[] }
+  const index = st.activeIndex ?? st.activeTooltipIndex
+  const row = st.activePayload?.[0]?.payload ?? (index !== undefined && index !== null ? data[Number(index)] : undefined)
+  if (row && row.x !== undefined) onPick?.(row.x)
+}
+
 export function renderChart(
   spec: ChartSpec, data: ReturnType<typeof buildChartData>, allCols: Column[], opts: RenderOpts,
 ): React.ReactElement {
@@ -244,6 +256,7 @@ export function renderChart(
         <Legend {...LEGEND_PROPS}
           formatter={(value) => opts.formatX(value)} />
         <Pie data={data} dataKey={y} nameKey="x" name={yLabels[0]}
+          onClick={opts.onPick ? (d: { payload?: { x?: unknown }; x?: unknown }) => opts.onPick?.(d?.payload?.x ?? d?.x) : undefined}
           {...PIE_RADII} stroke="none"
           animationDuration={ANIMATION_MS} isAnimationActive={data.length <= 200}>
           {data.map((_, i) => <Cell key={i} fill={gradientFill(opts.gradId, i)} />)}
@@ -257,7 +270,7 @@ export function renderChart(
   const axisProps = (i: number) => hasRight ? { yAxisId: yAxisSide(i) } : {}
   if (spec.type === 'line') {
     return (
-      <LineChart data={data} margin={CHART_MARGIN}>
+      <LineChart data={data} margin={CHART_MARGIN} onClick={opts.onPick ? (st: unknown) => pickedX(st, data, opts.onPick) : undefined} style={opts.onPick ? { cursor: 'pointer' } : undefined}>
         {cartesianGrid}
         <XAxis dataKey="x" tickFormatter={opts.formatX} tick={TICK_STYLE} axisLine={AXIS_LINE} tickLine={TICK_LINE} />
         {yAxes}
@@ -275,7 +288,7 @@ export function renderChart(
   }
   if (spec.type === 'area') {
     return (
-      <AreaChart data={data} margin={CHART_MARGIN}>
+      <AreaChart data={data} margin={CHART_MARGIN} onClick={opts.onPick ? (st: unknown) => pickedX(st, data, opts.onPick) : undefined} style={opts.onPick ? { cursor: 'pointer' } : undefined}>
         <GradientDefs count={keys.length} gradId={opts.gradId} colorAt={seriesColor} />
         {cartesianGrid}
         <XAxis dataKey="x" tickFormatter={opts.formatX} tick={TICK_STYLE} axisLine={AXIS_LINE} tickLine={TICK_LINE} />
@@ -294,7 +307,7 @@ export function renderChart(
     )
   }
   return (
-    <BarChart data={data} margin={CHART_MARGIN} barCategoryGap={BAR_CATEGORY_GAP}>
+    <BarChart data={data} margin={CHART_MARGIN} barCategoryGap={BAR_CATEGORY_GAP} onClick={opts.onPick ? (st: unknown) => pickedX(st, data, opts.onPick) : undefined} style={opts.onPick ? { cursor: 'pointer' } : undefined}>
       <GradientDefs count={keys.length} gradId={opts.gradId} colorAt={seriesColor} />
       {cartesianGrid}
       <XAxis dataKey="x" tickFormatter={opts.formatX} tick={TICK_STYLE} axisLine={AXIS_LINE} tickLine={TICK_LINE} />

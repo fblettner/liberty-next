@@ -355,3 +355,14 @@ async def test_a_server_that_pages_is_asked_for_the_page_the_grid_wants() -> Non
     assert meta.server_pages and done.available == 1200
     meta, _rows, _done = await _read(conn, "plain", {"_page": "3"})
     assert not meta.server_pages and "page" not in asked[-1]
+
+
+def test_a_dashboard_dictionary_bind_reaches_the_endpoint_parameter_of_its_name() -> None:
+    from liberty.connectors.api_rows import endpoint_params
+    from liberty.connectors.config import EndpointDef
+
+    ep = EndpointDef.model_validate({"name": "parts", "callable": "app.mod:j_parts", "rows_field": "rows",
+                                     "params": [{"name": "DIRECTION"}, {"name": "PERIOD_FROM"}]})
+    assert endpoint_params(ep, {"_dd_DIRECTION": "I", "PERIOD_FROM": "2026-01-01", "_dd_OTHER": "x"}) == {"DIRECTION": "I", "PERIOD_FROM": "2026-01-01"}
+    # a value given by its own name wins over the dictionary bind
+    assert endpoint_params(ep, {"DIRECTION": "R", "_dd_DIRECTION": "I"}) == {"DIRECTION": "R"}

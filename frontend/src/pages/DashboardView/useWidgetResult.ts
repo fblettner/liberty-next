@@ -33,6 +33,7 @@ export function useWidgetResult(connector: string, query: string, { filters, fil
     let cancelled = false
     setResult(null)
     setError(null)
+    if (!connector || !query) return            // nothing asked (a comparison that is off)
     const qs = new URLSearchParams(params).toString()
     const url = `/api/sql/${encodeURIComponent(connector)}/${encodeURIComponent(query)}${qs ? `?${qs}` : ''}`
     cached(url, ui.dashboard_cache_seconds, () => api.get<QueryResult>(url), refreshKey > 0 && refreshKey !== lastRefresh.current)

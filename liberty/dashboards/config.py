@@ -98,6 +98,13 @@ class ChartWidget(WidgetBase):
     connector: str | None = Field(default=None, description="(inline mode) SQL connector for the query.")
     query: str | None = Field(default=None, description="(inline mode) read query whose result we chart.")
     spec: ChartSpec | None = Field(default=None, description="(inline mode) how to render the result.")
+    open: str | None = Field(
+        default=None,
+        description=(
+            "What a click on a bar, a point or a slice opens: a route of the application (``/screen/<app>/<screen>?KCO={KCO}``) — the "
+            "rows behind it. ``{COLUMN}`` placeholders are filled from what it stands for (its X column); the dashboard's filters are added."
+        ),
+    )
 
     @model_validator(mode="after")
     def _check(self) -> ChartWidget:
@@ -186,6 +193,12 @@ class StatWidget(WidgetBase):
     format: ValueFormat | None = Field(default=None, description="How the figure is formatted: number (default), integer, currency, percent (a ratio 0–1).")
     unit: str | None = Field(default=None, description="A unit after the figure (\"€\", \"users\").")
     sub: str | None = Field(default=None, description="The line under the figure: text with ``{COLUMN}`` or ``{COLUMN:format}`` placeholders filled from the same row.")
+    compare_previous: bool = Field(
+        default=False,
+        description="With a dashboard period: also read the figure over the period before and show its change, good or bad.",
+    )
+    lower_is_better: bool = Field(default=False, description="A rise is bad (a queue to correct, rejections): the change is red when it goes up.")
+    change_in_points: bool = Field(default=False, description="The figure is a rate (percent): its change is said in points (80 % → 90 % is +10 pts).")
     tone: FigureTone | None = Field(
         default=None,
         description="A coloured edge on the card (blue, green, red, orange, purple, yellow, muted): what the figure is about at a glance.",
@@ -217,6 +230,13 @@ class ListWidget(WidgetBase):
     tone_column: str | None = Field(default=None, description="A column holding ok / warn / error / info: colours the dot and the tag.")
     tag_column: str | None = Field(default=None, description="A short status shown as a pill under the figure.")
     max_rows: int = Field(default=10, ge=1, le=100, description="Rows shown.")
+    open: str | None = Field(
+        default=None,
+        description=(
+            "What a click on a line opens: a route of the application (``/screen/<app>/<screen>?KCO={KCO}``) — the "
+            "rows behind it. ``{COLUMN}`` placeholders are filled from its row; the dashboard's filters are added."
+        ),
+    )
 
 
 class BarsWidget(WidgetBase):
@@ -234,6 +254,13 @@ class BarsWidget(WidgetBase):
     share: Literal["total", "max"] = Field(default="total", description="The bar's full width: the sum of the rows (a share) or the largest row (a ranking).")
     note: str | None = Field(default=None, description="A muted note under the bars.")
     max_rows: int = Field(default=10, ge=1, le=100, description="Rows shown.")
+    open: str | None = Field(
+        default=None,
+        description=(
+            "What a click on a bar opens: a route of the application (``/screen/<app>/<screen>?KCO={KCO}``) — the "
+            "rows behind it. ``{COLUMN}`` placeholders are filled from its row; the dashboard's filters are added."
+        ),
+    )
 
 
 class TextWidget(WidgetBase):
@@ -303,6 +330,16 @@ class DashboardFilterOptions(BaseModel):
     label_column: str = Field(description="Result column whose value is shown in the dropdown.")
 
 
+class DashboardFilterChoice(BaseModel):
+    """One of a filter's few fixed choices (sales or purchases, with or without the reviewed errors)."""
+
+    model_config = ConfigDict(extra="forbid")
+
+    value: str = Field(description="What the filter binds when this choice is picked.")
+    label: str = Field(description="What the choice says.")
+    l: dict[str, str] = Field(default_factory=dict, description="The label per language (``l.fr = \"Ventes\"``).", json_schema_extra={"x_key_enum_ref": "SUPPORTED_LANGUAGES"})
+
+
 class DashboardFilter(BaseModel):
     """A dashboard-level filter — picks a value, every widget whose query has a column with the
     matching ``dictionary_key`` is refetched with that column bound to the picked value. Widgets
@@ -326,7 +363,18 @@ class DashboardFilter(BaseModel):
         default=None,
         description="Pre-selected value when the dashboard opens. Blank = no filter (show all).",
     )
-    options: DashboardFilterOptions = Field(description="Where the dropdown's choices come from.")
+    options: DashboardFilterOptions | None = Field(default=None, description="Where the dropdown's choices come from: a lookup query. Or give `choices`.")
+    choices: list[DashboardFilterChoice] = Field(
+        default_factory=list,
+        description="A few fixed choices instead of a query (up to four are drawn as segments).",
+    )
+    allow_all: bool = Field(default=True, description="Offer \"All\" (no filter); off, a choice is always picked — give a default value.")
+
+    @model_validator(mode="after")
+    def _one_source(self) -> "DashboardFilter":
+        if bool(self.options) == bool(self.choices):
+            raise ValueError(f"filter {self.id!r}: give either `options` (a query) or `choices`, one of the two")
+        return self
 
 
 _PRESETS = Literal["all", "today", "yesterday", "last7", "last30", "thisMonth", "lastMonth", "thisQuarter", "thisYear", "lastYear", "last12"]

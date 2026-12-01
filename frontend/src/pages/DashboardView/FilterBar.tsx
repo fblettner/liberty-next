@@ -9,7 +9,7 @@ import styled from '@emotion/styled'
 import { useTranslation } from 'react-i18next'
 import { api, ApiError } from '../../api/client'
 import { FileDown, RefreshCw } from 'lucide-react'
-import { Button, DateRangeFilter, SearchSelect, type DateBasis, type DatePreset, type DateRange, type SearchSelectOption } from '../../common'
+import { Button, DateRangeFilter, SearchSelect, Segment, Segmented, type DateBasis, type DatePreset, type DateRange, type SearchSelectOption } from '../../common'
 import type { QueryResult } from '../../types/connectors'
 import type { DashboardFilterWire } from '../../types/dashboards'
 import { colors, fontSize, fonts, glass, radius, shadow } from '../../theme'
@@ -39,6 +39,7 @@ const Label = styled.div`
 const optionsCache = new Map<string, Promise<SearchSelectOption[]>>()
 
 function fetchOptions(filter: DashboardFilterWire): Promise<SearchSelectOption[]> {
+  if (filter.choices?.length || !filter.options) return Promise.resolve((filter.choices ?? []).map((c) => ({ value: c.value, label: c.label })))
   const o = filter.options
   const key = `${o.connector}/${o.query}`
   let p = optionsCache.get(key)
@@ -112,6 +113,19 @@ export function FilterBar({ filters, values, onChange, period, updatedAt, onRefr
       {filters.map((f) => {
         const opts = optionsMap[f.id]
         const loading = opts === undefined
+        // a few fixed choices: segments, one click each
+        if (f.choices && f.choices.length <= 4) {
+          const v = values[f.id] ?? ''
+          return (
+            <Cell key={f.id}>
+              <Label>{f.label}</Label>
+              <Segmented role="group" aria-label={f.label} data-filter={f.id}>
+                {f.allow_all !== false && <Segment on={!v} onClick={() => onChange(f.id, '')}>{allLabel}</Segment>}
+                {f.choices.map((c) => <Segment key={c.value} on={v === c.value} onClick={() => onChange(f.id, c.value)}>{c.label}</Segment>)}
+              </Segmented>
+            </Cell>
+          )
+        }
         return (
           <Cell key={f.id}>
             <Label>{f.label}</Label>
@@ -120,7 +134,7 @@ export function FilterBar({ filters, values, onChange, period, updatedAt, onRefr
               onChange={(v) => onChange(f.id, v)}
               options={opts ?? []}
               placeholder={loading ? t('dashboard.filter.loading') : allLabel}
-              anyLabel={allLabel}
+              anyLabel={f.allow_all === false ? undefined : allLabel}
             />
           </Cell>
         )

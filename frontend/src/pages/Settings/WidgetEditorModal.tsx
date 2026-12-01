@@ -101,7 +101,10 @@ export function WidgetEditorModal({
     title_column: str(initial.title_column), subtitle_column: str(initial.subtitle_column), count_column: str(initial.count_column),
     count_label: str(initial.count_label), tone_column: str(initial.tone_column), tag_column: str(initial.tag_column),
     label_column: str(initial.label_column), sub_label_column: str(initial.sub_label_column), share: str(initial.share) || 'total', note: str(initial.note),
+    tone: str(initial.tone), open: str(initial.open),
   })
+  // a stat card against the previous period: whether, a rise is bad, a rate's change in points
+  const [statCompare, setStatCompare] = useState({ on: initial.compare_previous === true, lower: initial.lower_is_better === true, points: initial.change_in_points === true })
   const setP = (k: string, v: string) => setPlain((cur) => ({ ...cur, [k]: v }))
   // text / links (no query behind them)
   const [markdown, setMarkdown] = useState(str(initial.markdown))
@@ -168,11 +171,13 @@ export function WidgetEditorModal({
         if (!spec.x || spec.y.length === 0) return setError(t('settings.dash.errXY'))
         base.connector = connector; base.query = query; base.spec = toSavedSpec(spec)
       }
+      put(['open'])
     } else if (kind === 'kpi') {
       if (!connector || !query) return setError(t('settings.dash.errConnQuery'))
       if (!column) return setError(t('settings.dash.errColumn'))
       base.connector = connector; base.query = query; base.column = column; base.aggregation = aggregation
       if (comparePrevious) base.compare_previous = true
+      put(['tone', 'open'])
     } else if (kind === 'text') {
       if (!markdown.trim()) return setError(t('settings.dash.errMarkdown'))
       base.markdown = markdown
@@ -195,19 +200,20 @@ export function WidgetEditorModal({
       if (!connector || !query) return setError(t('settings.dash.errConnQuery'))
       if (!plain.value_column) return setError(t('settings.dash.errValueColumn'))
       base.connector = connector; base.query = query
-      put(['value_column', 'format', 'unit', 'sub'])
+      put(['value_column', 'format', 'unit', 'sub', 'tone', 'open'])
+      if (statCompare.on) { base.compare_previous = true; if (statCompare.lower) base.lower_is_better = true; if (statCompare.points) base.change_in_points = true }
     } else if (kind === 'list') {
       if (!connector || !query) return setError(t('settings.dash.errConnQuery'))
       if (!plain.title_column) return setError(t('settings.dash.errTitleColumn'))
       base.connector = connector; base.query = query
-      put(['title_column', 'subtitle_column', 'value_column', 'format', 'unit', 'count_column', 'count_label', 'tone_column', 'tag_column'])
+      put(['title_column', 'subtitle_column', 'value_column', 'format', 'unit', 'count_column', 'count_label', 'tone_column', 'tag_column', 'open'])
       const mr = parseInt(maxRows, 10)
       if (Number.isFinite(mr) && mr > 0) base.max_rows = mr
     } else if (kind === 'bars') {
       if (!connector || !query) return setError(t('settings.dash.errConnQuery'))
       if (!plain.label_column || !plain.value_column) return setError(t('settings.dash.errLabelValue'))
       base.connector = connector; base.query = query
-      put(['label_column', 'sub_label_column', 'value_column', 'format', 'unit', 'share', 'note'])
+      put(['label_column', 'sub_label_column', 'value_column', 'format', 'unit', 'share', 'note', 'open'])
       const mr = parseInt(maxRows, 10)
       if (Number.isFinite(mr) && mr > 0) base.max_rows = mr
     } else {
@@ -266,7 +272,7 @@ export function WidgetEditorModal({
   const fmt = (plain.format || undefined) as ValueFormat | undefined
   const mr = parseInt(maxRows, 10)
   const statPreview: StatWidgetWire | null = kind === 'stat' && connector && query && plain.value_column
-    ? { type: 'stat', ...common, value_column: plain.value_column, format: fmt, unit: plain.unit || undefined, sub: plain.sub || undefined }
+    ? { type: 'stat', ...common, value_column: plain.value_column, format: fmt, unit: plain.unit || undefined, sub: plain.sub || undefined, tone: plain.tone || undefined }
     : null
   const listPreview: ListWidgetWire | null = kind === 'list' && connector && query && plain.title_column
     ? { type: 'list', ...common, title_column: plain.title_column, subtitle_column: plain.subtitle_column || undefined, value_column: plain.value_column || undefined, format: fmt, unit: plain.unit || undefined,
@@ -460,6 +466,15 @@ export function WidgetEditorModal({
                 </Field>
               </Grid2>
               <Checkbox checked={comparePrevious} onChange={setComparePrevious} label={t('settings.dash.comparePrevious')} />
+              <Grid2>
+                <Field label={t('settings.dash.tone')}>
+                  <SearchSelect value={plain.tone} onChange={(v) => setP('tone', v ?? '')} anyLabel={t('settings.dash.toneNone')}
+                    options={['blue', 'green', 'red', 'orange', 'purple', 'yellow', 'muted'].map((x) => ({ value: x, label: t(`settings.dash.tones.${x}`) }))} />
+                </Field>
+                <Field label={t('settings.dash.open')}>
+                  <Input value={plain.open} onChange={(e) => setP('open', e.target.value)} placeholder="/screen/<app>/<screen>?STATUS={STATUS}" title={t('settings.dash.openHint')} />
+                </Field>
+              </Grid2>
               <PreviewWrap>
                 {kpiPreview ? <div style={{ flex: 1, minHeight: 0, display: 'flex' }}><KpiWidget widget={kpiPreview} filters={[]} filterValues={{}} /></div>
                   : <Msg>{t('settings.dash.kpiNeed')}</Msg>}
@@ -481,6 +496,20 @@ export function WidgetEditorModal({
               <Field label={t('settings.dash.sub')}>
                 <Input value={plain.sub} onChange={(e) => setP('sub', e.target.value)} placeholder={t('settings.dash.subHint')} />
               </Field>
+              <Grid2>
+                <Field label={t('settings.dash.tone')}>
+                  <SearchSelect value={plain.tone} onChange={(v) => setP('tone', v ?? '')} anyLabel={t('settings.dash.toneNone')}
+                    options={['blue', 'green', 'red', 'orange', 'purple', 'yellow', 'muted'].map((x) => ({ value: x, label: t(`settings.dash.tones.${x}`) }))} />
+                </Field>
+                <Field label={t('settings.dash.open')}>
+                  <Input value={plain.open} onChange={(e) => setP('open', e.target.value)} placeholder="/screen/<app>/<screen>?STATUS={STATUS}" title={t('settings.dash.openHint')} />
+                </Field>
+              </Grid2>
+              <div style={{ display: 'flex', gap: 18, flexWrap: 'wrap' }}>
+                <Checkbox checked={statCompare.on} onChange={(v) => setStatCompare((c) => ({ ...c, on: v }))} label={t('settings.dash.comparePrevious')} />
+                {statCompare.on && <Checkbox checked={statCompare.lower} onChange={(v) => setStatCompare((c) => ({ ...c, lower: v }))} label={t('settings.dash.lowerIsBetter')} />}
+                {statCompare.on && <Checkbox checked={statCompare.points} onChange={(v) => setStatCompare((c) => ({ ...c, points: v }))} label={t('settings.dash.changeInPoints')} />}
+              </div>
               <PreviewWrap>
                 {statPreview ? <div style={{ flex: 1, minHeight: 0, display: 'flex' }}><StatWidget widget={statPreview} filters={[]} filterValues={{}} /></div>
                   : <Msg>{t('settings.dash.statNeed')}</Msg>}
@@ -488,6 +517,12 @@ export function WidgetEditorModal({
             </>
           )}
 
+          {(kind === 'chart' || kind === 'list' || kind === 'bars') && (
+            <Field label={t('settings.dash.open')}>
+              <Input value={plain.open} onChange={(e) => setP('open', e.target.value)} title={t('settings.dash.openHint')}
+                placeholder={kind === 'chart' ? '/screen/<app>/<screen>?KCO={KCO}' : '/screen/<app>/<screen>?STATUS={STATUS}'} />
+            </Field>
+          )}
           {kind === 'list' && (
             <>
               <Grid3>
