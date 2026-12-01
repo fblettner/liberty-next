@@ -3,6 +3,7 @@
 // same on every install — so the applications' sidebars keep their space for the end users' menus.
 // Each configuration editor is its own page, `/liberty/<page>` (they were tabs of one Settings page).
 import type { AppMenuTree, MenuNode } from '../types/menus'
+import { resolveApiPath } from '../api/client'
 
 /** The workspace's id in the app picker — `@` cannot start a connector name, so it never clashes. */
 export const LIBERTY_APP = '@liberty'
@@ -116,6 +117,9 @@ export function libertyMenu(t: T): AppMenuTree {
         route('developer', t('developer.title'), '/developer', 'code'),
         page('reports', t('docReports.title'), 'filetext'),
         page('release-notes', tab('releasenotes'), 'tag'),
+        // the HTTP API every function is reached by — what an outside program calls (opened in a new tab)
+        { id: 'api-docs', label: t('liberty.apiDocs'), type: 'url', target: resolveApiPath('/docs'), icon: 'externallink' },
+        { id: 'api-redoc', label: t('liberty.apiRedoc'), type: 'url', target: resolveApiPath('/redoc'), icon: 'externallink' },
       ] },
     ],
   }

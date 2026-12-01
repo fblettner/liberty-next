@@ -11,7 +11,8 @@ describe('libertyMenu', () => {
     const m = libertyMenu(t)
     expect(m.app).toBe(LIBERTY_APP)
     expect(m.items.map((n) => n.id)).toEqual(['overview', 'build', 'data', 'screens', 'logic', 'insight', 'administer', 'operate', 'deploy', 'document'])
-    for (const l of leaves(m.items)) expect(l.action ?? leafPath(l, m.app)).toBeTruthy()
+    for (const l of leaves(m.items)) expect(l.action ?? (l.type === 'url' ? l.target : leafPath(l, m.app))).toBeTruthy()
+    expect(leaves(m.items).filter((l) => l.type === 'url').map((l) => l.target)).toEqual(['/docs', '/redoc'])
   })
   it('lists every Liberty page exactly once, in the menu order', () => {
     const targets = leaves(libertyMenu(t).items).map((l) => l.target)

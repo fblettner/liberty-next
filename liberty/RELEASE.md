@@ -2,6 +2,11 @@
 
 ## 7.0.106 — unreleased
 
+- **The API reference from the Liberty menu.** Document now opens the HTTP API's reference in a new tab: to try a
+  route (`/docs`) or to read it (`/redoc`) — what an outside program calls.
+- **The application picker shows more at once.** It opens up to 640 pixels tall (the window allowing), every
+  application at a glance; the shared dropdown takes `panelHeight` for a long, often-used list.
+
 - **An editor or reader view opens nothing by itself.** A screen shown as an editor or a reader used to open its first
   record on arrival. It now starts with nothing picked ("Pick a record, or add one." / "Pick a record to read it.")
   until the user picks one.

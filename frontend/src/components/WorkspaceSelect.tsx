@@ -88,6 +88,8 @@ export default function WorkspaceSelect({ collapsed = false }: { collapsed?: boo
           // so v is always a valid app name (never empty string).
           onChange={(v) => { if (v) setCurrentApp(v) }}
           options={options}
+          // every application at a glance, grouped by area: as tall as the window allows
+          panelHeight={640}
         />
       )}
       {showPools && (

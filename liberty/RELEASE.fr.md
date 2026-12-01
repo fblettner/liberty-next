@@ -2,6 +2,12 @@
 
 ## 7.0.106 — non publiée
 
+- **La référence de l'API depuis le menu Liberty.** Document ouvre la référence de l'API HTTP dans un nouvel onglet :
+  pour essayer une route (`/docs`) ou pour la lire (`/redoc`) — ce qu'appelle un programme extérieur.
+- **Le choix de l'application en montre davantage.** Il s'ouvre jusqu'à 640 pixels de haut (si la fenêtre le permet),
+  toutes les applications d'un coup d'œil ; la liste déroulante partagée prend `panelHeight` pour une liste longue et
+  souvent utilisée.
+
 - **Une vue d'édition ou de lecture n'ouvre plus rien d'elle-même.** Un écran présenté en vue d'édition ou de lecture
   ouvrait son premier enregistrement à l'arrivée. Il s'ouvre désormais sans enregistrement choisi (« Choisissez un
   enregistrement, ou ajoutez-en un. » / « Choisissez un enregistrement pour le lire. ») jusqu'à ce que l'utilisateur

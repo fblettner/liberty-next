@@ -1266,6 +1266,8 @@ const fr: Resources = {
     jobs: 'Tâches',
     deploy: 'Déployer',
     document: 'Documenter',
+    apiDocs: 'Référence de l’API (à essayer)',
+    apiRedoc: 'Référence de l’API (à lire)',
   },
   docReports: {
     copies: 'Copies conservées',

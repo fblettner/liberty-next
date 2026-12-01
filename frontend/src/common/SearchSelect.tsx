@@ -152,9 +152,11 @@ export function matchOption<T extends { value: string }>(options: readonly T[], 
 }
 
 export function SearchSelect({
-  value, onChange, options: given, placeholder, anyLabel, loading, disabled, allowCustom, cellColumns, sort, clearable, size, title,
+  value, onChange, options: given, placeholder, anyLabel, loading, disabled, allowCustom, cellColumns, sort, clearable, size, title, panelHeight = 320,
 }: {
   value: string
+  /** the most the open list may take, in pixels (the window still limits it): a long, often-used list asks for more */
+  panelHeight?: number
   onChange: (v: string) => void
   options: SearchSelectOption[]
   placeholder?: string
@@ -215,7 +217,7 @@ export function SearchSelect({
       const vh = window.innerHeight
       const GAP = 4
       const MIN_PANEL = 160         // never flip up if at least this much fits below
-      const MAX_PANEL = 320         // matches List's max-height 264 + header/footer rows
+      const MAX_PANEL = panelHeight  // 320 by default: the list plus the search and footer rows
       const spaceBelow = vh - r.bottom - GAP
       const spaceAbove = r.top - GAP
       // Prefer below. Flip up only when below has *less* room AND above has more — keeps
@@ -246,7 +248,7 @@ export function SearchSelect({
       window.removeEventListener('resize', compute)
       window.removeEventListener('scroll', compute, true)
     }
-  }, [open])
+  }, [open, panelHeight])
 
   // The search box takes the focus when the panel APPEARS, so the user types at once. The panel is
   // only rendered once its position is known (one render after ``open``): focusing on ``open``

@@ -1264,6 +1264,8 @@ const en = {
     jobs: 'Jobs',
     deploy: 'Deploy',
     document: 'Document',
+    apiDocs: 'API reference (try it)',
+    apiRedoc: 'API reference (to read)',
   },
   docReports: {
     copies: 'Kept copies',
