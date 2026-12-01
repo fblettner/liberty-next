@@ -19,8 +19,10 @@ const Head = styled.div`
 const Cards = styled.div`display: grid; grid-template-columns: repeat(auto-fill, minmax(210px, 1fr)); gap: 8px;`
 const Card = styled.button<{ $on: boolean }>`
   display: flex; gap: 8px; align-items: flex-start; text-align: left; padding: 8px 10px; cursor: pointer; font-family: ${fonts.sans};
-  border-radius: ${radius.sm}; border: 1px solid ${(p) => (p.$on ? colors.blue.main : colors.border)};
-  background: ${(p) => (p.$on ? colors.blue.bg : 'transparent')}; color: ${colors.text.primary};
+  /* a ticked card says it by its box: its frame only a shade apart, so a long list stays calm to read */
+  border-radius: ${radius.sm}; border: 1px solid ${(p) => (p.$on ? colors.blue.border : colors.border)};
+  background: ${(p) => (p.$on ? 'var(--hover-subtle)' : 'transparent')}; color: ${colors.text.primary};
+  &:hover:not(:disabled) { border-color: ${colors.blue.border}; }
   &:disabled { cursor: default; opacity: 0.8; }
   & .box { flex: none; width: 16px; height: 16px; border-radius: 4px; margin-top: 1px; display: inline-flex; align-items: center; justify-content: center;
     border: 1px solid ${(p) => (p.$on ? colors.blue.main : colors.border)}; background: ${(p) => (p.$on ? colors.blue.main : 'transparent')}; color: white; }

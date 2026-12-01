@@ -2,6 +2,9 @@
 
 ## 7.0.106 — unreleased
 
+- **A screen's tick list is calmer to read.** A ticked card of a checklist field (a role's pages, its features) says it
+  by its box; its frame is only a shade apart instead of filled with blue.
+
 - **`sdk.CodeEditor` gives its cursor (page contract version 17).** `caretRef={ref}` hands the editor's cursor in a text
   field's shape, so `ui.PlaceholderPicker targetRef={ref}` puts a name where the cursor is in a query or a JSON body, as
   it does in a text box.
