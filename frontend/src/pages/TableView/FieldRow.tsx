@@ -12,7 +12,8 @@ import { codeFileName, codeFormat } from '../../services/codeText'
 import { useMemo } from 'react'
 import { useTranslation } from 'react-i18next'
 import styled from '@emotion/styled'
-import { Checkbox, DatePicker, DateTimePicker, Field, Input, SearchSelect, Tag, Textarea, matchOption } from '../../common'
+import { Checkbox, DatePicker, DateTimePicker, Field, Input, SearchSelect, SearchSelectMulti, Tag, Textarea, matchOption } from '../../common'
+import { joinCodes, splitCodes } from '../../services/multiCodes'
 import type { Column } from '../../types/connectors'
 import type { ScreenField } from '../../types/screens'
 import { type LookupSpec, lookupKey, lookupOptions, lookupCellColumns, useLookupTables } from '../../services/lookups'
@@ -148,6 +149,25 @@ export function FieldRow({
         defs={endpointField ? paramDefs : undefined} pickFirst={!!endpointField && !endpointName}
         onChange={(text) => onChange(field.name, text)}
       />
+    )
+  } else if (column?.multiple && (effectiveRule?.kind === 'enum' || (effectiveRule?.kind === 'lookup' && lookupSpec))) {
+    // several codes in one value (``multiple``): a tag per code to read, a list to tick several to change
+    const sep = column.separator || ','
+    const codes = splitCodes(textValue, sep)
+    const options = effectiveRule.kind === 'enum'
+      ? effectiveRule.values.map((v) => ({ value: v.value, label: v.label || v.value, mono: v.value }))
+      : (lookupData ? lookupOptions(lookupData, undefined, effectiveRule.display_fields, effectiveRule.hide_value) : [])
+    const toneOfCode = (code: string) => (effectiveRule.kind === 'enum'
+      ? toneOf(effectiveRule.values.find((v) => v.value === code)?.tone)
+      : lookupData && effectiveRule.tone ? lookupTones(lookupData.rows, lookupData.vKey, lookupData.byColLower.get(effectiveRule.tone.toLowerCase()) ?? effectiveRule.tone).get(code) : undefined)
+    widget = disabled ? (
+      <ReadOnlyBox aria-readonly style={{ display: 'flex', flexWrap: 'wrap', gap: 6 }}>
+        {codes.length ? codes.map((code) => <Tag key={code} $sans $tone={toneOfCode(code) ?? 'neutral'} title={code}>{options.find((o) => o.value === code)?.label ?? code}</Tag>)
+          : <span style={{ color: colors.text.muted }}>—</span>}
+      </ReadOnlyBox>
+    ) : (
+      <SearchSelectMulti value={codes} options={options} placeholder={t('common.pick')} maxChips={6}
+        onChange={(next) => onChange(field.name, next.length ? joinCodes(next, sep) : null)} />
     )
   } else if (disabled && effectiveRule?.kind === 'boolean') {
     // A disabled boolean still reads as a (read-only) checkbox — matching the grid — not a raw 1/0.

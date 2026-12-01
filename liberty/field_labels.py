@@ -333,6 +333,8 @@ LABELS.update({
         "default_when": ("Forced value when", "Set and lock the value while another column has a given value."),
         "write_when": ("Saved only when", "Save this column only while the condition holds; otherwise it is saved empty."),
         "hide_label": ("Code only", "For a list: show the code alone in the grid, without its description."),
+        "multiple": ("Several codes", "The column holds several codes in one value: one tag each in the grid, several ticked in the form."),
+        "separator": ("Separator", "What separates the codes in the value (a comma by default)."),
         "show": ("Shown as", "For a list: one grid column with the label, the code or both; blank keeps the two columns."),
         "lookup_param_binds": ("Values given to the list", "Values of the record that narrow the list, such as the application of the row."),
         "return_binds": ("Fills other fields", "When a line is picked, fill other fields of the record from it."),

@@ -235,6 +235,10 @@
   LOOKUP est une liste à chercher de ses valeurs avec leurs libellés (c'était un champ simple).
 - **Un bouton de la barre agit sur ce que montre l'écran.** Ses liaisons lisent les paramètres et filtres de l'écran tels
   que lancés en dernier (une liste choisie en haut, une société), là où elles ne trouvaient rien.
+- **Une colonne peut porter plusieurs codes.** `multiple` (avec son `separator`, `,` par défaut) sur une colonne LOOKUP
+  / ENUM d'un écran : la grille montre une étiquette par code avec son libellé et sa couleur, le formulaire une liste où
+  en cocher plusieurs, la valeur réécrite avec les codes dans l'ordre cochés. Réglé dans le concepteur avec les règles
+  de la colonne.
 
 ## 7.0.105 — 2026-11-29
 

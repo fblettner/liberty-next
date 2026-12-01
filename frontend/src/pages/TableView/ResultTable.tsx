@@ -27,6 +27,7 @@ import type { Column, QueryResult } from '../../types/connectors'
 import type { Action, ScreenDetail } from '../../types/screens'
 import { api, apiDownload, ApiError } from '../../api/client'
 import { Banner, ErrorDetails, Tag } from '../../common'
+import type { Tone } from '../../common/Tag'
 import { DataTable } from '../../common/DataTable'
 import type { FilterMeta } from '../../common/DataTableFilter'
 import type { SharedGridView } from '../../services/gridViews'
@@ -44,6 +45,7 @@ import { resolveBindList, forcedDefault, activeRulesWhen, evalConditions } from 
 import { runChain } from './actionRunner'
 
 import { cellAlign, colHeader, columnVisibleNow, editCtrlOf, filterKindOf, filterPropsFor, type Align, type DataRow, type FilterOpt } from './resultColumns'
+import { splitCodes } from '../../services/multiCodes'
 import { EditCell, type LookupOpt } from './EditCell'
 import { useRowMenu } from './useRowMenu'
 import { useBatchEdit } from './useBatchEdit'
@@ -690,6 +692,29 @@ export function ResultTable({
       const modeLocked = isNew ? !!c.disable_on_add : !!c.disable_on_edit
       return byRule || modeLocked
     }
+    // a coded column holding several codes (``multiple``): one column, a tag per code — read-only in the grid (the
+    // record form ticks them); what it is filtered, sorted and exported on is the labels joined
+    const multiColumn = (c: Column, label: (code: string) => string, tone: (code: string) => Tone | undefined): ColumnDef<DataRow, unknown> => {
+      const sep = c.separator || ','
+      const texts = (v: unknown) => splitCodes(v, sep).map(label)
+      return {
+        id: c.name,
+        header: colHeader(c),
+        accessorFn: (row) => texts(row[c.name]).join(', '),
+        size: c.width ?? undefined,
+        ...filterPropsFor('text', undefined, undefined, undefined, c.wrap),
+        cell: (info) => {
+          const g = grouped(info, undefined); if (g) return g
+          const codes = splitCodes(cur(info.row.original as DataRow, c.name), sep)
+          if (!codes.length) return span('', 'plain', undefined)
+          return (
+            <span style={{ display: 'inline-flex', gap: 4, flexWrap: c.wrap ? 'wrap' : 'nowrap' }}>
+              {codes.map((code) => <Tag key={code} $sans $tone={tone(code) ?? 'neutral'} title={code} style={{ whiteSpace: 'nowrap' }}>{label(code)}</Tag>)}
+            </span>
+          )
+        },
+      }
+    }
     const out: ColumnDef<DataRow, unknown>[] = []
     for (const c of shownColumns) {
       const align = cellAlign(c)
@@ -809,6 +834,12 @@ export function ResultTable({
               return { value: label || code, label: label || code, mono: code, cells: cellsOf(row) }
             })
           : undefined
+        if (c.multiple) {
+          // several codes in one value: ONE column, a tag per code (its label, its colour); changed in the record form
+          const label = (code: string) => data?.map.get(code) ?? code
+          out.push(multiColumn(c, label, (code) => tones.get(code)))
+          continue
+        }
         if (c.show === 'both' || c.show === 'label') {
           // ONE column, as the Data Explorer shows a coded field: the label, or the code and its label — what is
           // filtered, sorted and exported (`code` alone is the plain code column below)
@@ -883,6 +914,11 @@ export function ResultTable({
         // mono CODE column + the label, matching the dialog/grid enum picker (was concatenated).
         const optsByCode = c.rule.values.map((v) => ({ value: v.value, label: v.label || v.value, mono: v.value }))
         const optsByLabel = c.rule.values.map((v) => ({ value: v.label || v.value, label: v.label || v.value, mono: v.value }))
+        if (c.multiple) {
+          const tonesOfCodes = enumTones(c.rule.values)
+          out.push(multiColumn(c, (code) => emap?.get(code) ?? code, (code) => tonesOfCodes.get(code)))
+          continue
+        }
         if (c.show === 'both' || c.show === 'label') {
           const show = c.show
           const tonesOf = enumTones(c.rule.values)

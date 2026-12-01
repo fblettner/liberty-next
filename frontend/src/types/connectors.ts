@@ -202,6 +202,9 @@ export interface Column {
   hide_label?: boolean
   /** LOOKUP/ENUM: one grid column showing the label, the code or both (the Explorer's `CodeShow`); absent = two columns. */
   show?: 'label' | 'both' | 'code' | null
+  /** LOOKUP/ENUM holding several codes in one value, separated by `separator` (`,` by default). */
+  multiple?: boolean
+  separator?: string
   /** Conditional rule overrides: when sibling `field` == `value`, use `rule` (a resolved display
    *  rule, or null → plain) instead of the base `rule`. First match wins; evaluated per row/form.
    *  Each entry carries its OWN `lookup_param_binds` + `return_binds` (independent of the column's

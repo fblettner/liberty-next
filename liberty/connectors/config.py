@@ -656,6 +656,19 @@ class ColumnHint(BaseModel):
             "needed. The picker dropdown still shows code + label. Default: label shown."
         ),
     )
+    multiple: bool = Field(
+        default=False,
+        json_schema_extra={"x_group": "Rules"},
+        description=(
+            "A LOOKUP / ENUM column that holds SEVERAL codes in one value (``errorTech,terminal``): the grid shows "
+            "one tag per code, the record form a list to tick several. The codes are kept in the order ticked."
+        ),
+    )
+    separator: str = Field(
+        default=",",
+        json_schema_extra={"x_group": "Rules", "x_visible_when": {"field": "multiple", "value": True}},
+        description="What separates the codes in the value of a column holding several (``,`` by default).",
+    )
     show: Literal["label", "both", "code"] | None = Field(
         default=None,
         json_schema_extra={"x_group": "Rules"},

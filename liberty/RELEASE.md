@@ -212,6 +212,9 @@
   searchable list of its values with their labels (it was a plain field).
 - **A toolbar button acts on what the screen shows.** Its binds read the screen's parameters and filters as last run
   (a list picked at the top, a company), where they used to find nothing.
+- **A column can hold several codes.** `multiple` (with its `separator`, `,` by default) on a LOOKUP / ENUM column of
+  a screen: the grid shows one tag per code with its label and colour, the record form a list to tick several, the
+  value written back with the codes in the order ticked. Set in the designer with the column's rules.
 
 ## 7.0.105 — 2026-11-29
 
