@@ -41,7 +41,7 @@ export function StatWidget({ widget, ...common }: { widget: StatWidgetWire } & W
     ? `${formatValue(Math.abs(Number(now ?? 0) - Number(before ?? 0)) * 100, 'number', undefined, lang)} ${t('common.points')}`
     : ch.ratio === null ? '' : formatValue(Math.abs(ch.ratio), 'percent', undefined, lang)}` : ''
   return (
-    <FigureTile label={widget.label} tone={widget.tone} onClick={go} title={widget.description ?? undefined}
+    <FigureTile label={widget.label} tone={(widget.tone_column ? String(row[resolveColumnName(result, widget.tone_column)] ?? '') : '') || widget.tone} onClick={go} title={widget.description ?? undefined}
       change={ch ? { text: changeText, feel: ch.good === null ? 'flat' : ch.good ? 'good' : 'bad',
         after: t('dashboard.kpi.previous', { value: formatValue(before, widget.format, widget.unit, lang) }) } : undefined}
       value={formatValue(row[resolveColumnName(result, widget.value_column)], widget.format, widget.unit, lang) || '∅'}

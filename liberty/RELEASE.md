@@ -286,6 +286,12 @@
 - **A prompt's date may default to a day relative to today.** An action's prompt field may say `today`, `today-7` or
   `today+30` as its default: the field opens on that day (a check's first day a week back, for example).
 
+- **Live dashboards.** A dashboard may read every widget again every N seconds (*Read again every*, `refresh_seconds`)
+  while it is on screen; a *Live* switch in its bar turns it off, and a hidden tab does not read. A widget may have a
+  rhythm of its own on top (a live feed read every 5 seconds on a dashboard read every 30). A figure card may take its
+  colour from a column of its row (*Colour from a column*, `tone_column`): red when issues are found, green when all
+  runs. All three are set in the dashboard and widget editors.
+
 ## 7.0.105 — 2026-11-29
 
 - **A job's interface step lists the interfaces for whoever edits jobs.** It read them through a superuser's route: a

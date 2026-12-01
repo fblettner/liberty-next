@@ -82,6 +82,8 @@ export function WidgetEditorModal({
   const [texts, setTexts] = useState<Localized | undefined>(prunedLocalized(initial.l as Localized | undefined))
   const [colSpan, setColSpan] = useState(num(initial.col_span, 6))
   const [rowSpan, setRowSpan] = useState(num(initial.row_span, kind === 'kpi' || kind === 'stat' ? 1 : 2))
+  // read again on its own rhythm (a live feed), besides the dashboard's
+  const [refreshSeconds, setRefreshSeconds] = useState<string>(initial.refresh_seconds != null ? String(initial.refresh_seconds) : '')
   // chart
   const [chartMode, setChartMode] = useState<'inline' | 'saved'>(initial.chart ? 'saved' : 'inline')
   const [savedChartId, setSavedChartId] = useState(str(initial.chart))
@@ -164,6 +166,8 @@ export function WidgetEditorModal({
   const save = () => {
     setError(null)
     const base: Record<string, unknown> = { type: kind, col_span: colSpan, row_span: rowSpan }
+    const every = parseInt(refreshSeconds, 10)
+    if (Number.isFinite(every) && every >= 2 && kind !== 'text' && kind !== 'links') base.refresh_seconds = Math.min(3600, every)
     if (label.trim()) base.label = label.trim()
     if (description.trim()) base.description = description.trim()
     if (texts) base.l = texts
@@ -206,7 +210,7 @@ export function WidgetEditorModal({
       if (!connector || !query) return setError(t('settings.dash.errConnQuery'))
       if (!plain.value_column) return setError(t('settings.dash.errValueColumn'))
       base.connector = connector; base.query = query
-      put(['value_column', 'format', 'unit', 'sub', 'tone', 'open'])
+      put(['value_column', 'format', 'unit', 'sub', 'tone', 'tone_column', 'open'])
       if (statCompare.on) { base.compare_previous = true; if (statCompare.lower) base.lower_is_better = true; if (statCompare.points) base.change_in_points = true }
     } else if (kind === 'list') {
       if (!connector || !query) return setError(t('settings.dash.errConnQuery'))
@@ -241,7 +245,7 @@ export function WidgetEditorModal({
   }
 
   // Unsaved-changes guard (Save / Discard / Keep editing) — matches the chart + dashboard editors.
-  const draftKey = JSON.stringify({ texts, kind, label, description, colSpan, rowSpan, chartMode, savedChartId, spec, connector, query, column, aggregation, comparePrevious, columns, maxRows, plain, markdown, links, linkColumns })
+  const draftKey = JSON.stringify({ texts, kind, label, description, colSpan, rowSpan, refreshSeconds, chartMode, savedChartId, spec, connector, query, column, aggregation, comparePrevious, columns, maxRows, plain, markdown, links, linkColumns })
   const initialKey = useRef<string | null>(null)
   if (initialKey.current === null) initialKey.current = draftKey
   const dirty = draftKey !== initialKey.current
@@ -354,6 +358,12 @@ export function WidgetEditorModal({
               <Input type="number" min={1} max={8} value={rowSpan} onChange={(e) => setRowSpan(Math.min(8, Math.max(1, Number(e.target.value) || 1)))} />
             </Field>
           </Grid3>
+          {kind !== 'text' && kind !== 'links' && (
+            <Field label={t('settings.dash.refreshSeconds')}>
+              <Input type="number" min={2} max={3600} value={refreshSeconds} onChange={(e) => setRefreshSeconds(e.target.value)}
+                placeholder={t('settings.dash.refreshSecondsHint')} style={{ maxWidth: 260 }} />
+            </Field>
+          )}
           <Field label={t('settings.dash.wDescription')}>
             <Input value={description} onChange={(e) => setDescription(e.target.value)} placeholder={t('settings.dash.wDescriptionHint')} />
           </Field>
@@ -516,10 +526,11 @@ export function WidgetEditorModal({
                   <SearchSelect value={plain.tone} onChange={(v) => setP('tone', v ?? '')} anyLabel={t('settings.dash.toneNone')}
                     options={['blue', 'green', 'red', 'orange', 'purple', 'yellow', 'muted'].map((x) => ({ value: x, label: t(`settings.dash.tones.${x}`) }))} />
                 </Field>
-                <Field label={t('settings.dash.open')}>
-                  <Input value={plain.open} onChange={(e) => setP('open', e.target.value)} placeholder="/screen/<app>/<screen>?STATUS={STATUS}" title={t('settings.dash.openHint')} />
-                </Field>
+                {colPick('tone_column', t('settings.dash.statToneColumn'))}
               </Grid2>
+              <Field label={t('settings.dash.open')}>
+                <Input value={plain.open} onChange={(e) => setP('open', e.target.value)} placeholder="/screen/<app>/<screen>?STATUS={STATUS}" title={t('settings.dash.openHint')} />
+              </Field>
               <div style={{ display: 'flex', gap: 18, flexWrap: 'wrap' }}>
                 <Checkbox checked={statCompare.on} onChange={(v) => setStatCompare((c) => ({ ...c, on: v }))} label={t('settings.dash.comparePrevious')} />
                 {statCompare.on && <Checkbox checked={statCompare.lower} onChange={(v) => setStatCompare((c) => ({ ...c, lower: v }))} label={t('settings.dash.lowerIsBetter')} />}

@@ -77,6 +77,8 @@ export interface StatWidgetWire {
   compare_previous?: boolean
   lower_is_better?: boolean
   change_in_points?: boolean
+  /** a column of the row giving the card's colour (red when issues are found), over `tone` */
+  tone_column?: string | null
   /** a coloured edge on the card (a theme colour) */
   tone?: string
   /** a route a click opens; `{COLUMN}` filled from the first row, the dashboard's filters and period added */
@@ -240,6 +242,8 @@ export interface Dashboard {
    *  read (the options query gates on `sql:<conn>:<query>`). */
   filters?: DashboardFilterWire[]
   widgets: DashboardWidget[]
+  /** every widget read again every N seconds while on screen (a live switch in the bar) */
+  refresh_seconds?: number | null
 }
 
 export interface DashboardsResponse { dashboards: Dashboard[] }

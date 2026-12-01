@@ -279,6 +279,8 @@ def _resolve_dashboard(dashboard: Dashboard, charts: ChartsFile, principal: Prin
         out["filters"] = filters
     if dashboard.period is not None:
         out["period"] = dashboard.period.model_dump(mode="json", exclude_none=True)
+    if dashboard.refresh_seconds:
+        out["refresh_seconds"] = dashboard.refresh_seconds
     return out
 
 

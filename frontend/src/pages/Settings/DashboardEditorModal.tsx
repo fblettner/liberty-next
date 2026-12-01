@@ -188,6 +188,8 @@ export function DashboardEditorModal({
   const [texts, setTexts] = useState<Localized | undefined>(prunedLocalized(initial.l as Localized | undefined))
   // "keep on upgrade" (the installation's own version of a shipped dashboard): a save used to drop it
   const [keep, setKeep] = useState(initial.override === true)
+  // read every widget again every N seconds while on screen (a live switch in the bar turns it off)
+  const [refreshSeconds, setRefreshSeconds] = useState<string>(initial.refresh_seconds != null ? String(initial.refresh_seconds) : '')
   // Normalise on load: restore the `type` the parsed-config endpoint dropped (see widgetType), so
   // the canvas renders live previews and saved widgets keep their discriminator.
   const [widgets, setWidgets] = useState<Raw[]>(Array.isArray(initial.widgets) ? (initial.widgets as Raw[]).map((w) => ({ ...w, type: widgetType(w) })) : [])
@@ -306,6 +308,8 @@ export function DashboardEditorModal({
     if (description.trim()) rec.description = description.trim()
     if (texts) rec.l = texts
     if (keep) rec.override = true
+    const every = parseInt(refreshSeconds, 10)
+    if (Number.isFinite(every) && every >= 5) rec.refresh_seconds = Math.min(3600, every)
     // a filter row left without its id or its label used to vanish at save: said instead, so it is finished or removed
     if (filters.some((f) => !(sstr(f.id) && sstr(f.label)))) return setError(t('settings.dash.errFilter'))
     // `connector` (the owning scope) is the dict path key — the builder places the record under
@@ -338,7 +342,7 @@ export function DashboardEditorModal({
 
   // Unsaved-changes guard (Save / Discard / Keep editing) — snapshot the editable state on first
   // render, compare on close. Same dialog the screen visual builder uses.
-  const draftKey = JSON.stringify({ label, description, texts, keep, widgets, filters, period })
+  const draftKey = JSON.stringify({ label, description, texts, keep, refreshSeconds, widgets, filters, period })
   const initialKey = useRef<string | null>(null)
   if (initialKey.current === null) initialKey.current = draftKey
   const dirty = draftKey !== initialKey.current
@@ -384,6 +388,10 @@ export function DashboardEditorModal({
             </Field>
             <Field label={t('settings.dash.description')}>
               <Input value={description} onChange={(e) => setDescription(e.target.value)} />
+            </Field>
+            <Field label={t('settings.dash.dRefreshSeconds')}>
+              <Input type="number" min={5} max={3600} value={refreshSeconds} onChange={(e) => setRefreshSeconds(e.target.value)}
+                placeholder={t('settings.dash.dRefreshSecondsHint')} />
             </Field>
           </MetaRow>
           <LocalizedTexts value={texts} onChange={setTexts} fields={[

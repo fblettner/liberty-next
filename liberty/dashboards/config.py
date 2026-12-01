@@ -77,6 +77,10 @@ class WidgetBase(BaseModel):
     )
     col_span: int = Field(default=6, ge=1, le=12, description="Width in 12-column grid units (1–12).")
     row_span: int = Field(default=1, ge=1, le=8, description="Height in grid rows (1–8).")
+    refresh_seconds: int | None = Field(
+        default=None, ge=2, le=3600,
+        description="Read this widget again every N seconds, on its own (a live feed every 5 s on a dashboard read every minute). Blank: with the dashboard.",
+    )
 
 
 class ChartWidget(WidgetBase):
@@ -198,6 +202,10 @@ class StatWidget(WidgetBase):
         description="With a dashboard period: also read the figure over the period before and show its change, good or bad.",
     )
     lower_is_better: bool = Field(default=False, description="A rise is bad (a queue to correct, rejections): the change is red when it goes up.")
+    tone_column: str | None = Field(
+        default=None,
+        description="A column of the row giving the card's colour (blue, green, red, orange, purple, yellow, muted): a figure coloured by what it says (red when issues are found). Over ``tone``.",
+    )
     change_in_points: bool = Field(default=False, description="The figure is a rate (percent): its change is said in points (80 % → 90 % is +10 pts).")
     tone: FigureTone | None = Field(
         default=None,
@@ -453,6 +461,10 @@ class Dashboard(BaseModel):
     )
     widgets: list[Widget] = Field(default_factory=list, description="Widgets, in display order.")
     period: DashboardPeriod | None = Field(default=None, description="A date range filter in the bar, bound to every widget. Blank: no period.")
+    refresh_seconds: int | None = Field(
+        default=None, ge=5, le=3600,
+        description="Read every widget again every N seconds while the dashboard is on screen (a live switch in the bar turns it off). Blank: on demand.",
+    )
     # Upgrade-safety flag — see Screen.override for the full story. Default False.
     override: bool = Field(
         default=False,

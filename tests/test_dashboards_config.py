@@ -294,3 +294,14 @@ def test_text_and_links_widgets() -> None:
         parse_dashboards({"dashboards": {"x": {"d": {"label": "d", "widgets": [{"type": "links", "links": [{"url": "https://b"}]}]}}}})
     with _pytest.raises(ValueError):
         parse_dashboards({"dashboards": {"x": {"d": {"label": "d", "widgets": [{"type": "links", "links": []}]}}}})
+
+
+def test_a_dashboard_that_reads_itself_again_and_a_live_widget() -> None:
+    d = parse_dashboards({"dashboards": {"app": {"it": {"label": "IT", "refresh_seconds": 30, "widgets": [
+        {"type": "stat", "connector": "c", "query": "health", "value_column": "VALUE", "tone_column": "TONE"},
+        {"type": "list", "connector": "c", "query": "events", "title_column": "T", "refresh_seconds": 5}]}}}}).dashboards["app"]["it"]
+    assert d.refresh_seconds == 30
+    assert d.widgets[0].tone_column == "TONE" and d.widgets[1].refresh_seconds == 5
+    # a rhythm too fast for the server is refused
+    with pytest.raises(Exception):
+        parse_dashboards({"dashboards": {"app": {"x": {"label": "X", "refresh_seconds": 1, "widgets": []}}}})

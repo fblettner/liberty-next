@@ -70,6 +70,14 @@ export default function DashboardView({ dashboardId }: { dashboardId: string }) 
   // Refresh: bumping the key makes every widget refetch past the cache; the bar shows when the
   // newest widget result was fetched.
   const [refreshKey, setRefreshKey] = useState(0)
+  // a dashboard that reads itself again (``refresh_seconds``) while its tab is on screen, unless turned off
+  const [live, setLive] = useState(true)
+  const every = dashboard?.refresh_seconds ?? 0
+  useEffect(() => {
+    if (!every || !live) return
+    const h = window.setInterval(() => { if (!document.hidden) setRefreshKey((k) => k + 1) }, every * 1000)
+    return () => window.clearInterval(h)
+  }, [every, live])
   const [updatedAt, setUpdatedAt] = useState<number | null>(null)
   const [exportError, setExportError] = useState<string | null>(null)
 
@@ -148,6 +156,7 @@ export default function DashboardView({ dashboardId }: { dashboardId: string }) 
           } : undefined}
           updatedAt={updatedAt}
           onRefresh={() => setRefreshKey((k) => k + 1)}
+          live={every ? { seconds: every, on: live, onChange: setLive } : undefined}
           onExport={(f) => void exportFile(f)}
         />
         {exportError && <Banner $tone="error">{exportError}</Banner>}
@@ -202,7 +211,15 @@ function WidgetCell({
   selection?: PeriodSelection
   refreshKey: number
 }) {
-  const common = { filters, filterValues, period, selection, refreshKey }
+  // a widget with a rhythm of its own (``refresh_seconds``: a live feed) reads again on it, besides the dashboard's
+  const own = (widget as { refresh_seconds?: number | null }).refresh_seconds ?? 0
+  const [ownTick, setOwnTick] = useState(0)
+  useEffect(() => {
+    if (!own) return
+    const h = window.setInterval(() => { if (!document.hidden) setOwnTick((k) => k + 1) }, own * 1000)
+    return () => window.clearInterval(h)
+  }, [own])
+  const common = { filters, filterValues, period, selection, refreshKey: refreshKey + ownTick }
   return (
     <WidgetFrame $cs={widget.col_span} $rs={widget.row_span}>
       {/* every widget carries its title and description inside its card (nomaubl's cards) */}
@@ -223,7 +240,7 @@ function WidgetCell({
         : widget.type === 'links'
         ? <LinksWidget widget={widget} />
         : widget.type === 'jobs'
-        ? <JobsWidget widget={widget} refreshKey={refreshKey} />
+        ? <JobsWidget widget={widget} refreshKey={refreshKey + ownTick} />
         : <KpiWidget widget={widget} {...common} />}
     </WidgetFrame>
   )

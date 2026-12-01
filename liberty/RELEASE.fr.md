@@ -319,6 +319,13 @@
   `today-7` ou `today+30` comme valeur par défaut : le champ s'ouvre sur ce jour (le premier jour d'un contrôle une semaine
   avant, par exemple).
 
+- **Des tableaux de bord en direct.** Un tableau de bord peut relire tous ses widgets toutes les N secondes (*Relire
+  toutes les*, `refresh_seconds`) tant qu'il est à l'écran ; un interrupteur *En direct* dans sa barre l'arrête, et un
+  onglet caché ne relit pas. Un widget peut avoir en plus son propre rythme (un flux en direct relu toutes les 5 secondes
+  sur un tableau de bord relu toutes les 30). Une carte chiffre peut prendre sa couleur dans une colonne de sa ligne
+  (*Couleur lue dans une colonne*, `tone_column`) : rouge quand des problèmes sont trouvés, vert quand tout tourne. Les trois
+  se règlent dans les éditeurs de tableau de bord et de widget.
+
 ## 7.0.105 — 2026-11-29
 
 - **L'étape d'interface d'une tâche liste les interfaces pour qui modifie les tâches.** Elle les lisait par une route
