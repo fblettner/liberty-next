@@ -538,6 +538,10 @@ const fr: Resources = {
   table: {
     rowReadOnly: 'Ligne en lecture seule',
     rowMenu: 'Actions de la ligne',
+    rowMenuNone: 'Rien à faire sur cette ligne.',
+    selectedCount_one: '{{count}} sélectionnée(s)',
+    selectedCount_other: '{{count}} sélectionnée(s)',
+    selectedClear: 'Effacer',
     drillBack: 'Retour',
     drillScreenMissing: 'L’écran « {{screen}} » de {{app}} ne vous est pas accessible.',
     writable: 'modifiable',
@@ -3371,6 +3375,11 @@ const fr: Resources = {
         heading: 'À la suppression (hook de ligne)',
         hint: "S'exécute après la suppression d'une ligne — via le bouton Supprimer du dialogue, ou via le tableau. Les ParamBind se résolvent contre la ligne supprimée.",
         empty: 'Aucune action à la suppression — les suppressions retirent simplement la ligne.',
+      },
+      onSelection: {
+        heading: 'Sur plusieurs lignes (cochées)',
+        hint: 'Avec une action ici, la grille montre une case à cocher sur chaque ligne et, une fois des lignes cochées, un bouton par action. Le « Proposée quand » d’une action dit à quelles lignes cochées elle s’applique ; ses étapes lisent SELECTION.keys (les clés des lignes en JSON), SELECTION.rows et SELECTION.count.',
+        empty: 'Aucune action sur plusieurs lignes — la grille ne montre pas de cases à cocher.',
       },
       onDuplicate: {
         heading: 'À la duplication (hook de ligne)',

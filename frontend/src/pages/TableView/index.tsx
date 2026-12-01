@@ -26,6 +26,7 @@ import { heldMore, screenInputs, sortBinds } from '../../services/serverSort'
 import { periodColumns, periodState, withPeriod } from '../../services/screenPeriod'
 import { facetBinds, facetGroups, pickedValues, withPicked } from '../../services/facets'
 import { FacetBar } from './FacetBar'
+import { TopParam } from './TopParam'
 // ChartView pulls in Recharts (~75 kB gz) — split into its own chunk so the table view's
 // initial load stays tight. The chunk only fetches when the operator toggles to Chart mode.
 const ChartView = lazy(() => import('./ChartView').then((m) => ({ default: m.ChartView })))
@@ -200,7 +201,12 @@ export default function TableView({ connector, query, screenApp, screenId, embed
   )
   // The screen's period at the top (``period_columns``): one picker for these date columns, which then leave the
   // filter panel. It lives in ``filters`` like a column's own period — at most one of them carries it.
-  const periodCols = useMemo(() => periodColumns(screen?.period_columns, filterCols.filter(isDateColumn)), [screen, filterCols])
+  // … and a date column whose filter is placed at the top (``filter_place``) joins it
+  const periodCols = useMemo(() => {
+    const dates = filterCols.filter(isDateColumn)
+    const named = periodColumns(screen?.period_columns, dates)
+    return [...named, ...dates.filter((c) => c.filter_place === 'top' && !named.includes(c))]
+  }, [screen, filterCols])
   const periodNames = useMemo(() => periodCols.map((c) => c.name), [periodCols])
   // The screen's counted groups (``facets``): chips above the list for ONE filter column, which then leaves the panel.
   const facetDef = useMemo(() => {
@@ -219,9 +225,22 @@ export default function TableView({ connector, query, screenApp, screenId, embed
       setFacetRows(r.rows)
     } catch { /* the counts are a help: the list stands without them */ }
   }, [facetDef])
+  // What the screen shows at the top, on the period's line (``top_bar``): parameters of the read and filter columns.
+  const topNames = useMemo(() => (screen?.top_bar ?? []), [screen])
+  // the filter columns shown there: those named in ``top_bar``, then those whose own setting places them at the top
+  const topCols = useMemo(() => {
+    const fits = (c: Column | undefined): c is Column => !!c && !periodNames.includes(c.name) && c.name !== facetDef?.column
+    const named = topNames.map((n) => filterCols.find((c) => c.name.toLowerCase() === n.toLowerCase())).filter(fits)
+    return [...named, ...filterCols.filter((c) => c.filter_place === 'top' && fits(c) && !named.includes(c))]
+  }, [topNames, filterCols, periodNames, facetDef])
+  // the top line, in order: what ``top_bar`` names (parameters and columns), then the columns placed there
+  const topLine = useMemo(
+    () => [...topNames, ...topCols.filter((c) => !topNames.some((n) => n.toLowerCase() === c.name.toLowerCase())).map((c) => c.name)],
+    [topNames, topCols],
+  )
   const panelCols = useMemo(
-    () => filterCols.filter((c) => !periodNames.includes(c.name) && c.name !== facetDef?.column),
-    [filterCols, periodNames, facetDef],
+    () => filterCols.filter((c) => !periodNames.includes(c.name) && c.name !== facetDef?.column && !topCols.includes(c)),
+    [filterCols, periodNames, facetDef, topCols],
   )
   const [periodBasis, setPeriodBasis] = useState<string | undefined>(undefined)
   const period = useMemo(() => periodState(periodNames, filters, periodBasis), [periodNames, filters, periodBasis])
@@ -258,13 +277,13 @@ export default function TableView({ connector, query, screenApp, screenId, embed
     const seen = new Set<string>()
     const out: string[] = []
     for (const n of [...meta.bind_params, ...meta.params.map((p) => p.name)]) {
-      if (!seen.has(n) && !filterBindNames.has(n)) {  // filter columns get their own panel, not the param form
+      if (!seen.has(n) && !filterBindNames.has(n) && !topNames.some((x) => x.toLowerCase() === n.toLowerCase())) {  // filter columns get their own panel, the top's parameters their own line
         seen.add(n)
         out.push(n)
       }
     }
     return out
-  }, [meta, filterBindNames])
+  }, [meta, filterBindNames, topNames])
 
   // Live row count while the streaming SELECT is in flight — surfaced on the Run button so
   // the operator sees "Running… 1,200 rows" instead of an undifferentiated spinner. Reset to
@@ -623,8 +642,9 @@ export default function TableView({ connector, query, screenApp, screenId, embed
           `flex: 1` and flexes into whatever's left. The TanStack table scrolls *inside*
           itself — the filter panel and toolbar stay fixed. */}
       <Stack gap={14} style={{ flex: 1, minHeight: 0 }}>
-        {periodNames.length > 0 && (
-          <Row data-screen-period>
+        {(periodNames.length > 0 || topLine.length > 0) && (
+          <Row data-screen-period align="center" style={{ flexWrap: 'wrap', gap: 10 }}>
+            {periodNames.length > 0 && (
             <DateRangeFilter
               preset={period.preset}
               range={period.range}
@@ -636,6 +656,23 @@ export default function TableView({ connector, query, screenApp, screenId, embed
                 onChange: (v) => { setPeriodBasis(v); setFilters((f) => withPeriod(f, periodNames, v, period.preset, period.range)); setPeriodPicked((n) => n + 1) },
               } : undefined}
             />
+            )}
+            {topLine.map((name) => {
+              const col = topCols.find((c) => c.name.toLowerCase() === name.toLowerCase())
+              if (col) {
+                return (
+                  <FilterPanel key={name} bare cols={[col]} values={filters} autoLoad={autoLoad} onClearAll={() => {}}
+                    onChange={(n, next) => { setFilters((f) => ({ ...f, [n]: next })); setPeriodPicked((k) => k + 1) }} />
+                )
+              }
+              const def = meta?.params.find((p) => p.name.toLowerCase() === name.toLowerCase())
+              if (!def) return null
+              return (
+                <TopParam key={name} name={def.name} def={def} hint={screen?.param_hints?.[name]} value={params[def.name] ?? ''}
+                  names={meta!.params.map((p) => p.name)} values={params}
+                  onChange={(v) => { setParams((p) => ({ ...p, [def.name]: v })); setPeriodPicked((k) => k + 1) }} />
+              )
+            })}
           </Row>
         )}
         {facetDef && groups.length > 0 && (

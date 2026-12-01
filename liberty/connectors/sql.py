@@ -866,6 +866,8 @@ class Column:
     sequence: bool = False
     # A date filter's period opens on this preset (``last7``…); None = no period (every row).
     filter_period: str | None = None
+    # where the filter is shown: in the advanced filters (``panel``) or on the screen's top line (``top``)
+    filter_place: str = "panel"
     filter_from: list[dict[str, str]] = field(default_factory=list)
     visible_when: list[dict[str, Any]] = field(default_factory=list)
     # LOOKUP return → target-column fills (``ColumnHint.return_binds``). Each is ``{param, column}``:
@@ -933,6 +935,8 @@ class Column:
             d["filter"] = True
         if self.filter_period:
             d["filter_period"] = self.filter_period
+        if self.filter_place == "top":
+            d["filter_place"] = "top"
         if self.sequence:
             d["sequence"] = True
         if self.filter_from:
@@ -3169,7 +3173,7 @@ def _resolve_hint(
     # row must leave it empty so the insert takes a new one.
     effective_rules = hint_rules or ((entry.rules or "").strip().upper() if entry is not None else "")
     return Column(
-        name=name or h.name, type=type_, label=label, hidden=h.hidden, key=h.key, filter=h.filter, filter_period=h.filter_period,
+        name=name or h.name, type=type_, label=label, hidden=h.hidden, key=h.key, filter=h.filter, filter_period=h.filter_period, filter_place=h.filter_place,
         sequence=effective_rules in _RULES_SEQUENCE,
         disable_on_add=h.disable_on_add, disable_on_edit=h.disable_on_edit,
         disabled=h.disabled, disabled_when=[w.as_dict() for w in h.disabled_when],

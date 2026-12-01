@@ -14,6 +14,7 @@
 // from `GET /admin/config/schema → framework_enums`, threaded through `FrameworkEnumsContext`. A
 // Literal-typed `x_enum_ref` field renders as a strict SearchSelect (the value MUST be in the set);
 // a free-text `x_enum_ref` field renders as a combobox (typing a custom value commits).
+import { Segment, Segmented } from './Segmented'
 import i18n from 'i18next'
 import { useTranslation } from 'react-i18next'
 import { createContext, lazy, Suspense, useContext, useEffect, useRef, useState, type ReactNode } from 'react'
@@ -57,6 +58,10 @@ export interface JsonSchema {
   $ref?: string
   $defs?: Record<string, JsonSchema>
   x_group?: string   // from a Pydantic Field's json_schema_extra — groups the form into tabs
+  /** A field kept out of the form: another field says the same thing and writes it. */
+  x_hidden?: boolean
+  /** A fixed choice drawn as a row of segments: value → what the segment reads. */
+  x_segments?: Record<string, string>
   x_nullable?: boolean   // set when a `X | None` field's null branch was peeled: "not set" is a value of its own
   /** Model-level (json_schema_extra on the BaseModel): field names to build a list-row summary
    *  from, joined by " · " (skipping empty). e.g. a union source shows "connector · query" instead
@@ -745,6 +750,7 @@ export function SchemaForm({ schema, value, onChange, defs, onNavigate, onEditQu
   // first-appearance order, which puts the ungrouped/core fields' group first.
   const groups = new Map<string, [string, JsonSchema][]>()
   for (const [key, raw] of Object.entries(props)) {
+    if (raw.x_hidden) continue          // said by another field of the form
     const g = raw.x_group ?? 'General'
     if (!groups.has(g)) groups.set(g, [])
     groups.get(g)!.push([key, raw])
@@ -885,6 +891,14 @@ export function SchemaForm({ schema, value, onChange, defs, onNavigate, onEditQu
           } else {
             control = picker
           }
+        } else if (sub.x_segments) {
+          // a few choices that read better side by side than in a dropdown
+          const picked = cur == null ? String(sub.default ?? '') : String(cur)
+          control = (
+            <Segmented role="group" style={{ alignSelf: 'flex-start' }}>
+              {Object.entries(sub.x_segments).map(([v, text]) => <Segment key={v} on={picked === v} onClick={() => set(key, v)}>{text}</Segment>)}
+            </Segmented>
+          )
         } else if (Array.isArray(sub.enum)) {
           control = (
             <SearchSelect value={cur == null ? '' : String(cur)} onChange={(v) => set(key, v === '' ? undefined : v)}

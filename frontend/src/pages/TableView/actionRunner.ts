@@ -77,6 +77,8 @@ export interface ActionRunnerDeps {
    *  when the action pins a specific screen). When unset, ``navigate`` actions land a soft
    *  warning (ScreenDialog has no navigation target; row-menu / toolbar do). */
   /** `inline`: the action's own choice; undefined = follow the app's `drill_inline` default. */
+  /** What the chain starts with beside ``INPUT`` — the ticked rows of an action on several rows (``SELECTION``). */
+  context?: Row
   /** Hands a file to the user (a `download` step); the browser's own save when absent. */
   saveFile?: (blob: Blob, name: string) => void
   navigate?: (to: string, connector: string, params: Record<string, string>, screen?: string | null, inline?: boolean, record?: boolean) => void
@@ -716,7 +718,7 @@ export async function runChain(
   formCtx: Row,
   deps: ActionRunnerDeps,
 ): Promise<ChainResult> {
-  const ctx: ChainCtx = { INPUT: { ...initialInput } }
+  const ctx: ChainCtx = { ...(deps.context ?? {}), INPUT: { ...initialInput } }
   const result: ChainResult = {
     ok: true,
     warnings: [],

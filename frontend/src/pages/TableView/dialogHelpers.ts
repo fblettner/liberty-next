@@ -158,3 +158,8 @@ export function resolveBindList(binds: ReadonlyArray<ParamBind> | undefined, for
   }
   return out
 }
+
+/** The actions offered on *row*: those without a ``visible_when``, and those whose conditions all hold on it. */
+export function offeredOn<A extends { visible_when?: FieldCondition[] }>(actions: A[], row: Row): A[] {
+  return actions.filter((a) => !a.visible_when?.length || evalConditions(a.visible_when, row))
+}

@@ -26,3 +26,14 @@ describe('overlayCI', () => {
     expect(overlayCI({ a: 1 }, { b: 2 })).toEqual({ a: 1, b: 2 })
   })
 })
+
+describe('offeredOn', () => {
+  it('keeps the actions whose conditions hold on the row, and those without any', async () => {
+    const { offeredOn } = await import('./dialogHelpers')
+    const actions = [{ id: 'open' }, { id: 'resend', visible_when: [{ field: 'CAN_RESEND', value: 'Y' }] },
+      { id: 'retry', visible_when: [{ field: 'status', value: ['9904', '9907'] }, { field: 'CAN_RESEND', value: 'Y' }] }]
+    expect(offeredOn(actions, { CAN_RESEND: 'Y', STATUS: 9907 }).map((a) => a.id)).toEqual(['open', 'resend', 'retry'])
+    expect(offeredOn(actions, { CAN_RESEND: 'Y', STATUS: '205' }).map((a) => a.id)).toEqual(['open', 'resend'])
+    expect(offeredOn(actions, { CAN_RESEND: '', STATUS: '9904' }).map((a) => a.id)).toEqual(['open'])
+  })
+})

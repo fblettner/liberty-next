@@ -353,6 +353,8 @@ interface ActionCommon {
   id: string
   label?: string | null
   stop_on_error?: boolean
+  /** A row-menu entry: offered only on the rows where every condition holds; absent or empty = every row. */
+  visible_when?: FieldCondition[]
 }
 
 /** The form shown for add / edit — optional on a screen.
@@ -388,8 +390,14 @@ export interface ScreenListItem {
    *  query, saved through an API connector's endpoints). */
   save_connector?: string | null
   auto_load: boolean
+  /** Actions on several rows: boxes to tick, a button per action on the ticked rows it applies to. */
+  selection_actions?: Action[]
   /** Counted groups above the list: the values of one filter column as chips with their counts. */
   facets?: { column: string; query: string; connector?: string | null } | null
+  /** What sits at the top, on the period's line: parameters of the read and filter columns, in order. */
+  top_bar?: string[]
+  /** What a parameter shown at the top takes from the dictionary entry of its name, in the reader's language. */
+  param_hints?: Record<string, { label?: string | null; rule?: DisplayRule }>
   /** The date columns the screen's period applies to: one picker at the top, with the choice of the date. */
   period_columns?: string[]
   /** Phase 3 — kept as a bool for back-compat with frontend code that checks "is this screen

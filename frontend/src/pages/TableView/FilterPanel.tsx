@@ -59,7 +59,9 @@ const FilterCell = styled.div`
   ${media.tablet} { flex: 1 0 100%; min-width: 0; }
 `
 
-export function FilterPanel({ cols, values, onChange, onClearAll, autoLoad }: {
+export function FilterPanel({ cols, values, onChange, onClearAll, autoLoad, bare }: {
+  /** Only the filters' fields, with no panel around them: the filters a screen shows at the top (`top_bar`). */
+  bare?: boolean
   cols: Column[]
   values: Record<string, ServerFilter>
   onChange: (name: string, next: ServerFilter) => void
@@ -105,22 +107,7 @@ export function FilterPanel({ cols, values, onChange, onClearAll, autoLoad }: {
     const dep = c.filter_from?.find((d) => (values[d.source]?.val ?? '') !== '')
     return lookupOptions(data, dep ? { column: dep.column, value: values[dep.source]!.val } : undefined, c.rule.display_fields, c.rule.hide_value)
   }
-  return (
-    <Wrap>
-      <HeadBar $open={open}>
-        <HeadToggle type="button" onClick={() => setOpen((o) => !o)}>
-          {open ? <ChevronDown size={14} /> : <ChevronRight size={14} />}
-          <Filter size={13} />
-          {t('table.advancedFilters')}{activeCount ? <span className="count"> ({activeCount})</span> : null}
-        </HeadToggle>
-        {activeCount > 0 && (
-          <ClearBtn type="button" onClick={onClearAll} title={t('table.clearFilters')}>
-            <FilterX size={11} /> {t('table.clearFilters')}
-          </ClearBtn>
-        )}
-      </HeadBar>
-      {open && (
-        <Body>
+  const fields = (
           <Row align="flex-end">
             {cols.map((c) => {
               const isEnum = c.rule?.kind === 'enum'
@@ -168,6 +155,25 @@ export function FilterPanel({ cols, values, onChange, onClearAll, autoLoad }: {
               )
             })}
           </Row>
+  )
+  if (bare) return fields
+  return (
+    <Wrap>
+      <HeadBar $open={open}>
+        <HeadToggle type="button" onClick={() => setOpen((o) => !o)}>
+          {open ? <ChevronDown size={14} /> : <ChevronRight size={14} />}
+          <Filter size={13} />
+          {t('table.advancedFilters')}{activeCount ? <span className="count"> ({activeCount})</span> : null}
+        </HeadToggle>
+        {activeCount > 0 && (
+          <ClearBtn type="button" onClick={onClearAll} title={t('table.clearFilters')}>
+            <FilterX size={11} /> {t('table.clearFilters')}
+          </ClearBtn>
+        )}
+      </HeadBar>
+      {open && (
+        <Body>
+          {fields}
         </Body>
       )}
     </Wrap>

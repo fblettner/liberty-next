@@ -96,7 +96,7 @@ type RowClickMode = 'none' | 'dialog' | 'route'
 // Columns tab's pickers do.
 // Also here, because they are drawn above the list: the period at the top (``period_columns``) and the counted groups
 // (``facets``).
-const VIEWS_KEYS = ['views', 'period_columns', 'facets'] as const
+const VIEWS_KEYS = ['views', 'period_columns', 'top_bar', 'facets'] as const
 
 type TabKey = 'general' | 'queries' | 'columns' | 'views' | 'summary' | 'dialog' | 'actions' | 'rowmenu' | 'export'
 
@@ -1052,16 +1052,17 @@ export default function ScreenEditor({ app, id, value, schema, siblingScreenIds 
             root={{
               label: t('settings.screens.editor.viewsCrumb', { id }),
               schema: viewsSchema,
-              value: { views: currentViews, period_columns: value.period_columns ?? [], facets: value.facets ?? null },
+              value: { views: currentViews, period_columns: value.period_columns ?? [], top_bar: value.top_bar ?? [], facets: value.facets ?? null },
               onChange: (v) => {
                 // the three in ONE change (a setProp per key would each start from the same stale value); an empty
                 // list or an empty group setting is not written
                 const next: Record<string, unknown> = { ...value }
                 const views = Array.isArray(v.views) && (v.views as unknown[]).length ? (v.views as unknown[]) : null
                 const periods = Array.isArray(v.period_columns) && (v.period_columns as unknown[]).length ? (v.period_columns as unknown[]) : null
+                const top = Array.isArray(v.top_bar) && (v.top_bar as unknown[]).length ? (v.top_bar as unknown[]) : null
                 const f = v.facets as { column?: string; query?: string } | null | undefined
                 const facets = f && (f.column || f.query) ? f : null
-                for (const [key, val] of [['views', views], ['period_columns', periods], ['facets', facets]] as const) {
+                for (const [key, val] of [['views', views], ['period_columns', periods], ['top_bar', top], ['facets', facets]] as const) {
                   if (val === null) delete next[key]
                   else next[key] = val
                 }
@@ -1129,7 +1130,7 @@ export default function ScreenEditor({ app, id, value, schema, siblingScreenIds 
   // mounts when this is non-null and reads / writes through the matching list's accessors.
   // A ``listKey`` of ``'on_load'`` / ``'on_save'`` / ``'on_cancel'`` targets the dialog's hook;
   // anything else targets the screen's top-level slot.
-  type ListKey = 'on_load' | 'on_save' | 'on_cancel' | 'actions' | 'on_insert' | 'on_update' | 'on_delete' | 'on_duplicate' | 'row_menu'
+  type ListKey = 'on_load' | 'on_save' | 'on_cancel' | 'actions' | 'on_insert' | 'on_update' | 'on_delete' | 'on_duplicate' | 'row_menu' | 'selection_actions'
   const [openEditor, setOpenEditor] = useState<{ listKey: ListKey; path: ActionPath } | null>(null)
   // The Actions tab stacks several hook sections (on_save / on_cancel / screen actions / on_insert /
   // on_update / on_delete); most are empty on a given screen, so each is COLLAPSIBLE and collapsed
@@ -1258,9 +1259,9 @@ export default function ScreenEditor({ app, id, value, schema, siblingScreenIds 
   // ParamBinds resolve against the *new row's* values (insert/update) or the deleted row's
   // values (delete). Edit them in the same "Actions" tab alongside the toolbar buttons —
   // related concept, same Action shape.
-  const screenHookList = (key: 'on_insert' | 'on_update' | 'on_delete' | 'on_duplicate'): Row[] =>
+  const screenHookList = (key: 'on_insert' | 'on_update' | 'on_delete' | 'on_duplicate' | 'selection_actions'): Row[] =>
     Array.isArray((value as Row)[key]) ? ((value as Row)[key] as Row[]) : []
-  const setScreenHook = (key: 'on_insert' | 'on_update' | 'on_delete' | 'on_duplicate', next: Row[]) => {
+  const setScreenHook = (key: 'on_insert' | 'on_update' | 'on_delete' | 'on_duplicate' | 'selection_actions', next: Row[]) => {
     const v = { ...value }
     if (next.length === 0) delete v[key]
     else v[key] = next
@@ -1268,6 +1269,13 @@ export default function ScreenEditor({ app, id, value, schema, siblingScreenIds 
   }
   const renderRowHooks = (): ReactNode => (
     <>
+      {/* actions on several rows: boxes to tick in the grid, a button per action on the ticked rows it applies to */}
+      {renderHookList(
+        'selection_actions', screenHookList('selection_actions'), (n) => setScreenHook('selection_actions', n),
+        t('settings.screens.onSelection.heading'),
+        t('settings.screens.onSelection.hint'),
+        t('settings.screens.onSelection.empty'),
+      )}
       {renderHookList(
         'on_insert', screenHookList('on_insert'), (n) => setScreenHook('on_insert', n),
         t('settings.screens.onInsert.heading'),
@@ -1510,6 +1518,7 @@ export default function ScreenEditor({ app, id, value, schema, siblingScreenIds 
           on_delete: { list: screenHookList('on_delete'), setList: (n) => setScreenHook('on_delete', n), label: t('settings.screens.onDelete.heading') },
           on_duplicate: { list: screenHookList('on_duplicate'), setList: (n) => setScreenHook('on_duplicate', n), label: t('settings.screens.onDuplicate.heading') },
           row_menu:  { list: rowMenu,   setList: setRowMenu,                          label: t('settings.screens.rowmenu.heading') },
+          selection_actions: { list: screenHookList('selection_actions'), setList: (n) => setScreenHook('selection_actions', n), label: t('settings.screens.onSelection.heading') },
         }
         const cfg = lookup[openEditor.listKey]
         return (

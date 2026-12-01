@@ -520,14 +520,30 @@ def _full_view(
         body.pop("columns", None)
     # Resolve prompts on every attachment point that can carry actions: screen-level actions /
     # row_menu / on_insert / on_update / on_delete, and the dialog's hooks + per-tab buttons.
-    for hook in ("actions", "row_menu", "on_insert", "on_update", "on_delete", "on_duplicate"):
+    for hook in ("actions", "row_menu", "selection_actions", "on_insert", "on_update", "on_delete", "on_duplicate"):
         if hook in body:
             body[hook] = localize_actions(_resolve_prompts_in_actions(
                 body.get(hook), connector=dict_scope, language=language, dictionary=dictionary,
             ), language)
-    for offered in ("actions", "row_menu"):             # what the user picks himself: only what he may run
+    for offered in ("actions", "row_menu", "selection_actions"):             # what the user picks himself: only what he may run
         if offered in body:
             body[offered] = offered_actions(body[offered], principal)
+    if screen.top_bar:
+        # what a parameter shown at the top takes from the dictionary entry of its name: its label and its list or
+        # yes / no box, in the reader's language (a filter column there has them already, as a column)
+        named = {h.name.lower() for h in screen.columns}
+        hints: dict[str, Any] = {}
+        for name in screen.top_bar:
+            entry = None if name.lower() in named else dictionary.find_entry(name, connector=dict_scope)
+            if entry is None:
+                continue
+            hint: dict[str, Any] = {"label": entry.label_for(language) if hasattr(entry, "label_for") else entry.label}
+            rule = dictionary.resolve_rule(entry, connector=dict_scope, language=language)
+            if rule is not None:
+                hint["rule"] = rule
+            hints[name] = hint
+        if hints:
+            body["param_hints"] = hints
     for own in ("l", "description_l"):                  # the browser gets the label and the heading already said
         body.pop(own, None)
     if "dialog" in body:

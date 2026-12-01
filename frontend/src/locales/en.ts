@@ -536,6 +536,10 @@ const en = {
   table: {
     rowReadOnly: 'Read-only row',
     rowMenu: 'Row actions',
+    rowMenuNone: 'Nothing to do on this row.',
+    selectedCount_one: '{{count}} selected',
+    selectedCount_other: '{{count}} selected',
+    selectedClear: 'Clear',
     drillBack: 'Back',
     drillScreenMissing: 'Screen "{{screen}}" of {{app}} is not available to you.',
     writable: 'writable',
@@ -3375,6 +3379,11 @@ const en = {
         heading: 'On delete (row hook)',
         hint: 'Runs after a row is deleted — via the dialog\'s Delete button, or via the inline grid. ParamBinds resolve against the deleted row.',
         empty: 'No on-delete actions yet — deletes just drop the row.',
+      },
+      onSelection: {
+        heading: 'On several rows (ticked)',
+        hint: 'With one action here the grid shows a box to tick on each row and, once rows are ticked, a button per action. An action’s “Offered when” says which ticked rows it applies to; its steps read SELECTION.keys (the rows’ keys as JSON), SELECTION.rows and SELECTION.count.',
+        empty: 'No action on several rows yet — the grid shows no boxes to tick.',
       },
       onDuplicate: {
         heading: 'On duplicate (row hook)',

@@ -18,6 +18,12 @@ const Box = styled.button<{ $on: boolean }>`
   &:hover { border-color: ${colors.blue.main}; }
 `
 
+// the area around a row's box that takes the click: it reaches over the cell's own padding to its edges
+const Hit = styled.span`
+  display: flex; align-items: center; justify-content: center; cursor: pointer;
+  margin: -8px -10px; padding: 8px 10px; min-height: 100%;
+`
+
 export interface SelectColumnOptions<T> {
   /** the row's key in the selection */
   keyOf: (row: T) => string
@@ -60,10 +66,13 @@ export function selectColumn<T>({ keyOf, selected, onChange, selectable, titles 
       const key = keyOf(info.row.original)
       const on = selected.has(key)
       const flip = () => { const n = new Set(selected); if (on) n.delete(key); else n.add(key); onChange(n) }
+      // the whole cell takes the click, not the box alone: a click just beside the box must tick the row, never open it
       return (
-        <Box type="button" $on={on} onClick={flip} title={titles.row} aria-label={titles.row} aria-pressed={on} data-select-row>
-          {on && <Check size={10} />}
-        </Box>
+        <Hit onClick={(e) => { e.stopPropagation(); flip() }} data-select-hit>
+          <Box type="button" $on={on} title={titles.row} aria-label={titles.row} aria-pressed={on} data-select-row>
+            {on && <Check size={10} />}
+          </Box>
+        </Hit>
       )
     },
   }

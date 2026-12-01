@@ -405,6 +405,19 @@ class ColumnHint(BaseModel):
     model_config = ConfigDict(extra="forbid")
 
     # ── General — what this column is + where it writes ──────────────────────────────────
+    @model_validator(mode="before")
+    @classmethod
+    def _one_filter_setting(cls, data: Any) -> Any:
+        """``filter`` (yes / no) and ``filter_place`` (none / panel / top) say one thing: the place decides when it
+        is given, an older ``filter = true`` alone reads as *in the filters*."""
+        if isinstance(data, dict):
+            data = dict(data)
+            place = data.get("filter_place")
+            if place in (None, ""):
+                data["filter_place"] = "panel" if data.get("filter") else "none"
+            data["filter"] = data["filter_place"] != "none"
+        return data
+
     name: str = Field(
         description="Result column this entry applies to (case-insensitive match).",
         # Column names by v1 convention are UPPERCASE (USR_ID / APPS_ID style).
@@ -474,7 +487,17 @@ class ColumnHint(BaseModel):
         description="Dialog layout: how many dialog-grid columns this field spans (blank = 1). Only affects the edit dialog, not the grid.",
     )
     # ── Filter — grid filter panel + conditional column visibility ────────────────────────
-    filter: bool = Field(default=False, json_schema_extra={"x_group": "Filter"}, description="Show this column in the table's filter panel.")
+    filter: bool = Field(default=False, json_schema_extra={"x_group": "Filter", "x_hidden": True}, description="Show this column in the table's filter panel.")
+    filter_place: Literal["none", "panel", "top"] = Field(
+        default="none",
+        json_schema_extra={"x_group": "Filter", "x_segments": {"none": "No filter", "panel": "In the filters", "top": "At the top"}},
+        description=(
+            "Whether the reader can filter on this column, and where the filter is shown: in the advanced filters, "
+            "opened on demand, or at the top of the screen, always in sight — for the few choices a reader makes "
+            "first (a date column there joins the screen's period picker). A configuration that only says "
+            "``filter = true`` reads as *in the filters*."
+        ),
+    )
     filter_period: Literal["all", "today", "yesterday", "last7", "last30", "thisMonth", "lastMonth", "thisQuarter", "thisYear", "lastYear", "last12"] | None = Field(
         default=None, json_schema_extra={"x_group": "Filter"},
         description="A date filter shows a period (from / to); the preset it opens on. Blank: no period, every row.")

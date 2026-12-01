@@ -281,6 +281,15 @@ class _ActionBase(BaseModel):
         default=True,
         description="When this action raises, abort the rest of the action list. Set false to make this action best-effort.",
     )
+    visible_when: list[FieldCondition] = Field(
+        default_factory=list,
+        description=(
+            "Offer this row-menu entry only on the rows where every condition holds — a column of the row equal to a "
+            "value, or to one of several (``{field = \"CAN_RESEND\", value = \"Y\"}``, ``{field = \"STATUS\", value = "
+            "[\"9904\", \"9907\"]}``). Empty: offered on every row. A rule the data source knows better than a list of "
+            "values is best answered by the source as a column of its own."
+        ),
+    )
 
 
 class _PromptableMixin(BaseModel):
@@ -1219,6 +1228,16 @@ class Screen(BaseModel):
         ),
     )
     auto_load: bool = Field(default=False, description="Run the read query as soon as the screen opens, with no Run click.")
+    top_bar: list[str] = Field(
+        default_factory=list,
+        description=(
+            "What sits at the TOP of the screen, on the line of the period, in this order: parameters of the read "
+            "query or endpoint (a direction, a yes / no choice) and filter columns — the few choices a reader makes "
+            "first, apart from the filter panel. A parameter named like a dictionary entry takes its label, its "
+            "list (ENUM, LOOKUP) or its yes / no box (BOOLEAN) from it, in the reader's language. A choice made "
+            "there re-reads the list at once on a screen that loads by itself."
+        ),
+    )
     period_columns: list[str] = Field(
         default_factory=list,
         json_schema_extra={"x_enum_ref": "SCREEN_COLUMNS"},
@@ -1409,6 +1428,15 @@ class Screen(BaseModel):
             "clicked, with NO row context (a toolbar button is not tied to a row; a prompt step "
             "collects its inputs). For an action on a row, use ``row_menu``. Common pattern: a "
             "``run_query`` to run a report, then ``refresh`` to reload the grid."
+        ),
+    )
+    selection_actions: list[Action] = Field(
+        default_factory=list,
+        description=(
+            "Actions on SEVERAL rows: with one of these the grid shows a box to tick on each row, and a button per "
+            "action once rows are ticked — its count is the ticked rows it applies to (its ``visible_when``; the "
+            "others are left out). The action runs ONCE: its steps read ``SELECTION.keys`` (the rows' key columns, as "
+            "JSON), ``SELECTION.rows`` (the rows themselves, for a loop) and ``SELECTION.count``."
         ),
     )
     row_menu: list[Action] = Field(

@@ -182,6 +182,8 @@ export interface Column {
   sequence?: boolean
   /** a date filter's period opens on this preset (``last7``…); unset = no period, every row. */
   filter_period?: Exclude<DatePreset, 'custom'>
+  /** Where the filter is shown: the advanced filters (default) or the screen's top line. */
+  filter_place?: 'panel' | 'top'
   /** cascading-filter deps (v1's ly_tbl_filters): when the `source` filter has a value, this
    *  column's LOOKUP options are narrowed to the rows whose `column` matches it. */
   filter_from?: { source: string; column: string }[]

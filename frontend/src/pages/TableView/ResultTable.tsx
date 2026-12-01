@@ -11,9 +11,11 @@
 // (the raw code, editable) + "<label>" (the resolved label, derived & read-only); lookup
 // queries are fetched once via services/lookups.useLookupBatch. Each column also declares its
 // filter kind so DataTable's per-column filter row shows the right control.
+import { eligible, rowKey, selectionContext } from '../../services/selection'
+import { selectColumn } from '../../common/selectColumn'
 import { enumTones, lookupTones } from '../../services/tones'
 import { shownText } from '../../services/explorer'
-import { useCallback, useMemo, useState } from 'react'
+import { useCallback, useMemo, useState, useEffect } from 'react'
 import { useBranding } from '../../branding/BrandingContext'
 import type { DrillTarget } from '../../services/drill'
 import { useTranslation } from 'react-i18next'
@@ -106,6 +108,13 @@ const TbBtn = styled.button<{ $tone?: 'primary' }>`
 const DrillLink = styled.button`
   border: none; background: none; padding: 0; margin: 0; font: inherit; color: ${colors.blue.main}; cursor: pointer; text-align: inherit;
   &:hover { text-decoration: underline; }
+`
+
+// how many rows are ticked, and the link that unticks them
+const TickedNote = styled.span`
+  display: inline-flex; align-items: center; gap: 8px; font-size: ${fontSize.sm}; color: ${colors.text.secondary}; white-space: nowrap;
+  & button { border: none; background: none; padding: 0; cursor: pointer; color: ${colors.text.muted}; font: inherit; text-decoration: underline; }
+  & button:hover { color: ${colors.text.primary}; }
 `
 
 /** A notify step's tone as the message strip's: a warning reads as a warning, not as a success. */
@@ -319,6 +328,15 @@ export function ResultTable({
   // through to "no value". For more complex flows the operator wires a `confirm` or a future
   // input-dialog action; the runner uses the same Action shape as on_save / row_menu.
   const screenActions: Action[] = useMemo(() => (screen?.actions ?? []) as Action[], [screen])
+  // Actions on several rows (``selection_actions``): a box to tick per row, a button per action on the ticked rows it
+  // applies to. A row is ticked under its key columns' values, so a tick survives a sort or a filter of the grid;
+  // rows read again start unticked.
+  const selectionActions: Action[] = useMemo(() => (screen?.selection_actions ?? []) as Action[], [screen])
+  const tickKeys = useMemo(() => keyColumns ?? [], [keyColumns])
+  const canTick = selectionActions.length > 0 && tickKeys.length > 0
+  const [ticked, setTicked] = useState<Set<string>>(() => new Set())
+  useEffect(() => { setTicked(new Set()) }, [result.rows])
+  const tickedRows = useMemo(() => (ticked.size ? result.rows.filter((r) => ticked.has(rowKey(r, tickKeys))) : []), [ticked, result.rows, tickKeys])
   const [actionBusy, setActionBusy] = useState<string | null>(null)
   const [actionStatus, setActionStatus] = useState<{ message: string; tone: 'ok' | 'error' | 'warning' | 'info' } | null>(null)
 
@@ -339,13 +357,16 @@ export function ResultTable({
       setExportBusy(false)
     }
   }, [screen])
-  const runScreenAction = useCallback(async (a: Action) => {
+  const runScreenAction = useCallback(async (a: Action, context?: Record<string, unknown>) => {
     setActionBusy(a.id); setActionStatus(null)
     // Toolbar actions have no row context — ``formCtx = {}``. Prompt-collected values land
     // under ``INPUT.<name>`` in the chain context (the runner orchestrates the prompt-before-
     // fire). Same ``runChain`` recursion the row-menu uses → ChainAction / IfAction / LoopAction
     // workflows fire correctly from a toolbar button too (NOMAJDE's "Create Role" etc.).
     const result = await runChain([a], {}, {}, {
+      context,
+      // an address of this application opens inside it (a page, another screen) unless a new tab is asked for
+      openUrl: (url, newTab) => { if (url.startsWith('/') && !newTab) navigate(url); else window.open(url, newTab ? '_blank' : '_self', 'noopener') },
       defaultConnector: connector,
       requestPrompt,
       confirm: confirmStep,
@@ -373,6 +394,7 @@ export function ResultTable({
     // successful run reports success, NOT a per-step dump (0-row notices are console diagnostics).
     const msg = result.warnings.length > 0 ? result.warnings.join(' · ') : `${a.label || a.id} · ${t('common.done')}`
     setActionStatus({ message: msg, tone: bannerTone(result.tone) })
+    if (context) setTicked(new Set())      // the rows acted on are read again: their ticks go
     onSaved?.()
   }, [connector, onSaved, navigate, requestPrompt, confirmStep, sharedActions, onDrill, drillInlineDefault, openRecordOf])
 
@@ -1077,7 +1099,13 @@ export function ResultTable({
     ]
   }, [editMode, dirtyRows, newRows, deleted, selected, toggleDelete, duplicateRow, toggleSelected, canInsert, isGroupRow, rowLocked, t, setSelected])
 
-  const columns = useMemo<ColumnDef<DataRow, unknown>[]>(() => [...editCols, ...dataCols], [editCols, dataCols])
+  const columns = useMemo<ColumnDef<DataRow, unknown>[]>(() => [
+    ...(canTick && !editMode ? [selectColumn<DataRow>({
+      keyOf: (row) => rowKey(row, tickKeys), selected: ticked, onChange: setTicked,
+      titles: { all: t('table.selectAll'), none: t('table.selectNone'), row: t('table.selectRow') },
+    })] : []),
+    ...editCols, ...dataCols,
+  ], [editCols, dataCols, canTick, editMode, tickKeys, ticked, t])
 
   const initialVisibility = useMemo<VisibilityState>(() => {
     const v: VisibilityState = {}
@@ -1174,8 +1202,25 @@ export function ResultTable({
         rowMenuButton={rowMenu.length > 0 && !editMode ? rowMenuHandle : undefined}
         onPasteRows={editMode && canInsert ? onPasteRows : undefined}
         toolbar={
-          !(canBulkEdit || (canInsert && hasDialog) || canImport || screen?.export || screenActions.length > 0) ? undefined : !editMode ? (
+          !(canBulkEdit || (canInsert && hasDialog) || canImport || screen?.export || screenActions.length > 0 || (canTick && tickedRows.length > 0)) ? undefined : !editMode ? (
             <>
+              {/* the ticked rows: how many, and a button per action on those it applies to */}
+              {canTick && tickedRows.length > 0 && (
+                <>
+                  <TickedNote data-selection-count>{t('table.selectedCount', { count: tickedRows.length })}
+                    <button type="button" onClick={() => setTicked(new Set())}>{t('table.selectedClear')}</button>
+                  </TickedNote>
+                  {selectionActions.map((a) => {
+                    const rows = eligible(tickedRows, a.visible_when)
+                    return rows.length === 0 ? null : (
+                      <TbBtn key={a.id} $tone="primary" disabled={actionBusy != null} title={a.id} data-selection-action={a.id}
+                        onClick={() => { void runScreenAction(a, selectionContext(rows, tickKeys)) }}>
+                        <Zap size={13} /> {a.label || a.id} ({rows.length}){actionBusy === a.id ? ' …' : ''}
+                      </TbBtn>
+                    )
+                  })}
+                </>
+              )}
               {hasDialog && canInsert && (
                 <TbBtn $tone="primary" onClick={openDialogForAdd} title={t('dialog.addTooltip')}>
                   <Plus size={13} /> {t('table.addRow')}

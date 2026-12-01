@@ -2,6 +2,7 @@
 // the row's leading handle, run through the shared action runner. Owned by ResultTable; the
 // prompt-before-fire plumbing (`requestPrompt`) stays there, shared with the screen's toolbar
 // actions.
+import { offeredOn } from './dialogHelpers'
 import { useCallback, useEffect, useMemo, useState, type ReactNode } from 'react'
 import { useTranslation } from 'react-i18next'
 import styled from '@emotion/styled'
@@ -77,6 +78,7 @@ export function useRowMenu({
   const openRowMenu = useCallback((row: DataRow, e: React.MouseEvent<HTMLElement>) => {
     if (rowMenu.length === 0 || editMode) return
     onCurrentRow?.(row)
+    setMenuError(null)          // what the last action said belongs to the row it was run on
     setMenuState({ row, x: e.clientX, y: e.clientY })
   }, [rowMenu.length, editMode, onCurrentRow])
 
@@ -162,7 +164,8 @@ export function useRowMenu({
       onMouseDown={(e) => e.stopPropagation()}
       role="menu"
     >
-      {rowMenu.map((a) => (
+      {offeredOn(rowMenu, menuState.row).length === 0 && <RowMenuErr as="div" style={{ color: 'inherit', opacity: 0.7 }}>{t('table.rowMenuNone')}</RowMenuErr>}
+      {offeredOn(rowMenu, menuState.row).map((a) => (
         <RowMenuItem
           key={a.id}
           role="menuitem"
