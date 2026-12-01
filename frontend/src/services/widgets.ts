@@ -43,3 +43,24 @@ export function barShares(values: (number | null)[], share: 'total' | 'max'): nu
   const base = share === 'total' ? nums.reduce((a, b) => a + b, 0) : Math.max(0, ...nums)
   return nums.map((v) => (base > 0 ? (v / base) * 100 : 0))
 }
+
+/** What a click on a figure opens (`open` on a figure or stat widget): the route, its `{COLUMN}` placeholders filled
+ *  with the row's raw values, then the dashboard's filters that hold a value added as the screen's own (by their
+ *  dictionary item) unless the route names them already. */
+export function openPath(template: string, row: Record<string, unknown> | undefined,
+  filters: { id: string; dictionary_key: string }[], values: Record<string, string>): string {
+  const filled = template.replace(/\{([A-Za-z0-9_]+)\}/g, (_m, name: string) => {
+    const key = row ? Object.keys(row).find((k) => k.toLowerCase() === name.toLowerCase()) : undefined
+    const v = key !== undefined ? row?.[key] : undefined
+    return v === null || v === undefined ? '' : encodeURIComponent(String(v))
+  })
+  const [path, query = ''] = filled.split('?', 2)
+  const qs = new URLSearchParams(query)
+  const named = new Set([...qs.keys()].map((k) => k.toLowerCase()))
+  for (const f of filters) {
+    const v = values[f.id]
+    if (v && f.dictionary_key && !named.has(f.dictionary_key.toLowerCase())) qs.set(f.dictionary_key, v)
+  }
+  const s = qs.toString()
+  return s ? `${path}?${s}` : path
+}

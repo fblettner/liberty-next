@@ -46,6 +46,7 @@ export { default as StageStrip, type StageView, type StageTone } from './StageSt
 export { FlowCanvas, FlowRows } from './flowKit'
 export { NavList, NavPanel, NavSplit, Panel, type NavItem, type NavGroup, type PanelProps } from './NavList'
 export { Chips, Chip, type ChipTone } from './Chips'
+export { FigureTile, figureTone, type FigureTileProps } from './FigureTile'
 export { Facts, type Fact, type FactsLayout } from './Facts'
 export { FieldGrid, GridField } from './FieldGrid'
 export { Refresh } from './Refresh'

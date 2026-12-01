@@ -5,9 +5,8 @@
 // Colours are named from the theme; values are written in the reader's language (services/pageChart.ts, tested).
 import { lazy, Suspense, type ReactNode } from 'react'
 import { useTranslation } from 'react-i18next'
-import styled from '@emotion/styled'
-import { colors, fontSize, fonts, radius } from '../../theme'
 import { change, formatValue, type ChartFormat } from '../../services/pageChart'
+import { FigureTile } from '../../common/FigureTile'
 
 export interface PageChartSeries {
   /** the row's key holding the series' value */
@@ -58,19 +57,6 @@ export function PageChart(props: PageChartProps) {
   )
 }
 
-const Tile = styled.button<{ $click: boolean; $tone?: string }>`text-align: left; padding: 12px 14px; border-radius: ${radius.lg}; border: 1px solid ${colors.border};
-  background: var(--bg-modal); font-family: ${fonts.sans}; color: ${colors.text.primary}; cursor: ${(p) => (p.$click ? 'pointer' : 'default')}; min-width: 0;
-  border-left: 3px solid ${(p) => (p.$tone ? p.$tone : colors.border)};
-  &:hover { ${(p) => (p.$click ? `border-color: ${colors.blue.border};` : '')} }
-  & .l { font-size: ${fontSize.micro}; text-transform: uppercase; letter-spacing: 0.05em; color: ${colors.text.muted}; }
-  & .v { font-size: 22px; font-weight: 700; margin-top: 4px; font-variant-numeric: tabular-nums; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-  & .c { font-size: ${fontSize.sm}; margin-top: 2px; display: flex; gap: 6px; align-items: baseline; color: ${colors.text.muted}; }
-  & .good { color: ${colors.green.main}; font-weight: 600; } & .bad { color: ${colors.red.main}; font-weight: 600; } & .flat { color: ${colors.text.muted}; font-weight: 600; }
-  & .h { font-size: ${fontSize.micro}; color: ${colors.text.muted}; margin-top: 4px; }`
-
-const TONE: Record<string, string> = { blue: colors.blue.main, green: colors.green.main, red: colors.red.main, orange: colors.orange.main,
-  purple: colors.purple.main, yellow: colors.yellow.main, muted: colors.text.muted }
-
 export interface PageKpiProps {
   label: string
   value: number | null | undefined
@@ -104,16 +90,13 @@ export function PageKpi(props: PageKpiProps) {
   const cls = !ch || ch.good === null || props.neutral ? 'flat' : ch.good ? 'good' : 'bad'
   const written = (v: number) => (typeof props.format === 'function' ? props.format(Number(v)) : formatValue(v, props.format ?? 'number', lang, props.currency ?? 'EUR'))
   return (
-    <Tile type="button" $click={!!props.onClick} $tone={props.tone ? TONE[props.tone] ?? props.tone : undefined} onClick={props.onClick}>
-      <div className="l">{props.label}</div>
-      <div className="v">{props.shown ?? written(props.value ?? 0)}</div>
-      {ch && (
-        <div className="c"><span className={cls}>{arrow} {props.changeIn === 'points'
+    <FigureTile label={props.label} value={props.shown ?? written(props.value ?? 0)} tone={props.tone} onClick={props.onClick} hint={props.hint}
+      change={ch ? {
+        feel: cls,
+        text: `${arrow} ${props.changeIn === 'points'
           ? `${formatValue(Math.abs(Number(props.value ?? 0) - Number(props.previous ?? 0)) * 100, 'number', lang)} ${t('common.points')}`
-          : ch.ratio === null ? '' : formatValue(Math.abs(ch.ratio), 'percent', lang)}</span>
-          {props.previousLabel && <span>{props.previousLabel} {written(props.previous ?? 0)}</span>}</div>
-      )}
-      {props.hint && <div className="h">{props.hint}</div>}
-    </Tile>
+          : ch.ratio === null ? '' : formatValue(Math.abs(ch.ratio), 'percent', lang)}`,
+        after: props.previousLabel ? `${props.previousLabel} ${written(props.previous ?? 0)}` : undefined,
+      } : undefined} />
   )
 }

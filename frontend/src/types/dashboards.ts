@@ -34,6 +34,10 @@ export interface KpiWidgetWire {
   format?: string
   /** With a dashboard period: the query also runs on the period before; the card shows the delta and the previous value. */
   compare_previous?: boolean
+  /** a coloured edge on the card (a theme colour) */
+  tone?: string
+  /** a route a click opens; `{COLUMN}` filled from the first row, the dashboard's filters and period added */
+  open?: string
 }
 
 export interface TableWidgetWire {
@@ -67,6 +71,10 @@ export interface StatWidgetWire {
   format?: ValueFormat
   unit?: string
   sub?: string
+  /** a coloured edge on the card (a theme colour) */
+  tone?: string
+  /** a route a click opens; `{COLUMN}` filled from the first row, the dashboard's filters and period added */
+  open?: string
 }
 
 /** A decision / ranked list: one row per query row with a title, a subtitle, a figure, a count,

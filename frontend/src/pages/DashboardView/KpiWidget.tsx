@@ -9,7 +9,9 @@ import { ArrowDownRight, ArrowUpRight, Minus } from 'lucide-react'
 import { api, ApiError } from '../../api/client'
 import { useBranding } from '../../branding/BrandingContext'
 import { cached } from '../../services/widgetCache'
-import { Banner, SpinnerRing } from '../../common'
+import { Banner, FigureTile, SpinnerRing } from '../../common'
+import { useNavigate } from 'react-router-dom'
+import { openPath } from '../../services/widgets'
 import { resolveColumnName, toNumber } from '../../services/chartData'
 import { useWorkspace } from '../../workspace/WorkspaceContext'
 import type { QueryResult } from '../../types/connectors'
@@ -37,19 +39,7 @@ const Frame = styled.div`
 // 3-col card (~150px wide) up to a full-width KPI (~1200px) without ever overflowing.
 // The card's own caption (nomaubl's KPI card: label, the figure, the detail — all inside).
 const Label = styled.div`font-size: ${fontSize.sm}; color: ${colors.text.muted}; font-family: ${fonts.sans}; margin-bottom: 8px;`
-const Value = styled.div`
-  font-size: clamp(1.7rem, 4.2vw, 2.4rem); font-weight: 700; font-family: ${fonts.sans};
-  color: ${colors.text.primary}; font-variant-numeric: tabular-nums; line-height: 1.05; text-align: left;
-  letter-spacing: -0.02em;
-`
-const Sub = styled.div`font-size: ${fontSize.sm}; color: ${colors.text.muted}; font-family: ${fonts.sans};`
 const Pending = styled.div`color: ${colors.text.muted};`
-const Delta = styled.div<{ $dir: 'up' | 'down' | 'flat' }>`
-  display: inline-flex; align-items: center; gap: 6px; font-size: ${fontSize.sm}; font-family: ${fonts.sans};
-  font-variant-numeric: tabular-nums;
-  color: ${({ $dir }) => ($dir === 'up' ? colors.green.main : $dir === 'down' ? colors.red.main : colors.text.muted)};
-  & .prev { color: ${colors.text.muted}; }
-`
 
 export interface KpiWidgetProps {
   widget: KpiWidgetWire
@@ -62,6 +52,7 @@ export interface KpiWidgetProps {
 }
 
 export function KpiWidget({ widget, filters, filterValues, period, selection, refreshKey = 0 }: KpiWidgetProps) {
+  const navigate = useNavigate()
   const { t } = useTranslation()
   const [result, setResult] = useState<QueryResult | null>(null)
   const [previous, setPrevious] = useState<QueryResult | null>(null)
@@ -140,21 +131,19 @@ export function KpiWidget({ widget, filters, filterValues, period, selection, re
     return col?.label || actualName
   }, [result, widget.column])
 
+  const go = widget.open ? () => navigate(openPath(widget.open!, result?.rows[0], filters, filterValues)) : undefined
   if (error) return <Frame>{widget.label && <Label>{widget.label}</Label>}<Banner $tone="error">{error}</Banner></Frame>
   if (!result) return <Frame>{widget.label && <Label>{widget.label}</Label>}<Pending><SpinnerRing size={18} thickness={2} /></Pending></Frame>
   return (
-    <Frame>
-      {widget.label && <Label>{widget.label}</Label>}
-      <Value>{value === null ? '∅' : formatKpi(value, widget.format, lang)}</Value>
-      <Sub>{t(`chart.agg.${widget.aggregation}`)} · {columnLabel}</Sub>
-      {delta && prevValue !== null && (
-        <Delta $dir={delta.direction} title={t('dashboard.kpi.previousTitle')}>
-          {delta.direction === 'up' ? <ArrowUpRight size={14} /> : delta.direction === 'down' ? <ArrowDownRight size={14} /> : <Minus size={14} />}
-          <span>{delta.text}</span>
-          <span className="prev">{t('dashboard.kpi.previous', { value: formatKpi(prevValue, widget.format, lang) })}</span>
-        </Delta>
-      )}
-    </Frame>
+    <FigureTile label={widget.label} tone={widget.tone} onClick={go}
+      value={value === null ? '∅' : formatKpi(value, widget.format, lang)}
+      hint={widget.description || `${t(`chart.agg.${widget.aggregation}`)} · ${columnLabel}`}
+      change={delta && prevValue !== null ? {
+        feel: delta.direction === 'up' ? 'good' : delta.direction === 'down' ? 'bad' : 'flat',
+        text: <span style={{ display: 'inline-flex', alignItems: 'center', gap: 4 }}>
+          {delta.direction === 'up' ? <ArrowUpRight size={14} /> : delta.direction === 'down' ? <ArrowDownRight size={14} /> : <Minus size={14} />}{delta.text}</span>,
+        after: t('dashboard.kpi.previous', { value: formatKpi(prevValue, widget.format, lang) }),
+      } : undefined} />
   )
 }
 

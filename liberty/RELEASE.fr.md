@@ -245,6 +245,12 @@
 - **Une courte liste fixe en haut est une rangée de segments.** Une colonne filtre placée en haut dont l'entrée du
   dictionnaire est un ENUM d'au plus sept valeurs se dessine *Tous · valeur · valeur…*, un clic filtrant dessus (c'était
   un opérateur et une liste).
+- **Une seule carte de chiffre partout, qui ouvre ce qu'elle compte.** Les widgets chiffre et stat d'un tableau de bord
+  et le `sdk.Kpi` d'une page partagent une carte : un bord coloré (`tone` : blue, green, red, orange, purple, yellow,
+  muted), un petit libellé en capitales, le chiffre, son évolution et une ligne dessous. `open` sur un widget chiffre ou
+  stat fait de la carte un lien : une route (`/screen/<app>/<écran>?STATUS={STATUS}`) remplie depuis la première ligne,
+  les filtres du tableau de bord ajoutés — les lignes derrière le chiffre, à un clic. Les deux se règlent dans
+  l'éditeur de tableau de bord.
 
 ## 7.0.105 — 2026-11-29
 

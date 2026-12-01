@@ -221,6 +221,11 @@
 - **A short fixed list at the top is a row of segments.** A filter column placed at the top whose dictionary entry is
   an ENUM of up to seven values is drawn as *All · value · value…*, one click filtering on it (it was an operator and a
   dropdown).
+- **One figure card everywhere, and it opens what it counts.** A dashboard's figure and stat widgets and a page's
+  `sdk.Kpi` share one card: a coloured edge (`tone`: blue, green, red, orange, purple, yellow, muted), a small
+  uppercase label, the figure, its change and a line under it. `open` on a figure or stat widget makes the card a link:
+  a route (`/screen/<app>/<screen>?STATUS={STATUS}`) filled from the first row, the dashboard's filters added — the rows
+  behind the figure, one click away. Both set in the dashboard editor.
 
 ## 7.0.105 — 2026-11-29
 

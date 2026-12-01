@@ -60,6 +60,10 @@ from liberty.charts.config import Aggregation, ChartSpec
 # ``type``, the same pattern v2's actions / connector-config use.
 
 
+#: the colours a figure card may take (the theme's)
+FigureTone = Literal["blue", "green", "red", "orange", "purple", "yellow", "muted"]
+
+
 class WidgetBase(BaseModel):
     """Fields every widget kind shares — the grid placement + the optional title bar."""
 
@@ -133,6 +137,18 @@ class KpiWidget(WidgetBase):
         default=False,
         description="With a dashboard period: also run the query on the period before and show the delta and the previous value.",
     )
+    tone: FigureTone | None = Field(
+        default=None,
+        description="A coloured edge on the card (blue, green, red, orange, purple, yellow, muted): what the figure is about at a glance.",
+    )
+    open: str | None = Field(
+        default=None,
+        description=(
+            "What a click on the card opens: a route of the application (``/screen/<app>/<screen>?STATUS=213``) — the rows "
+            "behind the figure. ``{COLUMN}`` placeholders are filled from the query's first row; the dashboard's filters "
+            "and period are added as the screen's own."
+        ),
+    )
 
 
 class TableWidget(WidgetBase):
@@ -170,6 +186,18 @@ class StatWidget(WidgetBase):
     format: ValueFormat | None = Field(default=None, description="How the figure is formatted: number (default), integer, currency, percent (a ratio 0–1).")
     unit: str | None = Field(default=None, description="A unit after the figure (\"€\", \"users\").")
     sub: str | None = Field(default=None, description="The line under the figure: text with ``{COLUMN}`` or ``{COLUMN:format}`` placeholders filled from the same row.")
+    tone: FigureTone | None = Field(
+        default=None,
+        description="A coloured edge on the card (blue, green, red, orange, purple, yellow, muted): what the figure is about at a glance.",
+    )
+    open: str | None = Field(
+        default=None,
+        description=(
+            "What a click on the card opens: a route of the application (``/screen/<app>/<screen>?STATUS=213``) — the rows "
+            "behind the figure. ``{COLUMN}`` placeholders are filled from the query's first row; the dashboard's filters "
+            "and period are added as the screen's own."
+        ),
+    )
 
 
 class ListWidget(WidgetBase):

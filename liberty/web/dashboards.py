@@ -109,6 +109,8 @@ def _resolve_kpi_widget(w: KpiWidget) -> dict[str, Any]:
         "aggregation": w.aggregation,
         **({"format": w.format} if w.format else {}),
         **({"compare_previous": True} if w.compare_previous else {}),
+        **({"tone": w.tone} if w.tone else {}),
+        **({"open": w.open} if w.open else {}),
     }
 
 
