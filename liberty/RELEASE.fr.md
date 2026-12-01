@@ -394,6 +394,10 @@
   au-dessus quand il dépasserait un bord). Ses entrées ne disent que leur libellé — plus l'identifiant de l'action en
   info-bulle, ni sa nature (chain, navigate…) à côté.
 
+- **Une page peut montrer un texte comme du code** (`sdk.CodeEditor`, contrat des pages version 15) : l'éditeur Monaco de
+  Liberty, au thème, avec numéros de ligne et repli — un XML, une feuille de style, un JSON —, chargé la première fois
+  qu'une page en dessine un.
+
 ## 7.0.105 — 2026-11-29
 
 - **L'étape d'interface d'une tâche liste les interfaces pour qui modifie les tâches.** Elle les lisait par une route

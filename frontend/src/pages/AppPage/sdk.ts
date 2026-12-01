@@ -26,6 +26,7 @@ import { PageGrid } from './PageGrid'
 import { Diagram } from '../../common/Diagram'
 import { PageRecord } from './PageRecord'
 import { PageScreen } from './PageScreen'
+import { PageCodeEditor } from './PageCodeEditor'
 import { PageImport } from './PageImport'
 import { PageChart, PageKpi } from './PageChart'
 import { PagePivot } from './PagePivot'
@@ -42,7 +43,7 @@ import { pageFacts, setPageContext } from '../../services/aiContext'
 // 8: `Record` (a screen's record form, opened from the page)
 // 9: `Grid` takes `toolbarEnd` / `noExport` · `Import` (the screens' import dialog) · `workbook` (an Excel file of sheets)
 // 10: `pool()` (the environment picked for the application: what a page keeps in the browser is kept per environment)
-export const PAGE_SDK_VERSION = 14
+export const PAGE_SDK_VERSION = 15
 
 /** The values a page's link carries (``/app/<app>/<page>?doc=9012``), one per tab: what ``sdk.useParams`` reads. */
 export const PageParamsContext = createContext<Record<string, string>>({})
@@ -96,6 +97,9 @@ export interface PageSdk {
    *  No header of its own: the page frames it. Since version 13. `light`: one toolbar line, the grid's tools folded
    *  behind "⋯" — since version 14. */
   Screen: typeof PageScreen
+  /** The shared code editor (Monaco, themed): a text shown as code — `<sdk.CodeEditor value onChange language="xml"
+   *  height={560} />`; `readOnly` to show it only. Loaded the first time a page draws one. Since version 15. */
+  CodeEditor: typeof PageCodeEditor
   /** The screens' own import dialog, opened from the page: an Excel file loaded through the SCREENS — their rules per
    *  value, their lists, their insert and update, the same check then save:
    *  `<Import screens={[{ app: 'shop', screen: 'orders' }]} onClose={…} onSaved={(n) => …} />`. Several screens: a
@@ -196,6 +200,7 @@ export function buildSdk(app: string, page: string): PageSdk {
     Diagram,
     Record: PageRecord,
     Screen: PageScreen,
+    CodeEditor: PageCodeEditor,
     Import: PageImport,
     workbook: async (name, sheets) => {
       const XLSX = await import('xlsx')

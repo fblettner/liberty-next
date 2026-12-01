@@ -351,6 +351,9 @@
   left or above when it would cross an edge). Its entries say their label only — no longer the action's id as a tooltip, nor
   its kind (chain, navigate…) beside it.
 
+- **A page can show a text as code** (`sdk.CodeEditor`, page contract version 15): Liberty's Monaco editor, themed, with
+  line numbers and folding — an XML, a stylesheet, a JSON —, loaded the first time a page draws one.
+
 ## 7.0.105 — 2026-11-29
 
 - **A job's interface step lists the interfaces for whoever edits jobs.** It read them through a superuser's route: a
