@@ -7,6 +7,8 @@ table-driven test per outcome. No DB, no executor — just the functions.
 
 from __future__ import annotations
 
+from typing import Any
+
 from decimal import Decimal
 
 import pytest
@@ -355,3 +357,19 @@ def test_target_column_names_lowercases_for_jde() -> None:
 def test_target_column_names_passthrough_for_none() -> None:
     cols = _cols(("UPMJ", Integer()), ("MixedCase", String(10)))
     assert target_column_names(cols, type_coercion=NO_COERCION) == ["UPMJ", "MixedCase"]
+
+
+def test_an_any_parameter_takes_the_value_as_it_is() -> None:
+    from typing import Any
+
+    from liberty.coercion import coerce_kwargs, coerce_to_annotation
+
+    rows = [{"id": "creditNote", "calls": []}]
+    assert coerce_to_annotation(rows, Any) is rows
+    assert coerce_to_annotation("12", Any) == "12"
+
+    assert coerce_kwargs({"seller": rows, "n": "3"}, _takes_any) == {"seller": rows, "n": 3}
+
+
+def _takes_any(*, seller: Any = None, n: int = 0) -> None:
+    """A plugin function whose argument is typed Any (a list of rows sent by a page)."""

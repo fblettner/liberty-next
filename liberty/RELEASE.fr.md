@@ -2,6 +2,10 @@
 
 ## 7.0.106 — non publiée
 
+- **Une fonction d'application peut prendre un argument typé `Any`.** Une page envoyant une liste de lignes à une
+  fonction dont le paramètre est annoté `Any` était refusée (« typing.Any cannot be used with isinstance() », Python
+  3.11+) : la valeur est désormais transmise telle quelle.
+
 - **La liste à cocher d'un écran se lit plus calmement.** Une carte cochée d'un champ liste à cocher (les pages d'un
   rôle, ses fonctions) le dit par sa case ; son cadre n'est plus qu'une nuance plus clair au lieu d'être rempli de bleu.
 

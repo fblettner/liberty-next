@@ -2,6 +2,10 @@
 
 ## 7.0.106 — unreleased
 
+- **An application's function may take an argument typed `Any`.** A page sending a list of rows to a function whose
+  parameter is annotated `Any` was refused ("typing.Any cannot be used with isinstance()", Python 3.11+): the value is
+  now passed as it is.
+
 - **A screen's tick list is calmer to read.** A ticked card of a checklist field (a role's pages, its features) says it
   by its box; its frame is only a shade apart instead of filled with blue.
 

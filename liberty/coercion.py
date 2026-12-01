@@ -63,6 +63,9 @@ def coerce_to_annotation(value: Any, annotation: Any) -> Any:
     """
     if value is None:
         return None
+    # ``Any`` takes anything — and since Python 3.11 it is a class, which ``isinstance`` refuses
+    if annotation is Any:
+        return value
 
     origin = typing.get_origin(annotation)
     # ``Union[X, None]`` (typing) and ``X | None`` (PEP 604) have different origins:
