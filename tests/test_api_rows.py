@@ -366,3 +366,16 @@ def test_a_dashboard_dictionary_bind_reaches_the_endpoint_parameter_of_its_name(
     assert endpoint_params(ep, {"_dd_DIRECTION": "I", "PERIOD_FROM": "2026-01-01", "_dd_OTHER": "x"}) == {"DIRECTION": "I", "PERIOD_FROM": "2026-01-01"}
     # a value given by its own name wins over the dictionary bind
     assert endpoint_params(ep, {"DIRECTION": "R", "_dd_DIRECTION": "I"}) == {"DIRECTION": "R"}
+
+
+@pytest.mark.asyncio
+async def test_what_the_server_says_about_its_list_comes_with_it() -> None:
+    said = EndpointDef(name="said", path="/said", rows_field="rows", message_field="message")
+    conn = APIConnector("erp", ApiConnectorConfig(type="api", base_url="https://erp.test/rest", endpoints=[said, CFG.endpoints[1]]),
+                        client=httpx.AsyncClient(transport=httpx.MockTransport(lambda r: httpx.Response(200, json={
+                            "rows": [{"A": 1}], "items": [{"A": 1}], "message": "The scheduler is off."}))))
+    meta, rows, _done = await _read(conn, "said")
+    assert rows == [{"A": 1}] and meta.note == "The scheduler is off."
+    # an endpoint without a message field says nothing, whatever its answer holds
+    meta, _rows, _done = await _read(conn, "plain")
+    assert meta.note is None

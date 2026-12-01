@@ -47,6 +47,7 @@ import { runChain } from './actionRunner'
 import { cellAlign, colHeader, columnVisibleNow, editCtrlOf, filterKindOf, filterPropsFor, type Align, type DataRow, type FilterOpt } from './resultColumns'
 import { splitCodes } from '../../services/multiCodes'
 import { RowsView } from './RowsView'
+import { ReaderView } from './ReaderView'
 import { EditCell, type LookupOpt } from './EditCell'
 import { useRowMenu } from './useRowMenu'
 import { useBatchEdit } from './useBatchEdit'
@@ -124,7 +125,7 @@ const TickedNote = styled.span`
 const bannerTone = (tone?: 'info' | 'ok' | 'warn' | 'error'): 'ok' | 'error' | 'warning' | 'info' => (tone === 'warn' ? 'warning' : tone ?? 'ok')
 
 export function ResultTable({
-  result, connector, query, updateQuery, insertQuery, deleteQuery, keyColumns, onSaved, runControl, maxRowsControl, activeFilters, screen, addSeed, saveContext, nestedDialog, renderDetail, embedded, getSubRows, onRowExpand, subRowCount, tableId: tableIdOverride, onCurrentRow, onDrill, onSort, serverPaging, viewExtra, onViewExtra, rowsView,
+  result, connector, query, updateQuery, insertQuery, deleteQuery, keyColumns, onSaved, runControl, maxRowsControl, activeFilters, screen, addSeed, saveContext, nestedDialog, renderDetail, embedded, getSubRows, onRowExpand, subRowCount, tableId: tableIdOverride, onCurrentRow, onDrill, onSort, serverPaging, viewExtra, onViewExtra, rowsView, readerView,
 }: {
   result: QueryResult
   connector: string
@@ -157,6 +158,8 @@ export function ResultTable({
   saveContext?: Record<string, unknown>
   /** Draw the rows as the screen's rows view (`Screen.rows`) instead of the grid. */
   rowsView?: boolean
+  /** the rows drawn as the screen's reader (`Screen.reader`): cards beside the picked record, its actions as buttons */
+  readerView?: boolean
   /** Render this grid's Add/Edit ScreenDialog as a NESTED sub-dialog (smaller, raised z-index) —
    *  set when ResultTable is embedded inside a parent dialog's nested-table tab. */
   nestedDialog?: boolean
@@ -1224,6 +1227,9 @@ export function ResultTable({
             onOpen={rowClickRoute ? (row) => { onCurrentRow?.(row as DataRow); openRouteForRow(row) } : hasDialog ? (row) => { onCurrentRow?.(row as DataRow); openDialogForRow(row) } : undefined}
             onAction={(a, row) => { onCurrentRow?.(row as DataRow); void runRowAction(a, row as DataRow) }}
             onMenu={rowMenu.length > 0 ? (row, e) => openRowMenu(row as DataRow, e) : undefined} />
+        ) : readerView && screen?.reader ? (rows) => (
+          <ReaderView rows={rows as Record<string, unknown>[]} columns={result.columns} screen={screen} connector={connector} rowMenu={rowMenu}
+            onAction={(a, row) => { onCurrentRow?.(row as DataRow); void runRowAction(a, row as DataRow) }} />
         ) : undefined}
         chromeless={embedded}
         getSubRows={getSubRows}

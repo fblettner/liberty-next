@@ -67,13 +67,6 @@ export function inChip(row: Row, chip: ReaderChip | null | undefined): boolean {
   return !chip || String(cell(row, chip.column) ?? '').trim() === chip.value
 }
 
-/** True when the search finds *needle* in one of the row's values or what they say. */
-export function found(row: Row, needle: string, describe: Describe): boolean {
-  const k = needle.trim().toLowerCase()
-  if (!k) return true
-  return Object.entries(row).some(([c, v]) => !blank(v) && (String(v).toLowerCase().includes(k) || describe(c, v).text.toLowerCase().includes(k)))
-}
-
 /** The rows gathered under the values of *column*, in the order the values first come; no column: one group. */
 export function readerGroups(rows: Row[], column: string | null | undefined, describe: Describe): { id: string; title: string; rows: Row[] }[] {
   if (!column) return [{ id: '', title: '', rows }]

@@ -632,7 +632,7 @@ const en = {
     viewReader: 'Reader',
     viewRows: 'List',
     live: 'Live (every {{n}} s)',
-    reader: { all: 'All', search: 'Search…', none: 'Nothing found.' },
+    reader: { all: 'All', none: 'Nothing found.' },
     expand: 'Expand',
     collapse: 'Collapse',
     valueDiff: {

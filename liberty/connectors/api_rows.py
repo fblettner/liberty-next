@@ -27,7 +27,7 @@ from collections.abc import AsyncIterator
 from typing import Any
 
 from liberty.auth.scope import DataScope
-from liberty.connectors.api import APIConnector, extract_path
+from liberty.connectors.api import APIConnector, _said, extract_path
 from liberty.connectors.base import ConnectorError
 from liberty.connectors.config import ColumnHint, EndpointDef
 from liberty.connectors.dictionary import DictionaryFile
@@ -468,7 +468,8 @@ async def api_row_events(
     rows = [] if max_rows == 0 else rows[:cap]
     size = max(1, min(chunk_size or DEFAULT_CHUNK_SIZE, 5000))
     yield StreamMeta(columns=columns, cap=cap, chunk_size=size, server_sort=bool(sort_params(endpoint, {SORT_PARAM: "x"})),
-                     server_pages=bool(page_params(endpoint, {})) and available is not None)
+                     server_pages=bool(page_params(endpoint, {})) and available is not None,
+                     note=_said(answer, endpoint.message_field) if endpoint.message_field else None)
     sent = 0
     for start in range(0, len(rows), size):
         chunk = rows[start:start + size]

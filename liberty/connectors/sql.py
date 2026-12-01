@@ -1052,6 +1052,8 @@ class StreamMeta:
     server_sort: bool = False
     # an endpoint that returns its rows page by page (``page_param``): the grid's pager asks it for each page
     server_pages: bool = False
+    # what an endpoint says about the list it returned (its ``message_field``: a scheduler that is off, whose inbox it is)
+    note: str | None = None
 
 
 @dataclass(slots=True, frozen=True)

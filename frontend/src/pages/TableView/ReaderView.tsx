@@ -1,17 +1,21 @@
-// A screen's reader view (`Screen.reader`): the rows READ rather than scanned — chips with counts and a search at the
-// top, the rows as cards on the left (grouped, each with a coloured badge), the picked one on the right as a page:
-// its tags, its short values as tiles, each text under its heading, a note last, then the record form's lists of related rows. Built on the shared NavList / NavPanel / Chips / Section; the
-// shaping is services/reader.ts (tested). What a coded value says and its colour come from the column's own rule
-// (enum, lookup with a tone column, yes / no), as in the grid.
+// A screen's reader view (`Screen.reader`): the rows READ rather than scanned — chips with counts at the top, the
+// rows as cards on the left (grouped, each with a coloured badge), the picked one on the right as a page: its tags,
+// the row actions offered on it as buttons, its short values as tiles, each text under its heading, a note last,
+// then the record form's lists of related rows. Drawn by the shared grid (DataTable `renderRows`): its search,
+// filters and toolbar stay above. A pick may run a row action without a word (`on_pick`: a message marked read).
+// Built on the shared NavList / NavPanel / Chips / Section; the shaping is services/reader.ts (tested). What a coded
+// value says and its colour come from the column's own rule (enum, lookup with a tone column, yes / no), as in the grid.
 import { Fragment, useMemo, useState } from 'react'
 import styled from '@emotion/styled'
 import { useTranslation } from 'react-i18next'
-import { Banner, Chip, Chips, Facts, Input, NavList, NavPanel, NavSplit, Section, Tag, type ChipTone, type NavGroup } from '../../common'
+import { Banner, Button, Chip, Chips, Facts, NavList, NavPanel, NavSplit, Section, Tag, type ChipTone, type NavGroup } from '../../common'
 import type { Tone } from '../../common/Tag'
-import type { QueryResult } from '../../types/connectors'
-import type { ScreenDetail } from '../../types/screens'
+import type { Column } from '../../types/connectors'
+import type { Action, ScreenDetail } from '../../types/screens'
+import { iconFor } from '../../components/SidebarMenu'
+import { offeredOn } from './dialogHelpers'
 import { toneOf } from '../../services/tones'
-import { cell, fillText, found, inChip, pickedRow, readerChips, readerGroups, textBlocks, type Row } from '../../services/reader'
+import { cell, fillText, inChip, pickedRow, readerChips, readerGroups, textBlocks, type Row } from '../../services/reader'
 import { useDescribe } from './useDescribe'
 import { NestedTableView } from './NestedTab'
 import { colors, fontSize, fonts } from '../../theme'
@@ -27,24 +31,49 @@ const Nested = styled.div`display: flex; flex-direction: column; height: 440px; 
 
 const chipTone = (t: Tone | undefined): ChipTone | undefined => (t === 'yellow' ? 'orange' : t)
 
-export function ReaderView({ result, screen, connector }: { result: QueryResult; screen: ScreenDetail; connector: string }) {
+export function ReaderView({ rows, columns, screen, connector, rowMenu, onAction }: {
+  rows: Row[]
+  columns: Column[]
+  screen: ScreenDetail
+  connector: string
+  /** the screen's row actions: offered on the picked record as buttons (those with an icon show it) */
+  rowMenu: Action[]
+  onAction: (a: Action, row: Row) => void
+}) {
   const { t } = useTranslation()
   const reader = screen.reader!
-  const rows = result.rows as Row[]
-  const { describe, colOf, labelOf } = useDescribe(result.columns)
+  const { describe, colOf, labelOf } = useDescribe(columns)
   const yesOf = (name: string) => { const r = colOf(name)?.rule; return r?.kind === 'boolean' ? r.true_value : null }
-  const keyCols = screen.key_columns?.length ? screen.key_columns : [result.columns[0]?.name ?? '']
+  const keyCols = screen.key_columns?.length ? screen.key_columns : [columns[0]?.name ?? '']
   const keyOf = (r: Row) => keyCols.map((k) => String(cell(r, k) ?? '')).join('\u0001')
 
   const chips = useMemo(() => readerChips(rows, reader.chips ?? [], describe, yesOf, labelOf),
     // eslint-disable-next-line react-hooks/exhaustive-deps
     [rows, reader.chips, describe])
   const [chipId, setChipId] = useState<string | null>(null)
-  const [needle, setNeedle] = useState('')
   const [picked, setPicked] = useState<string | null>(null)
   const chip = chips.find((c) => c.id === chipId) ?? null
-  const shown = useMemo(() => rows.filter((r) => inChip(r, chip) && found(r, needle, describe)), [rows, chip, needle, describe])
+  const shown = useMemo(() => rows.filter((r) => inChip(r, chip)), [rows, chip])
   const cur = pickedRow(shown, picked, keyOf)
+  // a record picked by the reader runs the screen's `on_pick` action when it is offered on it (a message marked read)
+  const pick = (key: string) => {
+    setPicked(key)
+    const row = shown.find((r) => keyOf(r) === key)
+    const action = reader.on_pick ? rowMenu.find((a) => a.id === reader.on_pick) : undefined
+    if (row && action && offeredOn([action], row).length) onAction(action, row)
+  }
+  const buttons = (r: Row) => {
+    const offered = offeredOn(rowMenu.filter((a) => a.id !== reader.on_pick), r)
+    if (!offered.length) return null
+    return offered.map((a) => {
+      const Icon = a.icon ? iconFor(a.icon) : undefined
+      return (
+        <Button key={a.id} type="button" $size="sm" $variant="ghost" onClick={() => onAction(a, r)} data-row-action={a.id}>
+          {Icon && <Icon size={13} />}{a.label || a.id}
+        </Button>
+      )
+    })
+  }
 
   const badgeOf = (r: Row) => {
     if (!reader.badge) return undefined
@@ -96,12 +125,11 @@ export function ReaderView({ result, screen, connector }: { result: QueryResult;
             {c.label}
           </Chip>
         ))}
-        <Input value={needle} onChange={(e) => setNeedle(e.target.value)} placeholder={t('table.reader.search')} style={{ width: 240 }} aria-label={t('table.reader.search')} />
       </Chips>
       <NavSplit>
-        <NavList groups={groups} value={cur ? keyOf(cur) : null} onPick={setPicked} empty={t('table.reader.none')} />
+        <NavList groups={groups} value={cur ? keyOf(cur) : null} onPick={pick} empty={t('table.reader.none')} />
         {cur && (
-          <NavPanel title={fillText(reader.title, cur, describe)} badge={<>{tagsOf(cur)}</>} fill>
+          <NavPanel title={fillText(reader.title, cur, describe)} badge={<>{tagsOf(cur)}</>} toolbar={buttons(cur)} fill>
             <Read>
               {factsOf(cur).length > 0 && <Facts layout="tiles" items={factsOf(cur)} />}
               {body(cur)}

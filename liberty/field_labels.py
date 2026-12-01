@@ -440,6 +440,7 @@ LABELS.update({
         "facts": ("Short values", "Columns shown as tiles under the picked record's title: a version, a date, a count."),
         "sections": ("Texts read", "The columns read on the picked record, each under its label."),
         "note": ("Note", "A column shown last as a highlighted note."),
+        "on_pick": ("When a record is picked", "A row-menu action run without a word when a record is picked: a message marked read."),
     },
     "ScreenTreeview": {
         "parent": ("Parent column", "The column that holds the id of the row above; empty puts the row at the top."),

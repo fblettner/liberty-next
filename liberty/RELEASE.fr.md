@@ -281,6 +281,25 @@
   pas comptées dans ce que donne la modification de l'entrée. Les trois suivent désormais l'entrée (lecture pour les
   puces et les choix, modification pour les actions).
 
+- **La vue lecture est dessinée par la grille de l'écran.** La lecture d'un écran (`reader` : des cartes à côté de la
+  fiche choisie) se place maintenant sous la barre d'outils de la grille, comme la vue lignes : sa recherche, ses filtres,
+  sa limite de lignes, les actions de la barre de l'écran et le rafraîchissement automatique s'y appliquent. Les actions de
+  ligne proposées sur la fiche choisie sont des boutons au-dessus d'elle (avec l'icône de l'action quand elle en a une). Un
+  nouveau réglage, *Quand une fiche est choisie* (`on_pick`), nomme une action de ligne lancée sans un mot quand une carte
+  est choisie : un message est marqué lu à son ouverture. Ses conditions et les droits du lecteur s'appliquent (une action
+  qu'il ne peut pas lancer ne lui est pas proposée, donc pas lancée). La recherche propre à la lecture disparaît : celle de
+  la grille fait la même chose.
+- **Ce qu'un point d'accès dit de sa liste s'affiche au-dessus.** Un point d'accès d'API lu par un écran peut répondre une
+  phrase avec ses lignes (son *Champ du message*, `message_field`) : elle s'affiche maintenant dans un bandeau au-dessus de
+  la liste. Exemples : un planificateur arrêté, une boîte partagée, un compte que le serveur ne connaît pas.
+- **Les dates se lisent comme on les lit** dans les vues lecture et lignes : *Aujourd'hui* et *Hier* en toutes lettres, un
+  autre jour comme la langue l'écrit (*24 oct. 2026*), avec l'heure quand la colonne en a une. La grille garde sa forme
+  triable.
+- **Quatre icônes d'action de ligne en plus :** coche, corbeille, courrier ouvert, lien externe.
+- **Intégrité : un widget de tableau de bord ou un graphique peut lire un point d'accès d'API.** Un widget lisant un point
+  d'accès qui renvoie des lignes était signalé comme requête manquante. Il passe maintenant, comme un écran sur ce point
+  d'accès. Un point d'accès sans lignes, ou qui n'existe pas, reste une erreur, dite comme telle.
+
 ## 7.0.105 — 2026-11-29
 
 - **L'étape d'interface d'une tâche liste les interfaces pour qui modifie les tâches.** Elle les lisait par une route

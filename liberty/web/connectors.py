@@ -585,10 +585,11 @@ async def _api_rows_result(
     available: int | None = None
     server_sort = False
     server_pages = False
+    note: str | None = None
     try:
         async for ev in events():
             if isinstance(ev, StreamMeta):
-                columns, server_sort, server_pages = ev.columns, ev.server_sort, ev.server_pages
+                columns, server_sort, server_pages, note = ev.columns, ev.server_sort, ev.server_pages, ev.note
             elif isinstance(ev, StreamRows):
                 rows.extend(ev.rows)
             elif isinstance(ev, StreamDone):
@@ -597,7 +598,7 @@ async def _api_rows_result(
         raise HTTPException(status.HTTP_502_BAD_GATEWAY, detail=str(exc)) from exc
     return {"connector": connector, "query": query, "statement_type": "SELECT", "columns": [c.to_dict() for c in columns],
             "rows": rows, "row_count": len(rows), "rowcount": -1, "truncated": truncated, "duration_ms": round(duration, 3),
-            "resolved_binds": {}, "available": available, "server_sort": server_sort, "server_pages": server_pages}
+            "resolved_binds": {}, "available": available, "server_sort": server_sort, "server_pages": server_pages, "note": note}
 
 
 def select_events(
@@ -775,6 +776,7 @@ def _stream_sql_ndjson(
                         "chunk_size": ev.chunk_size,
                         "server_sort": ev.server_sort,
                         "server_pages": ev.server_pages,
+                        "note": ev.note,
                     }
                 elif isinstance(ev, StreamRows):
                     payload = {"kind": "rows", "rows": ev.rows, "sent": ev.sent}

@@ -394,6 +394,16 @@ def _check_dictionary(state: Any, idx: _Index, out: list[Issue]) -> None:
                                      f"{scope} · {kind} '{name}' → query '{conn}.{q}' does not exist", _dict_deep_link(coll, scope, name)))
 
 
+def _unreadable(state: Any, idx: _Index, conn: str, q: str | None) -> str | None:
+    """What is wrong with a chart's or a widget's source *conn*.*q* — ``None`` when it reads: a query of a SQL connector,
+    or an endpoint of an API connector that says where its rows are (read as a query's, as a screen's is)."""
+    if not q or conn not in idx.conn_names or q in idx.sql_by_conn.get(conn, set()) or q in _rows_endpoint_names(state, conn):
+        return None
+    if q in idx.api_by_conn.get(conn, set()):
+        return f"endpoint '{conn}.{q}' is not an endpoint that returns rows (no rows field)"
+    return f"query '{conn}.{q}' does not exist"
+
+
 def _check_dashboards_charts(state: Any, idx: _Index, out: list[Issue]) -> None:
     charts = getattr(state, "charts", None)
     if charts is not None:
@@ -403,9 +413,9 @@ def _check_dashboards_charts(state: Any, idx: _Index, out: list[Issue]) -> None:
             for cid, chart in cmap.items():
                 conn = getattr(chart, "connector", None) or scope
                 q = getattr(chart, "query", None)
-                if q and conn in idx.conn_names and q not in idx.sql_by_conn.get(conn, set()):
-                    out.append(Issue("error", "Missing query",
-                                     f"chart {scope}.{cid} → query '{conn}.{q}' does not exist", _chart_deep_link(scope, cid)))
+                missing = _unreadable(state, idx, conn, q)
+                if missing:
+                    out.append(Issue("error", "Missing query", f"chart {scope}.{cid} → {missing}", _chart_deep_link(scope, cid)))
     dashboards = getattr(state, "dashboards", None)
     if dashboards is not None:
         for scope, dmap in (getattr(dashboards, "dashboards", None) or {}).items():
@@ -416,9 +426,9 @@ def _check_dashboards_charts(state: Any, idx: _Index, out: list[Issue]) -> None:
                 for w in getattr(dash, "widgets", None) or []:
                     wconn = getattr(w, "connector", None) or dconn or scope
                     wq = getattr(w, "query", None)
-                    if wq and wconn in idx.conn_names and wq not in idx.sql_by_conn.get(wconn, set()):
-                        out.append(Issue("error", "Missing query",
-                                         f"dashboard {did} · widget → query '{wconn}.{wq}' does not exist", _dashboard_deep_link(did)))
+                    missing = _unreadable(state, idx, wconn, wq)
+                    if missing:
+                        out.append(Issue("error", "Missing query", f"dashboard {did} · widget → {missing}", _dashboard_deep_link(did)))
 
 
 def _check_homes(state: Any, idx: _Index, out: list[Issue]) -> None:

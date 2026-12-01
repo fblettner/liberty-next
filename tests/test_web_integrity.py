@@ -463,3 +463,18 @@ def test_a_page_reaches_the_screens_it_works_through() -> None:
     assert not any(c[1] == "Orphan screen" for c in _cats(issues))
     assert [i.message for i in issues if i.category == "Broken menu target"] == ['jde · "Menu Filtering" works through screen \'gone\', which does not exist']
     assert [u.label for u in find_usages(state, kind="screen", name="f9006", scope="jde")] == ["jde · filtering works through f9006"]
+
+
+def test_a_dashboard_widget_may_read_an_api_endpoint_that_returns_rows() -> None:
+    """A widget (as a screen) reads an API connector's endpoint with rows: not a missing query. An endpoint without rows,
+    or none of that name, is the error."""
+    state = _state(conns={"app": ["q1"]}, dashboards={})
+    state.connectors._conns["sm"] = SimpleNamespace(config=SimpleNamespace(endpoints=[
+        SimpleNamespace(name="figures", rows_field="rows", writable=False), SimpleNamespace(name="restart", rows_field=None, writable=True)]))
+    widgets = [SimpleNamespace(connector="sm", query=q) for q in ("figures", "restart", "gone")] + [SimpleNamespace(connector=None, query="q1")]
+    state.dashboards = SimpleNamespace(dashboards={"app": {"overview": SimpleNamespace(connector=None, widgets=widgets)}})
+    errors = [i.message for i in check_integrity(state) if i.severity == "error"]
+    assert errors == [
+        "dashboard overview · widget → endpoint 'sm.restart' is not an endpoint that returns rows (no rows field)",
+        "dashboard overview · widget → query 'sm.gone' does not exist",
+    ]

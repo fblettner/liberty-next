@@ -252,6 +252,22 @@
   the dictionary entries of the choices at its top; its actions on several rows were not counted among what changing
   the entry gives. All three now follow the entry (read for the chips and choices, change for the actions).
 
+- **The reader view is drawn by the screen's grid.** A screen's reader (`reader`: cards beside the picked record) now sits
+  under the grid's own toolbar, as the rows view does: its search, filters, row limit, the screen's toolbar actions and live
+  refresh apply to it. The row actions offered on the picked record are buttons above it (an icon when the action has one).
+  A new setting, *When a record is picked* (`on_pick`), names a row action run without a word when a card is picked: a
+  message is marked read as it is opened. Its conditions and the reader's permissions apply (an action he may not run is
+  not offered, so not run). The reader's own search box is gone: the grid's search does the same.
+- **What an endpoint says about its list is shown above it.** An API endpoint read by a screen may answer a sentence with
+  its rows (its *Message field*, `message_field`): it is now shown in a banner above the list. Examples: a scheduler that is
+  off, an inbox that is shared, an account the server does not know.
+- **Dates read as a reader reads them** in the reader and rows views: *Today* and *Yesterday* by their word, another day
+  as the language writes it (*24 Oct 2026*), with the time when the column has one. The grid keeps its sortable form.
+- **Four more row-action icons:** check, trash, open mail, external link.
+- **Integrity: a dashboard widget or a chart may read an API endpoint.** A widget reading an endpoint that returns rows was
+  reported as a missing query. It now passes, as a screen on that endpoint does. An endpoint without rows, or one that does
+  not exist, is still an error, said as such.
+
 ## 7.0.105 — 2026-11-29
 
 - **A job's interface step lists the interfaces for whoever edits jobs.** It read them through a superuser's route: a

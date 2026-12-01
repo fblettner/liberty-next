@@ -988,6 +988,11 @@ class ScreenReader(BaseModel):
         description="The columns read on the picked record, each under its label, in this order; an empty one is left out.",
         json_schema_extra={"x_enum_ref": "SCREEN_COLUMNS"},
     )
+    on_pick: str | None = Field(
+        default=None,
+        description="A row-menu action run, without a word, when a record is picked (a message marked read); its conditions apply.",
+        json_schema_extra={"x_enum_ref": "ROW_MENU_ACTIONS"},
+    )
     note: str | None = Field(
         default=None,
         description="A column shown last as a highlighted note.",

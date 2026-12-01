@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { fillText, found, inChip, pickedRow, readerChips, readerGroups, textBlocks, type Describe } from './reader'
+import { fillText, inChip, pickedRow, readerChips, readerGroups, textBlocks, type Describe } from './reader'
 
 const PHASES: Record<string, string> = { transmission: 'Transmission', processing: 'Processing' }
 const describe_: Describe = (c, v) => (c === 'PHASE' ? { text: PHASES[String(v)] ?? String(v ?? ''), tone: v === 'processing' ? 'orange' : 'blue' }
@@ -36,11 +36,7 @@ describe('readerChips', () => {
   })
 })
 
-describe('found / readerGroups / pickedRow', () => {
-  it('finds a word in a value or in what a coded value says', () => {
-    expect(rows.filter((r) => found(r, 'buyer', describe_)).map((r) => r.CODE)).toEqual(['204'])
-    expect(rows.filter((r) => found(r, 'transmis', describe_)).map((r) => r.CODE)).toEqual(['200'])
-  })
+describe('readerGroups / pickedRow', () => {
   it('gathers the rows under the values of a column, in order', () => {
     expect(readerGroups(rows, 'PHASE', describe_).map((g) => [g.title, g.rows.length])).toEqual([['Transmission', 1], ['Processing', 2]])
     expect(readerGroups(rows, null, describe_)).toHaveLength(1)

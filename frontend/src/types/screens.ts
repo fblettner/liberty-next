@@ -532,6 +532,8 @@ export interface ScreenReader {
   facts?: string[]
   sections?: string[]
   note?: string | null
+  /** a row-menu action run when a record is picked (a message marked read) */
+  on_pick?: string | null
 }
 
 export interface ScreenTreeview {

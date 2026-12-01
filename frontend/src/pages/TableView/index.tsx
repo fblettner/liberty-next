@@ -39,7 +39,6 @@ const TreeView = lazy(() => import('./TreeView').then((m) => ({ default: m.TreeV
 // screen carries a ``summary`` config. Fetches its own aggregate + per-group detail.
 const SummaryView = lazy(() => import('./SummaryView').then((m) => ({ default: m.SummaryView })))
 // the reader view (cards + a page): its own chunk, fetched by the screens that declare it
-const ReaderView = lazy(() => import('./ReaderView').then((m) => ({ default: m.ReaderView })))
 
 // Run / Max-rows controls — sized to sit inline with the grid's 28px-tall toolbar buttons
 // (Run goes just right of the search box, Max-rows at the far right before the Filters button).
@@ -401,6 +400,7 @@ export default function TableView({ connector, query, screenApp, screenId, embed
         let serverSort = false
         let serverPages = false
         let pageSize = 0
+        let note: string | null = null
         const flush = (finalEvent?: { truncated: boolean; duration_ms: number; available?: number | null }) => {
           const dur = finalEvent ? finalEvent.duration_ms : (performance.now() - startedAt)
           // Copy `allRows` so React sees a new array reference (and TanStack's row model
@@ -418,12 +418,13 @@ export default function TableView({ connector, query, screenApp, screenId, embed
             available: finalEvent?.available ?? null,
             server_sort: serverSort,
             server_pages: serverPages, page, page_size: pageSize,
+            note,
           })
         }
 
         await streamNDJSON(path, { method: 'GET', signal: ctrl.signal }, (data) => {
           const ev = data as
-            | { kind: 'meta'; columns: Column[]; cap: number; chunk_size: number; server_sort?: boolean; server_pages?: boolean }
+            | { kind: 'meta'; columns: Column[]; cap: number; chunk_size: number; server_sort?: boolean; server_pages?: boolean; note?: string | null }
             | { kind: 'rows'; rows: Record<string, unknown>[]; sent: number }
             | { kind: 'done'; total: number; truncated: boolean; duration_ms: number; rowcount: number; available?: number | null }
             | { kind: 'error'; detail: string }
@@ -432,6 +433,7 @@ export default function TableView({ connector, query, screenApp, screenId, embed
             cols = ev.columns
             serverSort = !!ev.server_sort
             serverPages = !!ev.server_pages; pageSize = ev.cap
+            note = ev.note ?? null
             allRows = []
             // Seed the grid with the columns immediately — empty rows yet, but the headers
             // + filter row paint right away while the first chunk is still in flight.
@@ -786,7 +788,7 @@ export default function TableView({ connector, query, screenApp, screenId, embed
           />
         )}
         {/* the reader view has its own chips and search: the filter bar is the Table view's */}
-        {panelCols.length > 0 && view !== 'reader' && (
+        {panelCols.length > 0 && (
           <FilterPanel
             cols={panelCols}
             values={filters}
@@ -887,13 +889,11 @@ export default function TableView({ connector, query, screenApp, screenId, embed
                 </Segmented>
               )}
             </Row>
+            {/* what the endpoint says about its list (its message_field): a scheduler that is off, whose inbox it is */}
+            {effectiveResult.note && <Banner $tone="info" data-result-note>{effectiveResult.note}</Banner>}
             {effectiveResult.columns.length === 0 ? (
               // nothing came back, not even a column (an endpoint with nothing to list): said as "no rows"
               <Meta>{effectiveResult.rows.length === 0 ? t('table.noResults') : t('table.noColumns')}</Meta>
-            ) : view === 'reader' && screen?.reader ? (
-              <Suspense fallback={<Centered />}>
-                <ReaderView result={effectiveResult} screen={screen} connector={connector} />
-              </Suspense>
             ) : view === 'chart' ? (
               // Suspense + lazy: the Recharts chunk only fetches when the operator first
               // toggles to Chart mode. The fallback shows the existing centred spinner.
@@ -941,6 +941,7 @@ export default function TableView({ connector, query, screenApp, screenId, embed
                 activeFilters={activeFilters}
                 saveContext={meta.endpoint ? summaryParams : undefined}
                 rowsView={view === 'rows'}
+                readerView={view === 'reader'}
                 screen={screen}
               />
             )}

@@ -2,7 +2,7 @@
 // raw value, plus the null / object text fallbacks the grid relies on.
 import { describe, expect, it } from 'vitest'
 import type { Column } from '../types/connectors'
-import { cellText, cssColor, enumMap, formatLink, isDateTimeColumn, localDateTime, mailtoOf, ruleCell, safeUrl } from './cells'
+import { cellText, cssColor, enumMap, formatLink, isDateTimeColumn, localDateTime, mailtoOf, readableDate, ruleCell, safeUrl } from './cells'
 
 const col = (rule?: Column['rule']): Column => ({ name: 'X', type: 'text', rule })
 
@@ -104,5 +104,19 @@ describe('url / email / color formats', () => {
     expect(formatLink({ format: 'color' }, 'ff0000')).toEqual({ kind: 'color', href: '#ff0000' })
     expect(formatLink({ format: 'text' }, 'https://x.fr')).toBeNull()
     expect(formatLink({ format: 'url' }, 'nope')).toBeNull()
+  })
+})
+
+describe('readableDate', () => {
+  const now = new Date(2026, 10, 30, 15, 0)
+  it('says today and yesterday by their word, another day as the language writes it', () => {
+    expect(readableDate('2026-11-30', 'en', false, now)).toBe('Today')
+    expect(readableDate('2026-11-29T23:46:09', 'fr', true, now)).toBe('Hier, 23:46')
+    expect(readableDate('2026-10-24T20:08:56', 'en', true, now)).toBe('Oct 24, 2026, 20:08')
+    expect(readableDate('2026-10-24', 'fr', false, now)).toBe('24 oct. 2026')
+  })
+  it('leaves what is not a date', () => {
+    expect(readableDate('B12', 'en', false, now)).toBeNull()
+    expect(readableDate('', 'en', true, now)).toBeNull()
   })
 })

@@ -284,6 +284,8 @@ export interface QueryResult {
   server_pages?: boolean
   page?: number
   page_size?: number
+  /** What an endpoint says about the list it returned (its `message_field`). */
+  note?: string | null
 }
 
 export interface ApiResult {

@@ -634,7 +634,7 @@ const fr: Resources = {
     viewReader: 'Lecture',
     viewRows: 'Liste',
     live: 'En direct (toutes les {{n}} s)',
-    reader: { all: 'Tous', search: 'Chercher…', none: 'Rien trouvé.' },
+    reader: { all: 'Tous', none: 'Rien trouvé.' },
     expand: 'Développer',
     collapse: 'Réduire',
     valueDiff: {

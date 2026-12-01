@@ -37,6 +37,37 @@ export function isDateTimeColumn(c: Pick<Column, 'format' | 'type'>): boolean {
   return f === 'datetime' || f === 'timestamp' || /timestamp|datetime/.test((c.type ?? '').toLowerCase())
 }
 
+/** A ``date`` column (a day without a time). */
+export function isDateColumn(c: Pick<Column, 'format' | 'type'>): boolean {
+  return (c.format ?? '').toLowerCase() === 'date' || (c.type ?? '').toLowerCase() === 'date'
+}
+
+const PLAIN_DAY = /^(\d{4})-(\d{2})-(\d{2})(?:[ T](\d{2}):(\d{2})(?::(\d{2}))?)?/
+
+/** A date, or a date and time, as a reader reads it in *lang* (the reading views — reader, rows — not the grid, which
+ *  keeps the sortable form): today / yesterday by their word, else the day as the language writes it, then the time
+ *  (hours and minutes) when *withTime*. A zoned value is in the browser's time zone. Null when *raw* is not a date. */
+export function readableDate(raw: string, lang: string, withTime: boolean, now: Date = new Date()): string | null {
+  const s = (localDateTime(raw) ?? raw).trim()
+  const m = PLAIN_DAY.exec(s)
+  if (!m) return null
+  const d = new Date(Number(m[1]), Number(m[2]) - 1, Number(m[3]), Number(m[4] ?? 0), Number(m[5] ?? 0))
+  if (Number.isNaN(d.getTime())) return null
+  const days = Math.round((new Date(now.getFullYear(), now.getMonth(), now.getDate()).getTime()
+    - new Date(d.getFullYear(), d.getMonth(), d.getDate()).getTime()) / 86_400_000)
+  let day: string
+  try {
+    if (days === 0 || days === 1) {
+      const w = new Intl.RelativeTimeFormat(lang, { numeric: 'auto' }).format(-days, 'day')
+      day = w.charAt(0).toUpperCase() + w.slice(1)
+    } else {
+      day = new Intl.DateTimeFormat(lang, { day: 'numeric', month: 'short', year: 'numeric' }).format(d)
+    }
+  } catch { day = `${m[1]}-${m[2]}-${m[3]}` }
+  if (!withTime || m[4] === undefined) return day
+  return `${day}, ${m[4]}:${m[5]}`
+}
+
 // ``url`` / ``email`` / ``color`` columns: the cell shows a link, a ``mailto:`` or a swatch — only for
 // a value that is one (a link is ``http(s)`` only, never ``javascript:``); anything else stays text.
 // The raw value is what the grid sorts, filters and exports.

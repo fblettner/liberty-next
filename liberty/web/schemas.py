@@ -100,6 +100,7 @@ class QueryResultOut(_Closed):
     available: int | None = Field(default=None, description="The rows the source holds for the request, when it says so (an endpoint's ``total_field``).")
     server_sort: bool = Field(default=False, description="The source sorts by itself (an endpoint's ``sort_param``): ``_sort`` / ``_dir`` are applied by its server.")
     server_pages: bool = Field(default=False, description="The source returns its rows page by page (an endpoint's ``page_param``): ``_page`` asks for another one.")
+    note: str | None = Field(default=None, description="A read through an API endpoint: what its server says about the list (``message_field``).")
     message: str | None = Field(default=None, description="A save through an API endpoint: what the server says it did (``message_field``).")
     warnings: str | None = Field(default=None, description="A save through an API endpoint: what the server warned about (``warning_fields``).")
 
