@@ -216,6 +216,16 @@
 - **Un lien qui ouvre un écran peut porter sa période.** `<COLONNE>_from` / `<COLONNE>_to` dans le lien deviennent
   la période de l'écran sur cette date ; sur un écran avec une période en haut, celle du lien remplace celle du
   lecteur (un lien sans période montre toutes les dates).
+- **Un écran peut se LIRE : la vue lecture.** Le réglage `reader` d'un écran (concepteur → Vues) montre ses lignes en
+  cartes et celle choisie comme une page : des puces avec leurs comptes et une recherche en haut, les cartes rangées
+  sous les valeurs d'une colonne, chacune avec une pastille colorée (la couleur de sa liste, ou d'une colonne qui la
+  nomme), puis à droite les étiquettes de l'enregistrement, ses valeurs courtes en tuiles, chaque texte sous son titre
+  (paragraphes gardés, lignes en `-` / `•` en liste, une colonne `pairs` en étiquette et son texte) et une note à la
+  fin, suivis des listes de lignes liées de son formulaire. L'écran s'ouvre dessus ; la vue Table reste à un clic.
+  Fait pour les références, catalogues et règles, qu'une grille liste mais que personne ne lit.
+- **L'en-tête d'un écran dit à quoi il sert.** Il montre la description de l'écran, dans la langue du lecteur, au lieu
+  du nom technique de la requête et de sa nature (toujours montrés pour une requête ouverte seule, et en infobulle).
+- Le paramètre `LIBERTY_LANG` d'un point d'accès n'est plus proposé en saisie sur un écran : le serveur le remplit.
 
 ## 7.0.105 — 2026-11-29
 

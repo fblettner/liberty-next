@@ -22,6 +22,10 @@ describe('heldMore', () => {
 })
 
 describe('screenInputs', () => {
+  it('leaves out the reader\'s language, which the server gives', () => {
+    expect(screenInputs({ params: [{ name: 'SET_ID' }, { name: 'LIBERTY_LANG' }] }).map((p) => p.name)).toEqual(['SET_ID'])
+  })
+
   const params = ['MAX', 'SORT', 'DIR', 'KCO', 'KCO__op', 'DOC', 'ALONE__op'].map((name) => ({ name }))
   it('leaves out what the screen fills by itself', () => {
     expect(screenInputs({ params, limit_param: 'max', sort_param: 'SORT', sort_dir_param: 'DIR', filter_op_suffix: '__op' }).map((p) => p.name))

@@ -95,8 +95,8 @@ type RowClickMode = 'none' | 'dialog' | 'route'
 // view's ``columns`` / ``group_by`` / ``sort.column`` bind to SCREEN_COLUMNS the same way the
 // Columns tab's pickers do.
 // Also here, because they are drawn above the list: the period at the top (``period_columns``) and the counted groups
-// (``facets``).
-const VIEWS_KEYS = ['views', 'period_columns', 'top_bar', 'facets'] as const
+// (``facets``), and the reader view (``reader``: cards and the picked record as a page).
+const VIEWS_KEYS = ['views', 'period_columns', 'top_bar', 'facets', 'reader'] as const
 
 type TabKey = 'general' | 'queries' | 'columns' | 'views' | 'summary' | 'dialog' | 'actions' | 'rowmenu' | 'export'
 
@@ -1052,7 +1052,7 @@ export default function ScreenEditor({ app, id, value, schema, siblingScreenIds 
             root={{
               label: t('settings.screens.editor.viewsCrumb', { id }),
               schema: viewsSchema,
-              value: { views: currentViews, period_columns: value.period_columns ?? [], top_bar: value.top_bar ?? [], facets: value.facets ?? null },
+              value: { views: currentViews, period_columns: value.period_columns ?? [], top_bar: value.top_bar ?? [], facets: value.facets ?? null, reader: value.reader ?? null },
               onChange: (v) => {
                 // the three in ONE change (a setProp per key would each start from the same stale value); an empty
                 // list or an empty group setting is not written
@@ -1062,7 +1062,10 @@ export default function ScreenEditor({ app, id, value, schema, siblingScreenIds 
                 const top = Array.isArray(v.top_bar) && (v.top_bar as unknown[]).length ? (v.top_bar as unknown[]) : null
                 const f = v.facets as { column?: string; query?: string } | null | undefined
                 const facets = f && (f.column || f.query) ? f : null
-                for (const [key, val] of [['views', views], ['period_columns', periods], ['top_bar', top], ['facets', facets]] as const) {
+                // the reader is kept once it says what a card shows
+                const r = v.reader as { title?: string } | null | undefined
+                const reader = r && r.title ? r : null
+                for (const [key, val] of [['views', views], ['period_columns', periods], ['top_bar', top], ['facets', facets], ['reader', reader]] as const) {
                   if (val === null) delete next[key]
                   else next[key] = val
                 }

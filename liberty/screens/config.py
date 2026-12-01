@@ -911,6 +911,63 @@ class ScreenDialog(BaseModel):
     )
 
 
+class ScreenReader(BaseModel):
+    """The rows READ rather than scanned — a reference list, a catalogue, a set of rules: chips with counts and a
+    search at the top, the rows as cards on the left (grouped, each with a coloured badge), the picked one on the
+    right as a page: its tags, then each text under its heading. When set, the screen opens on this view; the
+    Table view stays one click away (export, columns, filters).
+
+    A text is laid out as it is written: paragraphs kept, lines starting with ``-`` or ``•`` as a list, a
+    ``name = value`` list (format ``pairs``) as a tag and its text on each line."""
+
+    model_config = ConfigDict(extra="forbid")
+
+    title: str = Field(
+        description="What a card says first: a column, or a text with {COLUMN} placeholders (``{CODE} · {NAME}``).",
+    )
+    subtitle: str | None = Field(default=None, description="The card's second line: a column or a text with {COLUMN} placeholders.")
+    badge: str | None = Field(
+        default=None,
+        description="A column shown as a tag on each card (its value, coloured as its list says).",
+        json_schema_extra={"x_enum_ref": "SCREEN_COLUMNS"},
+    )
+    tone: str | None = Field(
+        default=None,
+        description="A column of the rows giving the badge's colour (blue, green, orange, red, purple, yellow, neutral), when the badge's own list gives none.",
+        json_schema_extra={"x_enum_ref": "SCREEN_COLUMNS"},
+    )
+    group_by: str | None = Field(
+        default=None,
+        description="The column the cards are gathered under, one heading per value.",
+        json_schema_extra={"x_enum_ref": "SCREEN_COLUMNS"},
+    )
+    chips: list[str] = Field(
+        default_factory=list,
+        description="Columns offered as chips with their counts above the list: a coded column gives one chip per value, a yes / no column one chip.",
+        json_schema_extra={"x_enum_ref": "SCREEN_COLUMNS"},
+    )
+    tags: list[str] = Field(
+        default_factory=list,
+        description="Columns shown as tags beside the picked record's title (a yes / no column only when yes).",
+        json_schema_extra={"x_enum_ref": "SCREEN_COLUMNS"},
+    )
+    facts: list[str] = Field(
+        default_factory=list,
+        description="Short values of the picked record shown as tiles under its title (a version, a date, a count); an empty one is left out.",
+        json_schema_extra={"x_enum_ref": "SCREEN_COLUMNS"},
+    )
+    sections: list[str] = Field(
+        default_factory=list,
+        description="The columns read on the picked record, each under its label, in this order; an empty one is left out.",
+        json_schema_extra={"x_enum_ref": "SCREEN_COLUMNS"},
+    )
+    note: str | None = Field(
+        default=None,
+        description="A column shown last as a highlighted note.",
+        json_schema_extra={"x_enum_ref": "SCREEN_COLUMNS"},
+    )
+
+
 class ScreenTreeview(BaseModel):
     """Parent / child hierarchy config — declares a screen's read query as a tree.
     When set, the TableView surfaces a third view toggle (Tree) alongside Table /
@@ -1389,6 +1446,10 @@ class Screen(BaseModel):
             "Lets operators inspect what a change touched without a separate values table (so that "
             "table can be purged and the detail is still reconstructable from the statement)."
         ),
+    )
+    reader: ScreenReader | None = Field(
+        default=None,
+        description="Read the rows as cards and a page rather than as a grid: chips, a grouped list, the picked record laid out. The screen then opens on this view.",
     )
     treeview: ScreenTreeview | None = Field(
         default=None,

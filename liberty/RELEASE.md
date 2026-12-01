@@ -195,6 +195,15 @@
 - **A link that opens a screen may carry its period.** `<COLUMN>_from` / `<COLUMN>_to` in the link become the
   screen's period on that date; on a screen with a period at the top, the link's period replaces the reader's own
   (a link without a period shows every date).
+- **A screen can be READ: the reader view.** A screen's `reader` (designer → Views) shows its rows as cards and the
+  picked one as a page: chips with their counts and a search at the top, the cards grouped under a column's values,
+  each with a coloured badge (its list's colour, or a column naming it), then on the right the record's tags, its
+  short values as tiles, each text under its heading (paragraphs kept, `-` / `•` lines as a list, a `pairs` column as
+  a tag and its text) and a note last, followed by the record form's lists of related rows. The screen opens on it;
+  the Table view stays one click away. Made for references, catalogues and rules, which a grid lists but nobody reads.
+- **A screen's header says what it is for.** It shows the screen's description, in the reader's language, instead of
+  the query's technical name and kind (still shown for a query opened bare, and as the description's tooltip).
+- An endpoint's `LIBERTY_LANG` parameter is no longer offered as an input on a screen: the server fills it.
 
 ## 7.0.105 — 2026-11-29
 

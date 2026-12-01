@@ -631,6 +631,8 @@ const fr: Resources = {
     savingView: 'Enregistrement…',
     // Vue résumé (agrégée) + détail expansible
     viewSummary: 'Résumé',
+    viewReader: 'Lecture',
+    reader: { all: 'Tous', search: 'Chercher…', none: 'Rien trouvé.' },
     expand: 'Développer',
     collapse: 'Réduire',
     valueDiff: {

@@ -10,13 +10,16 @@ export function heldMore(result: { rows: unknown[]; available?: number | null })
   return typeof result.available === 'number' && result.available > result.rows.length
 }
 
+/** The parameter the server fills with the reader's language (liberty/connectors/api_rows.py `LANG_PARAM`). */
+export const LANG_PARAM = 'LIBERTY_LANG'
+
 /** The parameters of an endpoint a screen shows as inputs: all but those it fills by itself — the row limit
  *  (`limit_param`, the grid's "Max rows"), the sort (`sort_param`, `sort_dir_param`), the page (`page_param`) and each filter's operator
- *  (a parameter named `<another parameter><filter_op_suffix>`). */
+ *  (a parameter named `<another parameter><filter_op_suffix>`), and the reader's language (`LIBERTY_LANG`, given by the server). */
 export function screenInputs<P extends { name: string }>(e: {
   params: P[]; limit_param?: string | null; sort_param?: string | null; sort_dir_param?: string | null; page_param?: string | null; filter_op_suffix?: string | null
 }): P[] {
-  const own = new Set([e.limit_param, e.sort_param, e.sort_dir_param, e.page_param].filter((n): n is string => !!n).map((n) => n.toLowerCase()))
+  const own = new Set([e.limit_param, e.sort_param, e.sort_dir_param, e.page_param, LANG_PARAM].filter((n): n is string => !!n).map((n) => n.toLowerCase()))
   const names = new Set(e.params.map((p) => p.name.toLowerCase()))
   const suffix = (e.filter_op_suffix ?? '').toLowerCase()
   return e.params.filter((p) => {

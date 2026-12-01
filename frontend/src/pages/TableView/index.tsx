@@ -6,7 +6,7 @@ import { lazy, Suspense, useCallback, useEffect, useMemo, useRef, useState } fro
 import styled from '@emotion/styled'
 import { useTranslation } from 'react-i18next'
 import { useLocation, useSearchParams } from 'react-router-dom'
-import { Table as TableIcon, Play, BarChart3, Network, LayoutList, Square } from 'lucide-react'
+import { Table as TableIcon, Play, BarChart3, Network, LayoutList, Square, BookOpen } from 'lucide-react'
 import { api, ApiError, streamNDJSON } from '../../api/client'
 import type { Column, ConnectorMeta, QueryResult, SqlQueryMeta } from '../../types/connectors'
 import { DateRangeFilter, PageLayout, Input, Field, Banner, Centered, Tag, Mono, Row, Segment, Segmented, Stack, ParamInput, SpinnerRing, useModals } from '../../common'
@@ -38,6 +38,8 @@ const TreeView = lazy(() => import('./TreeView').then((m) => ({ default: m.TreeV
 // Summary (server-aggregated parent rows + expandable detail) — lazy, surfaces only when the
 // screen carries a ``summary`` config. Fetches its own aggregate + per-group detail.
 const SummaryView = lazy(() => import('./SummaryView').then((m) => ({ default: m.SummaryView })))
+// the reader view (cards + a page): its own chunk, fetched by the screens that declare it
+const ReaderView = lazy(() => import('./ReaderView').then((m) => ({ default: m.ReaderView })))
 
 // Run / Max-rows controls — sized to sit inline with the grid's 28px-tall toolbar buttons
 // (Run goes just right of the search box, Max-rows at the far right before the Filters button).
@@ -109,7 +111,7 @@ export default function TableView({ connector, query, screenApp, screenId, embed
   // current screen carries a ``treeview`` config (gate below); on screens without one the
   // toggle reads Table / Chart as before. Resets to 'table' on remount — opening a fresh
   // tab in chart or tree mode would surprise the operator.
-  const [view, setView] = useState<'table' | 'chart' | 'tree' | 'summary'>('table')
+  const [view, setView] = useState<'table' | 'chart' | 'tree' | 'summary' | 'reader'>('table')
 
   useEffect(() => {
     setMeta(null)
@@ -313,7 +315,8 @@ export default function TableView({ connector, query, screenApp, screenId, embed
   // replacement is the natural landing view). Fires once per screen load; the operator can
   // still switch to Table/Chart afterwards.
   useEffect(() => {
-    if (screen?.summary) setView('summary')
+    if (screen?.reader) setView('reader')
+    else if (screen?.summary) setView('summary')
   }, [screen])
 
   const paramNames = useMemo(() => {
@@ -695,14 +698,16 @@ export default function TableView({ connector, query, screenApp, screenId, embed
     <div style={{ display: drill ? 'none' : 'flex', flexDirection: 'column', flex: 1, minHeight: 0 }}>
     <PageLayout
       icon={<TableIcon size={18} />}
-      title={
+      // a screen says what it is for (its description, in the reader's language); the query's technical name and
+      // kind are for a query opened bare (the connector explorer)
+      title={screen ? friendlyName : (
         <>
           {friendlyName}
           <Tag $tone="blue">{meta.statement_type}</Tag>
           {meta.writable && <Tag $tone="orange">{t('table.writable')}</Tag>}
         </>
-      }
-      description={<Mono>{connector}.{query}</Mono>}
+      )}
+      description={screen?.description ? <span title={`${connector}.${query}`}>{screen.description}</span> : <Mono>{connector}.{query}</Mono>}
     >
       {/* The Stack fills PageContent's height; the chrome above the grid (filter panel /
           control bar / result meta line) takes its natural height, the DataTable below has
@@ -754,7 +759,8 @@ export default function TableView({ connector, query, screenApp, screenId, embed
             onClear={() => { setFilters((f) => { const { [facetDef.column]: _gone, ...rest } = f; return rest }); setPeriodPicked((n) => n + 1) }}
           />
         )}
-        {panelCols.length > 0 && (
+        {/* the reader view has its own chips and search: the filter bar is the Table view's */}
+        {panelCols.length > 0 && view !== 'reader' && (
           <FilterPanel
             cols={panelCols}
             values={filters}
@@ -816,6 +822,11 @@ export default function TableView({ connector, query, screenApp, screenId, embed
               </Meta>
               {effectiveResult.columns.length > 0 && (
                 <Segmented role="group" aria-label={t('table.viewToggle')} style={{ alignSelf: 'center' }}>
+                  {screen?.reader && (
+                    <Segment on={view === 'reader'} onClick={() => setView('reader')} title={t('table.viewReader')} icon={<BookOpen size={12} />}>
+                      {t('table.viewReader')}
+                    </Segment>
+                  )}
                   <Segment on={view === 'table'} onClick={() => setView('table')} title={t('table.viewTable')} icon={<TableIcon size={12} />}>
                     {t('table.viewTable')}
                   </Segment>
@@ -843,6 +854,10 @@ export default function TableView({ connector, query, screenApp, screenId, embed
             {effectiveResult.columns.length === 0 ? (
               // nothing came back, not even a column (an endpoint with nothing to list): said as "no rows"
               <Meta>{effectiveResult.rows.length === 0 ? t('table.noResults') : t('table.noColumns')}</Meta>
+            ) : view === 'reader' && screen?.reader ? (
+              <Suspense fallback={<Centered />}>
+                <ReaderView result={effectiveResult} screen={screen} connector={connector} />
+              </Suspense>
             ) : view === 'chart' ? (
               // Suspense + lazy: the Recharts chunk only fetches when the operator first
               // toggles to Chart mode. The fallback shows the existing centred spinner.

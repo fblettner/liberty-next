@@ -215,6 +215,7 @@ class _ScreenSummaryFields(BaseModel):
     uploadable: bool
     initial_group_by: list[str]
     treeview: dict[str, Any] | None = None
+    reader: dict[str, Any] | None = None
     chart_id: str | None = None
     has_dialog: bool
     has_row_menu: bool

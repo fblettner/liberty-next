@@ -629,6 +629,8 @@ const en = {
     savingView: 'Saving…',
     // Summary (aggregate) view + master/detail expansion
     viewSummary: 'Summary',
+    viewReader: 'Reader',
+    reader: { all: 'All', search: 'Search…', none: 'Nothing found.' },
     expand: 'Expand',
     collapse: 'Collapse',
     valueDiff: {

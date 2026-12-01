@@ -433,6 +433,8 @@ export interface ScreenListItem {
    *  column points at another row's ``child`` value, ``label`` is the displayed text. Rows
    *  with an unresolvable parent become roots. */
   treeview?: ScreenTreeview | null
+  /** The reader view (cards + the picked record as a page) — when set, the screen opens on it. */
+  reader?: ScreenReader | null
   /** Saved chart id (charts.toml) — when set, the TableView's Chart tab pre-fills its spec
    *  from that chart instead of the empty session default. Null = keep the localStorage
    *  session-seeded behaviour from before Phase F landed. */
@@ -504,6 +506,20 @@ export interface SheetSpec {
 /** Parent / child hierarchy config for the TableView's Tree mode. Walked at render time:
  *  each row is a node, ``parent`` column value points at another row's ``child`` value,
  *  ``label`` is the displayed text. Rows with unresolvable parents become roots. */
+/** A screen's reader view (`Screen.reader`, liberty/screens/config.py). */
+export interface ScreenReader {
+  title: string
+  subtitle?: string | null
+  badge?: string | null
+  tone?: string | null
+  group_by?: string | null
+  chips?: string[]
+  tags?: string[]
+  facts?: string[]
+  sections?: string[]
+  note?: string | null
+}
+
 export interface ScreenTreeview {
   parent: string
   child: string

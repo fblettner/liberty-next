@@ -283,6 +283,7 @@ LABELS.update({
         "summary": ("Summary view", "A view that counts the rows per group and opens a group on demand."),
         "value_diff": ("Before / after view", "Show, for a row holding a recorded change, each value before and after."),
         "treeview": ("Tree view", "Show the rows as a tree, each under its parent."),
+        "reader": ("Reader view", "Read the rows as cards and the picked one as a page: chips with counts, a grouped list, its texts under their headings."),
         "chart_id": ("Chart", "The saved chart the Chart view opens with."),
         "export": ("Export to workbooks", "Export one Excel file per group and one sheet per sub-group."),
         "dialog": ("Record form", "The form that opens to add or change a record."),
@@ -417,6 +418,18 @@ LABELS.update({
     "ScreenValueDiff": {
         "sql_column": ("Column of the statement", "The column that holds the recorded statement to read the values from."),
         "operation_column": ("Column of the operation", "The column that says add, change or delete; blank reads it from the statement."),
+    },
+    "ScreenReader": {
+        "title": ("Card title", "What a card says first: a column or a text with columns in braces: {CODE} · {NAME}."),
+        "subtitle": ("Card second line", "A column or a text with columns in braces; blank shows none."),
+        "badge": ("Badge", "A column shown as a coloured tag on each card."),
+        "tone": ("Badge colour", "A column giving the badge's colour, when its list gives none."),
+        "group_by": ("Grouped under", "The column whose values head the groups of cards."),
+        "chips": ("Chips", "Columns offered as chips with counts above the list."),
+        "tags": ("Tags", "Columns shown as tags beside the picked record's title."),
+        "facts": ("Short values", "Columns shown as tiles under the picked record's title: a version, a date, a count."),
+        "sections": ("Texts read", "The columns read on the picked record, each under its label."),
+        "note": ("Note", "A column shown last as a highlighted note."),
     },
     "ScreenTreeview": {
         "parent": ("Parent column", "The column that holds the id of the row above; empty puts the row at the top."),
