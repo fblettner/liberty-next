@@ -45,7 +45,7 @@ import { pageFacts, setPageContext } from '../../services/aiContext'
 // 8: `Record` (a screen's record form, opened from the page)
 // 9: `Grid` takes `toolbarEnd` / `noExport` · `Import` (the screens' import dialog) · `workbook` (an Excel file of sheets)
 // 10: `pool()` (the environment picked for the application: what a page keeps in the browser is kept per environment)
-export const PAGE_SDK_VERSION = 16
+export const PAGE_SDK_VERSION = 17
 
 /** The values a page's link carries (``/app/<app>/<page>?doc=9012``), one per tab: what ``sdk.useParams`` reads. */
 export const PageParamsContext = createContext<Record<string, string>>({})
@@ -100,7 +100,9 @@ export interface PageSdk {
    *  behind "⋯" — since version 14. */
   Screen: typeof PageScreen
   /** The shared code editor (Monaco, themed): a text shown as code — `<sdk.CodeEditor value onChange language="xml"
-   *  height={560} />`; `readOnly` to show it only. Loaded the first time a page draws one. Since version 15. */
+   *  height={560} />`; `readOnly` to show it only. Loaded the first time a page draws one. Since version 15.
+   *  `caretRef={ref}` (version 17): the editor's cursor in a text field's shape, so `ui.PlaceholderPicker targetRef={ref}`
+   *  puts a name where the cursor is. */
   CodeEditor: typeof PageCodeEditor
   /** The screens' own import dialog, opened from the page: an Excel file loaded through the SCREENS — their rules per
    *  value, their lists, their insert and update, the same check then save:

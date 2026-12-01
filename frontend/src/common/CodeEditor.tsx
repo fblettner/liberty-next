@@ -2,7 +2,7 @@
 // anything SQL. NOT re-exported from `common/index.ts` — its consumers load it lazily, so Monaco stays out of
 // the entry bundle.
 import '../services/monaco' // side effect: register Monaco and its languages; no-op when already loaded
-import MonacoEditor from '@monaco-editor/react'
+import MonacoEditor, { type OnMount } from '@monaco-editor/react'
 import styled from '@emotion/styled'
 import { useIsLight } from './useIsLight'
 import { Centered } from './Spinner'
@@ -13,6 +13,34 @@ const Frame = styled.div<{ $h: number }>`
   height: ${({ $h }) => $h}px; min-height: 120px; max-height: 80vh; resize: vertical;
 `
 
+/** The cursor of the editor in the shape a text field gives it (`selectionStart` / `selectionEnd` as offsets in the
+ *  text, `focus`, `setSelectionRange`): what PlaceholderPicker reads from an input, so a name is put where the cursor is. */
+export interface TextCaret {
+  readonly selectionStart: number | null
+  readonly selectionEnd: number | null
+  focus(): void
+  setSelectionRange(start: number, end: number): void
+}
+
+type Editor = Parameters<OnMount>[0]
+export function caretOf(ed: Editor): TextCaret {
+  const offset = (end: boolean) => {
+    const m = ed.getModel(), s = ed.getSelection()
+    return m && s ? m.getOffsetAt(end ? s.getEndPosition() : s.getStartPosition()) : null
+  }
+  return {
+    get selectionStart() { return offset(false) },
+    get selectionEnd() { return offset(true) },
+    focus: () => ed.focus(),
+    setSelectionRange: (a, b) => {
+      const m = ed.getModel()
+      if (!m) return
+      const p = m.getPositionAt(a), q = m.getPositionAt(b)
+      ed.setSelection({ startLineNumber: p.lineNumber, startColumn: p.column, endLineNumber: q.lineNumber, endColumn: q.column })
+    },
+  }
+}
+
 export interface CodeEditorProps {
   value: string
   onChange?: (v: string) => void
@@ -21,9 +49,11 @@ export interface CodeEditorProps {
   readOnly?: boolean
   /** The initial height, in pixels (the box can be dragged taller). */
   height?: number
+  /** Given the editor's cursor once it is drawn (see TextCaret): a { } picker inserts at it. */
+  caretRef?: { current: TextCaret | null }
 }
 
-export default function CodeEditor({ value, onChange, language, readOnly, height = 360 }: CodeEditorProps) {
+export default function CodeEditor({ value, onChange, language, readOnly, height = 360, caretRef }: CodeEditorProps) {
   const isLight = useIsLight()
   return (
     <Frame $h={height}>
@@ -33,6 +63,7 @@ export default function CodeEditor({ value, onChange, language, readOnly, height
         theme={isLight ? 'vs' : 'vs-dark'}
         loading={<Centered />}
         onChange={(v) => onChange?.(v ?? '')}
+        onMount={(ed) => { if (caretRef) caretRef.current = caretOf(ed) }}
         options={{
           readOnly: !!readOnly, minimap: { enabled: false }, fontSize: EDITOR_FONT_PX, scrollBeyondLastLine: false,
           automaticLayout: true, wordWrap: 'off', lineNumbers: 'on', folding: true, renderLineHighlight: readOnly ? 'none' : 'line',

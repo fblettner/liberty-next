@@ -2,6 +2,10 @@
 
 ## 7.0.106 — unreleased
 
+- **`sdk.CodeEditor` gives its cursor (page contract version 17).** `caretRef={ref}` hands the editor's cursor in a text
+  field's shape, so `ui.PlaceholderPicker targetRef={ref}` puts a name where the cursor is in a query or a JSON body, as
+  it does in a text box.
+
 - **An application's pages read their texts from its `locales` (page contract version 16).** `sdk.useTexts(section)`
   gives a page the section `[<section>]` of its application's `plugins/<app>/locales/<code>.toml` in the language
   picked, every text missing there taken from English, and draws the page again when the language changes or the

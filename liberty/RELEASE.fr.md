@@ -2,6 +2,10 @@
 
 ## 7.0.106 — non publiée
 
+- **`sdk.CodeEditor` donne son curseur (contrat des pages version 17).** `caretRef={ref}` remet le curseur de l'éditeur
+  sous la forme d'un champ texte : `ui.PlaceholderPicker targetRef={ref}` place un nom à l'endroit du curseur dans une
+  requête ou un corps JSON, comme dans une zone de texte.
+
 - **Les pages d'une application lisent leurs textes dans ses `locales` (contrat des pages version 16).**
   `sdk.useTexts(section)` donne à une page la section `[<section>]` du fichier `plugins/<app>/locales/<code>.toml` de
   son application dans la langue choisie, chaque texte absent pris en anglais, et redessine la page quand la langue
