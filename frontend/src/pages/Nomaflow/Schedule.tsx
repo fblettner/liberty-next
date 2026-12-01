@@ -1,7 +1,7 @@
 // nomaflow schedule landscape — "what runs when". Orchestration is within-job (no DAG), so this
 // is purely a scheduling view built from GET /admin/jobs: the upcoming fires grouped by day (each named
-// schedule of a job is an entry), the schedules that exist but
-// are switched off, and — folded away — the jobs that only run by hand.
+// schedule of a job is an entry), the active schedules with no next fire (the scheduler not running here),
+// the schedules that are switched off, and — folded away — the jobs that only run by hand.
 import { useCallback, useEffect, useMemo, useState } from 'react'
 import { useNavigate } from 'react-router-dom'
 import styled from '@emotion/styled'
@@ -90,21 +90,25 @@ export default function Schedule() {
   }, [t])
   useEffect(load, [load])
 
-  const { upcoming, off, manual } = useMemo(() => {
+  const { upcoming, waiting, off, manual } = useMemo(() => {
     const entries: SchedEntry[] = []
-    const manualIds: string[] = []
+    const manualJobs: JobSummary[] = []
     for (const j of jobs ?? []) {
       for (const s of j.schedules ?? []) {
         entries.push({ key: `${j.id}::${s.name}`, jobId: j.id, preset: s.name, schedule: s.schedule, enabled: s.enabled, nextRun: s.enabled ? s.next_run : null, job: j })
       }
-      if ((j.schedules?.length ?? 0) === 0) manualIds.push(j.id)
+      if ((j.schedules?.length ?? 0) === 0) manualJobs.push(j)
     }
+    // the lists in the order of the names shown (the job's name, then the schedule's)
+    const byName = (a: SchedEntry, b: SchedEntry) => jobName(a.job, i18n.language).localeCompare(jobName(b.job, i18n.language)) || (a.preset ?? '').localeCompare(b.preset ?? '')
     return {
       upcoming: entries.filter((e) => e.nextRun != null).sort((a, b) => (a.nextRun! < b.nextRun! ? -1 : 1)),
-      off: entries.filter((e) => e.nextRun == null).sort((a, b) => a.key.localeCompare(b.key)),
-      manual: manualIds.sort(),
+      // active, yet no next fire: the scheduler is not running on this server — not switched off
+      waiting: entries.filter((e) => e.enabled && e.nextRun == null).sort(byName),
+      off: entries.filter((e) => !e.enabled).sort(byName),
+      manual: manualJobs.sort((a, b) => jobName(a, i18n.language).localeCompare(jobName(b, i18n.language))).map((j) => j.id),
     }
-  }, [jobs])
+  }, [jobs, i18n.language])
 
   // the upcoming fires, one group per calendar day (Today / Tomorrow / the date)
   const days = useMemo(() => {
@@ -150,7 +154,7 @@ export default function Schedule() {
           <span>{h ?? <Mono>{e.schedule}</Mono>}</span>
           {h && <span className="cron">{e.schedule}</span>}
         </span>
-        <span className="rel">{withTime && e.nextRun ? relative(e.nextRun) : <Tag $tone="neutral">{t('nomaflow.jobs.disabled')}</Tag>}</span>
+        <span className="rel">{withTime && e.nextRun ? relative(e.nextRun) : e.enabled ? '—' : <Tag $tone="neutral">{t('nomaflow.jobs.disabled')}</Tag>}</span>
         <span>{lastRun(e.job)}</span>
       </Row>
     )
@@ -162,7 +166,7 @@ export default function Schedule() {
         {jobs && (
           <>
             <Stat><b>{next24h}</b>{t('nomaflow.scheduleView.next24h')}</Stat>
-            <Stat><b>{upcoming.length}</b>{t('nomaflow.scheduleView.active')}</Stat>
+            <Stat><b>{upcoming.length + waiting.length}</b>{t('nomaflow.scheduleView.active')}</Stat>
             <Stat><b>{off.length}</b>{t('nomaflow.scheduleView.off')}</Stat>
             <Stat><b>{manual.length}</b>{t('nomaflow.scheduleView.manualOnly')}</Stat>
           </>
@@ -177,6 +181,8 @@ export default function Schedule() {
 
       {jobs && (
         <>
+          {/* active schedules with no next fire, and none planned at all: the scheduler does not run on this server */}
+          {waiting.length > 0 && upcoming.length === 0 && <Banner $tone="warning" data-scheduler-off style={{ marginBottom: 14 }}>{t('nomaflow.scheduleView.schedulerOff')}</Banner>}
           <Section>
             <SectionHead disabled>{t('nomaflow.scheduleView.upcoming', { count: upcoming.length })}</SectionHead>
             {days.length === 0 ? <Empty>{t('nomaflow.scheduleView.noScheduled')}</Empty> : days.map((g) => (
@@ -186,6 +192,13 @@ export default function Schedule() {
               </Group>
             ))}
           </Section>
+
+          {waiting.length > 0 && (
+            <Section>
+              <SectionHead disabled>{t('nomaflow.scheduleView.waitingTitle', { count: waiting.length })}</SectionHead>
+              <Group>{waiting.map((e) => row(e, false))}</Group>
+            </Section>
+          )}
 
           {off.length > 0 && (
             <Section>

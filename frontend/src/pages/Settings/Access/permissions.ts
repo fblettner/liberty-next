@@ -283,6 +283,13 @@ export function buildPermissions(model: RoleModel, forest: MenuForest): string[]
   return out
 }
 
+/** A role's permissions as the editor writes them back: read into the tree and built again. A role stored in an
+ *  older shape (a target line per entry, another order) reads the same but is written differently — what the
+ *  editor compares with to know whether anything was changed. */
+export function asWritten(perms: string[], forest: MenuForest): string[] {
+  return buildPermissions(parsePermissions(perms, forest), forest)
+}
+
 export interface NodeEffect {
   own: NodeState | null
   /** The state the node takes without an own one: the nearest folder's, else the application's, else the baseline. */

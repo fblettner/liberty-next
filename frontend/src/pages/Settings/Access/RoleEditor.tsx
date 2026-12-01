@@ -13,7 +13,7 @@ import type { DictionaryDoc } from '../../../types/config'
 import MenuTree from './MenuTree'
 import OtherAccess from './OtherAccess'
 import ScopeRulesEditor from './ScopeRulesEditor'
-import { buildPermissions, nodeEffects, parsePermissions, type MenuForest, type NodeState, type RoleModel } from './permissions'
+import { asWritten, buildPermissions, nodeEffects, parsePermissions, type MenuForest, type NodeState, type RoleModel } from './permissions'
 import { cleanRule, type ScopeRule } from './scopeRules'
 
 export interface AppRole { name: string; permissions: string[]; description: string | null; scope?: ScopeRule[] | null }
@@ -79,7 +79,9 @@ export default function RoleEditor({ initial, seed, onDuplicate, takenNames, for
   const permissions = useMemo(() => buildPermissions(model, forest), [model, forest])
   const effects = useMemo(() => nodeEffects(model, forest), [model, forest])
   const scopeDirty = JSON.stringify(scope) !== JSON.stringify((initial?.scope ?? []).map(cleanRule))
-  const dirty = isNew || description !== (initial?.description ?? '') || JSON.stringify(permissions) !== JSON.stringify(initial?.permissions ?? []) || scopeDirty
+  // compared with the role as the editor would write it, not as stored: a role opened is not "changed" by being read
+  const saved = useMemo(() => asWritten(initial?.permissions ?? [], forest), [initial, forest])
+  const dirty = isNew || description !== (initial?.description ?? '') || JSON.stringify(permissions) !== JSON.stringify(saved) || scopeDirty
 
   // What would be lost by leaving: an existing role's changes; a new role once something is in it.
   const changed = isNew ? (name.trim() !== '' || description !== '' || permissions.length > 0 || scope.length > 0) : dirty

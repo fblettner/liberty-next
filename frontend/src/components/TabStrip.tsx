@@ -26,7 +26,7 @@ import { isTabDirty, useDirtyTabs } from '../tabs/dirtyGuard'
 import { useModals } from '../common'
 import { useWorkspace } from '../workspace/WorkspaceContext'
 import { useBranding } from '../branding/BrandingContext'
-import { findMenuLabelWithApp } from '../services/menuLabels'
+import { appLabelOf, findMenuLabelWithApp } from '../services/menuLabels'
 import { libertyIcon, libertyLabel } from '../services/libertyMenu'
 import { iconFor } from './SidebarMenu'
 
@@ -225,7 +225,7 @@ export default function TabStrip() {
             const scr = findScreenById(tab.connector, tab.target)
             const hit = findMenuLabelWithApp(menus, tab as { kind: 'screen'; connector: string; target: string })
             label = scr?.label ?? hit?.label ?? tab.target
-            appLabel = scr?.app ?? hit?.appLabel
+            appLabel = scr ? appLabelOf(menus, scr.app) : hit?.appLabel      // the application's name, as on a page tab
           } else {
             const hit = findMenuLabelWithApp(menus, tab as { kind: 'sql' | 'http' | 'dashboard' | 'job'; connector: string; target: string })
             // sql / http: menu label first; but a drill-navigate to a query that isn't in any menu

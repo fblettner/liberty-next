@@ -12,6 +12,8 @@ export function heldMore(result: { rows: unknown[]; available?: number | null })
 
 /** The parameter the server fills with the reader's language (liberty/connectors/api_rows.py `LANG_PARAM`). */
 export const LANG_PARAM = 'LIBERTY_LANG'
+/** The bind of an SQL query the server sets to the environment (pool) picked (liberty/connectors/sql.py `POOL_BIND`). */
+export const POOL_PARAM = 'LIBERTY_POOL'
 
 /** The parameters of an endpoint a screen shows as inputs: all but those it fills by itself — the row limit
  *  (`limit_param`, the grid's "Max rows"), the sort (`sort_param`, `sort_dir_param`), the page (`page_param`) and each filter's operator
@@ -27,6 +29,13 @@ export function screenInputs<P extends { name: string }>(e: {
     if (own.has(low)) return false
     return !(suffix && low.endsWith(suffix) && names.has(low.slice(0, -suffix.length)))
   })
+}
+
+/** An SQL query as a screen offers its inputs: without the binds the server fills by itself — the environment picked
+ *  (`LIBERTY_POOL`) and the reader's language (`LIBERTY_LANG`) — neither among its parameters nor its binds. */
+export function sqlInputs<Q extends { params: { name: string }[]; bind_params: string[] }>(q: Q): Q {
+  const own = new Set([POOL_PARAM, LANG_PARAM].map((n) => n.toLowerCase()))
+  return { ...q, params: q.params.filter((p) => !own.has(p.name.toLowerCase())), bind_params: q.bind_params.filter((n) => !own.has(n.toLowerCase())) }
 }
 
 /** True when the rows in hand are ONE PAGE of what a paging server holds: the grid's pager then asks for the others. */

@@ -73,11 +73,16 @@ export interface JobsListResponse {
 
 // ── full job config (the editor — increment 3+) ──────────────────────────────────
 
+/** A job's retry policy. The file may say only some of it: what it leaves out, the server applies by default
+ *  (`liberty/jobs/schema.py` JobRetry: 1 attempt, fixed, 60 s) — RETRY_DEFAULTS. */
 export interface JobRetry {
-  attempts: number
-  backoff: 'fixed' | 'exponential'
-  base_seconds: number
+  attempts?: number
+  backoff?: 'fixed' | 'exponential'
+  base_seconds?: number
 }
+
+/** What the server applies for what a job's retry leaves out. */
+export const RETRY_DEFAULTS = { attempts: 1, backoff: 'fixed', base_seconds: 60 } as const
 
 export interface JobAlerts {
   on_failure: boolean

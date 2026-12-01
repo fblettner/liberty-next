@@ -25,6 +25,7 @@ const Read = styled.div`display: flex; flex-direction: column; gap: 16px; font-s
   & p { margin: 0; white-space: pre-wrap; } & ul { margin: 0; padding-left: 20px; display: flex; flex-direction: column; gap: 3px; }
   & .pairs { display: grid; grid-template-columns: auto 1fr; gap: 8px 12px; align-items: baseline; }`
 const Code = styled(Tag)`padding: 0 6px; min-width: 38px; justify-content: center;`
+const Empty = styled.div`color: ${colors.text.muted}; padding: 24px; border: 1px dashed ${colors.border}; border-radius: 10px;`
 
 // a nested list read under the record: its own height (a short one as tall as its rows, a long one a box), its grid scrolling inside
 const Nested = styled.div`display: flex; flex-direction: column; min-height: 0;`
@@ -128,7 +129,7 @@ export function ReaderView({ rows, columns, screen, connector, rowMenu, onAction
       </Chips>
       <NavSplit>
         <NavList groups={groups} value={cur ? keyOf(cur) : null} onPick={pick} empty={t('table.reader.none')} />
-        {cur && (
+        {cur ? (
           <NavPanel title={fillText(reader.title, cur, describe)} badge={<>{tagsOf(cur)}</>} toolbar={buttons(cur)} fill>
             <Read>
               {factsOf(cur).length > 0 && <Facts layout="tiles" items={factsOf(cur)} />}
@@ -141,7 +142,7 @@ export function ReaderView({ rows, columns, screen, connector, rowMenu, onAction
               ))}
             </Read>
           </NavPanel>
-        )}
+        ) : <Empty>{t('table.reader.pick')}</Empty>}
       </NavSplit>
     </Frame>
   )

@@ -29,7 +29,7 @@ import { KeyValueEditor, JOB_PARAM_CATALOG } from './stepFields'
 import ScheduleJobModal from './ScheduleJobModal'
 import { describeCron } from '../../services/cronText'
 import { LOG_LEVELS, PresetEditor } from './PresetEditor'
-import type { JobConfig, JobPreset, JobsParsedResponse } from './types'
+import { RETRY_DEFAULTS, type JobConfig, type JobPreset, type JobsParsedResponse } from './types'
 import { TabIdContext, useDirtyGuard } from '../../tabs/dirtyGuard'
 import { useTabs } from '../../tabs/TabsContext'
 
@@ -655,7 +655,7 @@ export default function JobEditor({ jobId }: { jobId?: string } = {}) {
             <Checkbox
               checked={job.retry != null}
               onChange={(checked) => patch({
-                retry: checked ? { attempts: 1, backoff: 'fixed', base_seconds: 60 } : null,
+                retry: checked ? { ...RETRY_DEFAULTS } : null,
               })}
               label={t('nomaflow.editor.retryEnable')}
             />
@@ -665,14 +665,14 @@ export default function JobEditor({ jobId }: { jobId?: string } = {}) {
                   <FieldLabel>{t('nomaflow.editor.retryAttempts')}</FieldLabel>
                   <Input
                     type="number" min={1}
-                    value={job.retry.attempts}
+                    value={job.retry.attempts ?? RETRY_DEFAULTS.attempts}
                     onChange={(e) => patch({ retry: { ...job.retry!, attempts: Number(e.target.value) || 1 } })}
                   />
                 </FieldWrap>
                 <FieldWrap>
                   <FieldLabel>{t('nomaflow.editor.retryBackoff')}</FieldLabel>
                   <SearchSelect
-                    value={job.retry.backoff}
+                    value={job.retry.backoff ?? RETRY_DEFAULTS.backoff}
                     onChange={(v) => patch({ retry: { ...job.retry!, backoff: (v || 'fixed') as 'fixed' | 'exponential' } })}
                     options={[{ value: 'fixed', label: 'fixed' }, { value: 'exponential', label: 'exponential' }]}
                   />
@@ -681,7 +681,7 @@ export default function JobEditor({ jobId }: { jobId?: string } = {}) {
                   <FieldLabel>{t('nomaflow.editor.retryBaseSeconds')}</FieldLabel>
                   <Input
                     type="number" min={0}
-                    value={job.retry.base_seconds}
+                    value={job.retry.base_seconds ?? RETRY_DEFAULTS.base_seconds}
                     onChange={(e) => patch({ retry: { ...job.retry!, base_seconds: Number(e.target.value) || 0 } })}
                   />
                 </FieldWrap>

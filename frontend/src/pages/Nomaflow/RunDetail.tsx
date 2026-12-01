@@ -6,7 +6,7 @@
 // in-memory buffer for an active run, so the log grows in view even mid-step
 // (including a hung step). Once the run reaches a terminal state, polling stops
 // and the log is the durable copy.
-import { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react'
+import { Fragment, useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react'
 import { useLocation, useNavigate, useParams } from 'react-router-dom'
 import styled from '@emotion/styled'
 import { useTranslation } from 'react-i18next'
@@ -16,6 +16,7 @@ import { PageLayout, Button, Banner, Centered, Card, Tag, Mono } from '../../com
 import { colors, fontSize, fonts, radius } from '../../theme'
 import type { RunDetailResponse, RunState } from './types'
 import { STATE_TONE, downloadRunFile, downloadRunInput } from './util'
+import { skippedOnPurpose } from '../../services/runSteps'
 
 const POLL_MS = 2000
 const ACTIVE: RunState[] = ['RUNNING', 'QUEUED']
@@ -261,7 +262,9 @@ export default function RunDetail({ runId: runIdProp }: { runId?: string } = {})
               {data.steps.map((s) => {
                 const key = `${s.step_index}.${s.attempt}`
                 const expanded = expandedErrors.has(key)
-                const err = s.error_message ?? ''
+                // a step the user did not pick (or turned off here): Skipped, not a failure — no error text
+                const skipped = skippedOnPurpose(s)
+                const err = skipped ? '' : s.error_message ?? ''
                 // call_job step that spawned a child run — surface the child
                 // as a clickable Mono next to the step name (parent → child
                 // drill-through, the natural follow-up after a failed parent
@@ -318,7 +321,9 @@ export default function RunDetail({ runId: runIdProp }: { runId?: string } = {})
                     </StepCell>
                     <StepCell>{s.step_type}</StepCell>
                     <StepCell>{s.attempt}</StepCell>
-                    <StepCell><Tag $tone={STATE_TONE[s.state]}>{t(`jobrun.state.${s.state}`, { defaultValue: s.state })}</Tag></StepCell>
+                    <StepCell>{skipped
+                      ? <Tag $tone="neutral" data-step-skipped>{t('nomaflow.run.skipped')}</Tag>
+                      : <Tag $tone={STATE_TONE[s.state]}>{t(`jobrun.state.${s.state}`, { defaultValue: s.state })}</Tag>}</StepCell>
                     {/* Errors are long (psycopg messages, stack traces) so the cell starts
                         truncated and clicks toggle a wrapped scroll-block. Empty errors aren't
                         clickable — there's nothing to expand. */}
@@ -421,10 +426,10 @@ function OverridesSection({ overrides }: { overrides: RunDetailResponse['overrid
           </>
         )}
         {hasParams && Object.entries(overrides.params ?? {}).map(([k, v]) => (
-          <>
-            <OverridesKey key={`p-k-${k}`}>params.{k}</OverridesKey>
-            <OverridesValue key={`p-v-${k}`}>{fmtVal(v)}</OverridesValue>
-          </>
+          <Fragment key={k}>
+            <OverridesKey>params.{k}</OverridesKey>
+            <OverridesValue>{fmtVal(v)}</OverridesValue>
+          </Fragment>
         ))}
         {stepEnabledEntries.length > 0 && (
           <>

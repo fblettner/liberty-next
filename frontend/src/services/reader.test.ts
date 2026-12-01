@@ -41,10 +41,11 @@ describe('readerGroups / pickedRow', () => {
     expect(readerGroups(rows, 'PHASE', describe_).map((g) => [g.title, g.rows.length])).toEqual([['Transmission', 1], ['Processing', 2]])
     expect(readerGroups(rows, null, describe_)).toHaveLength(1)
   })
-  it('shows the picked record while it is listed, else the first', () => {
+  it('shows the picked record while it is listed, else none (nothing opens by itself)', () => {
     const key = (r: Record<string, unknown>) => String(r.CODE)
     expect(pickedRow(rows, '204', key)?.CODE).toBe('204')
-    expect(pickedRow(rows, '999', key)?.CODE).toBe('200')
+    expect(pickedRow(rows, '999', key)).toBeUndefined()
+    expect(pickedRow(rows, null, key)).toBeUndefined()
   })
 })
 

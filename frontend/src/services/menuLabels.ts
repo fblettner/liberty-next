@@ -60,3 +60,9 @@ export function findMenuLabelWithApp(
   }
   return undefined
 }
+
+/** An application's name as its menu says it (the tab strip's small line above a tab's label), else its id. */
+export function appLabelOf(menus: MenusByApp | null | undefined, app: string): string {
+  const tree = Object.values(menus ?? {}).find((a) => a.app === app)
+  return tree?.label || app
+}

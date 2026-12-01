@@ -1,7 +1,7 @@
 // The role editor's model: menu forest, the backend's glob matcher, and the round trip between
 // permission strings and the tree's states (follows its folder / read / read and change / hidden).
 import { describe, expect, it } from 'vitest'
-import { buildMenuForest, buildPermissions, hasPermission, isDenied, leafVisible, nodeEffects, parsePermissions, segmentMatch } from './permissions'
+import { asWritten, buildMenuForest, buildPermissions, hasPermission, isDenied, leafVisible, nodeEffects, parsePermissions, segmentMatch } from './permissions'
 
 const menus = {
   nomasx1: { items: [
@@ -195,5 +195,15 @@ describe('parsePermissions / buildPermissions', () => {
     const eff = (state: 'allow' | 'change') => nodeEffects({ full: false, states: { 'menu:shop:jobs': state }, other: [] }, f)['menu:shop:load'].visible
     expect(eff('allow')).toBe(false)
     expect(eff('change')).toBe(true)
+  })
+})
+
+describe('asWritten', () => {
+  it('a role stored in an older shape is not changed by being opened: read and written again, it stays the same', () => {
+    const stored = ['ai:chat', 'sql:nomasx1:security_users_get', 'menu:nomasx1:users']
+    const written = asWritten(stored, forest)
+    expect(written).not.toEqual(stored)                                   // what was compared before: "unsaved changes" at once
+    expect(written).toEqual(buildPermissions(parsePermissions(stored, forest), forest))
+    expect(asWritten(written, forest)).toEqual(written)                   // stable: only a real edit differs
   })
 })

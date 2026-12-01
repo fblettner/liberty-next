@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { heldMore, pagedBy, screenInputs, sortBinds } from './serverSort'
+import { heldMore, pagedBy, screenInputs, sortBinds, sqlInputs } from './serverSort'
 
 describe('sortBinds', () => {
   it('sends the first sorted column and its direction', () => {
@@ -43,5 +43,18 @@ describe('pagedBy', () => {
     expect(pagedBy({ server_pages: false, available: 48000, page_size: 500 })).toBe(false)
     expect(pagedBy({ server_pages: true, available: null, page_size: 500 })).toBe(false)
     expect(pagedBy(null)).toBe(false)
+  })
+})
+
+describe('sqlInputs', () => {
+  it('leaves out the binds the server sets — the environment picked and the language — whatever their case', () => {
+    const q = { name: 'health', params: [{ name: 'LIBERTY_POOL' }, { name: 'SERVER' }], bind_params: ['LIBERTY_POOL', 'SERVER', 'liberty_lang', 'ENV'] }
+    const shown = sqlInputs(q)
+    expect(shown.params.map((p) => p.name)).toEqual(['SERVER'])
+    expect(shown.bind_params).toEqual(['SERVER', 'ENV'])
+    expect(shown.name).toBe('health')
+  })
+  it('keeps a query without them as it is', () => {
+    expect(sqlInputs({ params: [{ name: 'A' }], bind_params: ['A', 'B'] })).toEqual({ params: [{ name: 'A' }], bind_params: ['A', 'B'] })
   })
 })

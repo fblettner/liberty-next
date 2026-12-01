@@ -24,7 +24,7 @@ import { ScreenDialog } from './ScreenDialog'
 import { QuietChromeContext } from '../../common/quietChrome'
 import { FilterPanel, type ServerFilter } from './FilterPanel'
 import { defaultPeriods, filterBinds, isDateColumn, seededFilter } from '../../services/serverFilters'
-import { heldMore, pagedBy, screenInputs, sortBinds } from '../../services/serverSort'
+import { heldMore, pagedBy, screenInputs, sortBinds, sqlInputs } from '../../services/serverSort'
 import { linkedBound, monthBounds, periodColumns, periodState, topPeriodNames, withPeriod } from '../../services/screenPeriod'
 import { applyChoices, choicesOf, type ScreenChoices } from '../../services/screenChoices'
 import { facetBinds, facetGroups, pickedValues, withPicked } from '../../services/facets'
@@ -139,7 +139,9 @@ export default function TableView({ connector, query, screenApp, screenId, embed
         // is shown as a read-only query whose parameters are the endpoint's.
         let q: SqlQueryMeta | undefined
         if (c.type === 'sql') {
-          q = c.queries.find((x) => x.name === query)
+          // the binds the server sets (the environment picked, the language) are not inputs
+          const found = c.queries.find((x) => x.name === query)
+          q = found && sqlInputs(found)
         } else {
           const e = c.endpoints.find((x) => x.name === query && x.rows_field)
           if (e) q = { name: e.name, label: e.label, description: e.description, writable: false, statement_type: 'SELECT', bind_params: [],
@@ -574,11 +576,14 @@ export default function TableView({ connector, query, screenApp, screenId, embed
   // Phase 3 — ``auto_load`` is a screen-level flag now; fall back to the (deprecated) meta-level
   // bool for back-compat with connectors-only setups.
   const autoLoad = screen?.auto_load ?? meta?.auto_load ?? false
+  // A link that gives values (filters, parameters) says what to show: the screen runs with them at once, even one
+  // that otherwise waits for Run (``auto_load`` off) — set by applyDrill below once the link's values are applied.
+  const [linkAsks, setLinkAsks] = useState(false)
   const autoRan = useRef(false)
   useEffect(() => { autoLoadsRef.current = autoLoad && meta?.statement_type === 'SELECT' }, [autoLoad, meta])
-  useEffect(() => { autoRan.current = false }, [connector, query])
+  useEffect(() => { autoRan.current = false; setLinkAsks(false) }, [connector, query])
   useEffect(() => {
-    if (!autoLoad || meta?.statement_type !== 'SELECT' || autoRan.current || result || busy) return
+    if (!(autoLoad || linkAsks) || meta?.statement_type !== 'SELECT' || autoRan.current || result || busy) return
     if (!screenReady) return   // the screen's filters (its default periods) apply to the first run
     // Hold the first auto-run until any drill-down binds in the URL have been *applied* to the
     // filter/param state (``applyDrill`` below marks them once meta + screen are ready). Without
@@ -587,7 +592,7 @@ export default function TableView({ connector, query, screenApp, screenId, embed
     if (onThisTab && drillKey && drillKey !== lastDrillKey.current) return
     autoRan.current = true
     run()
-  }, [autoLoad, meta, result, busy, run, onThisTab, drillKey, screenReady])
+  }, [autoLoad, linkAsks, meta, result, busy, run, onThisTab, drillKey, screenReady])
 
   // applyDrill — seed the param form + filter panel from the URL drill binds, *reactively*. Fires
   // whenever this tab is the active route and the URL binds differ from what's been applied, so it
@@ -624,13 +629,12 @@ export default function TableView({ connector, query, screenApp, screenId, embed
     // link names none — every date, never the screen's own opening period laid over the link's values.
     const tops = screen ? topPeriodNames(screen) : []
     setFilters((cur) => ({ ...Object.fromEntries(Object.entries(cur).filter(([k]) => !tops.includes(k))), ...nextFilters }))
-    // Re-arm auto_load so it runs with the freshly-applied binds (covers a re-navigation where the
-    // grid already shows a previous result). Only blank when the screen auto-loads — a manual-run
-    // screen keeps its rows and picks up the binds on the next Run rather than going blank.
-    if (autoLoad) {
-      autoRan.current = false
-      setResult(null)
-    }
+    // Re-arm the first run so it runs with the freshly-applied binds (covers a re-navigation where the
+    // grid already shows a previous result). The link gave values: it said what to show, so a screen
+    // that waits for Run (auto_load off) runs with them too.
+    autoRan.current = false
+    setResult(null)
+    if (!autoLoad) setLinkAsks(true)
   }, [onThisTab, drillKey, meta, screen, screenReady, searchParams, autoLoad])
 
   // Phase 1 — overlay the screen's ``columns`` (when set) on top of the SQL result's discovered
@@ -661,14 +665,16 @@ export default function TableView({ connector, query, screenApp, screenId, embed
   const [sideTotal, setSideTotal] = useState<number | null>(null)
   useEffect(() => { if (sideDef && !sidePicked && effectiveResult) setSideTotal(effectiveResult.row_count) }, [sideDef, sidePicked, effectiveResult])
 
-  // Title = the screen's description (v1 ly_tables.tbl_label) — the menu label is already shown
-  // on the tab; fall back to the menu label, then the technical name.
+  // Title: a screen (on an SQL query or an endpoint) is named by its own label, in the reader's language (the
+  // server says it); its description — often a sentence — is the line under it. A query opened bare (no screen)
+  // is named by its description, its label, its menu entry, then its technical name. An endpoint's description is
+  // a sentence about what it does ("Read. The managed instances…"), never a title before its label.
   const menuLabel = findMenuLabel(menus, { kind: 'sql', connector, target: query })
-  // An endpoint's description is a sentence about what it does ("Read. The managed instances…"), not
-  // a title: there the screen's own label names the page, then the endpoint's label.
-  const friendlyName = meta?.endpoint
-    ? (screen?.label || meta.label || menuLabel || meta.description || `${connector}.${query}`)
-    : (screen?.description || meta?.description || meta?.label || menuLabel || `${connector}.${query}`)
+  const friendlyName = meta?.endpoint || screen
+    ? (screen?.label || meta?.label || menuLabel || meta?.description || `${connector}.${query}`)
+    : (meta?.description || meta?.label || menuLabel || `${connector}.${query}`)
+  // the line under a screen's title: its description when it says more than the title (never the query's name)
+  const screenSub = screen?.description && screen.description.trim() !== friendlyName.trim() ? screen.description : null
 
   // The AI assistant's page context: while this tab is the active route, publish what the user
   // sees — the screen, the active filters, the loaded rows' shape and the row they last clicked —
@@ -809,8 +815,8 @@ export default function TableView({ connector, query, screenApp, screenId, embed
     <PageLayout
       embedded={embedded?.inPage}
       icon={<TableIcon size={18} />}
-      // a screen says what it is for (its description, in the reader's language); the query's technical name and
-      // kind are for a query opened bare (the connector explorer)
+      // a screen is named by its label and says what it is for under it (its description, in the reader's language);
+      // the query's technical name and kind are for a query opened bare (the connector explorer)
       title={screen ? friendlyName : (
         <>
           {friendlyName}
@@ -818,7 +824,7 @@ export default function TableView({ connector, query, screenApp, screenId, embed
           {meta.writable && <Tag $tone="orange">{t('table.writable')}</Tag>}
         </>
       )}
-      description={screen?.description ? <span title={`${connector}.${query}`}>{screen.description}</span> : <Mono>{connector}.{query}</Mono>}
+      description={screen ? (screenSub ? <span title={`${connector}.${query}`}>{screenSub}</span> : undefined) : <Mono>{connector}.{query}</Mono>}
     >
       {/* The Stack fills PageContent's height; the chrome above the grid (filter panel /
           control bar / result meta line) takes its natural height, the DataTable below has

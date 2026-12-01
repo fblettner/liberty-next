@@ -2,6 +2,40 @@
 
 ## 7.0.106 — unreleased
 
+- **An editor or reader view opens nothing by itself.** A screen shown as an editor or a reader used to open its first
+  record on arrival. It now starts with nothing picked ("Pick a record, or add one." / "Pick a record to read it.")
+  until the user picks one.
+
+- **The Schedule page no longer calls active schedules "disabled".** When the scheduler is not running on the server,
+  the active schedules have no next run. They are now listed apart ("Active, no next run"), with one notice saying
+  the scheduler is not running, instead of being tagged disabled among the switched-off ones. The lists are ordered by
+  the job's name.
+
+- **A step left out of a run on purpose shows as Skipped.** A step not picked in *Run with parameters*, or turned off
+  for this installation, showed as "Canceled" with "skipped: disabled" as its error. It now shows a neutral *Skipped*
+  tag with no error text. What the run stores is unchanged.
+
+- **The job editor's retry policy shows the defaults the server applies.** A job that only says `attempts = 2` showed
+  an empty backoff and base seconds. They now read *fixed* and *60*, and are not written into the job unless changed.
+
+- **An SQL screen no longer offers `LIBERTY_POOL` as an input.** The server sets it to the environment picked. Like
+  `LIBERTY_LANG`, it is no longer shown as a "(null if blank)" field.
+
+- **An SQL screen is titled by its label.** As on a screen that reads an endpoint, the title is the screen's label
+  (in the reader's language). The description goes under it only when it differs from the label, and the query's
+  technical name is no longer shown there. This ends "Users Management / Users Management".
+
+- **Opening a role no longer marks it as changed.** In Access → Roles, a role stored in an older shape showed "unsaved
+  changes" (and the tab its dot) as soon as it was opened. It is now compared with the role as the editor writes it,
+  so only a real edit marks it.
+
+- **A screen's tab names its application.** The tab showed the application's id (`nomasx1`); like a page's tab, it now
+  shows the application's name from its menu (`NomaSX1`).
+
+- **A link that gives values runs its screen.** A screen opened from a link that sets its filters or parameters (the
+  SoD page's "conflict lines") now shows its rows at once, even when the screen waits for *Run* (`auto_load = false`).
+  Opened without values, such a screen still waits for *Run*.
+
 - **An application's function may take an argument typed `Any`.** A page sending a list of rows to a function whose
   parameter is annotated `Any` was refused ("typing.Any cannot be used with isinstance()", Python 3.11+): the value is
   now passed as it is.

@@ -2,6 +2,42 @@
 
 ## 7.0.106 — non publiée
 
+- **Une vue d'édition ou de lecture n'ouvre plus rien d'elle-même.** Un écran présenté en vue d'édition ou de lecture
+  ouvrait son premier enregistrement à l'arrivée. Il s'ouvre désormais sans enregistrement choisi (« Choisissez un
+  enregistrement, ou ajoutez-en un. » / « Choisissez un enregistrement pour le lire. ») jusqu'à ce que l'utilisateur
+  en choisisse un.
+
+- **La page Planning ne dit plus « désactivées » des planifications actives.** Quand le planificateur ne tourne pas
+  sur le serveur, les planifications actives n'ont pas de prochaine exécution. Elles sont désormais listées à part
+  (« Actives, sans prochaine exécution »), avec un seul message indiquant que le planificateur ne tourne pas, au lieu
+  d'être marquées désactivées parmi les planifications coupées. Les listes sont triées sur le nom de la tâche.
+
+- **Une étape écartée d'une exécution volontairement apparaît « Ignorée ».** Une étape non cochée dans *Exécuter avec
+  paramètres*, ou coupée pour cette installation, apparaissait « Annulée » avec « skipped: disabled » comme erreur.
+  Elle porte désormais une étiquette neutre *Ignorée*, sans texte d'erreur. Ce que l'exécution enregistre ne change pas.
+
+- **L'éditeur de tâche montre les valeurs par défaut de la reprise.** Une tâche qui ne dit que `attempts = 2`
+  affichait un délai et des secondes de base vides. Ils affichent désormais *fixed* et *60*, ce que le serveur
+  applique, sans être écrits dans la tâche tant qu'on ne les change pas.
+
+- **Un écran SQL ne propose plus `LIBERTY_POOL` en saisie.** Le serveur le remplit avec l'environnement choisi. Comme
+  `LIBERTY_LANG`, il n'apparaît plus comme un champ « (null si vide) ».
+
+- **Un écran SQL a pour titre son libellé.** Comme pour un écran qui lit un point d'accès, le titre est le libellé de
+  l'écran (dans la langue du lecteur). La description s'affiche dessous seulement quand elle diffère du libellé, et le
+  nom technique de la requête n'y apparaît plus. Fini « Users Management / Users Management ».
+
+- **Ouvrir un rôle ne le marque plus comme modifié.** Dans Accès → Rôles, un rôle enregistré sous une forme plus
+  ancienne affichait « modifications non enregistrées » (et l'onglet son point) dès son ouverture. Il est désormais
+  comparé au rôle tel que l'éditeur l'écrit : seule une vraie modification le marque.
+
+- **L'onglet d'un écran nomme son application.** L'onglet affichait l'identifiant de l'application (`nomasx1`). Comme
+  celui d'une page, il affiche désormais le nom que lui donne son menu (`NomaSX1`).
+
+- **Un lien qui donne des valeurs exécute son écran.** Un écran ouvert par un lien qui fixe ses filtres ou ses
+  paramètres (les « lignes en conflit » de la page SoD) affiche désormais ses lignes tout de suite, même quand l'écran
+  attend *Exécuter* (`auto_load = false`). Ouvert sans valeurs, un tel écran attend toujours *Exécuter*.
+
 - **Une fonction d'application peut prendre un argument typé `Any`.** Une page envoyant une liste de lignes à une
   fonction dont le paramètre est annoté `Any` était refusée (« typing.Any cannot be used with isinstance() », Python
   3.11+) : la valeur est désormais transmise telle quelle.

@@ -107,7 +107,7 @@ export function textBlocks(text: unknown, format?: string | null): Block[] {
   return out
 }
 
-/** The record to show: the picked one while it is listed, else the first listed. */
+/** The record to show: the picked one while it is listed, else none — nothing is opened by itself, the user picks. */
 export function pickedRow(rows: Row[], picked: string | null, keyOf: (r: Row) => string): Row | undefined {
-  return (picked !== null ? rows.find((r) => keyOf(r) === picked) : undefined) ?? rows[0]
+  return picked !== null ? rows.find((r) => keyOf(r) === picked) : undefined
 }
