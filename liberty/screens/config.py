@@ -1529,6 +1529,10 @@ class Screen(BaseModel):
         default=None,
         description="Edit the records beside their list (Liberty's editors' way): cards on the left, the picked record's form on the right. The screen then opens on this view.",
     )
+    single_record: bool = Field(
+        default=False,
+        description="The screen holds one record (a setting): it opens on that record's form, saved in place — no list, no grid toolbar.",
+    )
     treeview: ScreenTreeview | None = Field(
         default=None,
         description=(

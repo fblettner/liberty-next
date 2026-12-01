@@ -220,6 +220,7 @@ class _ScreenSummaryFields(BaseModel):
     reader: dict[str, Any] | None = None
     rows: dict[str, Any] | None = None
     editor: dict[str, Any] | None = None
+    single_record: bool = False
     chart_id: str | None = None
     has_dialog: bool
     has_row_menu: bool

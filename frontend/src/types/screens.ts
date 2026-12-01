@@ -450,6 +450,8 @@ export interface ScreenListItem {
   rows?: ScreenRowsCfg | null
   /** The editor view (the picked record's form beside the list) — when set, the screen opens on it. */
   editor?: ScreenEditorViewCfg | null
+  /** One record (a setting): the screen opens on its form, saved in place — no list, no grid toolbar. */
+  single_record?: boolean
   /** Saved chart id (charts.toml) — when set, the TableView's Chart tab pre-fills its spec
    *  from that chart instead of the empty session default. Null = keep the localStorage
    *  session-seeded behaviour from before Phase F landed. */

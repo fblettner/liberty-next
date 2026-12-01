@@ -360,6 +360,11 @@
   concepteur d'écrans. Une fiche dessinée en étapes dit la ligne de chaque étape comme une carte : un code par son
   libellé, un jour tel qu'il se lit (et non plus le code brut).
 
+- **Un écran qui tient un seul enregistrement montre sa fiche seule.** Un paramètre — quelques valeurs que NomaUBL ou
+  une application garde une fois — n'a plus besoin d'une grille et de ses barres d'outils pour une seule ligne : un
+  écran marqué *Un seul enregistrement* (`single_record`) s'ouvre sur la fiche de cet enregistrement, enregistrée sur
+  place (Enregistrer / Annuler dessous), relue après l'enregistrement. Se règle dans les vues du concepteur d'écrans.
+
 ## 7.0.105 — 2026-11-29
 
 - **L'étape d'interface d'une tâche liste les interfaces pour qui modifie les tâches.** Elle les lisait par une route

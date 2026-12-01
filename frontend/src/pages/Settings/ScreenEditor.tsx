@@ -97,7 +97,7 @@ type RowClickMode = 'none' | 'dialog' | 'route'
 // Columns tab's pickers do.
 // Also here, because they are drawn above the list: the period at the top (``period_columns``) and the counted groups
 // (``facets``), and the reader view (``reader``: cards and the picked record as a page).
-const VIEWS_KEYS = ['views', 'period_columns', 'top_bar', 'facets', 'reader', 'rows', 'editor'] as const
+const VIEWS_KEYS = ['views', 'period_columns', 'top_bar', 'facets', 'reader', 'rows', 'editor', 'single_record'] as const
 
 type TabKey = 'general' | 'queries' | 'columns' | 'views' | 'summary' | 'dialog' | 'actions' | 'rowmenu' | 'export'
 

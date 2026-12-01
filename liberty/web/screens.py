@@ -443,6 +443,7 @@ def _list_view(screen: Screen, *, app: str, language: str | None) -> dict[str, A
         "reader": screen.reader.model_dump(mode="json") if screen.reader else None,
         "rows": screen.rows.model_dump(mode="json") if screen.rows else None,
         "editor": screen.editor.model_dump(mode="json") if screen.editor else None,
+        "single_record": screen.single_record,
         # Saved chart id (charts.toml) — when set, the TableView's Chart tab
         # pre-fills its spec from that chart instead of the empty session
         # default. Blank → keep the existing localStorage-seeded behaviour.

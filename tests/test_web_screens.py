@@ -211,6 +211,7 @@ def test_get_one_screen_returns_full_body_and_hides_unreadable(app) -> None:
         # The full descriptor includes the dialog body so the frontend can render the form.
         assert body["dialog"]["title"] == "User"
         assert body["dialog"]["tabs"][0]["fields"][0]["name"] == "USR_ID"
+        assert body["single_record"] is False      # a list unless the screen says it holds one record
         # "user" can read users → 200; cannot read secret → 404 (not 403, so we don't leak its existence)
         assert client.get("/api/screens/app1/users", headers=_h(client, "user")).status_code == 200
         assert client.get("/api/screens/app1/secret", headers=_h(client, "user")).status_code == 404

@@ -321,6 +321,11 @@
   column's own wins over the item's. Set in the dictionary builder and the screen designer. A form drawn as stages says
   each stage's line as a card does: a code as its label, a day as it reads (no longer the raw code).
 
+- **A screen that holds one record shows its form alone.** A setting — a few values NomaUBL or an application keeps
+  once — no longer needs a grid with its toolbars for a single row: a screen marked *One record* (`single_record`)
+  opens on that record's form, saved in place (Save / Cancel under it), read again after the save. Set in the screen
+  designer's views.
+
 ## 7.0.105 — 2026-11-29
 
 - **A job's interface step lists the interfaces for whoever edits jobs.** It read them through a superuser's route: a

@@ -20,6 +20,7 @@ import { tabPath } from '../../tabs/TabsContext'
 import type { ScreenDetail } from '../../types/screens'
 import { Meta } from './styled'
 import { ResultTable } from './ResultTable'
+import { ScreenDialog } from './ScreenDialog'
 import { FilterPanel, type ServerFilter } from './FilterPanel'
 import { defaultPeriods, filterBinds, isDateColumn, seededFilter } from '../../services/serverFilters'
 import { heldMore, pagedBy, screenInputs, sortBinds } from '../../services/serverSort'
@@ -112,6 +113,8 @@ export default function TableView({ connector, query, screenApp, screenId, embed
   // current screen carries a ``treeview`` config (gate below); on screens without one the
   // toggle reads Table / Chart as before. Resets to 'table' on remount — opening a fresh
   // tab in chart or tree mode would surprise the operator.
+  // a one-record screen's form put back as it was (its Cancel): drawn again from the record
+  const [recordRound, setRecordRound] = useState(0)
   const [view, setView] = useState<'table' | 'chart' | 'tree' | 'summary' | 'reader' | 'rows' | 'editor'>('table')
 
   useEffect(() => {
@@ -704,6 +707,8 @@ export default function TableView({ connector, query, screenApp, screenId, embed
   // then, so Run stays here — a screen must always be able to read again.
   const gridless = hasSelectResult && (result?.columns.length ?? 0) === 0
   const showBar = paramNames.length > 0 || !hasSelectResult || gridless
+  // one record (a setting, ``single_record``): its form alone, saved in place — no run bar, no list, no grid toolbar
+  const single = !!screen?.single_record && effectiveResult?.statement_type === 'SELECT' && effectiveResult.rows.length > 0 ? effectiveResult : null
 
   return (
     <>
@@ -803,7 +808,7 @@ export default function TableView({ connector, query, screenApp, screenId, embed
           />
         )}
 
-        {showBar && (
+        {showBar && !single && (
           <Row align="flex-end">
             {paramNames.map((name) => {
               const def = meta.params.find((p) => p.name === name)
@@ -836,7 +841,13 @@ export default function TableView({ connector, query, screenApp, screenId, embed
         {runErr && <Banner $tone="error">{runErr}</Banner>}
         {stopped != null && !busy && <Banner $tone="info" data-run-stopped>{t('table.stopped', { count: stopped })}</Banner>}
 
-        {effectiveResult && effectiveResult.statement_type === 'SELECT' && (
+        {single && screen ? (
+          <ScreenDialog key={single.rows[0] ? JSON.stringify(single.rows[0]) + recordRound : recordRound} inline open mode="edit" screen={screen}
+            columns={single.columns} row={single.rows[0]} connector={connector} keyColumns={screen.key_columns ?? undefined}
+            heading={friendlyName}
+            // Cancel puts the form back as it was read
+            onClose={() => setRecordRound((n) => n + 1)} onSaved={() => void run()} />
+        ) : effectiveResult && effectiveResult.statement_type === 'SELECT' && (
           // The inner Stack is the one that wraps ResultMeta + ResultTable. It must also
           // `flex: 1; minHeight: 0` so the chain reaches all the way down to DataTable —
           // without this the inner Stack grows to its content's natural height (table rows ×

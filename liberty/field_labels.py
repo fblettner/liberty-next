@@ -289,6 +289,7 @@ LABELS.update({
         "rows": ("Rows view", "Show the rows as a grouped list with icon buttons, as the nomaflow jobs page does."),
         "reader": ("Reader view", "Read the rows as cards and the picked one as a page: chips with counts, a grouped list, its texts under their headings."),
         "editor": ("Editor view", "Edit the records beside their list: cards on the left, the picked record's form on the right."),
+        "single_record": ("One record", "The screen holds one record, a setting: it opens on its form, saved in place, without a list."),
         "chart_id": ("Chart", "The saved chart the Chart view opens with."),
         "export": ("Export to workbooks", "Export one Excel file per group and one sheet per sub-group."),
         "dialog": ("Record form", "The form that opens to add or change a record."),
