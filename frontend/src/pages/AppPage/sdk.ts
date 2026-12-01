@@ -13,7 +13,7 @@
 //
 // Keeping it stable: a field is added, never renamed or removed, and `version` goes up when a page
 // could tell the difference. A page that needs a newer contract checks `sdk.version` and says so.
-import React, { createContext, useContext } from 'react'
+import React, { createContext, useContext, useEffect, useMemo, useState } from 'react'
 import styled from '@emotion/styled'
 import { useLocation, useNavigate } from 'react-router-dom'
 import { useTranslation } from 'react-i18next'
@@ -33,6 +33,8 @@ import { PagePivot } from './PagePivot'
 import { PageMarkdown } from './PageMarkdown'
 import { usePagePeriod, type PagePeriodState } from './usePagePeriod'
 import { setTabTitle } from '../../tabs/tabTitles'
+import { LANGUAGES_EVENT } from '../../i18n'
+import { pageTexts } from '../../services/pageTexts'
 import { TabIdContext, useDirtyGuard } from '../../tabs/dirtyGuard'
 import { appPageOf, callableRef } from '../../tabs/pageTabs'
 import { useBranding } from '../../branding/BrandingContext'
@@ -43,7 +45,7 @@ import { pageFacts, setPageContext } from '../../services/aiContext'
 // 8: `Record` (a screen's record form, opened from the page)
 // 9: `Grid` takes `toolbarEnd` / `noExport` · `Import` (the screens' import dialog) · `workbook` (an Excel file of sheets)
 // 10: `pool()` (the environment picked for the application: what a page keeps in the browser is kept per environment)
-export const PAGE_SDK_VERSION = 15
+export const PAGE_SDK_VERSION = 16
 
 /** The values a page's link carries (``/app/<app>/<page>?doc=9012``), one per tab: what ``sdk.useParams`` reads. */
 export const PageParamsContext = createContext<Record<string, string>>({})
@@ -123,6 +125,11 @@ export interface PageSdk {
    *  page's *Read again*. An answer is kept per function, parameters and data scope; a job prepares it with the
    *  step `liberty.kept:j_keep`. Since version 7. */
   callKept: <T = unknown>(fn: string, params?: Record<string, unknown>, refresh?: boolean) => Promise<KeptAnswer<T>>
+  /** hook: the page's texts — *section* of its application's `locales` (plugins/<app>/locales/<code>.toml, `[<section>]`)
+   *  in the language picked, every text missing there taken from English; an installation adds a language or rewords a
+   *  text in its own `locales` folder. Drawn again when the language changes or the installation's texts arrive.
+   *  Since version 16. */
+  useTexts: <T = Record<string, unknown>>(section: string) => T
   /** hook: the language of the interface ('en', 'fr'…) — the page ships its own texts */
   /** the environment (pool) picked for the application — '' when none is (the connectors' main database). The
    *  server follows it by itself; a page needs it only to keep apart what it holds in the browser. Since version 10. */
@@ -225,6 +232,20 @@ export function buildSdk(app: string, page: string): PageSdk {
     },
     pool: () => getCurrentPool(),
     useLang: () => useTranslation().i18n.language || 'en',
+    useTexts: <T,>(section: string) => {
+      const { i18n } = useTranslation()
+      // the installation's texts arrive after the page started (i18n.ts loadInstalledLanguages): drawn again then
+      const [arrived, setArrived] = useState(0)
+      useEffect(() => {
+        const on = () => setArrived((n) => n + 1)
+        window.addEventListener(LANGUAGES_EVENT, on)
+        return () => window.removeEventListener(LANGUAGES_EVENT, on)
+      }, [])
+      const language = i18n.language || 'en'
+      // `arrived` is what changes when the installation's bundles are added to the same i18n store
+      return useMemo(() => { void arrived; return pageTexts((code, path) => i18n.getResource(code, 'translation', path), app, section, language) as T },
+        [i18n, section, language, arrived])
+    },
     useParams: () => useContext(PageParamsContext),
     Chart: PageChart,
     Kpi: PageKpi,

@@ -2,6 +2,13 @@
 
 ## 7.0.106 — non publiée
 
+- **Les pages d'une application lisent leurs textes dans ses `locales` (contrat des pages version 16).**
+  `sdk.useTexts(section)` donne à une page la section `[<section>]` du fichier `plugins/<app>/locales/<code>.toml` de
+  son application dans la langue choisie, chaque texte absent pris en anglais, et redessine la page quand la langue
+  change ou que les textes de l'installation arrivent. Une installation qui ajoute une langue ou reformule un texte dans
+  son propre dossier `locales` (sous `[apps.<app>.<section>]`) atteint désormais aussi les pages des applications, sans
+  reconstruction.
+
 - **Un autre environnement choisi, les pages ouvertes de l'application relues.** Une application dont les connecteurs
   couvrent plusieurs environnements (pools) les propose sous le choix de l'application ; en choisir un autre redessine
   désormais les onglets ouverts de cette application — ses écrans, tableaux de bord et ses propres pages — pour que
