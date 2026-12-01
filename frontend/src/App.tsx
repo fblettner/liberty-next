@@ -134,6 +134,8 @@ export default function App() {
         <Route path="notifications" element={<TabRoute kind="page" />} />
         <Route path="explorer" element={<TabRoute kind="page" />} />
         <Route path="cutover/:app" element={<TabRoute kind="page" />} />
+        {/* several screens of an application as the tabs of one page (a menu entry naming its screens) */}
+        <Route path="screens/:app/:entry" element={<TabRoute kind="page" />} />
         <Route path="explorer/:app/:model" element={<TabRoute kind="page" />} />
         {/* a saved analysis (a) or dashboard (d) published in a menu */}
         <Route path="explorer/:app/:model/:kind/:saved" element={<TabRoute kind="page" />} />

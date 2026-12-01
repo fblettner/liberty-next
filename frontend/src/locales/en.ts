@@ -981,6 +981,7 @@ const en = {
     undeclared: 'Not a parameter the endpoint declares.',
     remove: 'Remove this line',
   },
+  screenTabs: { missing: "The menu entry {{entry}} is not in this application's menu." },
   dialog: {
     codeCopy: 'Copy',
     codeCopied: 'Copied',

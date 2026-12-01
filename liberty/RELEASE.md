@@ -311,6 +311,11 @@
   label (*Card hint*), "n of m ticked" and All / None per group — the way an access editor grants pages and actions.
   In the editor view, a long list of stages fits beside its list (narrower cards, the list narrower too).
 
+- **Several screens as the tabs of one page.** A menu entry of type *page* whose target is `/screens/<app>/<entry>` and
+  that names its *Screens* opens them as the tabs of one page (users and roles under one Security entry): each tab the
+  screen as a page draws it, kept as it was left when another tab is picked. The entry is shown to whoever may read one
+  of its screens, or is given the entry; giving the entry gives its screens. Set in the menu builder.
+
 ## 7.0.105 — 2026-11-29
 
 - **A job's interface step lists the interfaces for whoever edits jobs.** It read them through a superuser's route: a

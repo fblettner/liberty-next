@@ -162,6 +162,8 @@ class MenuItem(BaseModel):
             raise ValueError(f"menu item {self.id!r}: a 'url' item must not carry a `connector` (target = the address)")
         elif self.type == "url" and not (self.target or "").strip().lower().startswith(("http://", "https://", "/", "#url.")):
             raise ValueError(f"menu item {self.id!r}: a 'url' item opens an http(s) address or a path of this server")
+        elif self.type == "page" and (self.target or "").startswith("/screens/") and not self.screens:
+            raise ValueError(f"menu item {self.id!r}: a page of screens as tabs ({self.target}) names its screens (`screens`)")
         elif self.type == "page" and self.connector is not None:
             # A page leaf's target is a frontend route, not a connector resource — a
             # `connector` here is a misconfiguration (same shape as the dashboard rule).
@@ -263,6 +265,8 @@ def build_menu_tree(
             d["params"] = it.params
         if it.period:
             d["period"] = it.period
+        if it.type == "page" and (it.target or "").startswith("/screens/") and it.screens:
+            d["screens"] = list(it.screens)         # a page of screens as tabs: its tabs, in order
         return d
 
     return [n for it in children.get(None, []) if (n := node(it)) is not None]

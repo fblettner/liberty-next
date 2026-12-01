@@ -65,6 +65,8 @@ _APP_PAGE = re.compile(r"^/app/([a-z0-9][a-z0-9_]*)/")      # an application's p
 _EXPLORER_ON = re.compile(r"^/explorer/([^/]+)/([^/]+)(?:/[ad]/[^/]+)?$")
 # the cutover plans of an application (liberty/web/cutover.py): read them = cutover:<app>, change them = cutover:<app>:change
 CUTOVER_PAGE = re.compile(r"^/cutover/([a-z0-9][a-z0-9_]*)$")
+#: the framework's page of several screens as tabs (``/screens/<app>/<entry>``: the entry's ``screens``, one tab each)
+SCREENS_PAGE = re.compile(r"^/screens/([a-z0-9][a-z0-9_]*)/([A-Za-z0-9_.-]+)$")
 
 
 def page_permission(target: str | None) -> str | None:
@@ -137,6 +139,8 @@ def _open_to_all(item: MenuItem, dashboards: DashboardsFile, explorer: Any, app:
     if item.type == "page":
         if item.target == EXPLORER_PAGE:
             return explorer is None or not _explorer_models(explorer, app)
+        if SCREENS_PAGE.match(item.target or ""):
+            return False                               # its screens decide (below)
         return page_permission(item.target) is None
     if item.type == "dashboard":
         d = dashboards.find(item.target or "")
@@ -195,6 +199,10 @@ def _keeper(
 
             return readable(principal, d, charts) is not False
         if item.type == "page":
+            # several screens as tabs (/screens/<app>/<entry>): shown to who holds the entry or may read one of them
+            if SCREENS_PAGE.match(item.target or ""):
+                return principal.has_permission(menu_perm) or any(
+                    principal.has_permission(p) for sid in item.screens if (p := _screen_perm(screens, app, sid, connectors)))
             # A page leaf points at a frontend route; the route enforces its own auth. The roles
             # filter + the menu deny (both above) gate it, and a feature area's own permission.
             perm = page_permission(item.target)

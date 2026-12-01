@@ -348,6 +348,12 @@
   d'accès accorde pages et actions. Dans la vue édition, une longue suite d'étapes tient à côté de sa liste (cartes plus
   étroites, la liste aussi).
 
+- **Plusieurs écrans en onglets d'une page.** Une entrée de menu de type *page* dont la cible est
+  `/screens/<app>/<entrée>` et qui nomme ses *Écrans* les ouvre en onglets d'une même page (utilisateurs et rôles sous une
+  entrée Sécurité) : chaque onglet l'écran tel qu'une page le dessine, gardé tel qu'il a été laissé quand un autre onglet
+  est choisi. L'entrée est montrée à qui peut lire l'un de ses écrans, ou à qui elle est donnée ; donner l'entrée donne ses
+  écrans. Se règle dans le constructeur de menus.
+
 ## 7.0.105 — 2026-11-29
 
 - **L'étape d'interface d'une tâche liste les interfaces pour qui modifie les tâches.** Elle les lisait par une route

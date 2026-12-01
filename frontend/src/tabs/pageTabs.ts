@@ -35,6 +35,15 @@ export function cutoverAppOf(pathname: string): string | null {
   return m ? m[1] : null
 }
 
+/** A page of several screens as tabs: ``/screens/<app>/<entry>`` (a menu entry naming its ``screens``). */
+export const SCREENS_PATH = /^\/screens\/([a-z0-9][a-z0-9_]*)\/([A-Za-z0-9_.-]+)$/
+
+/** The application and the menu entry of a page of screens as tabs, else null. */
+export function screensPageOf(pathname: string): { app: string; entry: string } | null {
+  const m = SCREENS_PATH.exec(pathname)
+  return m ? { app: m[1], entry: m[2] } : null
+}
+
 /** The job editor: ``/nomaflow/jobs/<id>`` — or ``/nomaflow/jobs/new`` for a job being created. A tab of its own,
  *  so its unsaved edits are kept when the user goes elsewhere, like every other editor's. */
 export const JOB_EDITOR_PATH = /^\/nomaflow\/jobs\/([^/]+)$/
@@ -47,7 +56,7 @@ export function jobEditorOf(pathname: string): string | null {
 }
 
 export function isPageTabPath(pathname: string): boolean {
-  return (PAGE_TAB_PATHS as readonly string[]).includes(pathname) || EXPLORER_MODEL_PATH.test(pathname) || APP_PAGE_PATH.test(pathname) || CUTOVER_PATH.test(pathname) || JOB_EDITOR_PATH.test(pathname) || libertyPageOf(pathname) !== null
+  return (PAGE_TAB_PATHS as readonly string[]).includes(pathname) || EXPLORER_MODEL_PATH.test(pathname) || APP_PAGE_PATH.test(pathname) || CUTOVER_PATH.test(pathname) || SCREENS_PATH.test(pathname) || JOB_EDITOR_PATH.test(pathname) || libertyPageOf(pathname) !== null
 }
 
 /** The ``{app, page, params}`` of an application's page — its path, or a tab's target with the values its link

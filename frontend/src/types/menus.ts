@@ -19,6 +19,8 @@ export interface MenuNode {
   params?: Record<string, unknown>
   /** A page leaf's "Opens on": the period it opens on for a user without a pick of their own (sdk.usePeriod). */
   period?: string
+  /** A page of several screens as tabs (`/screens/<app>/<entry>`): its screens, in order. */
+  screens?: string[]
   /** A leaf that runs something instead of opening a route — the Liberty Next workspace's screen
    *  assistant (a modal). Never sent by the server. */
   action?: 'assistant'

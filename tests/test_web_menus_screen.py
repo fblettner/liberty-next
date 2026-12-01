@@ -37,3 +37,15 @@ def test_screen_leaf_kept_when_read_query_permitted() -> None:
     assert _keep(("sql:jde:other_get",), item) is False
     # First-class menu allow still surfaces it.
     assert _keep(("menu:jde:m",), item) is True
+
+
+def test_a_page_of_screens_as_tabs_is_shown_to_who_may_read_one_of_them() -> None:
+    import pytest
+
+    item = MenuItem(id="security", label="Security", type="page", target="/screens/jde/security", screens=["f0004_basic", "f0004_full"])
+    assert _keep(("sql:jde:f0004_get",), item) is True
+    assert _keep(("sql:jde:other_get",), item) is False
+    assert _keep(("menu:jde:security",), item) is True
+    # such a page names its tabs: without screens it is refused
+    with pytest.raises(ValueError, match="names its screens"):
+        MenuItem(id="s", label="S", type="page", target="/screens/jde/s")

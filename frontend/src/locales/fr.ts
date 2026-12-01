@@ -983,6 +983,7 @@ const fr: Resources = {
     undeclared: "Pas un paramètre déclaré par le point d'accès.",
     remove: 'Retirer cette ligne',
   },
+  screenTabs: { missing: "L'entrée de menu {{entry}} n'est pas dans le menu de cette application." },
   dialog: {
     codeCopy: 'Copier',
     codeCopied: 'Copié',
