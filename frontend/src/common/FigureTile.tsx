@@ -29,7 +29,7 @@ const Tile = styled.button<{ $click: boolean; $edge?: string; $small?: boolean }
   & .c { font-size: ${fontSize.sm}; margin-top: 2px; display: flex; gap: 6px; align-items: baseline; color: ${colors.text.muted}; flex-wrap: wrap; }
   & .good { color: ${colors.green.main}; font-weight: 600; } & .bad { color: ${colors.red.main}; font-weight: 600; } & .flat { color: ${colors.text.muted}; font-weight: 600; }
   & .h { font-size: ${fontSize.sm}; color: ${colors.text.muted}; margin-top: 4px; line-height: 1.4; }
-  ${(p) => (p.$small ? `padding: 10px 14px; gap: 0; & .v { font-size: 17px; margin-top: 2px; } & .h { margin-top: 2px; font-size: ${fontSize.micro}; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }` : '')}
+  ${(p) => (p.$small ? `padding: 10px 14px; gap: 0; & .v { font-size: 17px; margin-top: 2px; } & .h { margin-top: 2px; font-size: ${fontSize.micro}; line-height: 1.35; }` : '')}
 `
 
 export interface FigureTileProps {
@@ -44,7 +44,7 @@ export interface FigureTileProps {
   /** what a click opens (the rows behind the figure) */
   onClick?: () => void
   title?: string
-  /** a small card (a row of health tiles): a smaller figure, its line kept to one */
+  /** a small card (a row of health tiles): a smaller figure and line, at its natural height */
   small?: boolean
 }
 
