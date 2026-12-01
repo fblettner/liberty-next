@@ -94,7 +94,9 @@ type RowClickMode = 'none' | 'dialog' | 'route'
 // Named shared grid views (grid formats) — edited via SchemaNavigator on the Views tab. Each
 // view's ``columns`` / ``group_by`` / ``sort.column`` bind to SCREEN_COLUMNS the same way the
 // Columns tab's pickers do.
-const VIEWS_KEYS = ['views'] as const
+// Also here, because they are drawn above the list: the period at the top (``period_columns``) and the counted groups
+// (``facets``).
+const VIEWS_KEYS = ['views', 'period_columns', 'facets'] as const
 
 type TabKey = 'general' | 'queries' | 'columns' | 'views' | 'summary' | 'dialog' | 'actions' | 'rowmenu' | 'export'
 
@@ -1050,12 +1052,20 @@ export default function ScreenEditor({ app, id, value, schema, siblingScreenIds 
             root={{
               label: t('settings.screens.editor.viewsCrumb', { id }),
               schema: viewsSchema,
-              value: { views: currentViews },
+              value: { views: currentViews, period_columns: value.period_columns ?? [], facets: value.facets ?? null },
               onChange: (v) => {
-                const next = Array.isArray(v.views) && (v.views as unknown[]).length
-                  ? (v.views as unknown[])
-                  : null
-                setProp('views', next)
+                // the three in ONE change (a setProp per key would each start from the same stale value); an empty
+                // list or an empty group setting is not written
+                const next: Record<string, unknown> = { ...value }
+                const views = Array.isArray(v.views) && (v.views as unknown[]).length ? (v.views as unknown[]) : null
+                const periods = Array.isArray(v.period_columns) && (v.period_columns as unknown[]).length ? (v.period_columns as unknown[]) : null
+                const f = v.facets as { column?: string; query?: string } | null | undefined
+                const facets = f && (f.column || f.query) ? f : null
+                for (const [key, val] of [['views', views], ['period_columns', periods], ['facets', facets]] as const) {
+                  if (val === null) delete next[key]
+                  else next[key] = val
+                }
+                onChange(next)
               },
             }}
           />

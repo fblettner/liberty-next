@@ -310,3 +310,25 @@ async def test_a_save_carries_what_the_server_says_it_did() -> None:
     out = await api_write(conn, "save", {"XML": "<a/>"}, statement_type="UPDATE")
     assert out["message"] == "Stored, validation failed" and out["warnings"] == "BR-01: no number; BR-02: no date"
     assert "message" not in await api_write(conn, "quiet", {"XML": "<a/>"}, statement_type="UPDATE")     # a server that says nothing
+
+
+@pytest.mark.asyncio
+async def test_a_period_the_endpoint_takes_is_the_servers_to_apply() -> None:
+    """``<COL>_from`` / ``<COL>_to`` declared as parameters go to the server and are not applied again here — a
+    period on a date the rows do not even carry (an archive date) must not empty the list."""
+    asked: list = []
+
+    def handler(request: httpx.Request) -> httpx.Response:
+        asked.append(dict(request.url.params))
+        return httpx.Response(200, json={"items": [{"n": "F1", "day": "2026-01-10"}, {"n": "F2", "day": "2026-03-10"}]})
+
+    cfg = ApiConnectorConfig(type="api", base_url="https://pa.test", endpoints=[
+        EndpointDef(name="docs", path="/docs?from={{ARCHIVED_from}}&to={{ARCHIVED_to}}", rows_field="items", row_map={"N": "n", "DAY": "day"},
+                    params=[ParamDef(name="ARCHIVED_from"), ParamDef(name="ARCHIVED_to")])])
+    conn = APIConnector("pa", cfg, client=httpx.AsyncClient(transport=httpx.MockTransport(handler)))
+    hints = [ColumnHint(name="N"), ColumnHint(name="DAY", filter=True), ColumnHint(name="ARCHIVED", filter=True)]
+    _meta, rows, _done = await _read(conn, "docs", {"ARCHIVED_from": "2026-02-01", "ARCHIVED_to": "2026-02-28"}, column_hints=hints)
+    assert asked[-1] == {"from": "2026-02-01", "to": "2026-02-28"} and [r["N"] for r in rows] == ["F1", "F2"]
+    # a period the endpoint does not take is still applied on the rows
+    _meta, rows, _done = await _read(conn, "docs", {"DAY_from": "2026-02-01"}, column_hints=hints)
+    assert [r["N"] for r in rows] == ["F2"]

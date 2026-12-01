@@ -242,6 +242,11 @@ LABELS.update({
     "ScreensFile": {
         "screens": ("Screens", "The screens of each application."),
     },
+    "ScreenFacets": {
+        "column": ("Column filtered", "The column the ticked values filter."),
+        "query": ("Groups and counts", "The query or endpoint that gives the groups, their values and the counts."),
+        "connector": ("Application of the query", "The application that holds that query; blank for the screen's own."),
+    },
     "Screen": {
         "id": ("Id", "A short name for this screen, unique in its application."),
         "label": ("Label", "The short name shown in the menu and on the tab."),
@@ -249,6 +254,7 @@ LABELS.update({
         "l": ("Label translations", "The label in the other languages."),
         "description_l": ("Description translations", "The description in the other languages."),
         "connector": ("Application of the data", "The application that holds the queries; blank for this screen's own."),
+        "facets": ("Counted groups", "Chips above the list: the values of one column in groups, each with its count, which filter the list."),
         "period_columns": ("Period at the top", "The date columns the screen's period applies to, shown as one picker above the filters."),
         "read_query": ("Read", "The query that returns the rows shown."),
         "update_query": ("Save a change", "The query that saves a changed record."),

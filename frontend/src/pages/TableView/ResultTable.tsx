@@ -108,6 +108,9 @@ const DrillLink = styled.button`
   &:hover { text-decoration: underline; }
 `
 
+/** A notify step's tone as the message strip's: a warning reads as a warning, not as a success. */
+const bannerTone = (tone?: 'info' | 'ok' | 'warn' | 'error'): 'ok' | 'error' | 'warning' | 'info' => (tone === 'warn' ? 'warning' : tone ?? 'ok')
+
 export function ResultTable({
   result, connector, query, updateQuery, insertQuery, deleteQuery, keyColumns, onSaved, runControl, maxRowsControl, activeFilters, screen, addSeed, saveContext, nestedDialog, renderDetail, embedded, getSubRows, onRowExpand, subRowCount, tableId: tableIdOverride, onCurrentRow, onDrill, onSort,
 }: {
@@ -317,7 +320,7 @@ export function ResultTable({
   // input-dialog action; the runner uses the same Action shape as on_save / row_menu.
   const screenActions: Action[] = useMemo(() => (screen?.actions ?? []) as Action[], [screen])
   const [actionBusy, setActionBusy] = useState<string | null>(null)
-  const [actionStatus, setActionStatus] = useState<{ message: string; tone: 'ok' | 'error' } | null>(null)
+  const [actionStatus, setActionStatus] = useState<{ message: string; tone: 'ok' | 'error' | 'warning' | 'info' } | null>(null)
 
   // Workbook export — fire ``POST /api/screens/{app}/{id}/export``, read the streamed bytes,
   // hand the browser an anchor with a blob URL so it downloads with the response's
@@ -369,7 +372,7 @@ export function ResultTable({
     // Intentional notify messages → status banner. Otherwise a clean "<label> · done" — a
     // successful run reports success, NOT a per-step dump (0-row notices are console diagnostics).
     const msg = result.warnings.length > 0 ? result.warnings.join(' · ') : `${a.label || a.id} · ${t('common.done')}`
-    setActionStatus({ message: msg, tone: 'ok' })
+    setActionStatus({ message: msg, tone: bannerTone(result.tone) })
     onSaved?.()
   }, [connector, onSaved, navigate, requestPrompt, confirmStep, sharedActions, onDrill, drillInlineDefault, openRecordOf])
 
@@ -394,7 +397,7 @@ export function ResultTable({
   } = useBatchEdit({
     result, screen, connector, updateQuery, insertQuery, deleteQuery, addSeed, saveContext, requestPrompt, confirmStep, sharedActions, onSaved,
   })
-  const showRowMessage = useCallback((message: string) => setActionStatus({ message, tone: 'ok' }), [])
+  const showRowMessage = useCallback((message: string, tone?: 'info' | 'ok' | 'warn' | 'error') => setActionStatus({ message, tone: bannerTone(tone) }), [])
   // The row context menu (right-click / the row's handle) — its state, runner and popup.
   const { rowMenu, openRowMenu, runRowAction, rowMenuHandle, rowMenuPopup } = useRowMenu({
     screen, connector, editMode, requestPrompt, confirmStep, sharedActions, drillInlineDefault, navigate, onCurrentRow, onSaved, onDrill,

@@ -388,6 +388,8 @@ export interface ScreenListItem {
    *  query, saved through an API connector's endpoints). */
   save_connector?: string | null
   auto_load: boolean
+  /** Counted groups above the list: the values of one filter column as chips with their counts. */
+  facets?: { column: string; query: string; connector?: string | null } | null
   /** The date columns the screen's period applies to: one picker at the top, with the choice of the date. */
   period_columns?: string[]
   /** Phase 3 — kept as a bool for back-compat with frontend code that checks "is this screen

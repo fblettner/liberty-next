@@ -167,3 +167,15 @@ describe('download', () => {
     expect(out.error).toContain('nothing to download')
   })
 })
+
+describe('notify tones', () => {
+  it('the strongest tone asked for is the one the messages read in', async () => {
+    const { runChain, strongerTone } = await import('./actionRunner')
+    expect(strongerTone('ok', 'warn')).toBe('warn')
+    expect(strongerTone('error', 'warn')).toBe('error')
+    expect(strongerTone(undefined, 'ok')).toBe('ok')
+    const out = await runChain([{ id: 'a', type: 'notify', message: 'done', tone: 'ok' }, { id: 'b', type: 'notify', message: 'but look', tone: 'warn' }] as never, {}, {}, { defaultConnector: 'app' } as never)
+    expect(out.tone).toBe('warn')
+    expect(out.warnings).toEqual(['done', 'but look'])
+  })
+})

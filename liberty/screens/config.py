@@ -1094,6 +1094,27 @@ class ScreenValueDiff(BaseModel):
     )
 
 
+class ScreenFacets(BaseModel):
+    """Counted groups above a screen's list — the values of ONE filter column gathered in a few groups, each drawn
+    as a chip with its count (statuses as *To correct 26 · Processing 46 · Completed 96*). A click on a chip filters
+    the list on the group's values; its arrow opens them, each with its own count and a box to tick.
+
+    The groups and the counts come from a read query or an endpoint that answers one row per VALUE, with the
+    columns ``GROUP`` (the group's id), ``GROUP_LABEL``, ``TONE`` (a tag colour: neutral, blue, green, red, orange,
+    purple, yellow), ``VALUE``, ``LABEL`` and ``COUNT``, in the order the chips and their values are shown. It is
+    read with the screen's own parameters and filters — the period, the choices at the top — except this column's,
+    so a count says how many rows a tick would list."""
+
+    model_config = ConfigDict(extra="forbid")
+
+    column: str = Field(
+        description="The filter column the ticked values go to; several are sent together, separated by commas.",
+        json_schema_extra={"x_enum_ref": "SCREEN_COLUMNS"},
+    )
+    query: str = Field(description="The read query — or the endpoint that answers rows — giving the groups, their values and the counts.")
+    connector: str | None = Field(default=None, description="The application that holds that query; blank for the screen's own.")
+
+
 class ScreenSummaryDimension(BaseModel):
     """One grouping dimension of a screen's summary (aggregate) view."""
 
@@ -1324,6 +1345,10 @@ class Screen(BaseModel):
             "picker. Mark one ``default`` to set the layout the grid opens with. Users layer their "
             "own per-user views on top (saved to the database, not here)."
         ),
+    )
+    facets: ScreenFacets | None = Field(
+        default=None,
+        description="Counted groups above the list: the values of one filter column as chips with their counts, which filter the list.",
     )
     summary: ScreenSummary | None = Field(
         default=None,

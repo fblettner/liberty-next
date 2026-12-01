@@ -43,6 +43,8 @@ export interface ChainResult {
   ok: boolean
   /** Benign, informational messages — ``notify`` actions, "no handler in this surface" notices. */
   warnings: string[]
+  /** How the messages read: the strongest tone a ``notify`` step asked for (error > warn > info > ok); absent = ok. */
+  tone?: 'info' | 'ok' | 'warn' | 'error'
   /** Real step failures that did NOT abort the chain because the step's ``stop_on_error`` is
    *  ``false``. The chain continued, but these MUST still be surfaced to the operator (a failed
    *  query is never silent) — ``stop_on_error: false`` controls *flow*, not *visibility*. */
@@ -608,6 +610,7 @@ async function runOneAction(
       }
       case 'notify': {
         result.warnings.push(fillTextTemplate(a.message, (name) => messageSource(name, ctx, formCtx, deps.defaultConnector)))
+        result.tone = strongerTone(result.tone, a.tone)
         break
       }
       case 'send_notification': {
@@ -699,6 +702,14 @@ async function runOneAction(
  *
  *  ScreenDialog calls this for ``dialog.on_load`` / ``on_save`` / ``on_cancel`` / per-tab
  *  ``actions`` button clicks. Future row_menu / toolbar wiring (Slice C) will reuse it. */
+/** The tone that wins when several messages are shown together: the one that asks most of the reader. */
+export function strongerTone(a: ChainResult['tone'], b: ChainResult['tone']): ChainResult['tone'] {
+  const rank = { ok: 0, info: 1, warn: 2, error: 3 } as const
+  if (!a) return b ?? undefined
+  if (!b) return a
+  return rank[b] > rank[a] ? b : a
+}
+
 export async function runChain(
   actions: ReadonlyArray<Action>,
   initialInput: Row,

@@ -547,6 +547,7 @@ const fr: Resources = {
     rows_other: '{{count}} lignes',
     truncatedTo: 'tronqué à {{n}}',
     shownOf: '{{n}} premières sur {{total}}',
+    facetsAll: 'Tout afficher',
     noColumns: '(aucune colonne)',
     nullIfBlank: '(null si vide)',
     defaultPrefix: 'défaut : {{v}}',

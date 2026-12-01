@@ -545,6 +545,7 @@ const en = {
     rows_other: '{{count}} rows',
     truncatedTo: 'truncated to {{n}}',
     shownOf: 'first {{n}} of {{total}}',
+    facetsAll: 'Show all',
     noColumns: '(no columns)',
     nullIfBlank: '(null if blank)',
     defaultPrefix: 'default: {{v}}',

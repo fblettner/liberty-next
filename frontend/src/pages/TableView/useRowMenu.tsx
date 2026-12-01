@@ -55,7 +55,7 @@ export function useRowMenu({
   onSaved?: () => void
   onDrill?: (target: DrillTarget) => void
   /** What a `notify` step of a row action said — shown where a toolbar action's message is. */
-  onMessage?: (message: string) => void
+  onMessage?: (message: string, tone?: 'info' | 'ok' | 'warn' | 'error') => void
 }): {
   rowMenu: Action[]
   openRowMenu: (row: DataRow, e: React.MouseEvent<HTMLElement>) => void
@@ -127,7 +127,7 @@ export function useRowMenu({
     closeMenu(); onSaved?.()
     // Notify-action messages collect on ``result.warnings``: shown in the grid's status banner,
     // as a toolbar action's are.
-    if (result.warnings.length > 0) onMessage?.(result.warnings.join(' · '))
+    if (result.warnings.length > 0) onMessage?.(result.warnings.join(' · '), result.tone)
   }, [connector, onSaved, closeMenu, navigate, requestPrompt, confirmStep, sharedActions, onDrill, drillInlineDefault, onMessage, onRecord])
   // The row's action handle (the grid's leading cell): a single navigate action fires at once —
   // a drill — the handle showing the action's label; several actions open the row menu.

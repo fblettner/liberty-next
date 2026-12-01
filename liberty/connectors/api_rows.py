@@ -291,7 +291,8 @@ def filter_rows(rows: list[dict[str, Any]], params: dict[str, Any] | None, hints
         low = h.name.lower()
         for suffix, above in (("_from", True), ("_to", False)):
             bound = given.get(low + suffix)
-            if bound in (None, ""):
+            # a bound the endpoint takes as a parameter (``<COL>_from``) is the server's to apply — as a value is
+            if bound in (None, "") or (low + suffix) in served:
                 continue
 
             def within(row: dict[str, Any], name: str = h.name, bound: Any = bound, above: bool = above) -> bool:

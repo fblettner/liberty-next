@@ -24,6 +24,8 @@ import { FilterPanel, type ServerFilter } from './FilterPanel'
 import { defaultPeriods, filterBinds, isDateColumn, seededFilter } from '../../services/serverFilters'
 import { heldMore, screenInputs, sortBinds } from '../../services/serverSort'
 import { periodColumns, periodState, withPeriod } from '../../services/screenPeriod'
+import { facetBinds, facetGroups, pickedValues, withPicked } from '../../services/facets'
+import { FacetBar } from './FacetBar'
 // ChartView pulls in Recharts (~75 kB gz) — split into its own chunk so the table view's
 // initial load stays tight. The chunk only fetches when the operator toggles to Chart mode.
 const ChartView = lazy(() => import('./ChartView').then((m) => ({ default: m.ChartView })))
@@ -200,7 +202,27 @@ export default function TableView({ connector, query, screenApp, screenId, embed
   // filter panel. It lives in ``filters`` like a column's own period — at most one of them carries it.
   const periodCols = useMemo(() => periodColumns(screen?.period_columns, filterCols.filter(isDateColumn)), [screen, filterCols])
   const periodNames = useMemo(() => periodCols.map((c) => c.name), [periodCols])
-  const panelCols = useMemo(() => (periodNames.length ? filterCols.filter((c) => !periodNames.includes(c.name)) : filterCols), [filterCols, periodNames])
+  // The screen's counted groups (``facets``): chips above the list for ONE filter column, which then leaves the panel.
+  const facetDef = useMemo(() => {
+    const f = screen?.facets
+    const col = f ? filterCols.find((c) => c.name.toLowerCase() === f.column.toLowerCase()) : undefined
+    return f && col ? { column: col.name, query: f.query, connector: f.connector || connector } : null
+  }, [screen, filterCols, connector])
+  const [facetRows, setFacetRows] = useState<Record<string, unknown>[]>([])
+  const groups = useMemo(() => facetGroups(facetRows), [facetRows])
+  const facetPicked = useMemo(() => (facetDef ? pickedValues(filters[facetDef.column]) : []), [facetDef, filters])
+  const loadFacets = useCallback(async (binds: Record<string, string>) => {
+    if (!facetDef) return
+    try {
+      const qs = new URLSearchParams(binds).toString()
+      const r = await api.get<QueryResult>(`/api/sql/${encodeURIComponent(facetDef.connector)}/${encodeURIComponent(facetDef.query)}${qs ? `?${qs}` : ''}`)
+      setFacetRows(r.rows)
+    } catch { /* the counts are a help: the list stands without them */ }
+  }, [facetDef])
+  const panelCols = useMemo(
+    () => filterCols.filter((c) => !periodNames.includes(c.name) && c.name !== facetDef?.column),
+    [filterCols, periodNames, facetDef],
+  )
   const [periodBasis, setPeriodBasis] = useState<string | undefined>(undefined)
   const period = useMemo(() => periodState(periodNames, filters, periodBasis), [periodNames, filters, periodBasis])
   const filterBindNames = useMemo(() => {
@@ -275,6 +297,7 @@ export default function TableView({ connector, query, screenApp, screenId, embed
     for (const [k, v] of Object.entries(params)) if (v !== '') sent[k] = v
     Object.assign(sent, filterBinds(filters))   // a value → <col> + <col>_op, a period → <col>_from / <col>_to
     Object.assign(sent, sortBinds(gridSort.current))   // a server that sorts is asked for the grid's order (ignored by any other)
+    if (facetDef) void loadFacets(facetBinds(sent, facetDef.column))   // the groups' counts, for the same period and choices
     const limit = maxRows.trim()  // `_limit=N` overrides the connector/pool/query row cap for this run
     try {
       if (meta.statement_type === 'SELECT') {
@@ -370,7 +393,7 @@ export default function TableView({ connector, query, screenApp, screenId, embed
       setBusy(false)
       setStreamCount(null)
     }
-  }, [meta, params, filters, maxRows, connector, query, t, modals])
+  }, [meta, params, filters, maxRows, connector, query, t, modals, facetDef, loadFacets])
 
   // The grid's sort. A server that sorts (an endpoint's `sort_param`) and returned only its first rows is asked
   // again in that order — else the sort would only reorder the rows in hand. With every row in hand, or a
@@ -614,6 +637,18 @@ export default function TableView({ connector, query, screenApp, screenId, embed
               } : undefined}
             />
           </Row>
+        )}
+        {facetDef && groups.length > 0 && (
+          <FacetBar
+            groups={groups}
+            picked={facetPicked}
+            onPick={(values, on) => {
+              const next = withPicked(facetPicked, values, on)
+              setFilters((f) => { const { [facetDef.column]: _gone, ...rest } = f; return next.length ? { ...rest, [facetDef.column]: { op: 'equals', val: next.join(',') } } : rest })
+              setPeriodPicked((n) => n + 1)
+            }}
+            onClear={() => { setFilters((f) => { const { [facetDef.column]: _gone, ...rest } = f; return rest }); setPeriodPicked((n) => n + 1) }}
+          />
         )}
         {panelCols.length > 0 && (
           <FilterPanel
