@@ -6,6 +6,7 @@ import { Banner, SpinnerRing } from '../../common'
 import { resolveColumnName, toNumber } from '../../services/chartData'
 import { barShares, formatValue , openPath } from '../../services/widgets'
 import { useNavigate } from 'react-router-dom'
+import { figureTone } from '../../common/FigureTile'
 import type { BarsWidgetWire } from '../../types/dashboards'
 import { Card, Empty, Fill, Muted, Scroll, Sub, Title, Track } from './cardParts'
 import { useWidgetResult, type WidgetCommon } from './useWidgetResult'
@@ -27,6 +28,7 @@ export function BarsWidget({ widget, ...common }: { widget: BarsWidgetWire } & W
   const labelC = result ? resolveColumnName(result, widget.label_column) : ''
   const subC = result && widget.sub_label_column ? resolveColumnName(result, widget.sub_label_column) : null
   const valueC = result ? resolveColumnName(result, widget.value_column) : ''
+  const toneC = result && widget.tone_column ? resolveColumnName(result, widget.tone_column) : null
   const shares = barShares(rows.map((r) => toNumber(r[valueC])), widget.share)
   return (
     <Card>
@@ -46,7 +48,7 @@ export function BarsWidget({ widget, ...common }: { widget: BarsWidgetWire } & W
                   <span>{String(r[labelC] ?? '')}{subC && r[subC] != null && <span className="s">{String(r[subC])}</span>}</span>
                   <span className="v">{formatValue(r[valueC], widget.format, widget.unit, lang)}</span>
                 </Head>
-                <Track><Fill $w={shares[i]} /></Track>
+                <Track><Fill $w={shares[i]} $c={toneC ? figureTone(String(r[toneC] ?? '')) : undefined} /></Track>
               </Row>
             ))}
             {widget.note && <Muted style={{ marginTop: 6 }}>{widget.note}</Muted>}

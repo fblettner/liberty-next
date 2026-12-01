@@ -129,6 +129,8 @@ export interface BarsWidgetWire {
   max_rows: number
   /** a route a click on a row (a chart's bar, point or slice) opens: `{COLUMN}` filled from it, the filters added */
   open?: string
+  /** a column giving each bar's colour (a theme colour name) */
+  tone_column?: string
 }
 
 /** A block of Markdown — an overview's introduction. */
@@ -172,7 +174,22 @@ export interface JobsWidgetWire {
   max_rows?: number
 }
 
-export type DashboardWidget = ChartWidgetWire | KpiWidgetWire | TableWidgetWire | StatWidgetWire | ListWidgetWire | BarsWidgetWire | TextWidgetWire | LinksWidgetWire | JobsWidgetWire
+/** The rows as the Data Explorer's pivot (dimensions folded with subtotals, one spread as columns, shares, Excel). */
+export interface PivotWidgetWire {
+  type: 'pivot'
+  label?: string | null
+  description?: string | null
+  col_span: number
+  row_span: number
+  connector: string
+  query: string
+  dimensions: string[]
+  column?: string | null
+  measures: string[]
+  percent?: 'parent' | 'total' | 'none'
+}
+
+export type DashboardWidget = ChartWidgetWire | KpiWidgetWire | TableWidgetWire | StatWidgetWire | ListWidgetWire | BarsWidgetWire | PivotWidgetWire | TextWidgetWire | LinksWidgetWire | JobsWidgetWire
 
 export interface DashboardFilterOptionsWire {
   connector: string

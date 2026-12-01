@@ -33,7 +33,7 @@ from liberty.auth.dependencies import CurrentPrincipal
 from liberty.auth.principal import Principal
 from liberty.charts import ChartConfig, ChartsFile
 from liberty.connectors.registry import ConnectorRegistry
-from liberty.dashboards import BarsWidget, ChartWidget, Dashboard, DashboardsFile, JobsWidget, KpiWidget, ListWidget, StatWidget, TextWidget, LinksWidget, TableWidget
+from liberty.dashboards import BarsWidget, PivotWidget, ChartWidget, Dashboard, DashboardsFile, JobsWidget, KpiWidget, ListWidget, StatWidget, TextWidget, LinksWidget, TableWidget
 from liberty.dashboards.report import PeriodPick, dashboard_sections, resolve_column
 from liberty.screens import ScreensFile
 from liberty.web.deps import get_connectors, get_screens, request_language
@@ -132,7 +132,7 @@ def _resolve_table_widget(w: TableWidget) -> dict[str, Any]:
     }
 
 
-def _resolve_plain_widget(w: StatWidget | ListWidget | BarsWidget) -> dict[str, Any]:
+def _resolve_plain_widget(w: StatWidget | ListWidget | BarsWidget | PivotWidget) -> dict[str, Any]:
     """The synthesis widgets (stat / list / bars) travel as they are configured: every field is
     presentation, the frontend formats the first row / the rows itself."""
     return w.model_dump(mode="json", exclude_none=True, exclude={"l"})
@@ -255,7 +255,7 @@ def _resolve_dashboard(dashboard: Dashboard, charts: ChartsFile, principal: Prin
             wd = _resolve_kpi_widget(w)
         elif isinstance(w, TableWidget):
             wd = _resolve_table_widget(w)
-        elif isinstance(w, (StatWidget, ListWidget, BarsWidget)):
+        elif isinstance(w, (StatWidget, ListWidget, BarsWidget, PivotWidget)):
             wd = _resolve_plain_widget(w)
         elif isinstance(w, (TextWidget, LinksWidget)):
             wd = _resolve_static_widget(w, dashboard.connector, language)

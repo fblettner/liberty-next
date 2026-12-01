@@ -239,6 +239,10 @@
 - **A link can give a month.** `<COLUMN>_month=2026-04` opens a screen on that whole month (a chart's bar per month).
 - **A list card can show its total** (`total`, `total_tone`): a work queue's size in its heading, coloured when not
   zero. A chart's click fills its route from the whole clicked row (a week's last day as well as its first).
+- **A dashboard can hold a pivot.** The `pivot` widget shows its query's rows as the Data Explorer's pivot: the
+  `dimensions` as a foldable hierarchy with subtotals, a `column` spread across, the `measures` to choose among, each
+  value's share (`percent`), a total row and Excel. A bars widget may colour each bar from a column (`tone_column`).
+  Both edited in the card editor.
 
 ## 7.0.105 — 2026-11-29
 

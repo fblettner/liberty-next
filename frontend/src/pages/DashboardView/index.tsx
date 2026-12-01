@@ -24,6 +24,7 @@ import { KpiWidget } from './KpiWidget'
 import { TableWidget } from './TableWidget'
 import { StatWidget } from './StatWidget'
 import { ListWidget } from './ListWidget'
+import { PivotWidget } from './PivotWidget'
 import { BarsWidget } from './BarsWidget'
 import { TextWidget } from './TextWidget'
 import { LinksWidget } from './LinksWidget'
@@ -215,6 +216,8 @@ function WidgetCell({
         ? <ListWidget widget={widget} {...common} />
         : widget.type === 'bars'
         ? <BarsWidget widget={widget} {...common} />
+        : widget.type === 'pivot'
+        ? <PivotWidget widget={widget} {...common} />
         : widget.type === 'text'
         ? <TextWidget widget={widget} />
         : widget.type === 'links'

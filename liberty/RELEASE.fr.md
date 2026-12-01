@@ -266,6 +266,10 @@
 - **Une carte liste peut montrer son total** (`total`, `total_tone`) : la taille d'une file de travail dans son titre,
   colorée quand elle n'est pas nulle. Le clic d'un graphique remplit sa route depuis toute la ligne cliquée (le dernier
   jour d'une semaine comme le premier).
+- **Un tableau de bord peut porter un tableau croisé.** Le widget `pivot` montre les lignes de sa requête comme le
+  tableau croisé du Data Explorer : les `dimensions` en hiérarchie repliable avec sous-totaux, une `column` répartie en
+  colonnes, les `measures` au choix, la part de chaque valeur (`percent`), une ligne de total et Excel. Un widget barres
+  peut colorer chaque barre depuis une colonne (`tone_column`). Les deux se règlent dans l'éditeur de carte.
 
 ## 7.0.105 — 2026-11-29
 

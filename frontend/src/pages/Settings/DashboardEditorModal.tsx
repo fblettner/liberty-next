@@ -8,7 +8,7 @@
 import { useEffect, useRef, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import styled from '@emotion/styled'
-import { Plus, Pencil, Trash2, GripVertical, BarChart3, Hash, Table as TableIcon, LayoutDashboard, List as ListIcon, BarChartHorizontal, FileText, Link2, Workflow } from 'lucide-react'
+import { Plus, Pencil, Trash2, GripVertical, BarChart3, Hash, Table as TableIcon, LayoutDashboard, List as ListIcon, BarChartHorizontal, FileText, Link2, Workflow, Grid3x3 } from 'lucide-react'
 import { Button, Checkbox, Input, Field, Banner, ObjectTitle, SaveProblems, SearchSelect, Segment, Segmented, Textarea, LocalizedTexts, useModals, type SearchSelectOption } from '../../common'
 import { choicesText, parseChoices } from '../../services/dashboards'
 import type { SaveFailure } from '../../services/saveProblems'
@@ -26,6 +26,7 @@ import { JobsWidget } from '../DashboardView/JobsWidget'
 import { StatWidget } from '../DashboardView/StatWidget'
 import { ListWidget } from '../DashboardView/ListWidget'
 import { BarsWidget } from '../DashboardView/BarsWidget'
+import { PivotWidget } from '../DashboardView/PivotWidget'
 import type { DashboardWidget, ChartWidgetWire, KpiWidgetWire, TableWidgetWire, TextWidgetWire, LinksWidgetWire, LinkWire, JobsWidgetWire } from '../../types/dashboards'
 import type { SavedChartSpec } from '../../types/charts'
 import { WidgetEditorModal } from './WidgetEditorModal'
@@ -95,7 +96,7 @@ const snum = (v: unknown, d: number) => (typeof v === 'number' ? v : d)
 const sstr = (v: unknown) => (typeof v === 'string' ? v : '')
 
 type ChartsCatalog = Record<string, { label?: string; connector?: string; query?: string; spec?: SavedChartSpec }>
-type Kind = 'chart' | 'kpi' | 'table' | 'stat' | 'list' | 'bars' | 'text' | 'links' | 'jobs'
+type Kind = 'chart' | 'kpi' | 'table' | 'stat' | 'list' | 'bars' | 'pivot' | 'text' | 'links' | 'jobs'
 
 /** Infer a widget's kind. The parsed-config endpoint drops the ``type`` discriminator when it
  *  equals the field default (``exclude_defaults``), so a loaded widget often has no ``type`` — we
@@ -106,10 +107,11 @@ const PRESET_KEYS = ['thisMonth', 'lastMonth', 'thisQuarter', 'thisYear', 'lastY
 
 function widgetType(w: Raw): Kind {
   const tp = sstr(w.type)
-  if (tp === 'chart' || tp === 'kpi' || tp === 'table' || tp === 'stat' || tp === 'list' || tp === 'bars' || tp === 'text' || tp === 'links' || tp === 'jobs') return tp
+  if (tp === 'chart' || tp === 'kpi' || tp === 'table' || tp === 'stat' || tp === 'list' || tp === 'bars' || tp === 'pivot' || tp === 'text' || tp === 'links' || tp === 'jobs') return tp
   if (typeof w.markdown === 'string') return 'text'
   if (Array.isArray(w.links)) return 'links'
   if (w.spec !== undefined || w.chart !== undefined) return 'chart'
+  if (Array.isArray(w.dimensions)) return 'pivot'
   if (w.column !== undefined) return 'kpi'
   return 'table'
 }
@@ -142,6 +144,10 @@ function toWire(w: Raw, charts: ChartsCatalog, scope: string): DashboardWidget |
   if (kind === 'jobs') return { ...w, type: 'jobs', ...common, description: sstr(w.description) || null } as unknown as JobsWidgetWire
   // table
   if (!w.connector || !w.query) return null
+  if (kind === 'pivot') {
+    if (!Array.isArray(w.dimensions) || !Array.isArray(w.measures) || !(w.dimensions as unknown[]).length || !(w.measures as unknown[]).length) return null
+    return { ...w, type: 'pivot', ...common, connector: sstr(w.connector), query: sstr(w.query) } as unknown as DashboardWidget
+  }
   if (kind === 'stat' || kind === 'list' || kind === 'bars') {
     // the synthesis widgets travel as configured (every field is presentation)
     if (!w.connector || !w.query) return null
@@ -150,7 +156,7 @@ function toWire(w: Raw, charts: ChartsCatalog, scope: string): DashboardWidget |
   return { type: 'table', ...common, connector: sstr(w.connector), query: sstr(w.query), columns: Array.isArray(w.columns) ? (w.columns as string[]) : [], ...(w.max_rows ? { max_rows: snum(w.max_rows, 0) } : {}) } as TableWidgetWire
 }
 
-const KIND_ICON = { chart: BarChart3, kpi: Hash, table: TableIcon, stat: Hash, list: ListIcon, bars: BarChartHorizontal, text: FileText, links: Link2, jobs: Workflow } as const
+const KIND_ICON = { chart: BarChart3, kpi: Hash, table: TableIcon, stat: Hash, list: ListIcon, bars: BarChartHorizontal, pivot: Grid3x3, text: FileText, links: Link2, jobs: Workflow } as const
 
 export function DashboardEditorModal({
   initial, scope, chartsCatalog, onSave, onClose, failure,
@@ -280,7 +286,7 @@ export function DashboardEditorModal({
   const del = (i: number) => setWidgets((ws) => ws.filter((_, j) => j !== i))
 
   const addWidget = (kind: Kind) => {
-    const w: Raw = { type: kind, col_span: kind === 'kpi' || kind === 'stat' ? 3 : kind === 'list' || kind === 'bars' ? 4 : kind === 'text' ? 12 : 6, row_span: kind === 'kpi' || kind === 'stat' || kind === 'text' ? 1 : 2 }
+    const w: Raw = { type: kind, col_span: kind === 'kpi' || kind === 'stat' ? 3 : kind === 'list' || kind === 'bars' ? 4 : kind === 'text' || kind === 'pivot' ? 12 : 6, row_span: kind === 'kpi' || kind === 'stat' || kind === 'text' ? 1 : 2 }
     setWidgets((ws) => { const next = [...ws, w]; setNewIdx(next.length - 1); setEditIdx(next.length - 1); return next })
   }
 
@@ -394,6 +400,7 @@ export function DashboardEditorModal({
             <Button $size="sm" $variant="ghost" onClick={() => addWidget('stat')}><Hash size={13} /> {t('settings.dash.kindStat')}</Button>
             <Button $size="sm" $variant="ghost" onClick={() => addWidget('list')}><ListIcon size={13} /> {t('settings.dash.kindList')}</Button>
             <Button $size="sm" $variant="ghost" onClick={() => addWidget('bars')}><BarChartHorizontal size={13} /> {t('settings.dash.kindBars')}</Button>
+            <Button $size="sm" $variant="ghost" onClick={() => addWidget('pivot')}><Grid3x3 size={13} /> {t('settings.dash.kindPivot')}</Button>
             <Button $size="sm" $variant="ghost" onClick={() => addWidget('text')}><FileText size={13} /> {t('settings.dash.kindText')}</Button>
             <Button $size="sm" $variant="ghost" onClick={() => addWidget('links')}><Link2 size={13} /> {t('settings.dash.kindLinks')}</Button>
             <Button $size="sm" $variant="ghost" onClick={() => addWidget('jobs')}><Workflow size={13} /> {t('settings.dash.kindJobs')}</Button>
@@ -438,6 +445,7 @@ export function DashboardEditorModal({
                           : wire.type === 'stat' ? <StatWidget widget={wire} filters={[]} filterValues={{}} />
                           : wire.type === 'list' ? <ListWidget widget={wire} filters={[]} filterValues={{}} />
                           : wire.type === 'bars' ? <BarsWidget widget={wire} filters={[]} filterValues={{}} />
+                          : wire.type === 'pivot' ? <PivotWidget widget={wire} filters={[]} filterValues={{}} />
                           : wire.type === 'text' ? <TextWidget widget={wire} />
                           : wire.type === 'links' ? <LinksWidget widget={wire} />
                           : wire.type === 'jobs' ? <JobsWidget widget={wire} />

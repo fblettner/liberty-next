@@ -5,9 +5,9 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import styled from '@emotion/styled'
-import { X, BarChart3, Hash, Table as TableIcon, List as ListIcon, BarChartHorizontal, FileText, Link2, Plus, Trash2, Workflow } from 'lucide-react'
+import { X, BarChart3, Hash, Table as TableIcon, List as ListIcon, BarChartHorizontal, FileText, Link2, Plus, Trash2, Workflow, Grid3x3 } from 'lucide-react'
 import { api, ApiError } from '../../api/client'
-import { Banner, Button, Checkbox, Field, Input, LocalizedTexts, SearchSelect, SpinnerRing, Tag, Textarea, useModals, type LocalizedField, type SearchSelectOption } from '../../common'
+import { Banner, Button, Checkbox, Field, Input, LocalizedTexts, SearchSelect, SearchSelectMulti, SpinnerRing, Tag, Textarea, useModals, type LocalizedField, type SearchSelectOption } from '../../common'
 import { prunedLocalized, type Localized } from '../../services/localized'
 import { EditorModalShell } from '../../common/EditorModalShell'
 import { useWorkspace } from '../../workspace/WorkspaceContext'
@@ -15,6 +15,7 @@ import { ChartSpecEditor } from '../TableView/ChartSpecEditor'
 import { ChartCanvas } from '../TableView/ChartCanvas'
 import { resolveColumnName } from '../../services/chartData'
 import { KpiWidget } from '../DashboardView/KpiWidget'
+import { PivotWidget } from '../DashboardView/PivotWidget'
 import { TableWidget } from '../DashboardView/TableWidget'
 import { StatWidget } from '../DashboardView/StatWidget'
 import { TextWidget } from '../DashboardView/TextWidget'
@@ -31,7 +32,7 @@ import { colors, fontSize, fonts, radius } from '../../theme'
 import { useDirtyGuard } from '../../tabs/dirtyGuard'
 
 const PREVIEW_LIMIT = 1000
-export type WidgetKind = 'chart' | 'kpi' | 'table' | 'stat' | 'list' | 'bars' | 'text' | 'links' | 'jobs'
+export type WidgetKind = 'chart' | 'kpi' | 'table' | 'stat' | 'list' | 'bars' | 'pivot' | 'text' | 'links' | 'jobs'
 
 const KindBar = styled.div`display: flex; gap: 6px; flex-wrap: wrap;`
 const KindBtn = styled.button<{ $active?: boolean }>`
@@ -101,9 +102,12 @@ export function WidgetEditorModal({
     title_column: str(initial.title_column), subtitle_column: str(initial.subtitle_column), count_column: str(initial.count_column),
     count_label: str(initial.count_label), tone_column: str(initial.tone_column), tag_column: str(initial.tag_column),
     label_column: str(initial.label_column), sub_label_column: str(initial.sub_label_column), share: str(initial.share) || 'total', note: str(initial.note),
-    tone: str(initial.tone), open: str(initial.open), total_tone: str(initial.total_tone),
+    tone: str(initial.tone), open: str(initial.open), total_tone: str(initial.total_tone), bars_tone: str(initial.tone_column),
   })
   // a stat card against the previous period: whether, a rise is bad, a rate's change in points
+  // a pivot: the dimensions that group, the one spread across, the measures, each value's share
+  const [pivot, setPivot] = useState({ dims: Array.isArray(initial.dimensions) ? (initial.dimensions as string[]) : [], column: str(initial.column),
+    measures: Array.isArray(initial.measures) ? (initial.measures as string[]) : [], percent: str(initial.percent) || 'parent' })
   // a list's total in its heading (a work queue's size)
   const [listTotal, setListTotal] = useState(initial.total === true)
   const [statCompare, setStatCompare] = useState({ on: initial.compare_previous === true, lower: initial.lower_is_better === true, points: initial.change_in_points === true })
@@ -212,11 +216,18 @@ export function WidgetEditorModal({
       if (listTotal) { base.total = true; put(['total_tone']) }
       const mr = parseInt(maxRows, 10)
       if (Number.isFinite(mr) && mr > 0) base.max_rows = mr
+    } else if (kind === 'pivot') {
+      if (!connector || !query) return setError(t('settings.dash.errConnQuery'))
+      if (!pivot.dims.length || !pivot.measures.length) return setError(t('settings.dash.errPivot'))
+      base.connector = connector; base.query = query; base.dimensions = pivot.dims; base.measures = pivot.measures
+      if (pivot.column) base.column = pivot.column
+      if (pivot.percent !== 'parent') base.percent = pivot.percent
     } else if (kind === 'bars') {
       if (!connector || !query) return setError(t('settings.dash.errConnQuery'))
       if (!plain.label_column || !plain.value_column) return setError(t('settings.dash.errLabelValue'))
       base.connector = connector; base.query = query
-      put(['label_column', 'sub_label_column', 'value_column', 'format', 'unit', 'share', 'note', 'open'])
+      put(['label_column', 'sub_label_column', 'value_column', 'format', 'unit', 'share', 'note', 'open', 'bars_tone'])
+      if (base.bars_tone) { base.tone_column = base.bars_tone; delete base.bars_tone }
       const mr = parseInt(maxRows, 10)
       if (Number.isFinite(mr) && mr > 0) base.max_rows = mr
     } else {
@@ -326,6 +337,7 @@ export function WidgetEditorModal({
             <KindBtn $active={kind === 'stat'} onClick={() => setKind('stat')}><Hash size={14} /> {t('settings.dash.kindStat')}</KindBtn>
             <KindBtn $active={kind === 'list'} onClick={() => setKind('list')}><ListIcon size={14} /> {t('settings.dash.kindList')}</KindBtn>
             <KindBtn $active={kind === 'bars'} onClick={() => setKind('bars')}><BarChartHorizontal size={14} /> {t('settings.dash.kindBars')}</KindBtn>
+            <KindBtn $active={kind === 'pivot'} onClick={() => setKind('pivot')}><Grid3x3 size={14} /> {t('settings.dash.kindPivot')}</KindBtn>
             <KindBtn $active={kind === 'text'} onClick={() => setKind('text')}><FileText size={14} /> {t('settings.dash.kindText')}</KindBtn>
             <KindBtn $active={kind === 'links'} onClick={() => setKind('links')}><Link2 size={14} /> {t('settings.dash.kindLinks')}</KindBtn>
             <KindBtn $active={kind === 'jobs'} onClick={() => setKind('jobs')}><Workflow size={14} /> {t('settings.dash.kindJobs')}</KindBtn>
@@ -573,6 +585,32 @@ export function WidgetEditorModal({
             </>
           )}
 
+          {kind === 'pivot' && (
+            <>
+              <Grid2>
+                <Field label={t('settings.dash.pivotDims')}>
+                  <SearchSelectMulti value={pivot.dims} onChange={(v) => setPivot((x) => ({ ...x, dims: v }))} options={colOpts} placeholder={t('chart.spec.pick')} maxChips={5} />
+                </Field>
+                <Field label={t('settings.dash.pivotColumn')}>
+                  <SearchSelect value={pivot.column} onChange={(v) => setPivot((x) => ({ ...x, column: v ?? '' }))} options={colOpts} anyLabel={t('common.none')} />
+                </Field>
+                <Field label={t('settings.dash.pivotMeasures')}>
+                  <SearchSelectMulti value={pivot.measures} onChange={(v) => setPivot((x) => ({ ...x, measures: v }))} options={colOpts} placeholder={t('chart.spec.pick')} maxChips={5} />
+                </Field>
+                <Field label={t('settings.dash.pivotPercent')}>
+                  <SearchSelect value={pivot.percent} onChange={(v) => setPivot((x) => ({ ...x, percent: v || 'parent' }))}
+                    options={[{ value: 'parent', label: t('settings.dash.pivotParent') }, { value: 'total', label: t('settings.dash.pivotTotal') }, { value: 'none', label: t('common.none') }]} />
+                </Field>
+              </Grid2>
+              <PreviewWrap>
+                {connector && query && pivot.dims.length && pivot.measures.length
+                  ? <div style={{ flex: 1, minHeight: 0, display: 'flex' }}><PivotWidget widget={{ type: 'pivot', label: label || null, col_span: colSpan, row_span: rowSpan, connector, query,
+                      dimensions: pivot.dims, column: pivot.column || null, measures: pivot.measures, percent: pivot.percent as 'parent' | 'total' | 'none' }} filters={[]} filterValues={{}} /></div>
+                  : <Msg>{t('settings.dash.errPivot')}</Msg>}
+              </PreviewWrap>
+            </>
+          )}
+
           {kind === 'bars' && (
             <>
               <Grid3>
@@ -580,6 +618,7 @@ export function WidgetEditorModal({
                 {colPick('sub_label_column', t('settings.dash.subLabelColumn'))}
                 {colPick('value_column', t('settings.dash.valueColumn'))}
               </Grid3>
+              <Grid3>{colPick('bars_tone', t('settings.dash.toneColumn'))}</Grid3>
               <Grid3>
                 <Field label={t('settings.dash.format')}>
                   <SearchSelect value={plain.format} onChange={(v) => setP('format', v)} options={formatOpts} anyLabel={t('settings.dash.fmtNumber')} />

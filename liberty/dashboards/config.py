@@ -256,6 +256,7 @@ class BarsWidget(WidgetBase):
     share: Literal["total", "max"] = Field(default="total", description="The bar's full width: the sum of the rows (a share) or the largest row (a ranking).")
     note: str | None = Field(default=None, description="A muted note under the bars.")
     max_rows: int = Field(default=10, ge=1, le=100, description="Rows shown.")
+    tone_column: str | None = Field(default=None, description="A column giving each bar's colour (blue, green, red, orange, purple, yellow, muted).")
     open: str | None = Field(
         default=None,
         description=(
@@ -263,6 +264,19 @@ class BarsWidget(WidgetBase):
             "rows behind it. ``{COLUMN}`` placeholders are filled from its row; the dashboard's filters are added."
         ),
     )
+
+
+class PivotWidget(WidgetBase):
+    """The rows as the Data Explorer's pivot: the dimensions as a foldable hierarchy with subtotals, one dimension
+    spread as columns, each value with its share, a total row, Excel. The reader picks which dimensions group the rows
+    and the measure; the query gives one row per combination with its measures."""
+    type: Literal["pivot"] = "pivot"
+    connector: str = Field(description="SQL connector (or API connector) for the query.")
+    query: str = Field(description="Read query (or endpoint with rows): one row per combination of the dimensions.")
+    dimensions: list[str] = Field(min_length=1, description="The columns that may group the rows, in their order (all picked at first).")
+    column: str | None = Field(default=None, description="The column spread as columns (one per value); blank: none.")
+    measures: list[str] = Field(min_length=1, description="The figures summed; the reader chooses among them, the first shown at first.")
+    percent: Literal["parent", "total", "none"] = Field(default="parent", description="Each value's share: of the level above, of the total, or none.")
 
 
 class TextWidget(WidgetBase):
@@ -314,7 +328,7 @@ class JobsWidget(WidgetBase):
     max_rows: int = Field(default=12, ge=1, le=100, description="Rows shown.")
 
 
-Widget = Annotated[Union[ChartWidget, KpiWidget, TableWidget, StatWidget, ListWidget, BarsWidget, TextWidget, LinksWidget, JobsWidget], Field(discriminator="type")]
+Widget = Annotated[Union[ChartWidget, KpiWidget, TableWidget, StatWidget, ListWidget, BarsWidget, PivotWidget, TextWidget, LinksWidget, JobsWidget], Field(discriminator="type")]
 
 
 class DashboardFilterOptions(BaseModel):
