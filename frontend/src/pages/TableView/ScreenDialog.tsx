@@ -24,7 +24,7 @@ import { useWorkspace } from '../../workspace/WorkspaceContext'
 import type { Column } from '../../types/connectors'
 import type { Action, ColumnGroup, FormTab, ScreenDetail, ScreenField, ScreenTab } from '../../types/screens'
 import { colors, fontSize, fonts, media } from '../../theme'
-import { entityKeyOf, evalConditions, matchedDefaultWhen, type Row } from './dialogHelpers'
+import { entityKeyOf, evalConditions, matchedDefaultWhen, offeredOn, type Row } from './dialogHelpers'
 import { saveScreenRow, deleteScreenRow } from './saveScreenRow'
 import { CellWrap, FieldRow, isPassword } from './FieldRow'
 import { NestedFormView, NestedTableView } from './NestedTab'
@@ -654,10 +654,11 @@ export function ScreenDialog({
   // The active tab's action buttons — shown in the footer (always visible, regardless of
   // body scroll). Each tab kind (form / nested_table) carries its own list via the shared
   // ``_ScreenTabBase.actions`` field.
+  // A button with a ``visible_when`` is offered when its conditions hold on the record (the form's values over it).
   const currentTabActions: Action[] = useMemo(() => {
     const tab = tabs[Math.min(tabIdx, tabs.length - 1)] ?? null
-    return ((tab?.actions ?? []) as Action[])
-  }, [tabs, tabIdx])
+    return offeredOn((tab?.actions ?? []) as Action[], { ...(row ?? {}), ...formValues })
+  }, [tabs, tabIdx, row, formValues])
 
   const submit = useCallback(async () => {
     const targetQuery = effMode === 'edit' ? screen.update_query : screen.insert_query
@@ -956,6 +957,7 @@ export function ScreenDialog({
                             onChange={onFieldChange}
                             connector={connector}
                             fileKeys={keyColumns}
+                            fileRow={row}
                             // Foreign-lock wins over per-field rules: every input is
                             // disabled when someone else holds the row's lock. The
                             // banner above the body explains why.

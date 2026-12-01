@@ -326,6 +326,12 @@
   opens on that record's form, saved in place (Save / Cancel under it), read again after the save. Set in the screen
   designer's views.
 
+- **A record form's buttons and lookups read the whole record.** A tab's button with a condition (*Shown when*,
+  `visible_when`) is offered only when it holds — it was always offered —, on the record with the form's values over
+  it; a list in the form bound to a column the form does not show (its hidden key) is read with that column's value.
+  Two endpoints of one name in an API connector are refused when the configuration loads (a call reached only one of
+  them, without a word), as a SQL connector refuses two queries of one name. Icons *arrowup* / *arrowdown* for actions.
+
 ## 7.0.105 — 2026-11-29
 
 - **A job's interface step lists the interfaces for whoever edits jobs.** It read them through a superuser's route: a

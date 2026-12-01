@@ -101,7 +101,8 @@ export function FieldRow({
   // dynamic ones from the active rule's lookup_param_binds (resolved against the current form values).
   const lookupSpec: LookupSpec | null = useMemo(() => {
     if (!effectiveRule || effectiveRule.kind !== 'lookup') return null
-    const dyn = resolveBindList(effBinds, formValues)
+    // a bind may name a column the form does not show (the record's hidden key): read from the record, the form's values over it
+    const dyn = resolveBindList(effBinds, fileRow ? { ...fileRow, ...formValues } : formValues)
     return {
       connector: effectiveRule.connector,
       query: effectiveRule.query,
@@ -110,7 +111,7 @@ export function FieldRow({
       params: { ...(effectiveRule.params ?? {}), ...dyn },
       sources: effectiveRule.sources,
     }
-  }, [effectiveRule, effBinds, formValues])
+  }, [effectiveRule, effBinds, formValues, fileRow])
   // Mount a single-spec hook unconditionally (React requires stable hook order). The spec list is
   // either [lookupSpec] (lookup field) or [] (everything else); the lookup service caches per spec
   // key so re-renders that don't change the key don't refetch.

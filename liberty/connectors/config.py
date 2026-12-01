@@ -1445,6 +1445,17 @@ class ApiConnectorConfig(BaseModel):
             raise ValueError(f"`pool` {self.pool!r} is the connector's own server — it can't also be a target")
         return self
 
+    @model_validator(mode="after")
+    def _endpoint_names_unique(self) -> ApiConnectorConfig:
+        # two endpoints of one name: a call reaches only one of them, without a word — refused, as a SQL
+        # connector refuses two queries of one name
+        seen: set[str] = set()
+        for ep in self.endpoints:
+            if ep.name in seen:
+                raise ValueError(f"duplicate endpoint name {ep.name!r}: rename one")
+            seen.add(ep.name)
+        return self
+
 
 ConnectorConfig = Annotated[
     Union[SqlConnectorConfig, ApiConnectorConfig],

@@ -68,7 +68,7 @@ import {
   Sparkles,
   Palette,
   History,
-  type LucideIcon, Workflow, Plus, Zap, BellRing, BellOff, Check, Trash2, MailOpen, ExternalLink,
+  type LucideIcon, Workflow, Plus, Zap, BellRing, BellOff, Check, Trash2, MailOpen, ExternalLink, ArrowUp, ArrowDown,
 } from 'lucide-react'
 import { colors, fontSize, fonts, radius } from '../theme'
 import type { AppMenuTree, MenuNode } from '../types/menus'
@@ -89,6 +89,7 @@ const ICONS: Record<string, LucideIcon> = {
   rocket: Rocket, receipt: Receipt, wand: Wand2, gitcompare: GitCompare, sparkles: Sparkles, palette: Palette, history: History, book: BookOpen, shieldcheck: ShieldCheck, shieldalert: ShieldAlert, wrench: Wrench, workflow: Workflow,
   plus: Plus, zap: Zap, bellring: BellRing, belloff: BellOff,
   check: Check, trash: Trash2, mailopen: MailOpen, externallink: ExternalLink,
+  arrowup: ArrowUp, arrowdown: ArrowDown,
 }
 export function iconFor(name: string | undefined): LucideIcon | null {
   return name ? (ICONS[name.toLowerCase().replace(/[^a-z0-9]/g, '')] ?? null) : null

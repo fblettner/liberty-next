@@ -365,6 +365,13 @@
   écran marqué *Un seul enregistrement* (`single_record`) s'ouvre sur la fiche de cet enregistrement, enregistrée sur
   place (Enregistrer / Annuler dessous), relue après l'enregistrement. Se règle dans les vues du concepteur d'écrans.
 
+- **Les boutons et les listes d'une fiche lisent tout l'enregistrement.** Un bouton d'onglet qui porte une condition
+  (*Montré quand*, `visible_when`) n'est proposé que si elle tient — il l'était toujours —, sur l'enregistrement avec
+  les valeurs de la fiche par-dessus ; une liste de la fiche liée à une colonne que la fiche ne montre pas (sa clé
+  masquée) est lue avec la valeur de cette colonne. Deux points d'accès de même nom dans un connecteur API sont refusés
+  au chargement de la configuration (un appel n'atteignait que l'un d'eux, sans rien dire), comme un connecteur SQL
+  refuse deux requêtes de même nom. Icônes *arrowup* / *arrowdown* pour les actions.
+
 ## 7.0.105 — 2026-11-29
 
 - **L'étape d'interface d'une tâche liste les interfaces pour qui modifie les tâches.** Elle les lisait par une route

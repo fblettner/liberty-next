@@ -82,6 +82,13 @@ def test_targets_need_the_connectors_own_pool() -> None:
         ApiConnectorConfig(type="api", base_url="x", pool="a", targets={"a": ApiTargetConfig()})
 
 
+def test_two_endpoints_of_one_name_are_refused() -> None:
+    """A call would reach only one of them, without a word."""
+    with pytest.raises(ValueError, match="duplicate endpoint name 'one'"):
+        ApiConnectorConfig(type="api", base_url="x", endpoints=[{"name": "one", "path": "/a"}, {"name": "one", "path": "/b"}])
+    ApiConnectorConfig(type="api", base_url="x", endpoints=[{"name": "one", "path": "/a"}, {"name": "two", "path": "/b"}])
+
+
 @pytest.mark.asyncio
 async def test_for_pool_picks_the_environments_server() -> None:
     conn = APIConnector("ais", _ais(), master_key=MK)
