@@ -105,6 +105,9 @@ export interface ListWidgetWire {
   max_rows: number
   /** a route a click on a row (a chart's bar, point or slice) opens: `{COLUMN}` filled from it, the filters added */
   open?: string
+  /** the sum of the figures (or counts) shown in the heading, coloured by `total_tone` when not zero */
+  total?: boolean
+  total_tone?: string
 }
 
 /** A ranked list with a proportion bar per row. */

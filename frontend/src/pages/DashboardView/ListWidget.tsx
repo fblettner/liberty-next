@@ -2,12 +2,19 @@
 // figure and its count on the right, a tag pill. The query orders the rows.
 import { useTranslation } from 'react-i18next'
 import { Banner, SpinnerRing } from '../../common'
-import { resolveColumnName } from '../../services/chartData'
+import { resolveColumnName, toNumber } from '../../services/chartData'
+import { figureTone } from '../../common/FigureTile'
+import styled from '@emotion/styled'
+import { colors, fonts } from '../../theme'
 import { formatValue, toneOf , openPath } from '../../services/widgets'
 import { useNavigate } from 'react-router-dom'
 import type { ListWidgetWire } from '../../types/dashboards'
 import { Card, Dot, Empty, Line, Main, Muted, Num, Pill, Scroll, Sub, Title } from './cardParts'
 import { useWidgetResult, type WidgetCommon } from './useWidgetResult'
+
+// the size of a work queue, in the card's heading
+const Total = styled.div<{ $tone?: string }>`font-family: ${fonts.sans}; font-size: 28px; font-weight: 600; line-height: 1.1; font-variant-numeric: tabular-nums;
+  color: ${(p) => p.$tone ?? colors.text.muted};`
 
 export function ListWidget({ widget, ...common }: { widget: ListWidgetWire } & WidgetCommon) {
   const { t, i18n } = useTranslation()
@@ -20,9 +27,17 @@ export function ListWidget({ widget, ...common }: { widget: ListWidgetWire } & W
   const rows = result ? result.rows.slice(0, widget.max_rows) : []
   return (
     <Card>
-      <div>
-        {widget.label && <Title>{widget.label}</Title>}
-        {widget.description && <Sub>{widget.description}</Sub>}
+      <div style={{ display: 'flex', alignItems: 'flex-start', gap: 12 }}>
+        <div style={{ flex: 1, minWidth: 0 }}>
+          {widget.label && <Title>{widget.label}</Title>}
+          {widget.description && <Sub>{widget.description}</Sub>}
+        </div>
+        {widget.total && result && (() => {
+          // a work queue's size: the sum of the figures, else of the counts
+          const col = valueC ?? countC
+          const sum = col ? rows.reduce((n, r) => n + (toNumber(r[col]) ?? 0), 0) : rows.length
+          return <Total $tone={sum ? figureTone(widget.total_tone) : undefined} data-list-total>{formatValue(sum, valueC ? widget.format : 'integer', valueC ? widget.unit : null, lang)}</Total>
+        })()}
       </div>
       {error ? <Banner $tone="error">{error}</Banner>
         : !result ? <SpinnerRing size={18} thickness={2} />

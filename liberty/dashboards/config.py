@@ -230,6 +230,8 @@ class ListWidget(WidgetBase):
     tone_column: str | None = Field(default=None, description="A column holding ok / warn / error / info: colours the dot and the tag.")
     tag_column: str | None = Field(default=None, description="A short status shown as a pill under the figure.")
     max_rows: int = Field(default=10, ge=1, le=100, description="Rows shown.")
+    total: bool = Field(default=False, description="Show the sum of the figures (or of the counts) in the card's heading: a work queue's size.")
+    total_tone: FigureTone | None = Field(default=None, description="The total's colour when it is not zero (red for errors to correct).")
     open: str | None = Field(
         default=None,
         description=(

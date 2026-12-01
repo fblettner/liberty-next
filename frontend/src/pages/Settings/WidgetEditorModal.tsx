@@ -101,9 +101,11 @@ export function WidgetEditorModal({
     title_column: str(initial.title_column), subtitle_column: str(initial.subtitle_column), count_column: str(initial.count_column),
     count_label: str(initial.count_label), tone_column: str(initial.tone_column), tag_column: str(initial.tag_column),
     label_column: str(initial.label_column), sub_label_column: str(initial.sub_label_column), share: str(initial.share) || 'total', note: str(initial.note),
-    tone: str(initial.tone), open: str(initial.open),
+    tone: str(initial.tone), open: str(initial.open), total_tone: str(initial.total_tone),
   })
   // a stat card against the previous period: whether, a rise is bad, a rate's change in points
+  // a list's total in its heading (a work queue's size)
+  const [listTotal, setListTotal] = useState(initial.total === true)
   const [statCompare, setStatCompare] = useState({ on: initial.compare_previous === true, lower: initial.lower_is_better === true, points: initial.change_in_points === true })
   const setP = (k: string, v: string) => setPlain((cur) => ({ ...cur, [k]: v }))
   // text / links (no query behind them)
@@ -207,6 +209,7 @@ export function WidgetEditorModal({
       if (!plain.title_column) return setError(t('settings.dash.errTitleColumn'))
       base.connector = connector; base.query = query
       put(['title_column', 'subtitle_column', 'value_column', 'format', 'unit', 'count_column', 'count_label', 'tone_column', 'tag_column', 'open'])
+      if (listTotal) { base.total = true; put(['total_tone']) }
       const mr = parseInt(maxRows, 10)
       if (Number.isFinite(mr) && mr > 0) base.max_rows = mr
     } else if (kind === 'bars') {
@@ -517,6 +520,17 @@ export function WidgetEditorModal({
             </>
           )}
 
+          {kind === 'list' && (
+            <div style={{ display: 'flex', gap: 14, alignItems: 'center', flexWrap: 'wrap' }}>
+              <Checkbox checked={listTotal} onChange={setListTotal} label={t('settings.dash.listTotal')} />
+              {listTotal && (
+                <span style={{ minWidth: 180 }}>
+                  <SearchSelect value={plain.total_tone} onChange={(v) => setP('total_tone', v ?? '')} anyLabel={t('settings.dash.toneNone')}
+                    options={['blue', 'green', 'red', 'orange', 'purple', 'yellow', 'muted'].map((x) => ({ value: x, label: t(`settings.dash.tones.${x}`) }))} />
+                </span>
+              )}
+            </div>
+          )}
           {(kind === 'chart' || kind === 'list' || kind === 'bars') && (
             <Field label={t('settings.dash.open')}>
               <Input value={plain.open} onChange={(e) => setP('open', e.target.value)} title={t('settings.dash.openHint')}

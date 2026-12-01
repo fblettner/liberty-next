@@ -4083,6 +4083,7 @@ const fr: Resources = {
       filters: 'Filtres',
       addFilter: 'Ajouter un filtre',
       tone: 'Couleur', toneNone: 'aucune', open: 'Un clic ouvre', openHint: 'Une route de l\'application : les lignes derrière le chiffre ; {COLUMN} rempli depuis la première ligne, les filtres ajoutés',
+      listTotal: 'Montrer le total dans le titre (une file)',
       lowerIsBetter: 'Une hausse est mauvaise', changeInPoints: 'Évolution en points (un taux)',
       tones: { blue: 'Bleu', green: 'Vert', red: 'Rouge', orange: 'Orange', purple: 'Violet', yellow: 'Jaune', muted: 'Gris' },
       filter: {

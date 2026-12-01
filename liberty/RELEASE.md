@@ -237,6 +237,8 @@
   list's columns read as on a screen. A chart's colours may be the theme's by name (`green`, `orange`…), and a bars
   widget draws its bars with a gradient, as a chart does.
 - **A link can give a month.** `<COLUMN>_month=2026-04` opens a screen on that whole month (a chart's bar per month).
+- **A list card can show its total** (`total`, `total_tone`): a work queue's size in its heading, coloured when not
+  zero. A chart's click fills its route from the whole clicked row (a week's last day as well as its first).
 
 ## 7.0.105 — 2026-11-29
 

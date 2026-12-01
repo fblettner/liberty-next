@@ -16,6 +16,7 @@ import { useWorkspace } from '../../workspace/WorkspaceContext'
 import { ChartCanvas } from '../TableView/ChartCanvas'
 import { useNavigate } from 'react-router-dom'
 import { openPath } from '../../services/widgets'
+import { resolveColumnName } from '../../services/chartData'
 import type { QueryResult } from '../../types/connectors'
 import type { ChartWidgetWire, DashboardFilterWire, DashboardPeriodWire } from '../../types/dashboards'
 import type { ChartSpec } from '../../types/charts'
@@ -118,7 +119,12 @@ export function ChartWidget({ widget, filters, filterValues, period, selection, 
     ...(widget.spec.colors ? { colors: widget.spec.colors } : {}),
     ...(widget.spec.y_axis ? { yAxis: widget.spec.y_axis } : {}),
   }
-  // a click on a bar, a point or a slice opens the rows behind it (``open``): its X value fills the X column's placeholder
-  const pick = widget.open ? (x: unknown) => navigate(openPath(widget.open!, { [runtimeSpec.x]: x, X: x }, filters, filterValues)) : undefined
+  // a click on a bar, a point or a slice opens the rows behind it (``open``): its row's values fill the placeholders
+  const pick = widget.open ? (x: unknown) => {
+    // the first row of that X value gives the route its other columns too (a week's last day…)
+    const xName = resolveColumnName(result, runtimeSpec.x)
+    const row = result.rows.find((r) => String(r[xName] ?? '') === String(x ?? ''))
+    navigate(openPath(widget.open!, { ...(row ?? {}), [runtimeSpec.x]: x, X: x }, filters, filterValues))
+  } : undefined
   return <ChartCanvas result={result} spec={runtimeSpec} connector={widget.connector} height={chartHeight} header={header} onPick={pick} />
 }

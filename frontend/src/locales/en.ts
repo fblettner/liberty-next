@@ -4089,6 +4089,7 @@ const en = {
       filters: 'Filters',
       addFilter: 'Add filter',
       tone: 'Colour', toneNone: 'none', open: 'A click opens', openHint: 'A route of the application: the rows behind the figure; {COLUMN} filled from the first row, the filters added',
+      listTotal: 'Show the total in the heading (a queue)',
       lowerIsBetter: 'A rise is bad', changeInPoints: 'Change in points (a rate)',
       tones: { blue: 'Blue', green: 'Green', red: 'Red', orange: 'Orange', purple: 'Purple', yellow: 'Yellow', muted: 'Grey' },
       filter: {

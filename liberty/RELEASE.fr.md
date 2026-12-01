@@ -263,6 +263,9 @@
   être celles du thème par leur nom (`green`, `orange`…), et un widget barres dessine ses barres en dégradé, comme un
   graphique.
 - **Un lien peut donner un mois.** `<COLONNE>_month=2026-04` ouvre un écran sur tout ce mois (la barre d'un mois).
+- **Une carte liste peut montrer son total** (`total`, `total_tone`) : la taille d'une file de travail dans son titre,
+  colorée quand elle n'est pas nulle. Le clic d'un graphique remplit sa route depuis toute la ligne cliquée (le dernier
+  jour d'une semaine comme le premier).
 
 ## 7.0.105 — 2026-11-29
 
