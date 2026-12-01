@@ -336,6 +336,11 @@
   choices shown as a switch are as tall as the period beside them, so their labels and edges are on one line; a switch
   takes its own width (a list keeps its minimum). The shared switch has the height as an option (`Segmented tall`).
 
+- **A screen inside a page can be drawn quietly** (`sdk.Screen light`, page contract version 14): one toolbar line — the
+  screen's own buttons (add, bulk edit, its actions) and the search —, the grid's tools (run again, rows read, views,
+  filters, group, columns, export, the view switch) folded behind one "⋯" button that unfolds them in place, the "n
+  rows · ms" line left out unless it has a warning to give. Every grid inside follows, a form's nested grid too.
+
 ## 7.0.105 — 2026-11-29
 
 - **A job's interface step lists the interfaces for whoever edits jobs.** It read them through a superuser's route: a

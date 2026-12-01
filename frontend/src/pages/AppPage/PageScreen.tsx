@@ -5,18 +5,22 @@
 //   <sdk.Screen app="nomaubl" screen="value_lists" values={{ LIST_NAME: 'list-companies' }} />
 //
 // The screen has no header of its own there (the page's panel says what it is), and the values the page gives are not
-// offered again at its top: they are the page's. Changed values open it again on them.
+// offered again at its top: they are the page's. Changed values open it again on them. `light` (version 14): drawn
+// quietly — one toolbar line, the grid's tools folded behind "⋯" (common/quietChrome.ts), for a page that frames it.
 import { lazy, Suspense, useMemo } from 'react'
 import { useTranslation } from 'react-i18next'
 import { Banner, Centered } from '../../common'
 import { useWorkspace } from '../../workspace/WorkspaceContext'
 import type { EmbeddedDrill } from '../../services/drill'
+import { QuietChromeContext } from '../../common/quietChrome'
 
 const TableView = lazy(() => import('../TableView'))
 
-export function PageScreen({ app, screen: screenId, values }: {
+export function PageScreen({ app, screen: screenId, values, light = false }: {
   app: string
   screen: string
+  /** one toolbar line, the grid's tools folded behind "⋯" (since version 14) */
+  light?: boolean
   /** the screen's parameters and filters, by name — as a link to it would carry them */
   values?: Record<string, string | number | null | undefined>
 }) {
@@ -31,8 +35,10 @@ export function PageScreen({ app, screen: screenId, values }: {
   }, [seed])
   if (!scr) return <Banner $tone="error">{t('table.drillScreenMissing', { screen: screenId, app })}</Banner>
   return (
-    <Suspense fallback={<Centered />}>
-      <TableView connector={scr.connector} query={scr.read_query} screenApp={app} screenId={screenId} embedded={embedded} />
-    </Suspense>
+    <QuietChromeContext.Provider value={light}>
+      <Suspense fallback={<Centered />}>
+        <TableView connector={scr.connector} query={scr.read_query} screenApp={app} screenId={screenId} embedded={embedded} />
+      </Suspense>
+    </QuietChromeContext.Provider>
   )
 }

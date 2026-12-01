@@ -377,6 +377,12 @@
   libellés et leurs bords sont sur une ligne ; un interrupteur prend sa propre largeur (une liste garde son minimum).
   L'interrupteur partagé a cette hauteur en option (`Segmented tall`).
 
+- **Un écran dans une page peut être dessiné sobrement** (`sdk.Screen light`, contrat des pages version 14) : une seule
+  ligne d'outils — les boutons de l'écran (ajouter, modifier en masse, ses actions) et la recherche —, les outils de la
+  grille (relire, lignes lues, vues, filtres, regrouper, colonnes, exporter, le choix de la vue) repliés derrière un
+  bouton « ⋯ » qui les déplie sur place, la ligne « n lignes · ms » omise sauf avertissement. Toutes les grilles à
+  l'intérieur suivent, la grille imbriquée d'une fiche aussi.
+
 ## 7.0.105 — 2026-11-29
 
 - **L'étape d'interface d'une tâche liste les interfaces pour qui modifie les tâches.** Elle les lisait par une route

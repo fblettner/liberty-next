@@ -42,7 +42,7 @@ import { pageFacts, setPageContext } from '../../services/aiContext'
 // 8: `Record` (a screen's record form, opened from the page)
 // 9: `Grid` takes `toolbarEnd` / `noExport` · `Import` (the screens' import dialog) · `workbook` (an Excel file of sheets)
 // 10: `pool()` (the environment picked for the application: what a page keeps in the browser is kept per environment)
-export const PAGE_SDK_VERSION = 13
+export const PAGE_SDK_VERSION = 14
 
 /** The values a page's link carries (``/app/<app>/<page>?doc=9012``), one per tab: what ``sdk.useParams`` reads. */
 export const PageParamsContext = createContext<Record<string, string>>({})
@@ -93,7 +93,8 @@ export interface PageSdk {
   Record: typeof PageRecord
   /** A framework screen shown inside the page, opened on `values` (its parameters and filters by name): its grid or
    *  reader, record form, saves and actions — `<sdk.Screen app="nomaubl" screen="value_lists" values={{ LIST_NAME }} />`.
-   *  No header of its own: the page frames it. Since version 13. */
+   *  No header of its own: the page frames it. Since version 13. `light`: one toolbar line, the grid's tools folded
+   *  behind "⋯" — since version 14. */
   Screen: typeof PageScreen
   /** The screens' own import dialog, opened from the page: an Excel file loaded through the SCREENS — their rules per
    *  value, their lists, their insert and update, the same check then save:

@@ -2,7 +2,7 @@
 // params/bind_params, then SELECT → a sortable/paged grid (ResultTable) or a
 // writable statement → confirm + affected-rows banner. Rendered inside a tab
 // (see components/TabHost) — `connector`/`query` come in as props, not route params.
-import { lazy, Suspense, useCallback, useEffect, useMemo, useRef, useState } from 'react'
+import { lazy, Suspense, useCallback, useContext, useEffect, useMemo, useRef, useState } from 'react'
 import styled from '@emotion/styled'
 import { useTranslation } from 'react-i18next'
 import { useLocation, useSearchParams } from 'react-router-dom'
@@ -21,6 +21,7 @@ import type { ScreenDetail } from '../../types/screens'
 import { Meta } from './styled'
 import { ResultTable } from './ResultTable'
 import { ScreenDialog } from './ScreenDialog'
+import { QuietChromeContext } from '../../common/quietChrome'
 import { FilterPanel, type ServerFilter } from './FilterPanel'
 import { defaultPeriods, filterBinds, isDateColumn, seededFilter } from '../../services/serverFilters'
 import { heldMore, pagedBy, screenInputs, sortBinds } from '../../services/serverSort'
@@ -115,6 +116,8 @@ export default function TableView({ connector, query, screenApp, screenId, embed
   // tab in chart or tree mode would surprise the operator.
   // a one-record screen's form put back as it was (its Cancel): drawn again from the record
   const [recordRound, setRecordRound] = useState(0)
+  // drawn quietly (sdk.Screen light): see common/quietChrome.ts
+  const quiet = useContext(QuietChromeContext)
   const [view, setView] = useState<'table' | 'chart' | 'tree' | 'summary' | 'reader' | 'rows' | 'editor'>('table')
 
   useEffect(() => {
@@ -707,6 +710,48 @@ export default function TableView({ connector, query, screenApp, screenId, embed
   // then, so Run stays here — a screen must always be able to read again.
   const gridless = hasSelectResult && (result?.columns.length ?? 0) === 0
   const showBar = paramNames.length > 0 || !hasSelectResult || gridless
+  // the views of the result (editor, rows, reader, table, chart, tree, summary): in the meta line, or folded with the
+  // grid's tools when the screen is drawn quietly
+  const viewSwitch = effectiveResult && effectiveResult.columns.length > 0 ? (
+    <Segmented role="group" aria-label={t('table.viewToggle')} style={{ alignSelf: 'center' }}>
+      {screen?.editor && (
+        <Segment on={view === 'editor'} onClick={() => setView('editor')} title={t('table.viewEditor')} icon={<PencilLine size={12} />}>
+          {t('table.viewEditor')}
+        </Segment>
+      )}
+      {screen?.rows && (
+        <Segment on={view === 'rows'} onClick={() => setView('rows')} title={t('table.viewRows')} icon={<Rows3 size={12} />}>
+          {t('table.viewRows')}
+        </Segment>
+      )}
+      {screen?.reader && (
+        <Segment on={view === 'reader'} onClick={() => setView('reader')} title={t('table.viewReader')} icon={<BookOpen size={12} />}>
+          {t('table.viewReader')}
+        </Segment>
+      )}
+      <Segment on={view === 'table'} onClick={() => setView('table')} title={t('table.viewTable')} icon={<TableIcon size={12} />}>
+        {t('table.viewTable')}
+      </Segment>
+      <Segment on={view === 'chart'} onClick={() => setView('chart')} title={t('table.viewChart')} icon={<BarChart3 size={12} />}>
+        {t('table.viewChart')}
+      </Segment>
+      {/* Tree button gated on the screen carrying a ``treeview`` config — surfaces
+          on hierarchy-shaped screens (security_menus, sod_processes, …) and stays
+          hidden on flat tables. */}
+      {screen?.treeview && (
+        <Segment on={view === 'tree'} onClick={() => setView('tree')} title={t('table.viewTree')} icon={<Network size={12} />}>
+          {t('table.viewTree')}
+        </Segment>
+      )}
+      {/* Summary button gated on the screen carrying a ``summary`` config — server
+          aggregated parent rows + expandable detail. */}
+      {screen?.summary && (
+        <Segment on={view === 'summary'} onClick={() => setView('summary')} title={t('table.viewSummary')} icon={<LayoutList size={12} />}>
+          {t('table.viewSummary')}
+        </Segment>
+      )}
+    </Segmented>
+  ) : null
   // one record (a setting, ``single_record``): its form alone, saved in place — no run bar, no list, no grid toolbar
   const single = !!screen?.single_record && effectiveResult?.statement_type === 'SELECT' && effectiveResult.rows.length > 0 ? effectiveResult : null
 
@@ -854,6 +899,7 @@ export default function TableView({ connector, query, screenApp, screenId, embed
           // row height), the outer Stack overflows PageContent, and the page scrolls instead
           // of the table.
           <Stack gap={10} style={{ flex: 1, minHeight: 0 }}>
+            {(!quiet || everySeconds > 0 || (effectiveResult.truncated && !pagedBy(effectiveResult))) && (
             <Row align="center" style={{ justifyContent: 'space-between' }}>
               <Meta style={{ flex: 1 }}>
                 {t(effectiveResult.row_count === 1 ? 'table.rows_one' : 'table.rows_other', { count: effectiveResult.row_count })} ·{' '}
@@ -869,47 +915,9 @@ export default function TableView({ connector, query, screenApp, screenId, embed
                     : t('table.truncatedTo', { n: effectiveResult.rows.length })}</span>
                 )}
               </Meta>
-              {effectiveResult.columns.length > 0 && (
-                <Segmented role="group" aria-label={t('table.viewToggle')} style={{ alignSelf: 'center' }}>
-                  {screen?.editor && (
-                    <Segment on={view === 'editor'} onClick={() => setView('editor')} title={t('table.viewEditor')} icon={<PencilLine size={12} />}>
-                      {t('table.viewEditor')}
-                    </Segment>
-                  )}
-                  {screen?.rows && (
-                    <Segment on={view === 'rows'} onClick={() => setView('rows')} title={t('table.viewRows')} icon={<Rows3 size={12} />}>
-                      {t('table.viewRows')}
-                    </Segment>
-                  )}
-                  {screen?.reader && (
-                    <Segment on={view === 'reader'} onClick={() => setView('reader')} title={t('table.viewReader')} icon={<BookOpen size={12} />}>
-                      {t('table.viewReader')}
-                    </Segment>
-                  )}
-                  <Segment on={view === 'table'} onClick={() => setView('table')} title={t('table.viewTable')} icon={<TableIcon size={12} />}>
-                    {t('table.viewTable')}
-                  </Segment>
-                  <Segment on={view === 'chart'} onClick={() => setView('chart')} title={t('table.viewChart')} icon={<BarChart3 size={12} />}>
-                    {t('table.viewChart')}
-                  </Segment>
-                  {/* Tree button gated on the screen carrying a ``treeview`` config — surfaces
-                      on hierarchy-shaped screens (security_menus, sod_processes, …) and stays
-                      hidden on flat tables. */}
-                  {screen?.treeview && (
-                    <Segment on={view === 'tree'} onClick={() => setView('tree')} title={t('table.viewTree')} icon={<Network size={12} />}>
-                      {t('table.viewTree')}
-                    </Segment>
-                  )}
-                  {/* Summary button gated on the screen carrying a ``summary`` config — server
-                      aggregated parent rows + expandable detail. */}
-                  {screen?.summary && (
-                    <Segment on={view === 'summary'} onClick={() => setView('summary')} title={t('table.viewSummary')} icon={<LayoutList size={12} />}>
-                      {t('table.viewSummary')}
-                    </Segment>
-                  )}
-                </Segmented>
-              )}
+              {!quiet && viewSwitch}
             </Row>
+            )}
             {/* what the endpoint says about its list (its message_field): a scheduler that is off, whose inbox it is */}
             {effectiveResult.note && <Banner $tone="info" data-result-note>{effectiveResult.note}</Banner>}
             {effectiveResult.columns.length === 0 ? (
@@ -958,7 +966,7 @@ export default function TableView({ connector, query, screenApp, screenId, embed
                 onViewExtra={onViewExtra}
                 serverPaging={pagedBy(effectiveResult) ? { page: effectiveResult.page ?? 1, pageSize: effectiveResult.page_size ?? effectiveResult.rows.length, total: effectiveResult.available ?? 0, onPage: askPage } : undefined}
                 runControl={runBtn}
-                maxRowsControl={maxRowsField}
+                maxRowsControl={quiet ? <>{viewSwitch}{maxRowsField}</> : maxRowsField}
                 activeFilters={activeFilters}
                 saveContext={meta.endpoint ? summaryParams : undefined}
                 rowsView={view === 'rows'}

@@ -563,6 +563,7 @@ const fr: Resources = {
     filters: 'Filtres',
     advancedFilters: 'Filtres avancés',
     clearFilters: 'Effacer les filtres',
+    moreTools: 'Plus : relire, vues, filtres, regrouper, colonnes, exporter',
     columns: 'Colonnes',
     group: 'Grouper',
     groupBy: 'Grouper par',

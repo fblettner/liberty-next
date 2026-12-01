@@ -17,7 +17,7 @@
 // (the alternative is locking widths via colgroup which makes drag-reorder + content-fit
 // worse). Threshold = always — there's no behavioural cliff between small and large grids;
 // virtualization has no cost when there are only 25 rows on screen.
-import { Fragment, useCallback, useEffect, useMemo, useRef, useState } from 'react'
+import { Fragment, useCallback, useContext, useEffect, useMemo, useRef, useState } from 'react'
 import { createPortal } from 'react-dom'
 import * as XLSX from 'xlsx'
 import {
@@ -49,6 +49,7 @@ import {
 import { colors, radius, fontSize, fonts, shadow, media } from '../theme'
 import { ColumnFilterControl, type FilterMeta } from './DataTableFilter'
 import { SearchSelect } from './SearchSelect'
+import { QuietChromeContext } from './quietChrome'
 import {
   listGridViews, saveGridView, deleteGridView, sharedToGridView,
   loadLastView, saveLastView,
@@ -570,6 +571,9 @@ export function DataTable<T extends object>({
   const [colOpen, setColOpen] = useState(false)
   const [groupOpen, setGroupOpen] = useState(false)
   const [exportOpen, setExportOpen] = useState(false)
+  // quiet (QuietChromeContext): the grid's tools folded behind one button
+  const quiet = useContext(QuietChromeContext)
+  const [toolsOpen, setToolsOpen] = useState(false)
   const [exportAll, setExportAll] = useState(false)   // export every column, incl. hidden-by-default
   const [showFilters, setShowFilters] = useState(false)
   const colRef = useRef<HTMLDivElement>(null)
@@ -1148,8 +1152,11 @@ export function DataTable<T extends object>({
           <Search size={13} />
           <input value={globalFilter} onChange={(e) => table.setGlobalFilter(e.target.value)} placeholder={t('table.search')} />
         </SearchBox>
-        {toolbarAfterSearch}
+        {!quiet && toolbarAfterSearch}
         <Spacer />
+        {/* quiet: the tools folded behind "⋯", unfolded in place */}
+        {(!quiet || toolsOpen) && (<>
+        {quiet && toolbarAfterSearch}
         {toolbarRight}
         <ActionGroup>
           {(tableId || sharedList.length > 0) && (
@@ -1302,6 +1309,12 @@ export function DataTable<T extends object>({
           </MenuWrap>}
           {toolbarEnd}
         </ActionGroup>
+        </>)}
+        {quiet && (
+          <CtrlBtn $active={toolsOpen} onClick={() => setToolsOpen((v) => !v)} title={t('table.moreTools')} data-grid-tools>
+            <MoreHorizontal size={13} />
+          </CtrlBtn>
+        )}
       </ToolbarRow>
       )}
 

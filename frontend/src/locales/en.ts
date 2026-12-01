@@ -561,6 +561,7 @@ const en = {
     filters: 'Filters',
     advancedFilters: 'Advanced filters',
     clearFilters: 'Clear filters',
+    moreTools: 'More: run again, views, filters, group, columns, export',
     columns: 'Columns',
     group: 'Group',
     groupBy: 'Group by',
