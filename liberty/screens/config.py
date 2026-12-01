@@ -113,6 +113,15 @@ class _ScreenTabBase(BaseModel):
     l: dict[str, str] = Field(default_factory=dict, title="Translations", description="The tab's title per language.", json_schema_extra={"x_group": "Translations", "x_key_enum_ref": "SUPPORTED_LANGUAGES"})
     hide_on_add: bool = Field(default=False, description="Hide this tab when adding a new row.")
     hide_on_edit: bool = Field(default=False, description="Hide this tab when editing an existing row.")
+    summary: str | None = Field(
+        default=None,
+        description="With the form drawn as stages: the line the tab's card says — a text with {FIELD} placeholders (\"{TRIGGER_STATUS}\").",
+    )
+    icon: str | None = Field(
+        default=None,
+        description="With the form drawn as stages: the tab card's icon.",
+        json_schema_extra={"x_enum_ref": "ICON_NAMES"},
+    )
     actions: list["Action"] = Field(
         default_factory=list,
         description=(
@@ -606,6 +615,10 @@ class NotifyAction(_ActionBase):
     type: Literal["notify"] = "notify"
     message: str = Field(description="Text shown to the user.")
     tone: Literal["info", "ok", "warn", "error"] = Field(default="info")
+    panel: bool = Field(
+        default=False,
+        description="Show the text in a panel to read (a dialog, the text laid out as Markdown) rather than as a passing message: a long answer, what a dry run would do.",
+    )
     message_l: dict[str, str] = Field(default_factory=dict, title="Translations", description="The text per language.", json_schema_extra={"x_group": "Translations", "x_key_enum_ref": "SUPPORTED_LANGUAGES"})
 
 
@@ -882,6 +895,10 @@ class ScreenDialog(BaseModel):
 
     title: str | None = Field(default=None, description="Dialog title (falls back to the screen's label).")
     tabs: list[ScreenTab] = Field(default_factory=list, description="Tabs, in display order. At least one.")
+    stages: bool = Field(
+        default=False,
+        description="Draw the tabs as stages: a card each (its icon, its title, the line its summary says), in order, the picked one below.",
+    )
     # ── lifecycle hooks ────────────────────────────────────────────────────────────────────
     # v1 only had on-save and on-delete events; v2 extends to a fuller dialog lifecycle so the
     # operator can wire side-effects at the right moment without faking them into on_save.
@@ -914,6 +931,20 @@ class ScreenDialog(BaseModel):
             "user sees the failure and can retry)."
         ),
     )
+
+
+class ScreenEditorView(BaseModel):
+    """The records EDITED beside their list, the way Liberty's own editors are: the rows as cards on the left (grouped,
+    each with a coloured badge), the picked one's record form on the right — its tabs as stages when the form says
+    so —, Save and Discard at hand, a new record from the list. Moving to another record with edits not saved asks
+    first. When set, the screen opens on this view; the Table view stays one click away."""
+
+    model_config = ConfigDict(extra="forbid")
+
+    title: str = Field(description="What a card says first: a column, or a text with {COLUMN} placeholders.")
+    subtitle: str | None = Field(default=None, description="The card's second line: a column or a text with {COLUMN} placeholders.")
+    badge: str | None = Field(default=None, description="A column shown as a coloured tag on the card (a state).", json_schema_extra={"x_enum_ref": "SCREEN_COLUMNS"})
+    group_by: str | None = Field(default=None, description="A column the cards are gathered under.", json_schema_extra={"x_enum_ref": "SCREEN_COLUMNS"})
 
 
 class ScreenRows(BaseModel):
@@ -1493,6 +1524,10 @@ class Screen(BaseModel):
     reader: ScreenReader | None = Field(
         default=None,
         description="Read the rows as cards and a page rather than as a grid: chips, a grouped list, the picked record laid out. The screen then opens on this view.",
+    )
+    editor: ScreenEditorView | None = Field(
+        default=None,
+        description="Edit the records beside their list (Liberty's editors' way): cards on the left, the picked record's form on the right. The screen then opens on this view.",
     )
     treeview: ScreenTreeview | None = Field(
         default=None,

@@ -286,6 +286,7 @@ LABELS.update({
         "treeview": ("Tree view", "Show the rows as a tree, each under its parent."),
         "rows": ("Rows view", "Show the rows as a grouped list with icon buttons, as the nomaflow jobs page does."),
         "reader": ("Reader view", "Read the rows as cards and the picked one as a page: chips with counts, a grouped list, its texts under their headings."),
+        "editor": ("Editor view", "Edit the records beside their list: cards on the left, the picked record's form on the right."),
         "chart_id": ("Chart", "The saved chart the Chart view opens with."),
         "export": ("Export to workbooks", "Export one Excel file per group and one sheet per sub-group."),
         "dialog": ("Record form", "The form that opens to add or change a record."),
@@ -337,6 +338,7 @@ LABELS.update({
         "hide_label": ("Code only", "For a list: show the code alone in the grid, without its description."),
         "multiple": ("Several codes", "The column holds several codes in one value: one tag each in the grid, several ticked in the form."),
         "separator": ("Separator", "What separates the codes in the value (a comma by default)."),
+        "insert_names": ("Names to insert", "A lookup whose names are offered beside the text, inserted in braces where the cursor is: {doc}."),
         "show": ("Shown as", "For a list: one grid column with the label, the code or both; blank keeps the two columns."),
         "lookup_param_binds": ("Values given to the list", "Values of the record that narrow the list, such as the application of the row."),
         "return_binds": ("Fills other fields", "When a line is picked, fill other fields of the record from it."),
@@ -429,6 +431,12 @@ LABELS.update({
         "group_by": ("Grouped under", "One or two columns whose values head folding groups."),
         "columns": ("Columns shown", "The columns shown on each row: a coded one as a coloured tag."),
     },
+    "ScreenEditorView": {
+        "title": ("Card title", "What a card says first: a column or a text with columns in braces."),
+        "subtitle": ("Card second line", "A column or a text with columns in braces; blank shows none."),
+        "badge": ("Badge", "A column shown as a coloured tag on each card."),
+        "group_by": ("Grouped under", "The column whose values head the groups of cards."),
+    },
     "ScreenReader": {
         "title": ("Card title", "What a card says first: a column or a text with columns in braces: {CODE} · {NAME}."),
         "subtitle": ("Card second line", "A column or a text with columns in braces; blank shows none."),
@@ -468,6 +476,7 @@ LABELS.update({
     "ScreenDialog": {
         "title": ("Title", "The title of the form; blank uses the screen's label."),
         "tabs": ("Tabs", "The tabs of the form, in order."),
+        "stages": ("Tabs as stages", "Each tab a card with its icon, title and summary line, in order; the picked one below."),
         "on_load": ("When it opens", "What runs once the form is open and its record loaded."),
         "on_save": ("After saving", "What runs once the record has been saved."),
         "on_cancel": ("When it is closed unsaved", "What runs when the form is closed without saving."),
@@ -478,6 +487,8 @@ LABELS.update({
         "l": ("Translations", "The title in the other languages."),
         "hide_on_add": ("Hidden when adding", "Not shown while a new record is being added."),
         "hide_on_edit": ("Hidden when changing", "Not shown while an existing record is being changed."),
+        "summary": ("Stage line", "With the tabs as stages: what the tab's card says, with fields in braces: {TRIGGER_STATUS}."),
+        "icon": ("Stage icon", "With the tabs as stages: the tab card's icon."),
         "actions": ("Buttons", "The buttons shown on this tab and what each one does."),
     },
     "FormTab": {
@@ -589,6 +600,7 @@ LABELS.update({
         "type": _STEP_TYPE,
         "message": ("Message", "The text shown to the user."),
         "tone": ("Shown as", "Information, success, warning or error."),
+        "panel": ("Read in a panel", "A dialog with the text laid out, for a long answer: what a dry run would do."),
         "message_l": ("Message translations", "The message in the other languages."),
     },
     "SendNotificationAction": {

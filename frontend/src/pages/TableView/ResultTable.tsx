@@ -48,6 +48,8 @@ import { cellAlign, colHeader, columnVisibleNow, editCtrlOf, filterKindOf, filte
 import { splitCodes } from '../../services/multiCodes'
 import { RowsView } from './RowsView'
 import { ReaderView } from './ReaderView'
+import { EditorView } from './EditorView'
+import { usePanel } from './usePanel'
 import { EditCell, type LookupOpt } from './EditCell'
 import { useRowMenu } from './useRowMenu'
 import { useBatchEdit } from './useBatchEdit'
@@ -125,7 +127,7 @@ const TickedNote = styled.span`
 const bannerTone = (tone?: 'info' | 'ok' | 'warn' | 'error'): 'ok' | 'error' | 'warning' | 'info' => (tone === 'warn' ? 'warning' : tone ?? 'ok')
 
 export function ResultTable({
-  result, connector, query, updateQuery, insertQuery, deleteQuery, keyColumns, onSaved, runControl, maxRowsControl, activeFilters, screen, addSeed, saveContext, nestedDialog, renderDetail, embedded, getSubRows, onRowExpand, subRowCount, tableId: tableIdOverride, onCurrentRow, onDrill, onSort, serverPaging, viewExtra, onViewExtra, rowsView, readerView,
+  result, connector, query, updateQuery, insertQuery, deleteQuery, keyColumns, onSaved, runControl, maxRowsControl, activeFilters, screen, addSeed, saveContext, nestedDialog, renderDetail, embedded, getSubRows, onRowExpand, subRowCount, tableId: tableIdOverride, onCurrentRow, onDrill, onSort, serverPaging, viewExtra, onViewExtra, rowsView, readerView, editorView,
 }: {
   result: QueryResult
   connector: string
@@ -160,6 +162,8 @@ export function ResultTable({
   rowsView?: boolean
   /** the rows drawn as the screen's reader (`Screen.reader`): cards beside the picked record, its actions as buttons */
   readerView?: boolean
+  /** the rows drawn as the screen's editor (`Screen.editor`): cards beside the picked record's form */
+  editorView?: boolean
   /** Render this grid's Add/Edit ScreenDialog as a NESTED sub-dialog (smaller, raised z-index) —
    *  set when ResultTable is embedded inside a parent dialog's nested-table tab. */
   nestedDialog?: boolean
@@ -181,6 +185,7 @@ export function ResultTable({
   onCurrentRow?: (row: DataRow) => void
 }) {
   const { t } = useTranslation()
+  const showPanel = usePanel()   // a notify step marked `panel`: its text read in a dialog
   // Used by the NavigateAction runtime — opens the target TableView via react-router's SPA nav,
   // which keeps the workspace's tab manager in charge (no full page reload).
   const navigate = useNavigate()
@@ -389,6 +394,7 @@ export function ResultTable({
     // before-fire). Same ``runChain`` recursion the row-menu uses → ChainAction / IfAction / LoopAction workflows
     // fire correctly from a toolbar button too (NOMAJDE's "Create Role" etc.).
     const result = await runChain([a], {}, (saveContext ?? {}) as Record<string, unknown>, {
+      showPanel,
       context,
       // an address of this application opens inside it (a page, another screen) unless a new tab is asked for
       openUrl: openUrlHere,
@@ -1238,6 +1244,8 @@ export function ResultTable({
             onOpen={rowClickRoute ? (row) => { onCurrentRow?.(row as DataRow); openRouteForRow(row) } : hasDialog ? (row) => { onCurrentRow?.(row as DataRow); openDialogForRow(row) } : undefined}
             onAction={(a, row) => { onCurrentRow?.(row as DataRow); void runRowAction(a, row as DataRow) }}
             onMenu={rowMenu.length > 0 ? (row, e) => openRowMenu(row as DataRow, e) : undefined} />
+        ) : editorView && screen?.editor ? (rows) => (
+          <EditorView rows={rows as Record<string, unknown>[]} columns={result.columns} screen={screen} connector={connector} onSaved={() => onSaved?.()} />
         ) : readerView && screen?.reader ? (rows) => (
           <ReaderView rows={rows as Record<string, unknown>[]} columns={result.columns} screen={screen} connector={connector} rowMenu={rowMenu}
             onAction={(a, row) => { onCurrentRow?.(row as DataRow); void runRowAction(a, row as DataRow) }} />
@@ -1292,12 +1300,12 @@ export function ResultTable({
                   })}
                 </>
               )}
-              {hasDialog && canInsert && (
+              {hasDialog && canInsert && !editorView && (
                 <TbBtn $tone="primary" onClick={openDialogForAdd} title={t('dialog.addTooltip')}>
                   <Plus size={13} /> {t('table.addRow')}
                 </TbBtn>
               )}
-              {canBulkEdit && (
+              {canBulkEdit && !editorView && (
                 <TbBtn onClick={() => setEditMode(true)} title={t('table.editTip', { q: updateQuery ?? insertQuery ?? '' })}>
                   <Edit3 size={13} /> {hasDialog ? t('table.bulkEdit') : t('table.edit')}
                 </TbBtn>

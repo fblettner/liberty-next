@@ -7,6 +7,7 @@ import { useCallback, useEffect, useMemo, useState, type ReactNode } from 'react
 import { useTranslation } from 'react-i18next'
 import styled from '@emotion/styled'
 import type { DrillTarget } from '../../services/drill'
+import { usePanel } from './usePanel'
 import type { Action, ScreenDetail } from '../../types/screens'
 import { colors, fontSize, fonts, radius } from '../../theme'
 import { runChain, type ActionRunnerDeps } from './actionRunner'
@@ -67,6 +68,7 @@ export function useRowMenu({
   rowMenuPopup: ReactNode
 } {
   const { t } = useTranslation()
+  const showPanel = usePanel()   // a notify step marked `panel`: its text read in a dialog
   // Row context menu (slice 6) — fires `Screen.row_menu` actions on right-click. The menu is a
   // floating overlay anchored at the click coords. We store the row + position; the menu component
   // closes on click-outside / Escape. Each item's ParamBinds resolve against the row's values
@@ -97,6 +99,7 @@ export function useRowMenu({
   const runRowAction = useCallback(async (a: Action, ctx: DataRow) => {
     setMenuBusy(a.id); setMenuError(null)
     const result = await runChain([a], {}, ctx, {
+      showPanel,
       // an address opened from a row: the menu closes first (a page opened in place draws over the grid)
       openUrl: openUrl ? (url, newTab) => { setMenuBusy(null); closeMenu(); openUrl(url, newTab) } : undefined,
       defaultConnector: connector,

@@ -293,6 +293,19 @@
   runs. A figure card may be *small* (`compact`): consecutive small cards make a strip at their natural height, with a
   smaller figure (a row of health tiles). All are set in the dashboard and widget editors.
 
+- **The editor view: records edited beside their list.** A screen may open on an *Editor view* (`editor`: card title,
+  second line, badge, grouping): the rows as cards on the left (*New* at their top when the screen can add), the picked
+  record's form on the right, drawn in place, with its Save, Cancel, Delete and Duplicate. Moving to another record with
+  edits not saved asks first. The record form's tabs may be drawn as **stages** (*Tabs drawn as stages*): a card each with
+  its icon and a line saying what the tab holds (its *Stage line*, `{FIELD}` placeholders filled from the record), in
+  order, the picked one below — the look of Liberty's own editors, now for an application's screens. All in the screen
+  designer.
+- **Names inserted in a text.** A text column may offer names to insert (*Names to insert*, `insert_names`: a dictionary
+  lookup): a chooser under the field, the name picked put in braces where the cursor is (`{doc}`) — a message whose
+  names are filled later.
+- **An answer read in a panel.** A *Notify* step may show its text in a panel (*Read in a panel*, `panel`): a dialog with
+  the text laid out as Markdown, for a long answer — what a dry run would do — rather than a passing message.
+
 ## 7.0.105 — 2026-11-29
 
 - **A job's interface step lists the interfaces for whoever edits jobs.** It read them through a superuser's route: a

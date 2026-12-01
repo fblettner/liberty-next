@@ -30,8 +30,11 @@ import { CellWrap, FieldRow, isPassword } from './FieldRow'
 import { NestedFormView, NestedTableView } from './NestedTab'
 import { useActionPrompt } from './useActionPrompt'
 import { useRecordLock } from './useRecordLock'
+import { usePanel } from './usePanel'
 import { resolveAutoFill, runChain } from './actionRunner'
 import { useDirtyGuard } from '../../tabs/dirtyGuard'
+import StageStrip, { type StageTone } from '../../common/StageStrip'
+import { iconFor } from '../../components/SidebarMenu'
 
 /** Narrow a ScreenTab to FormTab — the original "grid of fields" kind. A tab without a
  *  ``type`` discriminator is treated as a form (matches `parse_screens` backward compat).
@@ -63,6 +66,23 @@ export interface NestedSaversCtx {
 }
 export const NestedSaversContext = createContext<NestedSaversCtx | null>(null)
 
+// the form drawn beside its list (a screen's editor view): a card filling its column, no overlay
+const InlineOuter = styled.div`display: flex; flex-direction: column; flex: 1; min-height: 0; min-width: 0;`
+const InlineCard = styled.div`
+  display: flex; flex-direction: column; flex: 1; min-height: 0; border: 1px solid ${colors.border}; border-radius: 10px;
+  background: ${colors.bg.card}; overflow: hidden;
+  & > div:nth-of-type(2) { flex: 1; min-height: 0; overflow: auto; }
+`
+const STAGE_TONES: StageTone[] = ['blue', 'green', 'purple', 'orange']
+/** A tab's stage line: its ``summary`` with each {FIELD} filled from the record (a list of codes as it is). */
+export function stageLine(summary: string | null | undefined, values: Record<string, unknown>): string {
+  if (!summary) return ''
+  const lower = new Map(Object.entries(values).map(([k, v]) => [k.toLowerCase(), v]))
+  return summary.replace(/\{([A-Za-z0-9_]+)\}/g, (_, name: string) => {
+    const v = lower.get(name.toLowerCase())
+    return v === null || v === undefined ? '' : String(v)
+  }).replace(/\s*·\s*$/, '').trim()
+}
 const TabStrip = styled.div`
   display: flex; gap: 4px; margin-bottom: 12px; border-bottom: 1px solid ${colors.border};
   /* Phone-width window: the tabs scroll sideways in their bar (overflow-y pinned: with only
@@ -93,7 +113,7 @@ const SaidStrip = styled.div`
 `
 
 export function ScreenDialog({
-  open, mode, screen, columns, row, connector, keyColumns, saveContext, onClose, onSaved, nested = false,
+  open, mode, screen, columns, row, connector, keyColumns, saveContext, onClose, onSaved, nested = false, inline = false, onDirtyChange, heading,
 }: {
   open: boolean
   mode: DialogMode
@@ -122,8 +142,15 @@ export function ScreenDialog({
    *  related-rules row), use the smaller auto-height modal variant + bumped Overlay z-index so
    *  the parent's frame remains visible behind it and the sub doesn't dominate the viewport. */
   nested?: boolean
+  /** Drawn in place (a screen's editor view): a card filling its column, no overlay; Cancel discards the edits. */
+  inline?: boolean
+  /** Told whether the record holds edits not saved (the editor view asks before moving to another record). */
+  onDirtyChange?: (dirty: boolean) => void
+  /** Drawn in place: the record's own name as the heading (its list's card title) */
+  heading?: string
 }) {
   const { t } = useTranslation()
+  const showPanel = usePanel()   // a notify step marked `panel`: its text read in a dialog
   const toasts = useToasts()
   const { sharedActions } = useWorkspace()
   const dlg = screen.dialog
@@ -396,6 +423,7 @@ export function ScreenDialog({
       ? { app: screen.app, screen: screen.id, entity_key: entityKeyOf(screen.columns, baseCtx) }
       : undefined
     const result = await runChain(actions, baseCtx, baseCtx, {
+      showPanel,
       defaultConnector: connector,
       requestPrompt,
       confirm: confirmStep,
@@ -523,6 +551,7 @@ export function ScreenDialog({
     }
     return false
   }, [formValues, savedRow, colByName])
+  useEffect(() => { onDirtyChange?.(isDirty) }, [isDirty, onDirtyChange])
   useDirtyGuard(isDirty)          // an open record with edits not saved: the shell asks before a closed tab or a reload loses them
 
   // ``dialog.on_cancel`` — fires before the dialog actually closes. A failing action *blocks*
@@ -841,22 +870,22 @@ export function ScreenDialog({
   // Pick the modal frame: top-level dialogs get the fixed-height ScreenDialogModal (so the
   // Save button doesn't move as tabs swap content); a nested sub-dialog gets the smaller
   // auto-height variant on a bumped-z-index Overlay so the parent stays visible behind it.
-  const OverlayEl = nested ? NestedOverlay : Overlay
-  const ModalEl = nested ? NestedScreenDialogModal : ScreenDialogModal
+  const OverlayEl = inline ? InlineOuter : nested ? NestedOverlay : Overlay
+  const ModalEl = inline ? InlineCard : nested ? NestedScreenDialogModal : ScreenDialogModal
   return (
     <NestedSaversContext.Provider value={nestedSaversCtx}>
     <OverlayEl onClick={() => { void handleClose() }}>
-      <ModalEl $fullscreen={!nested && fullscreen} onClick={(e) => e.stopPropagation()}>
+      <ModalEl $fullscreen={!nested && !inline && fullscreen} onClick={(e) => e.stopPropagation()} data-dialog-inline={inline ? '' : undefined}>
         <ModalHeader>
           <FlexRow gap={8} style={{ justifyContent: 'space-between', alignItems: 'center' }}>
             <span style={{ flex: 1 }}>
-              {effMode !== 'edit' ? t('dialog.addTitle', { title }) : readOnly ? t('dialog.viewTitle', { title }) : t('dialog.editTitle', { title })}
+              {inline && heading ? heading : effMode !== 'edit' ? t('dialog.addTitle', { title }) : readOnly ? t('dialog.viewTitle', { title }) : t('dialog.editTitle', { title })}
             </span>
             {/* Fullscreen / restore — only meaningful for the top-level dialog (nested ones are
                 deliberately smaller so the parent's frame stays visible). Same affordance the
                 Screen Designer modal uses; ``aria-pressed`` exposes the on/off state without
                 two icons in the DOM. */}
-            {!nested && !compact && (
+            {!nested && !inline && !compact && (
               <Button
                 $variant="ghost"
                 $size="sm"
@@ -874,7 +903,17 @@ export function ScreenDialog({
             <Banner $tone="info">{t('dialog.noVisibleTabs')}</Banner>
           ) : (
             <>
-              {tabs.length > 1 && (
+              {tabs.length > 1 && dlg.stages ? (
+                // the tabs as stages: a card each (its icon, its title, what its summary says of the record)
+                <div style={{ marginBottom: 12 }} data-dialog-stages>
+                  <StageStrip compact={inline} current={tabs[Math.min(tabIdx, tabs.length - 1)].id} onPick={(id) => setTabIdx(Math.max(0, tabs.findIndex((x) => x.id === id)))}
+                    stages={tabs.map((tab, i) => {
+                      const Icon = iconFor(tab.icon ?? undefined) ?? Zap
+                      return { id: tab.id, tone: STAGE_TONES[i % STAGE_TONES.length], icon: <Icon size={14} />, title: tab.label || tab.id,
+                        what: stageLine(tab.summary, { ...row, ...formValues }) || '—' }
+                    })} />
+                </div>
+              ) : tabs.length > 1 && (
                 <TabStrip role="tablist">
                   {tabs.map((tab, i) => (
                     <TabBtn key={tab.id} type="button" role="tab" aria-selected={i === tabIdx} $active={i === tabIdx} onClick={() => setTabIdx(i)}>

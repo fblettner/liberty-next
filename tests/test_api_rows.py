@@ -379,3 +379,16 @@ async def test_what_the_server_says_about_its_list_comes_with_it() -> None:
     # an endpoint without a message field says nothing, whatever its answer holds
     meta, _rows, _done = await _read(conn, "plain")
     assert meta.note is None
+
+
+def test_a_text_column_offers_names_to_insert_from_a_lookup() -> None:
+    """``insert_names``: the dictionary lookup that offers the names is resolved for the browser (a lookup rule)."""
+    from liberty.connectors.dictionary import parse_dictionary
+    from liberty.connectors.sql import Column, _apply_column_hints
+
+    dictionary = parse_dictionary({"connectors": {"erp": {"lookups": {"names": {"connector": "erp", "query": "names", "value": "code", "label": "label"}}}}})
+    cols = _apply_column_hints([Column(name="BODY", type=None)], [ColumnHint(name="BODY", insert_names="names")], dictionary, "en", connector="erp")
+    d = cols[0].to_dict()
+    assert d["insert_rule"]["kind"] == "lookup" and d["insert_rule"]["query"] == "names"
+    plain = _apply_column_hints([Column(name="BODY", type=None)], [ColumnHint(name="BODY")], dictionary, "en", connector="erp")
+    assert "insert_rule" not in plain[0].to_dict()

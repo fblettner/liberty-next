@@ -6,7 +6,7 @@ import { lazy, Suspense, useCallback, useEffect, useMemo, useRef, useState } fro
 import styled from '@emotion/styled'
 import { useTranslation } from 'react-i18next'
 import { useLocation, useSearchParams } from 'react-router-dom'
-import { Table as TableIcon, Play, BarChart3, Network, LayoutList, Square, BookOpen, Rows3 } from 'lucide-react'
+import { Table as TableIcon, Play, BarChart3, Network, LayoutList, Square, BookOpen, Rows3, PencilLine } from 'lucide-react'
 import { api, ApiError, streamNDJSON } from '../../api/client'
 import type { Column, ConnectorMeta, QueryResult, SqlQueryMeta } from '../../types/connectors'
 import { DateRangeFilter, PageLayout, Input, Field, Banner, Centered, Tag, Mono, Row, Segment, Segmented, Stack, ParamInput, SpinnerRing, Checkbox, useModals } from '../../common'
@@ -112,7 +112,7 @@ export default function TableView({ connector, query, screenApp, screenId, embed
   // current screen carries a ``treeview`` config (gate below); on screens without one the
   // toggle reads Table / Chart as before. Resets to 'table' on remount — opening a fresh
   // tab in chart or tree mode would surprise the operator.
-  const [view, setView] = useState<'table' | 'chart' | 'tree' | 'summary' | 'reader' | 'rows'>('table')
+  const [view, setView] = useState<'table' | 'chart' | 'tree' | 'summary' | 'reader' | 'rows' | 'editor'>('table')
 
   useEffect(() => {
     setMeta(null)
@@ -318,7 +318,8 @@ export default function TableView({ connector, query, screenApp, screenId, embed
   // replacement is the natural landing view). Fires once per screen load; the operator can
   // still switch to Table/Chart afterwards.
   useEffect(() => {
-    if (screen?.rows) setView('rows')
+    if (screen?.editor) setView('editor')
+    else if (screen?.rows) setView('rows')
     else if (screen?.reader) setView('reader')
     else if (screen?.summary) setView('summary')
   }, [screen])
@@ -859,6 +860,11 @@ export default function TableView({ connector, query, screenApp, screenId, embed
               </Meta>
               {effectiveResult.columns.length > 0 && (
                 <Segmented role="group" aria-label={t('table.viewToggle')} style={{ alignSelf: 'center' }}>
+                  {screen?.editor && (
+                    <Segment on={view === 'editor'} onClick={() => setView('editor')} title={t('table.viewEditor')} icon={<PencilLine size={12} />}>
+                      {t('table.viewEditor')}
+                    </Segment>
+                  )}
                   {screen?.rows && (
                     <Segment on={view === 'rows'} onClick={() => setView('rows')} title={t('table.viewRows')} icon={<Rows3 size={12} />}>
                       {t('table.viewRows')}
@@ -945,6 +951,7 @@ export default function TableView({ connector, query, screenApp, screenId, embed
                 activeFilters={activeFilters}
                 saveContext={meta.endpoint ? summaryParams : undefined}
                 rowsView={view === 'rows'}
+                editorView={view === 'editor'}
                 readerView={view === 'reader'}
                 screen={screen}
               />

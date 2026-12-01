@@ -669,6 +669,14 @@ class ColumnHint(BaseModel):
         json_schema_extra={"x_group": "Rules", "x_visible_when": {"field": "multiple", "value": True}},
         description="What separates the codes in the value of a column holding several (``,`` by default).",
     )
+    insert_names: str | None = Field(
+        default=None,
+        json_schema_extra={"x_group": "Rules", "x_enum_ref": "LOOKUP_IDS"},
+        description=(
+            "A text the user writes with names filled in later (a message with {doc}, {status}): a dictionary lookup whose "
+            "values are offered beside the field, the one picked inserted in braces where the cursor is."
+        ),
+    )
     show: Literal["label", "both", "code"] | None = Field(
         default=None,
         json_schema_extra={"x_group": "Rules"},

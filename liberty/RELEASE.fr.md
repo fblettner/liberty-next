@@ -327,6 +327,21 @@
   chiffre peut être *petite* (`compact`) : des petites cartes qui se suivent forment une bande à leur hauteur naturelle, avec
   un chiffre plus petit (une rangée de tuiles de santé). Tout se règle dans les éditeurs de tableau de bord et de widget.
 
+- **La vue édition : les enregistrements modifiés à côté de leur liste.** Un écran peut s'ouvrir sur une *Vue édition*
+  (`editor` : titre de la carte, deuxième ligne, badge, regroupement) : les lignes en cartes à gauche (*Nouveau* en tête
+  quand l'écran permet l'ajout), la fiche de l'enregistrement choisi à droite, dessinée sur place, avec Enregistrer,
+  Annuler, Supprimer et Dupliquer. Passer à un autre enregistrement avec des modifications non enregistrées demande
+  d'abord. Les onglets de la fiche peuvent être dessinés en **étapes** (*Onglets en étapes*) : une carte chacun avec son
+  icône et une ligne disant ce que l'onglet contient (sa *Ligne de l'étape*, champs `{CHAMP}` remplis depuis
+  l'enregistrement), dans l'ordre, celle choisie dessous — l'allure des éditeurs de Liberty, maintenant pour les écrans
+  d'une application. Tout se règle dans le concepteur d'écran.
+- **Des noms insérés dans un texte.** Une colonne texte peut proposer des noms à insérer (*Noms à insérer*,
+  `insert_names` : une liste du dictionnaire) : un sélecteur sous le champ, le nom choisi mis entre accolades à l'endroit
+  du curseur (`{doc}`) — un message dont les noms seront remplis plus tard.
+- **Une réponse lue dans un panneau.** Une étape *Notifier* peut montrer son texte dans un panneau (*Lu dans un panneau*,
+  `panel`) : une fenêtre avec le texte mis en forme (Markdown), pour une réponse longue — ce que ferait un essai — plutôt
+  qu'un message passager.
+
 ## 7.0.105 — 2026-11-29
 
 - **L'étape d'interface d'une tâche liste les interfaces pour qui modifie les tâches.** Elle les lisait par une route

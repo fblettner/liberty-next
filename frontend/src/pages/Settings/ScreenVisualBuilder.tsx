@@ -41,6 +41,7 @@ import { EditQueryModal } from './EditQueryModal'
 import { colors, fontSize, fonts, radius } from '../../theme'
 import ActionTreeView from './ActionTreeView'
 import { breadcrumbCrumbs, type ActionPath } from './actionPath'
+import { MENU_ICON_NAMES } from '../../components/SidebarMenu'
 
 type Row = Record<string, unknown>
 
@@ -488,6 +489,8 @@ export default function ScreenVisualBuilder({ app, value, schema, onChange }: Sc
       ...(selTab.l != null ? { l: selTab.l } : {}),
       ...(selTab.hide_on_add ? { hide_on_add: true } : {}),
       ...(selTab.hide_on_edit ? { hide_on_edit: true } : {}),
+      ...(selTab.summary ? { summary: selTab.summary } : {}),
+      ...(selTab.icon ? { icon: selTab.icon } : {}),
       ...(Array.isArray(selTab.actions) && (selTab.actions as unknown[]).length ? { actions: selTab.actions } : {}),
     }
     if (newType === 'form') {
@@ -599,7 +602,7 @@ export default function ScreenVisualBuilder({ app, value, schema, onChange }: Sc
   }, [app, connector, readQuery])
 
   // ── canvas mutations ────────────────────────────────────────────────────────────────────
-  const setDialog = useCallback((next: { title?: string; tabs?: Row[] } | null) => {
+  const setDialog = useCallback((next: { title?: string; tabs?: Row[]; stages?: boolean } | null) => {
     if (!next || (!next.title && (!next.tabs || next.tabs.length === 0))) {
       const v = { ...value }; delete v.dialog
       onChange(v)
@@ -1020,8 +1023,27 @@ export default function ScreenVisualBuilder({ app, value, schema, onChange }: Sc
             <div style={{ flex: 3, display: 'flex', flexDirection: 'column', gap: 6, paddingTop: 18 }}>
               <Checkbox checked={!!selTab.hide_on_add} onChange={(v) => patchTab({ hide_on_add: v ? true : null })} label={t('settings.screens.visual.tabSettings.hideOnAdd')} />
               <Checkbox checked={!!selTab.hide_on_edit} onChange={(v) => patchTab({ hide_on_edit: v ? true : null })} label={t('settings.screens.visual.tabSettings.hideOnEdit')} />
+              {/* the form's tabs drawn as stages (a card each): a setting of the whole form */}
+              <Checkbox checked={!!(dialog as { stages?: boolean } | null)?.stages} data-dialog-stages-toggle
+                onChange={(v) => { const d = { ...(dialog ?? {}), tabs } as Row; if (v) d.stages = true; else delete d.stages; setDialog(d as { tabs?: Row[]; stages?: boolean }) }}
+                label={t('settings.screens.visual.tabSettings.stages')} />
             </div>
           </Row>
+          {(dialog as { stages?: boolean } | null)?.stages && (
+            <Row gap={10}>
+              <div style={{ flex: 3 }}>
+                <Field label={t('settings.screens.visual.tabSettings.summary')}>
+                  <Input value={String(selTab.summary ?? '')} onChange={(e) => patchTab({ summary: e.target.value || null })} placeholder="{TRIGGER_STATUS}" />
+                </Field>
+              </div>
+              <div style={{ flex: 1 }}>
+                <Field label={t('settings.screens.visual.tabSettings.icon')}>
+                  <SearchSelect value={String(selTab.icon ?? '')} onChange={(v) => patchTab({ icon: v || null })}
+                    options={MENU_ICON_NAMES.map((n) => ({ value: n, label: n }))} />
+                </Field>
+              </div>
+            </Row>
+          )}
           {/* nested_form (reference-only): reuse another screen's form. Pick the screen + bind the
               parent's values into it — exactly like nested_table, but it renders a form. The reused
               screen owns the queries + fields; edit those on that screen. */}

@@ -84,6 +84,8 @@ export interface ActionRunnerDeps {
   navigate?: (to: string, connector: string, params: Record<string, string>, screen?: string | null, inline?: boolean, record?: boolean) => void
   /** Opens an ``open_url`` action's URL — ``window.open`` when unset (injected by the tests). */
   openUrl?: (url: string, newTab: boolean) => void
+  /** Shows a ``notify`` step marked ``panel``: its text read in a dialog (Markdown); a passing message when absent. */
+  showPanel?: (title: string, text: string) => Promise<void> | void
   /** Shared-action catalog (actions.toml, via ``GET /api/actions``), keyed by id — the runner
    *  resolves a ``call_action`` against this and inlines the referenced action's steps. */
   sharedActions?: Record<string, SharedAction>
@@ -611,7 +613,10 @@ async function runOneAction(
         break
       }
       case 'notify': {
-        result.warnings.push(fillTextTemplate(a.message, (name) => messageSource(name, ctx, formCtx, deps.defaultConnector)))
+        const said = fillTextTemplate(a.message, (name) => messageSource(name, ctx, formCtx, deps.defaultConnector))
+        // a long answer read in a panel (a dry run, a report): shown now, the chain going on once it is closed
+        if (a.panel && deps.showPanel) { await deps.showPanel(a.label || '', said); break }
+        result.warnings.push(said)
         result.tone = strongerTone(result.tone, a.tone)
         break
       }

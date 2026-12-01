@@ -890,6 +890,8 @@ class Column:
     # LOOKUP/ENUM holding several codes in one value (``ColumnHint.multiple`` / ``separator``).
     multiple: bool = False
     separator: str = ","
+    # a text with names inserted in braces (``ColumnHint.insert_names``): the lookup that offers them, resolved
+    insert_rule: dict[str, Any] | None = None
     # Conditional RULE overrides (``ColumnHint.rules_when``). Each ``{field, value, rule}``: when
     # sibling ``field`` == ``value``, render with ``rule`` (a fully-resolved DisplayRule, or null →
     # plain) instead of the base ``rule``. First match wins; evaluated per row / form state. Every
@@ -959,6 +961,8 @@ class Column:
         if self.multiple:
             d["multiple"] = True
             d["separator"] = self.separator
+        if self.insert_rule:
+            d["insert_rule"] = self.insert_rule
         if self.rules_when:
             d["rules_when"] = self.rules_when
         if self.width is not None:
@@ -3195,6 +3199,7 @@ def _resolve_hint(
         hide_label=h.hide_label,
         show=h.show,
         multiple=h.multiple, separator=h.separator or ",",
+        insert_rule=_resolve_conditional_rule("LOOKUP", h.insert_names, dictionary, connector=connector, language=language) if h.insert_names else None,
         rules_when=[
             {"field": w.field, "value": w.value,
              "rule": _resolve_conditional_rule(w.rules, w.rules_values, dictionary, connector=connector, language=language, false_value=w.false_value),

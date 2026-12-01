@@ -152,6 +152,9 @@ interface TabCommon {
   l?: Record<string, string>
   hide_on_add?: boolean
   hide_on_edit?: boolean
+  /** with the form as stages: what the tab's card says ({FIELD} placeholders) and its icon */
+  summary?: string | null
+  icon?: string | null
   actions?: Action[]
 }
 
@@ -313,6 +316,8 @@ export type Action =
       type: 'notify'
       message: string
       tone?: 'info' | 'ok' | 'warn' | 'error'
+      /** the text read in a panel (a dialog, Markdown) rather than as a passing message */
+      panel?: boolean
     })
   | (ActionCommon & {
       /** Fire a notification rule (trigger kind = action) server-side with the form / row values + param_binds. */
@@ -370,6 +375,8 @@ interface ActionCommon {
 export interface ScreenDialog {
   title?: string | null
   tabs: ScreenTab[]
+  /** the tabs drawn as stages: a card each (icon, title, summary line), the picked one below */
+  stages?: boolean
   on_load?: Action[]
   on_save?: Action[]
   on_cancel?: Action[]
@@ -441,6 +448,8 @@ export interface ScreenListItem {
   reader?: ScreenReader | null
   /** The rows view (a grouped list with icon buttons) — when set, the screen opens on it. */
   rows?: ScreenRowsCfg | null
+  /** The editor view (the picked record's form beside the list) — when set, the screen opens on it. */
+  editor?: ScreenEditorViewCfg | null
   /** Saved chart id (charts.toml) — when set, the TableView's Chart tab pre-fills its spec
    *  from that chart instead of the empty session default. Null = keep the localStorage
    *  session-seeded behaviour from before Phase F landed. */
@@ -512,6 +521,14 @@ export interface SheetSpec {
 /** Parent / child hierarchy config for the TableView's Tree mode. Walked at render time:
  *  each row is a node, ``parent`` column value points at another row's ``child`` value,
  *  ``label`` is the displayed text. Rows with unresolvable parents become roots. */
+/** A screen's editor view (`Screen.editor`): cards on the left, the picked record's form beside them. */
+export interface ScreenEditorViewCfg {
+  title: string
+  subtitle?: string | null
+  badge?: string | null
+  group_by?: string | null
+}
+
 /** A screen's rows view (`Screen.rows`): grouped folding rows, columns as text or tags, icon buttons. */
 export interface ScreenRowsCfg {
   title: string

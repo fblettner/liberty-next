@@ -204,6 +204,8 @@ export interface Column {
   show?: 'label' | 'both' | 'code' | null
   /** LOOKUP/ENUM holding several codes in one value, separated by `separator` (`,` by default). */
   multiple?: boolean
+  /** a text with names inserted in braces (`insert_names`): the lookup that offers them */
+  insert_rule?: DisplayRule | null
   separator?: string
   /** Conditional rule overrides: when sibling `field` == `value`, use `rule` (a resolved display
    *  rule, or null → plain) instead of the base `rule`. First match wins; evaluated per row/form.

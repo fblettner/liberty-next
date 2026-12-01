@@ -9,7 +9,7 @@
 import { lookupTones, toneOf } from '../../services/tones'
 import { CodeField } from './CodeField'
 import { codeFileName, codeFormat } from '../../services/codeText'
-import { useMemo } from 'react'
+import { useMemo, useRef } from 'react'
 import { useTranslation } from 'react-i18next'
 import styled from '@emotion/styled'
 import { Checkbox, DatePicker, DateTimePicker, Field, Input, SearchSelect, SearchSelectMulti, Tag, Textarea, matchOption } from '../../common'
@@ -21,6 +21,8 @@ import { colors, fontSize, fonts, radius, media } from '../../theme'
 import { cssColor, formatLink, isDateTimeColumn, localDateTime } from '../../services/cells'
 import { OpenFormatted } from './FormatValue'
 import { PairsField } from './PairsField'
+import { InsertNames } from './InsertNames'
+import { insertName } from '../../services/insertName'
 import { useWorkspace } from '../../workspace/WorkspaceContext'
 import { type Row, resolveBindList, applyRulesWhen, activeRulesWhen } from './dialogHelpers'
 
@@ -111,6 +113,8 @@ export function FieldRow({
   // either [lookupSpec] (lookup field) or [] (everything else); the lookup service caches per spec
   // key so re-renders that don't change the key don't refetch.
   const lookupMaps = useLookupTables(lookupSpec ? [lookupSpec] : [])
+  // a text with names inserted in braces where the cursor is (``insert_names``)
+  const textRef = useRef<HTMLTextAreaElement & HTMLInputElement>(null)
   const lookupData = lookupSpec ? lookupMaps.get(lookupKey(lookupSpec)) : undefined
 
   // a `pairs` column holding an endpoint's parameters (`params_of` = the field naming the endpoint): its declared
@@ -291,7 +295,7 @@ export function FieldRow({
     const link = (fmt === 'url' || fmt === 'email') && dv ? formatLink({ format: fmt }, String(dv)) : null
     const input = (
       <Input
-        type={type} required={required} value={dv}
+        ref={textRef} type={type} required={required} value={dv}
         style={link || fmt === 'color' ? { paddingRight: 34 } : undefined}
         onChange={(e) => {
           const raw = e.target.value
@@ -308,7 +312,7 @@ export function FieldRow({
     const withTime = type === 'date' && (fmt === 'datetime' || fmt === 'timestamp' || (!fmt && /timestamp|datetime/.test(typ)))
     widget = longText ? (
       <Textarea
-        required={required} value={textValue} rows={Math.min(12, Math.max(3, textValue.split('\n').length + 1))}
+        ref={textRef} required={required} value={textValue} rows={Math.min(12, Math.max(3, textValue.split('\n').length + 1))}
         style={{ minHeight: 0, fontFamily: fonts.mono }}
         onChange={(e) => onChange(field.name, e.target.value === '' ? null : e.target.value)}
       />
@@ -327,6 +331,17 @@ export function FieldRow({
     ) : link && link.kind !== 'color' ? (
       <FormatWrap>{input}<OpenFormatted kind={link.kind} href={link.href} title={t(link.kind === 'url' ? 'common.openLink' : 'common.sendMail')} /></FormatWrap>
     ) : input
+  }
+  // a text with names inserted in braces (``insert_names``): the names offered under it, the one picked put at the cursor
+  if (column?.insert_rule && !disabled) {
+    const into = widget
+    const put = (name: string) => {
+      const el = textRef.current
+      const r = insertName(textValue, name, el?.selectionStart, el?.selectionEnd)
+      onChange(field.name, r.text)
+      window.requestAnimationFrame(() => { el?.focus(); el?.setSelectionRange(r.cursor, r.cursor) })
+    }
+    widget = <div style={{ display: 'flex', flexDirection: 'column' }}>{into}<InsertNames rule={column.insert_rule} onPick={put} /></div>
   }
 
   return (
