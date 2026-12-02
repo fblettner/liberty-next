@@ -2,6 +2,9 @@
 
 ## 7.0.107 — unreleased
 
+- A tick box in a record form or an action's prompt says *Yes* / *No* beside it, not *enabled* / *disabled* (which read
+  wrong on a question such as *Only say what it would do*).
+
 - **Other languages entered the same way everywhere.** The generated forms (screens, actions, the dictionary, menus,
   the Explorer) no longer have a *Translations* tab of language / text lists: a record's texts in the other languages
   are one *In the other languages* block under the texts themselves, in their own tab — every language listed, the

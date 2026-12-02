@@ -2,6 +2,9 @@
 
 ## 7.0.107 — non publiée
 
+- Une case à cocher d'un formulaire ou de la saisie d'une action affiche *Oui* / *Non* à côté, plus *activé* /
+  *désactivé* (qui se lisait mal sur une question comme *Dire seulement ce qui serait fait*).
+
 - **Les autres langues se saisissent partout de la même façon.** Les formulaires générés (écrans, actions,
   dictionnaire, menus, Explorateur) n'ont plus d'onglet *Traductions* fait de listes langue / texte : les textes d'un
   enregistrement dans les autres langues forment un seul bloc *Dans les autres langues* sous les textes eux-mêmes,

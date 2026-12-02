@@ -189,7 +189,7 @@ export function FieldRow({
   } else if (disabled && effectiveRule?.kind === 'boolean') {
     // A disabled boolean still reads as a (read-only) checkbox — matching the grid — not a raw 1/0.
     const checked = textValue === effectiveRule.true_value
-    widget = <Checkbox checked={checked} disabled label={checked ? t('common.enabled') : t('common.disabled')} />
+    widget = <Checkbox checked={checked} disabled label={checked ? t('common.tickedYes') : t('common.tickedNo')} />
   } else if (disabled && effectiveRule?.kind === 'enum') {
     // A disabled enum shows its label, not the stored code.
     const opt = effectiveRule.values.find((v) => v.value === textValue)
@@ -231,9 +231,9 @@ export function FieldRow({
       <Checkbox
         checked={checked}
         onChange={(v) => onChange(field.name, v ? trueV : falseV)}
-        // Label the STATE, not the raw stored code: a user sees "enabled / disabled", not "1 / 0"
+        // Label the STATE, not the raw stored code: a user sees "Yes / No", not "1 / 0"
         // (the true/false values like Y/1/01 are storage detail, meaningless on a checkbox).
-        label={checked ? t('common.enabled') : t('common.disabled')}
+        label={checked ? t('common.tickedYes') : t('common.tickedNo')}
       />
     )
   } else if (effectiveRule?.kind === 'enum') {

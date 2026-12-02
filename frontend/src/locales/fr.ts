@@ -379,6 +379,8 @@ const fr: Resources = {
     no: 'non',
     enabled: 'activé',
     disabled: 'désactivé',
+    tickedYes: 'Oui',
+    tickedNo: 'Non',
     pick: 'Choisir…',
     signIn: 'Se connecter',
     signingIn: 'Connexion…',

@@ -377,6 +377,8 @@ const en = {
     no: 'no',
     enabled: 'enabled',
     disabled: 'disabled',
+    tickedYes: 'Yes',
+    tickedNo: 'No',
     pick: 'Pick…',
     signIn: 'Sign in',
     signingIn: 'Signing in…',
