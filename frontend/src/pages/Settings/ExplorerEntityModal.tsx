@@ -6,7 +6,8 @@ import { useEffect, useMemo, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import styled from '@emotion/styled'
 import { api, ApiError } from '../../api/client'
-import { Banner, Checkbox, Field, Input, SearchSelect, SpinnerRing, TableSelect, type SearchSelectOption, Segment, Segmented } from '../../common'
+import { Banner, Checkbox, Field, Input, LocalizedTexts, SearchSelect, SpinnerRing, TableSelect, type SearchSelectOption, Segment, Segmented } from '../../common'
+import { textsBack, textsOf, type Localized } from '../../services/localized'
 import { SchemaSelect } from '../Nomaflow/stepFields'
 import { EditorModalShell } from '../../common/EditorModalShell'
 import { useWorkspace } from '../../workspace/WorkspaceContext'
@@ -44,6 +45,8 @@ export function ExplorerEntityModal({ initial, app, takenIds, onSave, onClose }:
   const [id, setId] = useState(initial?.id ?? '')
   const [label, setLabel] = useState(initial?.label ?? '')
   const [description, setDescription] = useState(initial?.description ?? '')
+  // the label and the description in the other languages (explorer.toml keeps them flat: l, description_l)
+  const [texts, setTexts] = useState<Localized | undefined>(textsOf(initial))
   const [connector, setConnector] = useState(initial?.connector ?? '')
   const [query, setQuery] = useState(initial?.query ?? '')
   // an entity reads a query — or a table as it is (every column): which one, and the table with its schema
@@ -139,6 +142,9 @@ export function ExplorerEntityModal({ initial, app, takenIds, onSave, onClose }:
     const body: ExplorerEntityBody = { cardinality, ...(reads === 'table' ? { table, ...(tableSchema ? { schema: tableSchema } : {}) } : { query }) }
     if (label.trim()) body.label = label.trim()
     if (description.trim()) body.description = description.trim()
+    const said = textsBack(texts)
+    if (said.l) body.l = said.l
+    if (said.description_l) body.description_l = said.description_l
     if (connector && connector !== app) body.connector = connector
     if (screen) body.screen = screen
     if (key.length) body.key = key
@@ -170,6 +176,10 @@ export function ExplorerEntityModal({ initial, app, takenIds, onSave, onClose }:
           </Field>
         </Grid3>
         <Field label={t('settings.explorer.description')}><Input value={description} onChange={(e) => mark(setDescription)(e.target.value)} /></Field>
+        <div data-entity-texts>
+          <LocalizedTexts value={texts} onChange={mark(setTexts)}
+            fields={[{ key: 'label', label: t('settings.explorer.label'), base: label || id }, { key: 'description', label: t('settings.explorer.description'), base: description }]} />
+        </div>
         <Grid3>
           <Field label={t('settings.explorer.connector')}>
             <SearchSelect sort value={connector} onChange={(v) => { mark(setConnector)(v); setQuery('') }} options={connectorOpts} anyLabel={`${app} (${t('settings.explorer.theApp')})`} />

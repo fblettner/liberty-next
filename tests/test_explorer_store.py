@@ -9,7 +9,7 @@ import pytest_asyncio
 from liberty.connectors.config import PoolConfig
 from liberty.connectors.db import PoolRegistry
 from liberty.explorer import parse_explorer
-from liberty.explorer.store import KIND_ANALYSIS, KIND_DASHBOARD, SHARED_USER, AnalysisStore, slug, sync_bundled
+from liberty.explorer.store import KIND_ANALYSIS, KIND_DASHBOARD, SHARED_USER, AnalysisStore, localize_saved, shipped_object, slug, sync_bundled
 from liberty.userviews.store import UserViewStore
 
 
@@ -106,3 +106,34 @@ async def test_sync_bundled_installs_once_and_refreshes_untouched(views) -> None
     # a brand-new id in the catalogue is still installed
     cfg["explorer"]["shop"]["m"]["analyses"]["rev"] = {"label": "Revenue", "definition": {}}
     assert await sync_bundled(views, parse_explorer(cfg)) == {"installed": 1, "refreshed": 0}
+
+
+def test_localize_saved_says_an_untouched_copy_in_the_language() -> None:
+    """The name and description of an installed copy come from the catalogue as it is now, in the
+    reader's language — no new version needed; a user's copy and a reader without a language are
+    left as they are; the calculated fields of the shipped definition give their labels by name."""
+    f = parse_explorer({"explorer": {"shop": {"m": {"hub": "s", "entities": {"s": {"query": "q"}},
+        "analyses": {"qty": {"label": "Quantity", "l": {"fr": "Quantité"}, "description": "Sold.", "description_l": {"fr": "Vendue."},
+                             "definition": {"calculated": [{"name": "D", "label": "Days", "l": {"fr": "Jours"}, "expr": "1"}]}}},
+        "dashboards": {"home": {"label": "Home", "l": {"fr": "Accueil"}}}}}}})
+    m = f.get("shop", "m")
+    copy = {"id": "qty", "name": "Quantity", "description": "Sold.", "bundled": 1,
+            "definition": {"calculated": [{"name": "D", "label": "Days", "expr": "1"}, {"name": "X", "label": "Mine"}]}}
+    said = localize_saved(copy, shipped_object(m, KIND_ANALYSIS, "qty"), "fr-FR")
+    assert said["name"] == "Quantité" and said["description"] == "Vendue."
+    assert [c["label"] for c in said["definition"]["calculated"]] == ["Jours", "Mine"]
+    assert copy["name"] == "Quantity" and copy["definition"]["calculated"][0]["label"] == "Days"      # not changed in place
+    assert localize_saved(copy, shipped_object(m, KIND_ANALYSIS, "qty"), None) is copy
+    assert localize_saved(copy, shipped_object(m, KIND_ANALYSIS, "qty"), "de")["name"] == "Quantity"
+    mine = {**copy, "name": "My quantity", "bundled": None}
+    assert localize_saved(mine, shipped_object(m, KIND_ANALYSIS, "qty"), "fr")["name"] == "My quantity"
+    assert localize_saved({"id": "home", "name": "Home", "bundled": 1}, shipped_object(m, KIND_DASHBOARD, "home"), "fr")["name"] == "Accueil"
+    assert shipped_object(m, KIND_ANALYSIS, "gone") is None and shipped_object(None, KIND_ANALYSIS, "qty") is None
+
+
+def test_a_translated_calculated_field_still_runs() -> None:
+    """A delivered analysis' calculated field carries its label per language: the request a saved
+    definition makes still validates (the engine does not use it)."""
+    from liberty.explorer.report import definition_to_aggregate
+    req = definition_to_aggregate({"entity": "s", "calculated": [{"name": "D", "label": "Days", "l": {"fr": "Jours"}, "expr": "1"}], "measures": [{"agg": "count"}]})
+    assert req.calculated[0].l == {"fr": "Jours"}

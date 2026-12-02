@@ -243,6 +243,9 @@ export interface ChartsDoc {
 export interface ExplorerEntityBody {
   label?: string
   description?: string
+  /** The label and the description per language (`l = {fr = "…"}`, `description_l`). */
+  l?: Record<string, string>
+  description_l?: Record<string, string>
   connector?: string
   query?: string
   table?: string
@@ -257,9 +260,17 @@ export interface ExplorerEntityBody {
   override?: boolean
 }
 export interface ExplorerRelationBody { from: string; to: string; on: string[][] }
+/** An analysis or a dashboard a model delivers (services/explorerShipped.ts). */
+export interface ExplorerShippedBody {
+  label?: string | null; description?: string | null; audience?: string | null; version?: number; definition?: Record<string, unknown>
+  l?: Record<string, string>; description_l?: Record<string, string>
+}
 export interface ExplorerModelBody {
   label?: string
   description?: string
+  /** The label and the description per language (`l = {fr = "…"}`, `description_l`). */
+  l?: Record<string, string>
+  description_l?: Record<string, string>
   preset?: string | null
   hub: string
   entities: Record<string, ExplorerEntityBody>
@@ -268,8 +279,8 @@ export interface ExplorerModelBody {
   /** The heading the model is listed under in the Explorer's list of models. */
   group?: string | null
   /** What the model delivers with itself (services/explorerShipped.ts). */
-  analyses?: Record<string, { label?: string | null; description?: string | null; audience?: string | null; version?: number; definition?: Record<string, unknown> }>
-  dashboards?: Record<string, { label?: string | null; description?: string | null; audience?: string | null; version?: number; definition?: Record<string, unknown> }>
+  analyses?: Record<string, ExplorerShippedBody>
+  dashboards?: Record<string, ExplorerShippedBody>
 }
 /** `GET /admin/config/explorer/parsed` — the models per app: `{app: {model: body}}`. */
 export interface ExplorerDoc {

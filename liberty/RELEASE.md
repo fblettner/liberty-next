@@ -37,6 +37,23 @@
 - Fix: a counted group with several values ticked on a SQL screen finds their rows — the grid sends them as one of
   these values (`in`: `column IN (…)`, each value bound and typed), where an `equals` on `a,b` matched nothing; an
   endpoint screen reads it the same way.
+- Fix: the screen designer saves *One record* (Grid → Views: `single_record` was shown, never written).
+- Fields that were missing from the editors: a screen's *Read again every (seconds)* (`refresh_seconds`); an endpoint's
+  *Timeout (seconds)*; a dashboard card's actions — a stat card's buttons (`actions`), a list card's line menu
+  (`row_actions`), edited with the screen designer's action editor; a chart series' theme colour by name (it follows
+  the light / dark theme). A card reads an API connector's endpoint too: the card editor offers them. Fix: saving a card
+  in the editor kept neither its `actions` nor its `row_actions`.
+- An application page's figure (`sdk.ui.Kpi`) takes `small`: a compact card, as a dashboard's `compact` stat card (page
+  contract version 22).
+- The Data Explorer in every language: a model's, an entity's and a delivered analysis' or dashboard's label and
+  description take their translations (`l = { fr = "…" }`, `description_l`, as a screen's), shown in the user's language
+  — the list of models, the model's entities, the saved analyses and dashboards, the Excel / PDF export; a delivered one
+  is named in the reader's language while nobody changed it (a copy someone saved keeps his name; no new `version`
+  needed); edited in Liberty → Explorer (the model, the entity, each delivered object: *In the other languages*).
+- One wording per thing: a connector's `home` is *Home page* (*Page d'accueil*) in the SQL and the API connector editors
+  alike, with *Home page per role*; in French, an interface's *Run full now* is *Tout relire maintenant* (as its hints
+  say), a screen's summary *un résumé*, the scheduler *n'est pas actif*; a refused configuration save names its fields in
+  the user's language (`X-Liberty-Lang`).
 
 ## 7.0.106 — 2026-12-02
 

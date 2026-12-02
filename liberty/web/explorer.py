@@ -12,7 +12,10 @@
 
 An app holds several models (data marts); ``explorer:<app>:*`` grants them all. The permission
 is checked before the model lookup (no name enumeration). The fields come
-from :mod:`liberty.explorer.model`, under the caller's row-level scope and language.
+from :mod:`liberty.explorer.model`, under the caller's row-level scope and language. Every text
+of the configuration is said in the request's language (``X-Liberty-Lang``): a model's and an
+entity's label and description (their ``l`` / ``description_l``), a shipped analysis' or
+dashboard's name while its installed copy is untouched (:func:`liberty.explorer.store.localize_saved`).
 """
 
 from __future__ import annotations
@@ -37,7 +40,7 @@ from liberty.licensing import offered
 from liberty.explorer.engine import AggregateRequest, CalcTestRequest, DetailRequest, ExplorerError, run_aggregate, run_calc_test, run_detail
 from liberty.explorer.model import ModelCache
 from liberty.explorer.report import build_sections, common_period, sections_to_pdf, sections_to_xlsx
-from liberty.explorer.store import KIND_ANALYSIS, KIND_DASHBOARD, AnalysisStore
+from liberty.explorer.store import KIND_ANALYSIS, KIND_DASHBOARD, AnalysisStore, localize_saved, shipped_object
 from liberty.web.errors import db_error_detail, http_for_connector_error
 
 from liberty.screens import ScreensFile
@@ -79,15 +82,20 @@ def _saved_key(app: str, model: str) -> str:
     return f"{app}/{model}"
 
 
+def _localized(records: list[dict[str, Any]], model: Any, kind: str, language: str | None) -> list[dict[str, Any]]:
+    """Saved objects as the caller reads them: a shipped one still untouched in his language."""
+    return [localize_saved(r, shipped_object(model, kind, str(r.get("id"))), language) for r in records]
+
+
 @router.get("/explorer", summary="List explorer models",
              responses={200: {"model": ExplorerModels, "description": "The models the caller may use."}})
-async def list_models(request: Request, principal: CurrentPrincipal, explorer: Explorer) -> dict[str, Any]:
+async def list_models(request: Request, principal: CurrentPrincipal, explorer: Explorer, language: Language) -> dict[str, Any]:
     """``{models: [{app, model, label, description, hub, entities: n}]}`` — only the models the
-    caller holds ``explorer:{app}:{model}`` for."""
+    caller holds ``explorer:{app}:{model}`` for; the label and description in the request's language."""
     out = []
     for app, mid, m in explorer.items():
         if offered(getattr(request.app.state, "connectors", None), app) and principal.has_permission(permission_for(app, mid)):
-            out.append({"app": app, "model": mid, "label": m.label or mid, "description": m.description, "hub": m.hub, "entities": len(m.entities), "preset": m.preset, "derived": m.derived, "group": m.group})
+            out.append({"app": app, "model": mid, "label": m.label_in(language, mid), "description": m.description_in(language), "hub": m.hub, "entities": len(m.entities), "preset": m.preset, "derived": m.derived, "group": m.group})
     return {"models": out}
 
 
@@ -99,7 +107,7 @@ async def get_model(
 ) -> dict[str, Any]:
     require_permission(principal, permission_for(app, model))
     view = await cache.get(connectors, screens, app, _model_or_404(explorer, app, model), language=language, refresh=refresh)
-    return view.to_dict()
+    return view.to_dict(language)
 
 
 async def _run(
@@ -187,19 +195,20 @@ class SaveBody(BaseModel):
 
 
 @router.get("/explorer/saved", summary="Find a saved analysis or dashboard, whatever its model")
-async def find_saved(request: Request, principal: CurrentPrincipal, explorer: Explorer) -> dict[str, Any]:
+async def find_saved(request: Request, principal: CurrentPrincipal, explorer: Explorer, language: Language) -> dict[str, Any]:
     """Every saved analysis and dashboard of the models the caller may use — the shared ones and
     his own — each with the model it was saved in: ``{items: [{app, model, model_label, kind
     (analyses | dashboards), id, name, description, audience, owner, shared, updated_at}]}``.
     An object is saved under one model, and the page lists those of the model shown: this is
-    how one is found without knowing where it is."""
-    labels = {_saved_key(app, mid): (app, mid, m.label or mid) for app, mid, m in explorer.items()
+    how one is found without knowing where it is. Names and labels in the request's language."""
+    labels = {_saved_key(app, mid): (app, mid, m.label_in(language, mid), m) for app, mid, m in explorer.items()
               if offered(getattr(request.app.state, "connectors", None), app) and principal.has_permission(permission_for(app, mid))}
     items = []
     for r in await _saved_store(request).everywhere(principal.username):
         where = labels.get(r["key"])
         if where is None:                                    # a model he may not use, or one that is gone
             continue
+        r = localize_saved(r, shipped_object(where[3], r["kind"], str(r.get("id"))), language)
         items.append({**{k: v for k, v in r.items() if k != "key"}, "app": where[0], "model": where[1], "model_label": where[2],
                       "kind": "dashboards" if r["kind"] == KIND_DASHBOARD else "analyses"})
     return {"items": sorted(items, key=lambda i: (i["app"], i["model_label"].lower(), i["kind"], str(i["name"]).lower()))}
@@ -207,12 +216,14 @@ async def find_saved(request: Request, principal: CurrentPrincipal, explorer: Ex
 
 @router.get("/explorer/{app}/{model}/saved/{kind}", summary="List saved analyses or dashboards",
              responses={200: {"model": SavedItems, "description": "The shared objects plus the caller's own."}})
-async def list_saved(app: str, model: str, kind: str, request: Request, principal: CurrentPrincipal, explorer: Explorer) -> dict[str, Any]:
+async def list_saved(app: str, model: str, kind: str, request: Request, principal: CurrentPrincipal, explorer: Explorer, language: Language) -> dict[str, Any]:
     """The shared objects plus the caller's own: ``{items: [{id, name, description, audience,
-    owner, shared, bundled, version, updated_at, definition}]}``."""
+    owner, shared, bundled, version, updated_at, definition}]}`` — a shipped one nobody changed
+    named in the request's language."""
     require_permission(principal, permission_for(app, model))
-    _model_or_404(explorer, app, model)
-    return {"items": await _saved_store(request).list(_saved_key(app, model), _kind(kind), principal.username)}
+    m = _model_or_404(explorer, app, model)
+    stored_kind = _kind(kind)
+    return {"items": _localized(await _saved_store(request).list(_saved_key(app, model), stored_kind, principal.username), m, stored_kind, language)}
 
 
 @router.put("/explorer/{app}/{model}/saved/{kind}", summary="Save an analysis or a dashboard")
@@ -262,7 +273,8 @@ async def export_model(
     """The file (``Content-Disposition: attachment``). A PDF needs the ``reports`` extra (503
     otherwise). The caller's row-level scope applies, as on the page."""
     require_permission(principal, permission_for(app, model))
-    view = await cache.get(connectors, screens, app, _model_or_404(explorer, app, model), language=language)
+    m = _model_or_404(explorer, app, model)
+    view = await cache.get(connectors, screens, app, m, language=language)
     key = _saved_key(app, model)
     items: list[tuple[str, dict[str, Any]]] = []
     title = body.title or ""
@@ -272,6 +284,7 @@ async def export_model(
         a = await _saved_store(request).get(key, KIND_ANALYSIS, principal.username, body.analysis)
         if a is None:
             raise HTTPException(status.HTTP_404_NOT_FOUND, detail=f"no analysis {body.analysis!r}")
+        a = localize_saved(a, shipped_object(m, KIND_ANALYSIS, body.analysis), language)
         title = title or a["name"]
         items.append((a["name"], a["definition"]))
     elif body.dashboard:
@@ -279,8 +292,8 @@ async def export_model(
         d = await store.get(key, KIND_DASHBOARD, principal.username, body.dashboard)
         if d is None:
             raise HTTPException(status.HTTP_404_NOT_FOUND, detail=f"no dashboard {body.dashboard!r}")
-        title = title or d["name"]
-        analyses = {a["id"]: a for a in await store.list(key, KIND_ANALYSIS, principal.username)}
+        title = title or localize_saved(d, shipped_object(m, KIND_DASHBOARD, body.dashboard), language)["name"]
+        analyses = {a["id"]: a for a in _localized(await store.list(key, KIND_ANALYSIS, principal.username), m, KIND_ANALYSIS, language)}
         period = (d["definition"] or {}).get("period")
         for tile in (d["definition"] or {}).get("tiles") or []:
             a = analyses.get(tile.get("analysis"))

@@ -53,14 +53,44 @@ def _check_id(value: str, what: str) -> str:
     return value
 
 
-class ExplorerEntity(BaseModel):
+def _said(overrides: dict[str, str], language: str | None) -> str | None:
+    """*overrides* (an ``l`` / ``description_l`` table) in *language* — the screens' resolver
+    (:func:`liberty.web.screens.in_language`: ``fr-FR`` falls back on ``fr``)."""
+    from liberty.web.screens import in_language
+    return in_language(overrides, language)
+
+
+def _translations(what: str) -> Any:
+    """An ``l`` / ``description_l`` field: language → text, as the screens keep it."""
+    return Field(default_factory=dict, title=f"{what.capitalize()} translations", description=f"The {what} per language (``fr = \"…\"``); blank = the {what} above.",
+                 json_schema_extra={"x_group": "Translations", "x_key_enum_ref": "SUPPORTED_LANGUAGES"})
+
+
+class _Texts(BaseModel):
+    """A label and a description, each with its translations (``l``, ``description_l``) — the
+    shape of the screens' texts."""
+
+    label: str | None = None
+    description: str | None = None
+    l: dict[str, str] = _translations("label")
+    description_l: dict[str, str] = _translations("description")
+
+    def label_in(self, language: str | None, default: str = "") -> str:
+        """The label in *language*, else the label, else *default*."""
+        return _said(self.l, language) or self.label or default
+
+    def description_in(self, language: str | None) -> str | None:
+        """The description in *language*, else the description."""
+        return _said(self.description_l, language) or self.description
+
+
+class ExplorerEntity(_Texts):
     """One entity of the model — a query of a connector, seen as a table of fields."""
 
     model_config = ConfigDict(extra="forbid", populate_by_name=True)
 
     id: str = ""   # injected from the table key
     label: str | None = Field(default=None, description="Display label; defaults to the id.")
-    description: str | None = None
     connector: str | None = Field(default=None, description="The connector of the query; blank = the app.")
     query: str | None = Field(default=None, description="A parameterless SELECT of the connector — the entity's rows.")
     table: str | None = Field(default=None, description="…or a table (``SELECT *`` on it), as a preset names it.")
@@ -114,27 +144,26 @@ class ExplorerRelation(BaseModel):
         return v
 
 
-class BundledObject(BaseModel):
+class BundledObject(_Texts):
     """A shipped analysis or dashboard: installed once into the store, refreshed while untouched
     (see :func:`liberty.explorer.store.sync_bundled`). ``definition`` is the frontend's
-    AnalysisDefinition (or the dashboard's tiles), kept opaque here."""
+    AnalysisDefinition (or the dashboard's tiles), kept opaque here. Its name and description in
+    another language (``l`` / ``description_l``) are said when the installed copy is read, as long
+    as nobody changed it (:func:`liberty.explorer.store.localize_saved`) — a text-only change
+    needs no new ``version``."""
 
     model_config = ConfigDict(extra="forbid")
 
-    label: str | None = None
-    description: str | None = None
     audience: str | None = Field(default=None, description="Groups the picker: finance, sales, it…")
     version: int = Field(default=1, ge=1, description="Bump to refresh installed, untouched copies.")
     definition: dict[str, Any] = Field(default_factory=dict)
 
 
-class ExplorerModel(BaseModel):
+class ExplorerModel(_Texts):
     model_config = ConfigDict(extra="forbid")
 
     id: str = ""   # injected from the table key (the model id)
     app: str = ""  # injected from the outer table key
-    label: str | None = None
-    description: str | None = None
     preset: str | None = Field(default=None, description="The Screen Assistant preset this model was filled from (Liberty Next → Build → Explorer applies it: tables → entities, base table → hub, joins → relations).")
     group: str | None = Field(default=None, description="Where the model is listed in the Explorer's model picker (a header); blank = its preset's group, else the application.")
     hub: str = Field(default="", description="The entity every analysis starts from (the preset's base table when omitted).")

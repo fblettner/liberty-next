@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { localizedCount, localizedValue, otherLanguages, prunedLocalized, withLocalized } from './localized'
+import { fromFlat, localizedCount, localizedValue, otherLanguages, prunedLocalized, textsBack, textsOf, toFlat, withLocalized } from './localized'
 
 describe('a text in several languages', () => {
   it('offers every language but the one the configuration is written in', () => {
@@ -40,5 +40,21 @@ describe('a text in several languages', () => {
     const l = { fr: { label: 'Ventes', description: 'x', title_column: 'T' }, de: { label: 'Umsatz' } }
     expect(localizedCount(l, ['label', 'description'])).toBe(3)
     expect(localizedCount(undefined, ['label'])).toBe(0)
+  })
+})
+
+describe('texts kept flat, the screens\' way', () => {
+  it('reads one table per field as the editors\' table, and back', () => {
+    const l = fromFlat({ label: { fr: 'Ventes', de: 'Verkauf' }, description: { fr: 'Toutes', de: '  ' } })
+    expect(l).toEqual({ fr: { label: 'Ventes', description: 'Toutes' }, de: { label: 'Verkauf' } })
+    expect(toFlat(l, ['label', 'description', 'group'])).toEqual({ label: { fr: 'Ventes', de: 'Verkauf' }, description: { fr: 'Toutes' }, group: undefined })
+    expect(fromFlat({ label: undefined, description: null })).toBeUndefined()
+  })
+
+  it('gives a record\'s l and description_l, nothing when nothing is said', () => {
+    expect(textsOf({ l: { fr: 'Ventes' }, description_l: { fr: 'Les ventes' } })).toEqual({ fr: { label: 'Ventes', description: 'Les ventes' } })
+    expect(textsOf(undefined)).toBeUndefined()
+    expect(textsBack({ fr: { label: 'Ventes', description: '' } })).toEqual({ l: { fr: 'Ventes' }, description_l: undefined })
+    expect(textsBack(undefined)).toEqual({ l: undefined, description_l: undefined })
   })
 })

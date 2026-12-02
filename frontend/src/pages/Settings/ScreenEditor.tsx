@@ -70,7 +70,7 @@ const GENERAL_FORM_KEYS = [
   // screen into the app's active change package, with ``change_entity`` as its grouping label
   // and ``post_apply`` selecting the run-once steps this screen's changes need on promotion.
   'change_tracked', 'change_entity', 'post_apply',
-  'max_rows', 'page_size', 'auto_load', 'editable', 'editable_when', 'uploadable', 'read_only', 'disable_add',
+  'max_rows', 'page_size', 'refresh_seconds', 'auto_load', 'editable', 'editable_when', 'uploadable', 'read_only', 'disable_add',
   // Default tanstack-table grouping — column(s) the grid groups by on first open. Surfaces
   // here as a multi-select bound to SCREEN_COLUMNS (the read query's columns), the same
   // ``x_enum_ref`` mechanism the Columns tab uses to pick column names.
@@ -1103,7 +1103,7 @@ export default function ScreenEditor({ app, id, value, schema, siblingScreenIds 
             root={{
               label: t('settings.screens.editor.viewsCrumb', { id }),
               schema: viewsSchema,
-              value: { views: currentViews, period_columns: value.period_columns ?? [], top_bar: value.top_bar ?? [], facets: value.facets ?? null, side: value.side ?? null, reader: value.reader ?? null, rows: value.rows ?? null, editor: value.editor ?? null },
+              value: { views: currentViews, period_columns: value.period_columns ?? [], top_bar: value.top_bar ?? [], facets: value.facets ?? null, side: value.side ?? null, reader: value.reader ?? null, rows: value.rows ?? null, editor: value.editor ?? null, single_record: !!value.single_record },
               onChange: (v) => {
                 // the three in ONE change (a setProp per key would each start from the same stale value); an empty
                 // list or an empty group setting is not written
@@ -1126,6 +1126,9 @@ export default function ScreenEditor({ app, id, value, schema, siblingScreenIds 
                   if (val === null) delete next[key]
                   else next[key] = val
                 }
+                // "One record": written when ticked, left out when not (its default) — it was shown but never written
+                if (v.single_record) next.single_record = true
+                else delete next.single_record
                 onChange(next)
               },
             }}

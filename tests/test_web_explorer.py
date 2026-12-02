@@ -44,6 +44,9 @@ def _connectors_toml(db_url: str) -> str:
 EXPLORER_TOML = textwrap.dedent("""
     [explorer.shop.sales]
     label = "Shop"
+    l = { fr = "Boutique" }
+    description = "Sales by company."
+    description_l = { fr = "Les ventes par société." }
     hub = "sales"
 
     [explorer.shop.sales.entities.sales]
@@ -56,6 +59,7 @@ EXPLORER_TOML = textwrap.dedent("""
 
     [explorer.shop.sales.entities.company]
     label = "Company"
+    l = { fr = "Société" }
     query = "dim_company_get"
     key = ["COMPANY"]
 
@@ -69,6 +73,14 @@ EXPLORER_TOML = textwrap.dedent("""
     [explorer.other.x.entities.x]
     connector = "shop"
     query = "broken_get"
+    [explorer.other.x.analyses.counted]  # shipped: installed at the start, said in the reader's language
+    label = "Lines counted"
+    l = { fr = "Lignes comptées" }
+    description = "How many lines."
+    description_l = { fr = "Combien de lignes." }
+    [explorer.other.x.analyses.counted.definition]
+    measures = [{ agg = "count" }]
+    calculated = [{ name = "DAYS", label = "Days", l = { fr = "Jours" }, expr = "1" }]
 
     [explorer.shop.frompreset]           # a preset named, not applied yet (the builder fills it)
     label = "From the preset"
@@ -551,3 +563,31 @@ def test_a_saved_object_is_found_whatever_its_model(env) -> None:
         assert "Elsewhere" in names and "Admin only" in names and "My draft" not in names
         assert client.get("/api/explorer/saved", headers=_h(client, "nobody")).json()["items"] == []
         assert client.get("/api/explorer/saved").status_code == 401
+
+
+def test_texts_in_the_request_language(env) -> None:
+    """The model's, an entity's and a shipped analysis' texts in the request's language (their
+    ``l`` / ``description_l``); the configuration's own text otherwise; a copy a user saved keeps
+    the name he gave it."""
+    app, _ = env
+    with TestClient(app) as client:
+        h = _h(client, "admin")
+        fr = {**h, "X-Liberty-Lang": "fr-FR"}
+        listed = {m["model"]: m for m in client.get("/api/explorer", headers=fr).json()["models"]}
+        assert listed["sales"]["label"] == "Boutique" and listed["sales"]["description"] == "Les ventes par société."
+        assert listed["frompreset"]["label"] == "From the preset"                       # nothing said in French: as written
+        assert client.get("/api/explorer", headers=h).json()["models"][0]["label"] == "Shop"
+        body = client.get("/api/explorer/shop/sales/model", headers=fr).json()
+        assert body["label"] == "Boutique" and {e["id"]: e["label"] for e in body["entities"]} == {"sales": "sales", "company": "Société"}
+        assert client.get("/api/explorer/shop/sales/model", headers={**h, "X-Liberty-Lang": "en"}).json()["entities"][1]["label"] == "Company"
+        # the shipped analysis, installed at the start: its name, description and calculated field said in French
+        item = client.get("/api/explorer/other/x/saved/analyses", headers=fr).json()["items"][0]
+        assert (item["id"], item["name"], item["description"], item["bundled"]) == ("counted", "Lignes comptées", "Combien de lignes.", 1)
+        assert item["definition"]["calculated"][0]["label"] == "Jours"
+        assert client.get("/api/explorer/other/x/saved/analyses", headers=h).json()["items"][0]["name"] == "Lines counted"
+        found = {i["id"]: i for i in client.get("/api/explorer/saved", headers=fr).json()["items"]}
+        assert found["counted"]["name"] == "Lignes comptées"
+        # saved by a user: his copy, his name, whatever the language
+        r = client.put("/api/explorer/other/x/saved/analyses", json={"id": "counted", "name": "My count", "definition": {}, "shared": True}, headers=h)
+        assert r.status_code == 200 and r.json()["item"]["bundled"] is None
+        assert client.get("/api/explorer/other/x/saved/analyses", headers=fr).json()["items"][0]["name"] == "My count"

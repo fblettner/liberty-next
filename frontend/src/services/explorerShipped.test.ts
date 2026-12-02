@@ -25,6 +25,15 @@ describe('deliver', () => {
     expect(after.by_month).toEqual({ label: 'By month', version: 4, definition: { rows: ['PERIOD'] } })
     expect(after.other).toBe(before.other)
   })
+  it('keeps its texts in the other languages, and its label when delivered again from its untouched copy', () => {
+    const before = { a: { label: 'Quantity', description: 'Sold', l: { fr: 'Quantité' }, description_l: { fr: 'Vendue' }, version: 2 } }
+    // the untouched copy is read in French: its name is the French label, not a new one
+    expect(deliver(before, 'a', saved('a', 'Quantité', { bundled: 2, description: 'Vendue' })).a)
+      .toEqual({ label: 'Quantity', description: 'Sold', l: { fr: 'Quantité' }, description_l: { fr: 'Vendue' }, version: 3, definition: { rows: ['PERIOD'] } })
+    // a copy someone renamed: its name is the new label, the translations stay to be checked
+    expect(deliver(before, 'a', saved('a', 'Units sold', { bundled: null })).a)
+      .toEqual({ label: 'Units sold', l: { fr: 'Quantité' }, description_l: { fr: 'Vendue' }, version: 3, definition: { rows: ['PERIOD'] } })
+  })
 })
 
 describe('withdraw', () => {

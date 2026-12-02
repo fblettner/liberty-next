@@ -12,6 +12,7 @@ from liberty.web.admin._base import _drop_none, _snapshot_config, router
 from pydantic import BaseModel, ValidationError
 
 from liberty.web.jobs import Editor as JobsEditor
+from liberty.web.deps import request_language
 from liberty.web.save_errors import config_invalid
 
 # ── nomaflow jobs.toml (Phase 13 — see docs/NOMAFLOW-UI.md §5) ────────────────────────────────
@@ -151,7 +152,7 @@ async def put_jobs_parsed(body: JobsBody, request: Request, principal: JobsEdito
             validate_payload["meta"] = body.meta
         JobsFile.model_validate(validate_payload)
     except ValidationError as exc:
-        raise config_invalid("jobs", exc, validate_payload, JobsFile) from exc
+        raise config_invalid("jobs", exc, validate_payload, JobsFile, language=request_language(request)) from exc
     # an active schedule that leaves a required parameter empty would fail at each fire: refused here, said by name —
     # for the jobs this save changes (another job of the file, saved before, does not block it)
     from liberty.jobs import load_jobs

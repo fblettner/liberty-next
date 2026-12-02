@@ -28,6 +28,7 @@ from liberty.config import (
 )
 from liberty.crypto import CryptoError, encrypt
 from liberty.licensing import verify_license
+from liberty.web.deps import request_language
 from liberty.web.save_errors import config_invalid
 
 # ── app.toml (master settings — host, port, log level, AI exposure) ─────────────────────────
@@ -252,7 +253,7 @@ async def put_app_parsed(body: AppConfigBody, request: Request, _: Superuser) ->
             model.model_validate(picked)
         except ValidationError as exc:
             raise config_invalid("app", exc, picked, model, prefix=(section,),
-                                 prefix_where=_SECTION_NAMES.get(section, section)) from exc
+                                 prefix_where=_SECTION_NAMES.get(section, section), language=request_language(request)) from exc
 
     # Encrypt sensitive fields before writing. Master key comes from the LIVE settings
     # (operator can rotate it via env without restart for this purpose — though full
@@ -424,7 +425,7 @@ async def put_reports_branding(
         model = ReportsBrandingSettings.model_validate(body.branding or {})
     except ValidationError as exc:
         raise config_invalid("branding", exc, body.branding or {}, ReportsBrandingSettings,
-                             prefix=("branding",), prefix_where="Report branding") from exc
+                             prefix=("branding",), prefix_where="Report branding", language=request_language(request)) from exc
 
     path = _app_config_path()
     text = path.read_text(encoding="utf-8") if path.exists() else ""

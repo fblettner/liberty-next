@@ -61,6 +61,15 @@ def test_the_words_are_plain() -> None:
     assert list(said.values()).count("must be text") == 1
 
 
+def test_the_fields_are_named_in_the_language_asked() -> None:
+    data = _screens({"max_rows": "many"})
+    exc = _refused(ScreensFile, data)
+    assert problems_of(exc, data, ScreensFile)[0].where.endswith(" › Rows read at most")
+    assert problems_of(exc, data, ScreensFile, language="fr")[0].where.endswith(" › Lignes lues au plus")
+    refused = config_invalid("screens", exc, data, ScreensFile, language="fr-FR")
+    assert str(refused.detail) == 'demo › Screen "Orders" › Lignes lues au plus: must be a whole number'
+
+
 def test_a_name_that_is_not_a_setting_is_said_in_the_message() -> None:
     data = {"jobs": [{"id": "load_a", "steps": [{"name": "copy", "type": "sql_copy", "tabel": "x"}]}]}
     problem = next(p for p in problems_of(_refused(JobsFile, data), data, JobsFile) if p.code == "extra_forbidden")
@@ -157,6 +166,10 @@ def test_a_refused_screen_save_answers_text_and_problems(client: TestClient) -> 
         "path": ["screens", "demo", "orders", "columns", 0, "rules"],
         "where": 'demo › Screen "Orders" › Column "A" › Kind of field', "message": "must be text", "code": "string_type",
     }]
+    # the field named in the request's language (X-Liberty-Lang)
+    r = client.put("/admin/config/screens/parsed", json={"screens": bad}, headers={**h, "X-Liberty-Lang": "fr"})
+    assert r.status_code == 422
+    assert r.json()["detail"] == 'demo › Screen "Orders" › Column "A" › Type de champ: must be text'
 
 
 @pytest.mark.parametrize(("route", "body", "start"), [

@@ -49,3 +49,43 @@ export function localizedCount(l: Localized | null | undefined, fields: readonly
   for (const texts of Object.values(l ?? {})) for (const f of fields) if (typeof texts?.[f] === 'string' && (texts[f] as string).trim()) n += 1
   return n
 }
+
+/** A record's texts kept FLAT, the screens' way — one table per field, `l = {fr = "…"}` for its label,
+ *  `description_l = {fr = "…"}` for its description — as the table the editors' block works on
+ *  ({fr: {label, description}}). *tables* names, per field, its flat table. */
+export function fromFlat(tables: Record<string, Record<string, string> | null | undefined>): Localized | undefined {
+  const out: Localized = {}
+  for (const [field, table] of Object.entries(tables)) {
+    for (const [lang, v] of Object.entries(table ?? {})) if (typeof v === 'string' && v.trim()) (out[lang] ??= {})[field] = v
+  }
+  return Object.keys(out).length ? out : undefined
+}
+
+/** The flat tables of *fields* from the editors' table: per field, language → text; undefined for a
+ *  field said in no language (its key is then left out of the record). */
+export function toFlat(l: Localized | null | undefined, fields: readonly string[]): Record<string, Record<string, string> | undefined> {
+  const out: Record<string, Record<string, string> | undefined> = {}
+  for (const field of fields) {
+    const table: Record<string, string> = {}
+    for (const [lang, texts] of Object.entries(l ?? {})) {
+      const v = texts?.[field]
+      if (typeof v === 'string' && v.trim()) table[lang] = v
+    }
+    out[field] = Object.keys(table).length ? table : undefined
+  }
+  return out
+}
+
+/** A label and a description given per language, as an Explorer model, entity or delivered analysis
+ *  keeps them (`l`, `description_l`). */
+export interface FlatTexts { l?: Record<string, string> | null; description_l?: Record<string, string> | null }
+
+/** *rec*'s `l` / `description_l` as the editors' table. */
+export const textsOf = (rec: FlatTexts | null | undefined): Localized | undefined =>
+  fromFlat({ label: rec?.l, description: rec?.description_l })
+
+/** The editors' table back as `l` / `description_l` (undefined when nothing is said). */
+export function textsBack(next: Localized | null | undefined): { l: Record<string, string> | undefined; description_l: Record<string, string> | undefined } {
+  const flat = toFlat(next, ['label', 'description'])
+  return { l: flat.label, description_l: flat.description }
+}

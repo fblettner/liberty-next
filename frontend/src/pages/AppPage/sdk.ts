@@ -51,7 +51,8 @@ import { pageFacts, setPageContext } from '../../services/aiContext'
 // 20: `upload` (files to a function, with progress) · `fetchFile` / `downloadFile` (a file a function answers) ·
 //     `ui.DropZone` / `ui.pickFiles` / `ui.FileViewer` · `fileKind` / `sizeText`
 // 21: `rights(screen)` (the user's rights in the application, as one of its screens' `rights_from` answers them)
-export const PAGE_SDK_VERSION = 21
+// 22: `Kpi` takes `small` (a compact figure card: a strip at its natural height, as a dashboard's `compact` stat)
+export const PAGE_SDK_VERSION = 22
 
 /** The values a page's link carries (``/app/<app>/<page>?doc=9012``), one per tab: what ``sdk.useParams`` reads. */
 export const PageParamsContext = createContext<Record<string, string>>({})

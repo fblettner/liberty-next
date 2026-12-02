@@ -15,6 +15,11 @@ The **bundled catalogue** — ``[explorer.<app>.analyses.<id>]`` / ``.dashboards
 reload: a new id is installed once (shared, ``bundled = version``); an installed copy is
 refreshed with the shipped one only while it still carries the ``bundled`` marker, which a user
 save drops — edited copies are frozen, deleted copies stay deleted.
+
+A copy keeps the shipped texts as written (``label`` → ``name``); its name and description **in
+the reader's language** are said when it is read (:func:`localize_saved`), from the catalogue as it
+is now, while it is untouched — a translation added or changed reaches every installed copy
+without a new ``version``, and a copy a user saved keeps the name he gave it.
 """
 
 from __future__ import annotations
@@ -25,7 +30,7 @@ import unicodedata
 from datetime import datetime, timezone
 from typing import Any
 
-from liberty.explorer.config import ExplorerFile
+from liberty.explorer.config import BundledObject, ExplorerFile, ExplorerModel
 
 _log = logging.getLogger(__name__)
 
@@ -62,7 +67,7 @@ class AnalysisStore:
     async def everywhere(self, username: str) -> list[dict[str, Any]]:
         """Every analysis and dashboard the caller can list — the shared ones and his own —
         whatever the model it was saved in: ``[{key, kind, id, name, description, audience,
-        owner, shared, updated_at}]`` (``key`` = ``<app>/<model>``; no definition: this is the
+        owner, shared, bundled, updated_at}]`` (``key`` = ``<app>/<model>``; no definition: this is the
         list to find one in, opening it reads it). The caller filters the keys he may use."""
         out = []
         for r in await self._views.list_kinds([SHARED_USER, username], list(KINDS)):
@@ -70,7 +75,7 @@ class AnalysisStore:
             out.append({
                 "key": r["view_key"], "kind": r["kind"], "id": rec["id"], "name": rec.get("name") or rec["id"],
                 "description": rec.get("description"), "audience": rec.get("audience"), "owner": rec.get("owner"),
-                "shared": rec["shared"], "updated_at": rec.get("updated_at"),
+                "shared": rec["shared"], "bundled": rec.get("bundled"), "updated_at": rec.get("updated_at"),
             })
         return out
 
@@ -199,3 +204,35 @@ async def sync_bundled(views: Any, explorer: ExplorerFile) -> dict[str, int]:
     if installed or refreshed:
         _log.info("explorer: bundled catalogue applied — %d installed, %d refreshed", installed, refreshed)
     return {"installed": installed, "refreshed": refreshed}
+
+
+def shipped_object(model: ExplorerModel | None, kind: str, obj_id: str) -> BundledObject | None:
+    """The catalogue's analysis (``analysis``) or dashboard (``explorer_dashboard``) *obj_id* of *model*."""
+    if model is None:
+        return None
+    return (model.analyses if kind == KIND_ANALYSIS else model.dashboards if kind == KIND_DASHBOARD else {}).get(obj_id)
+
+
+def localize_saved(record: dict[str, Any], shipped: BundledObject | None, language: str | None) -> dict[str, Any]:
+    """*record* as a reader in *language* sees it. An installed copy nobody changed (it still
+    carries the ``bundled`` marker) takes the shipped object's name and description in that
+    language (its ``l`` / ``description_l``) and its calculated fields' labels (a calculated field
+    of the shipped definition with an ``l``, by name); a copy a user saved, or one no longer in
+    the catalogue, is returned as it is. A new dict — *record* is not changed."""
+    if record.get("bundled") is None or shipped is None or not language:
+        return record
+    out = dict(record)
+    out["name"] = shipped.label_in(language, str(record.get("name") or record.get("id") or ""))
+    description = shipped.description_in(language)
+    if description:
+        out["description"] = description
+    definition = out.get("definition")
+    calcs = definition.get("calculated") if isinstance(definition, dict) else None
+    if isinstance(definition, dict) and isinstance(calcs, list):
+        from liberty.web.screens import in_language
+        said = {str(c.get("name")): in_language(c.get("l"), language)
+                for c in shipped.definition.get("calculated") or [] if isinstance(c, dict) and c.get("name")}
+        out["definition"] = {**definition, "calculated": [
+            {**c, "label": said[str(c.get("name"))]} if isinstance(c, dict) and said.get(str(c.get("name"))) else c for c in calcs
+        ]}
+    return out

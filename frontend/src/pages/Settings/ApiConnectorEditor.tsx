@@ -61,6 +61,8 @@ export type Endpoint = {
   content_type?: string
   /** The endpoint changes something on the server: the assistant calls it only through its write tool. */
   writable?: boolean
+  /** Seconds this endpoint's call may take, in place of the connector's timeout (blank: the connector's). */
+  timeout?: number | null
   /** Set by "Create from…": what the endpoint was built from, for "Refresh from the server". */
   source?: { generator: string; candidate: string; options?: Record<string, unknown> } | null
   response_field?: string | null
@@ -1389,6 +1391,12 @@ export function EndpointEditor({ value, onChange, sourceLabel, onRefresh, onModi
           onChange={(v: boolean) => set({ acting_user: v ? true : undefined })}
           label={t('settings.api.endpoint.actingUser')}
         />
+      </FieldRow>
+      {/* a call the server answers only when its work is done (a processing run) may wait longer than the connector's */}
+      <FieldRow>
+        <label title={t('settings.api.endpoint.timeoutHint')}>{t('settings.api.endpoint.timeout')}</label>
+        <Input type="number" min={1} step="any" value={value.timeout ?? ''} placeholder={t('settings.api.endpoint.timeoutConnector')} data-endpoint-timeout
+          onChange={(e) => { const n = Number(e.target.value); set({ timeout: e.target.value && Number.isFinite(n) && n > 0 ? n : undefined }) }} />
       </FieldRow>
       </Part>
       <Part $on={stage === 'answer'}>

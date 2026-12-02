@@ -46,12 +46,13 @@ async def test_api_connector(body: ApiTestBody, request: Request, _: Superuser) 
     """
     from liberty.connectors.api import APIConnector
     from liberty.connectors.config import ApiConnectorConfig
+    from liberty.web.deps import request_language
     from liberty.web.save_errors import config_invalid
 
     try:
         cfg = ApiConnectorConfig.model_validate(substitute_env(body.config))
     except ValidationError as exc:
-        raise config_invalid("connectors", exc, body.config, ApiConnectorConfig) from exc
+        raise config_invalid("connectors", exc, body.config, ApiConnectorConfig, language=request_language(request)) from exc
 
     settings = request.app.state.settings
     # a connector that names a server pool is tested as it runs: with the pool's address, account and secrets

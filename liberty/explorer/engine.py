@@ -63,6 +63,9 @@ class CalcSpec(BaseModel):
     model_config = ConfigDict(extra="forbid")
     name: str
     label: str | None = None
+    # the label per language, as a delivered analysis carries it (said when its copy is read:
+    # liberty.explorer.store.localize_saved) — carried along, not used by the engine
+    l: dict[str, str] = Field(default_factory=dict)
     expr: str
 
 

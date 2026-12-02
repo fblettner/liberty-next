@@ -225,10 +225,11 @@ class _Crumb:
     noun: str = ""
 
 
-def _walk(loc: tuple[Any, ...], data: Any, model: type[BaseModel] | None) -> tuple[list[str | int], list[_Crumb]]:
+def _walk(loc: tuple[Any, ...], data: Any, model: type[BaseModel] | None,
+          language: str | None = None) -> tuple[list[str | int], list[_Crumb]]:
     """Follow an error's location through the data that was sent and the model that refused it.
     Returns the path into the data (the segments Pydantic adds for a choice between shapes left
-    out) and one crumb per step."""
+    out) and one crumb per step — a field named as the form shows it, in *language*."""
     path: list[str | int] = []
     crumbs: list[_Crumb] = []
     node: Any = data
@@ -250,7 +251,7 @@ def _walk(loc: tuple[Any, ...], data: Any, model: type[BaseModel] | None) -> tup
         if info is not None:
             path.append(seg)
             # the label the form shows for the field, when it is one of the generated forms'
-            crumbs.append(_Crumb("field", (title_of(current, str(seg)) if current is not None else None)
+            crumbs.append(_Crumb("field", (title_of(current, str(seg), language) if current is not None else None)
                                  or info.title or _humanize(str(seg))))
             tp = info.annotation
         else:
@@ -309,15 +310,16 @@ def _message(error: dict[str, Any]) -> str:
 
 def problems_of(
     exc: ValidationError, data: Any = None, model: type[BaseModel] | None = None,
-    *, prefix: tuple[str | int, ...] = (), prefix_where: str = "",
+    *, prefix: tuple[str | int, ...] = (), prefix_where: str = "", language: str | None = None,
 ) -> list[Problem]:
     """The problems of a validation error, in the order Pydantic found them. *data* is what was
     validated and *model* the class that refused it; *prefix* is where that data sits in what the
-    builder sent when only a part of it was validated (one pool, one connector)."""
+    builder sent when only a part of it was validated (one pool, one connector); *language* is the
+    one the fields are named in (the request's: :func:`liberty.web.deps.request_language`)."""
     found: list[Problem] = []
     for error in exc.errors(include_url=False, include_input=False):
         loc = tuple(error.get("loc") or ())
-        path, crumbs = _walk(loc, data, model)
+        path, crumbs = _walk(loc, data, model, language)
         where = _where(crumbs, model)
         if prefix_where:
             where = f"{prefix_where} › {where}" if where else prefix_where
@@ -361,12 +363,13 @@ def _text(problems: list[Problem]) -> str:
 
 def config_invalid(
     section: str, exc: Exception, data: Any = None, model: type[BaseModel] | None = None,
-    *, prefix: tuple[str | int, ...] = (), prefix_where: str = "",
+    *, prefix: tuple[str | int, ...] = (), prefix_where: str = "", language: str | None = None,
 ) -> ConfigInvalid:
     """The exception a save route raises when *section* is refused. A validation error becomes one
-    line per problem; any other error (a rule a loader checks by hand) keeps its own sentence."""
+    line per problem, each field named in *language* (the request's); any other error (a rule a
+    loader checks by hand) keeps its own sentence."""
     if isinstance(exc, ValidationError):
-        problems = problems_of(exc, data, model, prefix=prefix, prefix_where=prefix_where)
+        problems = problems_of(exc, data, model, prefix=prefix, prefix_where=prefix_where, language=language)
         total = len(problems)
         problems = problems[:MAX_PROBLEMS]
         text = _text(problems)

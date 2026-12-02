@@ -65,7 +65,8 @@ export interface FilterRow { field: string; op: FilterOp; value: string; valueTo
 export type CodeShow = 'label' | 'both' | 'code'
 export interface DimRow { field: string; bucket?: Bucket | null; show?: CodeShow }
 export interface MeasureRow { field: string | null; agg: Aggregate }   // field null = count(*)
-export interface CalcDef { name: string; label?: string; expr: string }
+/** A calculated field; `l` = its label per language, as a delivered analysis carries it (the server says it in the reader's language). */
+export interface CalcDef { name: string; label?: string; l?: Record<string, string>; expr: string }
 export interface PeriodDef { field: string; preset: DatePreset; range: DateRange }
 export type AnalysisView = 'table' | 'pivot' | 'detail' | 'bar' | 'line' | 'pie' | 'kpi'
 

@@ -7,6 +7,10 @@
 export interface ShippedObject {
   label?: string | null
   description?: string | null
+  /** The label and the description per language (the screens' shape: `l = {fr = "…"}`), said to a
+   *  reader in that language while his installed copy is untouched. */
+  l?: Record<string, string>
+  description_l?: Record<string, string>
   audience?: string | null
   version?: number
   definition?: Record<string, unknown>
@@ -19,6 +23,9 @@ export interface SavedForShipping {
   description?: string | null
   audience?: string | null
   definition: unknown
+  /** Set while it is the installed copy of what is delivered, untouched: its name is then the
+   *  delivered label as said in the reader's language — not a new label. */
+  bundled?: number | null
 }
 
 const ID = /^[A-Za-z0-9_-]+$/
@@ -35,12 +42,18 @@ export function shippedId(item: SavedForShipping, taken: string[]): string {
 
 /** The delivered objects after *item* is delivered under *id*: added at version 1, or — when it
  *  is delivered already — replaced with its version one higher, so that the installed copies
- *  nobody changed are refreshed. */
+ *  nobody changed are refreshed. Its texts in the other languages are kept; delivered again from
+ *  its own untouched copy, its label and description are kept too (the copy shows them in the
+ *  reader's language). */
 export function deliver(shipped: Record<string, ShippedObject> | undefined, id: string, item: SavedForShipping): Record<string, ShippedObject> {
   const before = shipped?.[id]
-  const next: ShippedObject = { label: item.name, version: before ? (before.version ?? 1) + 1 : 1, definition: (item.definition ?? {}) as Record<string, unknown> }
-  if (item.description) next.description = item.description
+  const own = before && item.bundled != null
+  const next: ShippedObject = { label: own ? (before.label ?? item.name) : item.name, version: before ? (before.version ?? 1) + 1 : 1, definition: (item.definition ?? {}) as Record<string, unknown> }
+  const description = own ? before.description : item.description
+  if (description) next.description = description
   if (item.audience) next.audience = item.audience
+  if (before?.l) next.l = before.l
+  if (before?.description_l) next.description_l = before.description_l
   return { ...(shipped ?? {}), [id]: next }
 }
 

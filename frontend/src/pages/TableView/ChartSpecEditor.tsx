@@ -106,6 +106,12 @@ export function ChartSpecEditor({ result, spec, onChange, trailing }: ChartSpecE
                   value={normaliseHex(spec.colors?.[i] ?? seriesColorAt(i, spec))}
                   onChange={(e) => onChange(updateSeriesColor(spec, i, e.target.value))} />
               </ColorSwatch>
+              {/* a theme colour by name follows the light / dark theme; the swatch picks a fixed one */}
+              <div style={{ width: 118, flexShrink: 0 }} data-series-tone={i}>
+                <SearchSelect value={THEME_TONES.includes(spec.colors?.[i] ?? '') ? (spec.colors?.[i] as string) : ''}
+                  onChange={(v) => onChange(updateSeriesColor(spec, i, v ?? ''))} anyLabel={spec.colors?.[i] && !THEME_TONES.includes(spec.colors[i]) ? t('chart.spec.colorCustom') : t('chart.spec.colorPalette')}
+                  title={t('chart.spec.colorTone')} options={THEME_TONES.map((x) => ({ value: x, label: t(`settings.dash.tones.${x}`) }))} />
+              </div>
               {spec.type !== 'pie' && (
                 <>
                   <AxisToggle type="button"
@@ -169,6 +175,9 @@ export function updateSeriesColumn(spec: ChartSpec, index: number, name: string)
   y[index] = name
   return { ...spec, y }
 }
+
+/** The theme's colours by name (common/FigureTile): a series coloured so follows the light / dark theme. */
+const THEME_TONES = ['blue', 'green', 'red', 'orange', 'purple', 'yellow', 'muted']
 
 export function updateSeriesColor(spec: ChartSpec, index: number, color: string): ChartSpec {
   const colors = [...(spec.colors ?? [])]

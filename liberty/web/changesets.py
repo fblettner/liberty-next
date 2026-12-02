@@ -219,6 +219,7 @@ async def put_post_apply(body: PostApplyBody, request: Request, _: Superuser) ->
     from pydantic import ValidationError
     from liberty.config import PostApplyStep
     from liberty.web.admin import _app_config_path
+    from liberty.web.deps import request_language
     from liberty.web.save_errors import config_invalid
     steps = []
     for i, raw in enumerate(body.post_apply):
@@ -227,7 +228,7 @@ async def put_post_apply(body: PostApplyBody, request: Request, _: Superuser) ->
         except ValidationError as exc:
             name = (raw.get("label") or raw.get("id") or f"#{i + 1}") if isinstance(raw, dict) else f"#{i + 1}"
             raise config_invalid("post_apply", exc, raw, PostApplyStep, prefix=("post_apply", i),
-                                 prefix_where=f'Step "{name}"') from exc
+                                 prefix_where=f'Step "{name}"', language=request_language(request)) from exc
 
     path = _app_config_path()
     text = path.read_text(encoding="utf-8") if path.exists() else ""

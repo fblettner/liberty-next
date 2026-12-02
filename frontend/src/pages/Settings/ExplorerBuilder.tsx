@@ -9,7 +9,8 @@ import styled from '@emotion/styled'
 import { Plus, Trash2, Edit3, Database, Link2, Save, Boxes, Star, ArrowLeft } from 'lucide-react'
 import { useTranslation } from 'react-i18next'
 import { api, ApiError } from '../../api/client'
-import { Banner, Button, Card, Centered, Checkbox, Facts, Field, HeaderActions, Input, SaveProblems, SearchSelect, SpinnerRing, Tag, type SearchSelectOption, useModals } from '../../common'
+import { Banner, Button, Card, Centered, Checkbox, Facts, Field, HeaderActions, Input, LocalizedTexts, SaveProblems, SearchSelect, SpinnerRing, Tag, type SearchSelectOption, useModals } from '../../common'
+import { textsBack, textsOf } from '../../services/localized'
 import { failureOf, targetOf, type SaveFailure, type SaveProblem } from '../../services/saveProblems'
 import type { ExplorerDoc, ExplorerEntityBody, ExplorerModelBody, ExplorerRelationBody } from '../../types/config'
 import type { QueryResult } from '../../types/connectors'
@@ -411,6 +412,12 @@ export default function ExplorerBuilder() {
                     <Field label={t('settings.explorer.label')}><Input value={model.label ?? ''} onChange={(e) => update({ label: e.target.value || undefined })} placeholder={scope} /></Field>
                     <Field label={t('settings.explorer.hub')}><SearchSelect value={model.hub ?? ''} onChange={(v) => update({ hub: v })} options={entityOpts} placeholder={t('settings.access.pickItem')} /></Field>
                     <Field label={t('settings.explorer.description')}><Input value={model.description ?? ''} onChange={(e) => update({ description: e.target.value || undefined })} /></Field>
+                    {/* the label and the description in the other languages: kept flat in explorer.toml (l, description_l) */}
+                    <div data-model-texts>
+                      <LocalizedTexts value={textsOf(model)} onChange={(next) => update(textsBack(next))}
+                        fields={[{ key: 'label', label: t('settings.explorer.label'), base: model.label || modelId },
+                          { key: 'description', label: t('settings.explorer.description'), base: model.description ?? '' }]} />
+                    </div>
                     <Field label={t('settings.explorer.preset')}>
                       <SearchSelect sort value={model.preset ?? ''} anyLabel={t('settings.explorer.noPreset')} options={presets.map((p) => ({ value: p.id, label: p.label || p.id, mono: `${p.connector ? `${p.connector} · ` : ''}${(p.tables ?? []).map((x) => x.name).join(', ')}` }))}
                         onChange={(v) => void applyPreset(v)} disabled={busy} />

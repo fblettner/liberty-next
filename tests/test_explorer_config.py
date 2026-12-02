@@ -223,3 +223,18 @@ def test_preset_models_take_the_preset_group() -> None:
     jde = f.explorer["jde"]
     assert jde["ab"].group == "JDE · Address Book" and jde["mine"].group == "Finance" and jde["plain"].group is None
     assert jde["ap_ledger"].derived and jde["ap_ledger"].group == "JDE · Accounts Payable"
+
+
+def test_texts_per_language() -> None:
+    """A model, an entity and a shipped object carry their label and description per language, the
+    screens' shape (``l`` / ``description_l``), said by the screens' resolver (``fr-FR`` → ``fr``)."""
+    f = parse_explorer({"explorer": {"shop": {"m": {
+        "label": "Sales", "l": {"fr": "Ventes"}, "description": "All sales.", "description_l": {"fr": "Toutes les ventes."},
+        "hub": "s", "entities": {"s": {"query": "q", "label": "Lines", "l": {"fr": "Lignes"}}, "t": {"query": "q2"}},
+        "relations": [{"from": "s", "to": "t", "on": [["A", "A"]]}],
+        "analyses": {"a": {"label": "Quantity", "l": {"fr": "Quantité"}}}}}}})
+    m = f.get("shop", "m")
+    assert m.label_in("fr-FR") == "Ventes" and m.description_in("fr") == "Toutes les ventes."
+    assert m.label_in("en") == "Sales" and m.description_in(None) == "All sales."
+    assert m.entities["s"].label_in("fr") == "Lignes" and m.entities["t"].label_in("fr", "t") == "t"
+    assert m.analyses["a"].label_in("fr") == "Quantité"

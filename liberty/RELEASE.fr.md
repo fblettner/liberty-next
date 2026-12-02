@@ -42,6 +42,27 @@
 - Correction : un groupe compté dont plusieurs valeurs sont cochées sur un écran SQL ramène leurs lignes — la grille
   les envoie comme l'une de ces valeurs (`in` : `colonne IN (…)`, chaque valeur liée et typée), là où un `equals` sur
   `a,b` ne ramenait rien ; un écran sur point d'accès le lit de même.
+- Correction : le concepteur d'écran enregistre *Un seul enregistrement* (Grille → Vues : `single_record` s'affichait
+  sans être écrit).
+- Champs qui manquaient aux éditeurs : *Relire toutes les (secondes)* d'un écran (`refresh_seconds`) ; *Délai
+  (secondes)* d'un point d'accès ; les actions d'une carte de tableau de bord — les boutons d'une carte chiffre
+  (`actions`), le menu des lignes d'une carte liste (`row_actions`), édités avec l'éditeur d'actions du concepteur
+  d'écran ; la couleur du thème d'une série de graphique, par son nom (elle suit le thème clair / sombre). Une carte
+  lit aussi le point d'accès d'un connecteur API : l'éditeur de carte les propose. Correction : enregistrer une carte
+  dans l'éditeur ne gardait ni ses `actions` ni ses `row_actions`.
+- Le chiffre d'une page d'application (`sdk.ui.Kpi`) accepte `small` : une carte compacte, comme la carte chiffre
+  `compact` d'un tableau de bord (contrat des pages, version 22).
+- L'Explorateur de données dans toutes les langues : le libellé et la description d'un modèle, d'une entité, d'une
+  analyse ou d'un tableau de bord livré prennent leurs traductions (`l = { fr = "…" }`, `description_l`, comme un écran),
+  affichées dans la langue de l'utilisateur — la liste des modèles, les entités du modèle, les analyses et tableaux de
+  bord enregistrés, l'export Excel / PDF ; un objet livré porte son nom dans la langue du lecteur tant que personne ne
+  l'a modifié (une copie enregistrée par quelqu'un garde son nom ; pas de nouvelle `version` à donner) ; édités dans
+  Liberty → Explorateur (le modèle, l'entité, chaque objet livré : *Dans les autres langues*).
+- Un seul mot pour une même chose : le `home` d'un connecteur est *Page d'accueil* (*Home page*) dans l'éditeur des
+  connecteurs SQL comme dans celui des connecteurs API, avec *Page d'accueil par rôle* ; *Run full now* d'une interface
+  est *Tout relire maintenant* (comme le disent ses aides), le résumé d'un écran *un résumé*, le planificateur *n'est pas
+  actif* ; un enregistrement de configuration refusé nomme ses champs dans la langue de l'utilisateur
+  (`X-Liberty-Lang`).
 
 ## 7.0.106 — 2026-12-02
 

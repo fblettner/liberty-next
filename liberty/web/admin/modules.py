@@ -19,6 +19,7 @@ from liberty.dashboards import load_dashboards
 from liberty.dashboards.config import DashboardsFile, parse_dashboards
 from liberty.explorer.config import ExplorerFile
 from liberty.notify.rules import NotificationsFile
+from liberty.web.deps import request_language
 from liberty.web.save_errors import config_invalid
 
 # ── module catalogues (catalogue v2): list, preview, apply ───────────────────────────────────
@@ -183,7 +184,7 @@ async def put_charts_parsed(body: ChartsBody, request: Request, _: Superuser) ->
     try:
         validated = parse_charts({"charts": body.charts})
     except ValueError as exc:                                # a ValidationError is one
-        raise config_invalid("charts", exc, {"charts": body.charts}, ChartsFile) from exc
+        raise config_invalid("charts", exc, {"charts": body.charts}, ChartsFile, language=request_language(request)) from exc
 
     normalized = validated.model_dump(exclude_defaults=False, exclude_none=True)
     # id + connector are the table keys (path-derived) — keep them out of the written body.
@@ -309,7 +310,7 @@ async def put_ai_parsed(body: AiBody, request: Request, _: Superuser) -> dict[st
     try:
         validated = parse_ai_config({"ai": _drop_none(body.ai)})
     except (ValidationError, ValueError) as exc:
-        raise config_invalid("ai", exc, {"ai": _drop_none(body.ai)}, AiFile) from exc
+        raise config_invalid("ai", exc, {"ai": _drop_none(body.ai)}, AiFile, language=request_language(request)) from exc
     normalized: dict[str, Any] = {"ai": {}}
     for app, block in validated.ai.items():
         d: dict[str, Any] = {}
@@ -348,7 +349,7 @@ async def put_explorer_parsed(body: ExplorerBody, request: Request, _: Superuser
     try:
         validated = parse_explorer({"explorer": _drop_none(body.explorer)})
     except (ValidationError, ValueError) as exc:
-        raise config_invalid("explorer", exc, {"explorer": _drop_none(body.explorer)}, ExplorerFile) from exc
+        raise config_invalid("explorer", exc, {"explorer": _drop_none(body.explorer)}, ExplorerFile, language=request_language(request)) from exc
     normalized: dict[str, Any] = {"explorer": {}}
     for app, mid, m in validated.items():
         normalized["explorer"].setdefault(app, {})[mid] = _explorer_model_dump(m)
@@ -395,7 +396,7 @@ async def put_actions_parsed(body: ActionsBody, request: Request, _: Superuser) 
     try:
         validated = parse_actions({"actions": body.actions})
     except ValueError as exc:                                # a ValidationError is one
-        raise config_invalid("actions", exc, {"actions": body.actions}, SharedActionsFile) from exc
+        raise config_invalid("actions", exc, {"actions": body.actions}, SharedActionsFile, language=request_language(request)) from exc
 
     # ``exclude_defaults=False`` is intentional — the same reason as screens / menus: an Action's
     # ``type`` discriminator equals its Literal default, so excluding defaults would strip it and
@@ -451,7 +452,7 @@ async def put_notifications_parsed(body: NotificationsBody, request: Request, _:
     try:
         validated = parse_notification_rules(doc)
     except (ValidationError, ValueError) as exc:
-        raise config_invalid("notifications", exc, doc, NotificationsFile) from exc
+        raise config_invalid("notifications", exc, doc, NotificationsFile, language=request_language(request)) from exc
     import tomli_w
     dumped = validated.model_dump(exclude_none=True)
     if not dumped.get("sources"):
@@ -505,7 +506,7 @@ async def put_dashboards_parsed(body: DashboardsBody, request: Request, _: Super
     try:
         validated = parse_dashboards({"dashboards": body.dashboards})
     except ValueError as exc:                                # a ValidationError is one
-        raise config_invalid("dashboards", exc, {"dashboards": body.dashboards}, DashboardsFile) from exc
+        raise config_invalid("dashboards", exc, {"dashboards": body.dashboards}, DashboardsFile, language=request_language(request)) from exc
 
     normalized = validated.model_dump(exclude_defaults=False, exclude_none=True)
     # id + connector are the table keys (path-derived) — keep them out of the written body.

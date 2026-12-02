@@ -73,6 +73,8 @@ export interface PageKpiProps {
   neutral?: boolean
   /** how the change is written: ``'points'`` for a rate (80 % → 90 % is "+10 pts", not "+12.5 %") */
   changeIn?: 'points'
+  /** a compact card (a strip of them): a smaller figure, at its natural height — as a dashboard's `compact` stat card */
+  small?: boolean
   /** what is written in place of the formatted value (a net shown without its sign: the change still follows *value*) */
   shown?: ReactNode
   /** a line under the figure */
@@ -90,7 +92,7 @@ export function PageKpi(props: PageKpiProps) {
   const cls = !ch || ch.good === null || props.neutral ? 'flat' : ch.good ? 'good' : 'bad'
   const written = (v: number) => (typeof props.format === 'function' ? props.format(Number(v)) : formatValue(v, props.format ?? 'number', lang, props.currency ?? 'EUR'))
   return (
-    <FigureTile label={props.label} value={props.shown ?? written(props.value ?? 0)} tone={props.tone} onClick={props.onClick} hint={props.hint}
+    <FigureTile label={props.label} value={props.shown ?? written(props.value ?? 0)} tone={props.tone} onClick={props.onClick} hint={props.hint} small={props.small}
       change={ch ? {
         feel: cls,
         text: `${arrow} ${props.changeIn === 'points'

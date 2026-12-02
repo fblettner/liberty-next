@@ -124,10 +124,11 @@ class EntityView:
     warnings: list[str] = field(default_factory=list)
     error: str | None = None
 
-    def to_dict(self) -> dict[str, Any]:
+    def to_dict(self, language: str | None = None) -> dict[str, Any]:
+        """The entity with its label and description in *language* (its ``l`` / ``description_l``)."""
         e = self.entity
         d: dict[str, Any] = {
-            "id": e.id, "label": e.label or e.id, "description": e.description, "connector": e.connector,
+            "id": e.id, "label": e.label_in(language, e.id), "description": e.description_in(language), "connector": e.connector,
             "query": e.query, "screen": e.screen, "key": list(e.key), "cardinality": e.cardinality,
             "default_date": e.default_date,
             "fields": [f.to_dict() for f in self.fields if not f.hidden],
@@ -155,12 +156,13 @@ class ModelView:
                         return f
         return None
 
-    def to_dict(self) -> dict[str, Any]:
+    def to_dict(self, language: str | None = None) -> dict[str, Any]:
+        """The model as the page reads it, its texts and its entities' in *language*."""
         m = self.model
         return {
-            "app": self.app, "model": m.id, "label": m.label or m.id, "description": m.description, "hub": m.hub, "preset": m.preset,
+            "app": self.app, "model": m.id, "label": m.label_in(language, m.id), "description": m.description_in(language), "hub": m.hub, "preset": m.preset,
             "derived": m.derived,
-            "entities": [ev.to_dict() for ev in self.entities],
+            "entities": [ev.to_dict(language) for ev in self.entities],
             "relations": [{"from": r.from_, "to": r.to, "on": [list(p) for p in r.on]} for r in m.relations],
             "warnings": list(self.warnings),
             # visible columns no dictionary entry documents (label = the column name): the page

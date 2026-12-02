@@ -9,6 +9,8 @@ import { X, BarChart3, Hash, Table as TableIcon, List as ListIcon, BarChartHoriz
 import { api, ApiError } from '../../api/client'
 import { Banner, Button, Checkbox, Field, Input, LocalizedTexts, SearchSelect, SearchSelectMulti, SpinnerRing, Tag, Textarea, useModals, type LocalizedField, type SearchSelectOption } from '../../common'
 import { prunedLocalized, type Localized } from '../../services/localized'
+import { apiSources, endpointOptions } from '../../services/interfaces'
+import CardActions from './CardActions'
 import { EditorModalShell } from '../../common/EditorModalShell'
 import { useWorkspace } from '../../workspace/WorkspaceContext'
 import { ChartSpecEditor } from '../TableView/ChartSpecEditor'
@@ -138,6 +140,9 @@ export function WidgetEditorModal({
   }, [menus, scope])
   const iconOpts: SearchSelectOption[] = useMemo(() => MENU_ICON_NAMES.map((n) => { const I = iconFor(n); return { value: n, label: n, icon: I ? <I size={14} /> : undefined } }), [])
   const [error, setError] = useState<string | null>(null)
+  // what the card does on what it counts: a stat card's buttons, a list card's line menu (kept as they are on a save)
+  const [cardActions, setCardActions] = useState<Record<string, unknown>[]>(Array.isArray(initial.actions) ? (initial.actions as Record<string, unknown>[]) : [])
+  const [rowActions, setRowActions] = useState<Record<string, unknown>[]>(Array.isArray(initial.row_actions) ? (initial.row_actions as Record<string, unknown>[]) : [])
 
   // Sample of the chosen query — drives the column pickers + the chart inline builder/preview.
   const [sample, setSample] = useState<QueryResult | null>(null)
@@ -152,12 +157,19 @@ export function WidgetEditorModal({
     return () => { cancelled = true }
   }, [connector, query])
 
+  // a card reads a SQL connector's query, or an API connector's endpoint that gives rows (read the same way: /api/sql)
   const sqlConnectors = useMemo(() => (connectors ?? []).filter((c) => c.type === 'sql'), [connectors])
-  const connectorOpts: SearchSelectOption[] = sqlConnectors.map((c) => ({ value: c.name, label: c.name, mono: c.name }))
+  const apiConnectors = useMemo(() => apiSources(connectors), [connectors])
+  const connectorOpts: SearchSelectOption[] = [
+    ...sqlConnectors.map((c) => ({ value: c.name, label: c.name, mono: c.name, cells: ['SQL'] })),
+    ...apiConnectors.map((c) => ({ value: c.name, label: c.name, mono: c.name, cells: ['API'] })),
+  ]
   const queryOpts: SearchSelectOption[] = useMemo(() => {
+    const api = apiConnectors.find((x) => x.name === connector)
+    if (api) return endpointOptions(api)
     const c = sqlConnectors.find((x) => x.name === connector)
     return (c?.queries ?? []).map((q) => ({ value: q.name, label: q.description || q.label || q.name, mono: q.name }))
-  }, [sqlConnectors, connector])
+  }, [sqlConnectors, apiConnectors, connector])
   const colOpts: SearchSelectOption[] = useMemo(
     () => (sample?.columns ?? []).filter((c) => !c.hidden).map((c) => ({ value: c.name, label: c.label ?? c.name, mono: c.name })),
     [sample],
@@ -215,12 +227,14 @@ export function WidgetEditorModal({
       put(['value_column', 'format', 'unit', 'sub', 'tone', 'tone_column', 'open'])
       if (statCompare.on) { base.compare_previous = true; if (statCompare.lower) base.lower_is_better = true; if (statCompare.points) base.change_in_points = true }
       if (statCompact) base.compact = true
+      if (cardActions.length) base.actions = cardActions
     } else if (kind === 'list') {
       if (!connector || !query) return setError(t('settings.dash.errConnQuery'))
       if (!plain.title_column) return setError(t('settings.dash.errTitleColumn'))
       base.connector = connector; base.query = query
       put(['title_column', 'subtitle_column', 'value_column', 'format', 'unit', 'count_column', 'count_label', 'tone_column', 'tag_column', 'open', 'open_column'])
       if (listTotal) { base.total = true; put(['total_tone']) }
+      if (rowActions.length) base.row_actions = rowActions
       const mr = parseInt(maxRows, 10)
       if (Number.isFinite(mr) && mr > 0) base.max_rows = mr
     } else if (kind === 'pivot') {
@@ -540,6 +554,8 @@ export function WidgetEditorModal({
                 {statCompare.on && <Checkbox checked={statCompare.lower} onChange={(v) => setStatCompare((c) => ({ ...c, lower: v }))} label={t('settings.dash.lowerIsBetter')} />}
                 {statCompare.on && <Checkbox checked={statCompare.points} onChange={(v) => setStatCompare((c) => ({ ...c, points: v }))} label={t('settings.dash.changeInPoints')} />}
               </div>
+              <CardActions label={t('settings.dash.actions')} hint={t('settings.dash.actionsHint')} actions={cardActions} onChange={setCardActions}
+                connector={connector} columns={(sample?.columns ?? []).map((c) => c.name)} />
               <PreviewWrap>
                 {statPreview ? <div style={{ flex: 1, minHeight: 0, display: 'flex' }}><StatWidget widget={statPreview} filters={[]} filterValues={{}} /></div>
                   : <Msg>{t('settings.dash.statNeed')}</Msg>}
@@ -557,6 +573,10 @@ export function WidgetEditorModal({
                 </span>
               )}
             </div>
+          )}
+          {kind === 'list' && (
+            <CardActions label={t('settings.dash.rowActions')} hint={t('settings.dash.rowActionsHint')} actions={rowActions} onChange={setRowActions}
+              connector={connector} columns={(sample?.columns ?? []).map((c) => c.name)} />
           )}
           {(kind === 'chart' || kind === 'list' || kind === 'bars') && (
             <Field label={t('settings.dash.open')}>

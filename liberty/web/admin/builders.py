@@ -287,7 +287,7 @@ def save_pool_tables(request: Request, pools: dict[str, dict[str, Any]], *, repl
             # saved by its address alone keeps the rest of its pool) may still carry them — "${X:-true}" is not a boolean
             validated = PoolConfig.model_validate(substitute_env(raw))
         except ValidationError as exc:
-            raise config_invalid("pools", exc, raw, PoolConfig, prefix=("pools", name), prefix_where=f'Pool "{name}"') from exc
+            raise config_invalid("pools", exc, raw, PoolConfig, prefix=("pools", name), prefix_where=f'Pool "{name}"', language=request_language(request)) from exc
         normalised = keep_env_refs(validated.model_dump(exclude_defaults=True), on_disk)
         # a value the file writes as a reference and that resolves to the model's default was left out with the
         # defaults: the reference is kept (else the next save would lose ``verify_ssl = "${X_VERIFY_SSL:-true}"``)
@@ -399,7 +399,7 @@ async def put_connectors_parsed(body: ConnectorsParsedBody, request: Request, _:
             # verify_ssl may be one), the raw value is what gets written
             ConnectorsFile.model_validate(substitute_env({"connectors": {name: raw}}))
         except ValidationError as exc:
-            raise config_invalid("connectors", exc, {"connectors": {name: raw}}, ConnectorsFile) from exc
+            raise config_invalid("connectors", exc, {"connectors": {name: raw}}, ConnectorsFile, language=request_language(request)) from exc
         if raw.get("type") == "api":
             # Mutate in place so the tomlkit write below picks up the encrypted values.
             body.connectors[name] = _encrypt_secret_fields(
@@ -482,7 +482,7 @@ async def put_dictionary_parsed(body: DictionaryBody, request: Request, _: Super
     try:
         validated = DictionaryFile.model_validate(body.dictionary)
     except ValidationError as exc:
-        raise config_invalid("dictionary", exc, body.dictionary, DictionaryFile) from exc
+        raise config_invalid("dictionary", exc, body.dictionary, DictionaryFile, language=request_language(request)) from exc
     normalized = validated.model_dump(exclude_defaults=True)
 
     import tomli_w
@@ -522,7 +522,7 @@ async def put_menus_parsed(body: MenusBody, request: Request, _: Superuser) -> d
     try:
         validated = MenusFile.model_validate({"menus": body.menus})
     except ValidationError as exc:
-        raise config_invalid("menus", exc, {"menus": body.menus}, MenusFile) from exc
+        raise config_invalid("menus", exc, {"menus": body.menus}, MenusFile, language=request_language(request)) from exc
 
     # ``exclude_defaults=False`` for the same reason as screens — menu items are not
     # discriminated unions today, but folder-vs-leaf detection in the validator relies on
@@ -651,7 +651,7 @@ async def put_screens_parsed(body: ScreensBody, request: Request, _: Superuser) 
         # enforces that an explicit `id` (if present) matches its key.
         validated = parse_screens({"screens": body.screens})
     except ValueError as exc:                                # a ValidationError, or id != key, etc.
-        raise config_invalid("screens", exc, {"screens": body.screens}, ScreensFile) from exc
+        raise config_invalid("screens", exc, {"screens": body.screens}, ScreensFile, language=request_language(request)) from exc
 
     # Only the screens the designer changed are rewritten (_merge_screens): the others keep their
     # table as on disk; a changed one is written without its defaults, the ``type`` discriminators
