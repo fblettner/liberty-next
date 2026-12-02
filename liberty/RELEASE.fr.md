@@ -2,6 +2,34 @@
 
 ## 7.0.106 — non publiée
 
+- **La page d'un écran pour certaines lignes seulement.** `row_click_route_when` (le concepteur d'écran, sous *Route de
+  page* : *The page only when*, les formulaires générés étant en anglais) : la page s'ouvre pour une ligne où les règles tiennent ; toute autre ligne ouvre l'enregistrement
+  de l'écran — un événement qui nomme sa facture l'ouvre, un autre qui n'en nomme aucune son détail. Les lignes d'une
+  liste de tableau de bord peuvent chacune mener à leur propre endroit : `open_column`, une colonne de la ligne qui
+  porte sa route, au-dessus du `open` de la carte (l'éditeur de widget : *Ou chaque ligne ouvre la route de la
+  colonne*).
+- **Des fichiers vers et depuis les fonctions d'une application (contrat des pages version 20).**
+  `POST /api/plugins/upload` remet à une fonction les fichiers qu'une page envoie (plusieurs, un dossier avec ses
+  sous-dossiers, chacun avec son chemin dans celui-ci) : écrits d'abord dans un dossier temporaire — au plus
+  `[app] upload_max_mb` chacun (1024 par défaut, App → Affichage) —, donnés à la fonction en `uploads` (nom, chemin dans
+  le dossier envoyé, emplacement sur le disque, taille, type), le dossier temporaire supprimé après l'appel ; un chemin
+  qui tente de sortir de son dossier est refusé. `POST /api/plugins/file` renvoie le fichier qu'une fonction désigne
+  (`path`, `filename`, `media_type`, `delete_after` pour un zip qu'elle a fait), à voir dans la page ou à télécharger,
+  envoyé de sorte qu'un navigateur ne l'exécute jamais. Les deux passent par le même contrôle que `/api/plugins/run`
+  (`plugin:<fonction>`, la licence, la liste autorisée). Pour les pages : `sdk.upload(fn, fichiers, params,
+  onProgress, signal)` (la progression des octets envoyés, arrêtée par un `AbortSignal`), `sdk.fetchFile` /
+  `sdk.downloadFile`, `sdk.fileKind` / `sdk.sizeText`, et trois composants partagés — `ui.DropZone` (déposer des
+  fichiers ou des dossiers sur toute une partie de page, signalé par un contour pendant le survol), `ui.pickFiles` (le
+  sélecteur, fichiers ou dossier) et `ui.FileViewer` (un PDF dessiné, une image, un texte — XML, JSON, CSV, un journal,
+  du code — dans l'éditeur en lecture seule, XML et JSON mis en forme par défaut, « Tel quel » à un clic ; le reste dit
+  qu'il n'a pas d'aperçu). Avec un jeton d'API, un autre système dépose un fichier de la même façon
+  (`curl -H "Authorization: Bearer …" -F callable=… -F files=@facture.xml`).
+- Les fonctions d'une application peuvent prévenir quelqu'un (`instance.notify` : le portail, un e-mail avec des
+  fichiers joints, comme les règles de notification) et lister qui peut l'être (`instance.people()` : les utilisateurs
+  actifs avec leurs rôles et s'ils ont un e-mail, et les rôles).
+- Les icônes des menus gagnent `download`, `eye`, `folderplus`, `folderup`, `messagesquare` et `harddrive`.
+- Une carte de tableau de bord ne propose que les boutons que son lecteur peut exécuter ; les fonctions d'une étape
+  `follow` comptent parmi les permissions dont une action a besoin.
 - **Une carte de tableau de bord agit sur ce qu'elle compte.** Une carte chiffre prend des `actions` et une liste des
   `row_actions` : les actions des écrans (une confirmation, une fonction de plugin, une notification…) en boutons sous
   le chiffre ou sur chaque ligne, exécutées avec la ligne de la carte comme contexte — `{COUNT}` dans un libellé

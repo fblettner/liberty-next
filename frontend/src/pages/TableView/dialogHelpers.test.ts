@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { bindsComplete, resolveBindList, overlayCI } from './dialogHelpers'
+import { bindsComplete, resolveBindList, overlayCI, routeIsFor } from './dialogHelpers'
 
 describe('nested tab binds', () => {
   const binds = [{ param: 'EAAN8', source: 'WWAN8' }, { param: 'EAIDLN', source: 'WWIDLN' }]
@@ -35,5 +35,15 @@ describe('offeredOn', () => {
     expect(offeredOn(actions, { CAN_RESEND: 'Y', STATUS: 9907 }).map((a) => a.id)).toEqual(['open', 'resend', 'retry'])
     expect(offeredOn(actions, { CAN_RESEND: 'Y', STATUS: '205' }).map((a) => a.id)).toEqual(['open', 'resend'])
     expect(offeredOn(actions, { CAN_RESEND: '', STATUS: '9904' }).map((a) => a.id)).toEqual(['open'])
+  })
+})
+
+describe('a row click follows the route for the rows it is for', () => {
+  it('every row without rules, the rows that hold them with', () => {
+    expect(routeIsFor('/app/x/inv?doc={DOC}', undefined, { DOC: '' })).toBe(true)
+    const when = [{ field: 'HAS_INVOICE', value: 'Y' }]
+    expect(routeIsFor('/app/x/inv?doc={DOC}', when, { has_invoice: 'Y' })).toBe(true)   // the column's case does not matter
+    expect(routeIsFor('/app/x/inv?doc={DOC}', when, { HAS_INVOICE: 'N' })).toBe(false)  // → the screen's own record
+    expect(routeIsFor(null, [], { HAS_INVOICE: 'Y' })).toBe(false)
   })
 })

@@ -555,3 +555,13 @@ def test_a_card_and_a_list_line_carry_actions_in_the_readers_language(tmp_path) 
         assert watch["type"] == "follow" and watch["title"] == "Renvoi" and watch["cancel_message"] == "Arrêter ?" and watch["every_ms"] == 1500
         assert "title_l" not in watch and "cancel_message_l" not in watch
         assert fr[1]["row_actions"][0]["label"] == "Arrêter"
+
+
+
+def test_a_card_offers_only_the_buttons_the_reader_may_run(tmp_path) -> None:
+    """A button whose function (or the job it follows) the reader has no permission for would only answer a refusal: it
+    is left out, as a screen's."""
+    from liberty.web.screens import action_permissions
+    follow = {"type": "chain", "steps": [{"type": "call_plugin", "callable": "m:start"},
+                                         {"type": "follow", "callable": "m:state", "cancel_callable": "m:stop"}]}
+    assert action_permissions(follow) == {"plugin:m:start", "plugin:m:state", "plugin:m:stop"}

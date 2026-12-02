@@ -48,7 +48,7 @@ _APP_SAFE_KEYS = {
     "name", "environment", "host", "port", "log_level", "hot_reload", "default_language", "oracle_thick",
     "default_period", "default_page_size", "dashboard_cache_seconds",
     "tabs_multi", "tabs_close_on_app_switch", "tabs_max", "drill_inline",
-    "log_format", "log_file", "log_file_max_mb", "log_file_backups", "base_path", "external_urls",
+    "log_format", "log_file", "log_file_max_mb", "log_file_backups", "upload_max_mb", "base_path", "external_urls",
     "public_url",
 }
 _AI_SAFE_KEYS = {

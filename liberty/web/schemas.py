@@ -234,6 +234,7 @@ class _ScreenSummaryFields(BaseModel):
     row_click_connector: str | None = None
     row_click_binds: list[dict[str, Any]]
     row_click_route: str | None = None
+    row_click_route_when: list[dict[str, Any]] = []
 
 
 class ScreenSummary(_ScreenSummaryFields):

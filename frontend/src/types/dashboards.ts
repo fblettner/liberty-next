@@ -112,6 +112,8 @@ export interface ListWidgetWire {
   max_rows: number
   /** a route a click on a row (a chart's bar, point or slice) opens: `{COLUMN}` filled from it, the filters added */
   open?: string
+  /** a column of the row holding the route its click opens, over `open` (blank: the line opens nothing) */
+  open_column?: string
   /** the sum of the figures (or counts) shown in the heading, coloured by `total_tone` when not zero */
   total?: boolean
   total_tone?: string

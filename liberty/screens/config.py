@@ -1699,6 +1699,14 @@ class Screen(BaseModel):
             "(URL-encoded). Example: ``/nomaflow/runs/{id}``. Wins over ``row_click_screen``."
         ),
     )
+    row_click_route_when: list[FieldCondition] = Field(
+        default_factory=list,
+        description=(
+            "The page opens only for a row where every rule holds (AND) — e.g. ``{field = \"HAS_INVOICE\", "
+            "value = \"Y\"}``; any other row opens the screen's own record (its dialog) instead. Empty: every row "
+            "opens the page."
+        ),
+    )
 
     # ── upgrade-safety flag ────────────────────────────────────────────────────────────────
     # When true, this screen survives an ``overwrite`` import (POST /admin/import-package

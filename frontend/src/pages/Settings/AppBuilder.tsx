@@ -48,6 +48,7 @@ interface AppSection {
   /** null = the default file; '' = off. */
   log_file: string | null
   log_file_max_mb: number
+  upload_max_mb: number
   log_file_backups: number
   base_path: string
   /** The address users reach the server at — what a password-reset mail links to. */
@@ -204,7 +205,7 @@ const DEFAULTS: {
   app: AppSection; ai: AiSection; license: LicenseSection; oidc: OidcSection; notify: NotifySection; branding: BrandingFields;
   auth: AuthSection; jobs: JobsSection; changesets: ChangesetsSection;
 } = {
-  app: { name: 'Liberty Next', environment: '', host: '0.0.0.0', port: 8000, log_level: 'info', hot_reload: false, default_language: 'en', oracle_thick: false, default_period: 'thisMonth', default_page_size: 50, dashboard_cache_seconds: 60, tabs_multi: true, tabs_close_on_app_switch: false, tabs_max: 5, drill_inline: false, log_format: 'text', log_file: null, log_file_max_mb: 10, log_file_backups: 5, base_path: '', public_url: '', external_urls: {} },
+  app: { name: 'Liberty Next', environment: '', host: '0.0.0.0', port: 8000, log_level: 'info', hot_reload: false, default_language: 'en', oracle_thick: false, default_period: 'thisMonth', default_page_size: 50, dashboard_cache_seconds: 60, tabs_multi: true, tabs_close_on_app_switch: false, tabs_max: 5, drill_inline: false, log_format: 'text', log_file: null, log_file_max_mb: 10, log_file_backups: 5, upload_max_mb: 1024, base_path: '', public_url: '', external_urls: {} },
   ai: {
     enabled: true, model: 'claude-opus-5-5', max_tokens: 8192, max_iterations: 15, system_prompt: '',
     thinking: false, effort: '', request_timeout: 120,
@@ -468,6 +469,10 @@ export default function AppBuilder() {
               <Field label={t('settings.app.dashboardCache')}>
                 <Input type="number" min={0} max={3600} value={app.dashboard_cache_seconds}
                   onChange={(e) => setApp({ ...app, dashboard_cache_seconds: Math.max(0, Number(e.target.value) || 0) })} />
+              </Field>
+              <Field label={t('settings.app.uploadMaxMb')}>
+                <Input type="number" min={1} max={102400} value={app.upload_max_mb ?? 1024}
+                  onChange={(e) => setApp({ ...app, upload_max_mb: Math.max(1, Number(e.target.value) || 1024) })} />
               </Field>
             </FieldGrid>
             <Checkbox label={t('settings.app.tabsMulti')}

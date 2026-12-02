@@ -45,6 +45,31 @@ class Instance:
             raise PermissionError("a superuser is needed to change the licence key or a pool's secret")
         return p
 
+    async def notify(self, *, subject: str, recipients: list[str], body: str | None = None, link: str | None = None,
+                     channels: list[str] | tuple[str, ...] = ("portal",), attachments: list[tuple[str, bytes]] | None = None) -> dict[str, Any]:
+        """Tell people something, as a notification rule does — *recipients* ``user:<name>`` / ``role:<name>`` /
+        ``email:<address>``, *channels* ``portal`` (the bell, live) and / or ``email`` (with *attachments*: ``(name,
+        bytes)``). Answers who was reached: ``{portal_users, emails, errors}``. Any caller may: what is sent is the
+        function's own business, as a job's notify step."""
+        dispatcher = getattr(self._app.state, "notify", None)
+        if dispatcher is None:
+            raise RuntimeError("notifications are not set up on this server")
+        from liberty.notify.dispatcher import Message
+        report = await dispatcher.dispatch(Message(subject=subject, body=body, link=link), channels=list(channels), recipients=list(recipients),
+                                           attachments=attachments)
+        return report.to_dict()
+
+    async def people(self) -> dict[str, Any]:
+        """The active users and the roles, for a picker (give access to, signal to): ``{users: [{username, full_name,
+        roles, has_email}], roles: [{name, description}]}`` — never an address, a hash or a permission."""
+        backend = getattr(self._app.state, "auth_backend", None)
+        if backend is None:
+            return {"users": [], "roles": []}
+        users = [{"username": u.username, "full_name": u.full_name or "", "roles": list(u.roles or []), "has_email": bool(u.email)}
+                 for u in await backend.list_users() if u.is_active]
+        roles = [{"name": r[0], "description": r[2] or ""} for r in await backend.list_roles()]
+        return {"users": sorted(users, key=lambda u: u["username"].lower()), "roles": sorted(roles, key=lambda r: r["name"].lower())}
+
     def check_may_change(self) -> None:
         """Raise unless the caller may change the licence key or a pool's secret AND the installation can keep a secret
         (a master key encrypts it) — to ask BEFORE doing what cannot be done twice (a one-time code exchanged)."""

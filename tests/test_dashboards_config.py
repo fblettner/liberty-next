@@ -305,3 +305,12 @@ def test_a_dashboard_that_reads_itself_again_and_a_live_widget() -> None:
     # a rhythm too fast for the server is refused
     with pytest.raises(Exception):
         parse_dashboards({"dashboards": {"app": {"x": {"label": "X", "refresh_seconds": 1, "widgets": []}}}})
+
+
+def test_a_list_line_may_lead_to_its_own_place() -> None:
+    """``open_column``: each line's route read from its row (an error naming its invoice opens it, another the events
+    where its detail opens), over the card's ``open``."""
+    from liberty.dashboards import ListWidget
+    w = ListWidget(type="list", connector="c", query="q", title_column="TITLE", open_column="OPEN")
+    assert w.open_column == "OPEN" and w.open is None
+    assert w.model_dump(mode="json", exclude_none=True)["open_column"] == "OPEN"

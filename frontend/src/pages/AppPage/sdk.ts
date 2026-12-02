@@ -18,7 +18,8 @@ import styled from '@emotion/styled'
 import { useLocation, useNavigate } from 'react-router-dom'
 import { useTranslation } from 'react-i18next'
 import * as ui from '../../common'
-import { api, apiDownload, getCurrentPool } from '../../api/client'
+import { api, apiBlob, apiDownload, apiUploadFiles, getCurrentPool, type UploadItem } from '../../api/client'
+import { fileKind, sizeText } from '../../services/fileKinds'
 import { useAuth } from '../../auth/AuthContext'
 import { iconFor } from '../../components/SidebarMenu'
 import { colors, fontSize, fonts, radius, shadow } from '../../theme'
@@ -47,7 +48,9 @@ import { pageFacts, setPageContext } from '../../services/aiContext'
 // 8: `Record` (a screen's record form, opened from the page)
 // 9: `Grid` takes `toolbarEnd` / `noExport` · `Import` (the screens' import dialog) · `workbook` (an Excel file of sheets)
 // 10: `pool()` (the environment picked for the application: what a page keeps in the browser is kept per environment)
-export const PAGE_SDK_VERSION = 19
+// 20: `upload` (files to a function, with progress) · `fetchFile` / `downloadFile` (a file a function answers) ·
+//     `ui.DropZone` / `ui.pickFiles` / `ui.FileViewer` · `fileKind` / `sizeText`
+export const PAGE_SDK_VERSION = 20
 
 /** The values a page's link carries (``/app/<app>/<page>?doc=9012``), one per tab: what ``sdk.useParams`` reads. */
 export const PageParamsContext = createContext<Record<string, string>>({})
@@ -137,6 +140,21 @@ export interface PageSdk {
    *  page's *Read again*. An answer is kept per function, parameters and data scope; a job prepares it with the
    *  step `liberty.kept:j_keep`. Since version 7. */
   callKept: <T = unknown>(fn: string, params?: Record<string, unknown>, refresh?: boolean) => Promise<KeptAnswer<T>>
+  /** Send files to a function of the application — what `ui.DropZone` / `ui.pickFiles` give:
+   *  `upload('files:j_upload', items, { folder }, (sent, total) => …)`. The function receives `uploads = [{name, rel,
+   *  path, size, content_type}]` (`rel`: the file's folders when a folder was dropped; `path`: a temporary copy it
+   *  moves or copies) beside its parameters, and answers as `call` does. `[app] upload_max_mb` per file. Since version 20. */
+  upload: <T = unknown>(fn: string, items: UploadItem[], params?: Record<string, unknown>, onProgress?: (sent: number, total: number) => void,
+    signal?: AbortSignal) => Promise<T>
+  /** A file a function answers (it returns `{path, filename?, media_type?, delete_after?}`), to SHOW in the page —
+   *  `ui.FileViewer blob={…}`: `{blob, name, type}`. Since version 20. */
+  fetchFile: (fn: string, params?: Record<string, unknown>) => Promise<{ blob: Blob; name: string; type: string }>
+  /** Give the user a file a function answers (saved by the browser, the name the function gives). Since version 20. */
+  downloadFile: (fn: string, params?: Record<string, unknown>, name?: string) => Promise<void>
+  /** what a file is by its name / type: 'pdf' | 'image' | 'text' | 'other' (what FileViewer shows). Since version 20. */
+  fileKind: typeof fileKind
+  /** a size in words: 840 KB, 2.4 MB. Since version 20. */
+  sizeText: typeof sizeText
   /** hook: the page's texts — *section* of its application's `locales` (plugins/<app>/locales/<code>.toml, `[<section>]`)
    *  in the language picked, every text missing there taken from English; an installation adds a language or rewords a
    *  text in its own `locales` folder. Drawn again when the language changes or the installation's texts arrive.
@@ -244,6 +262,15 @@ export function buildSdk(app: string, page: string): PageSdk {
         '/api/plugins/run', { callable: callableRef(app, fn), params, kept: refresh ? 'refresh' : 'use' })
       return { data: (r.extras ?? r) as T, at: r.kept?.at ?? null, by: r.kept?.by ?? null, ms: r.kept?.ms ?? null, fresh: r.kept?.fresh ?? true }
     },
+    upload: async <T,>(fn: string, items: UploadItem[], params: Record<string, unknown> = {}, onProgress?: (sent: number, total: number) => void, signal?: AbortSignal) => {
+      const r = await apiUploadFiles<{ extras?: unknown }>('/api/plugins/upload', items, { callable: callableRef(app, fn), params: JSON.stringify(params) }, onProgress, signal)
+      return ((r as { extras?: unknown })?.extras ?? r) as T
+    },
+    fetchFile: (fn: string, params: Record<string, unknown> = {}) => apiBlob('/api/plugins/file', { callable: callableRef(app, fn), params, inline: true }),
+    downloadFile: (fn: string, params: Record<string, unknown> = {}, name = 'file') =>
+      apiDownload('/api/plugins/file', name, { json: { callable: callableRef(app, fn), params } }),
+    fileKind,
+    sizeText,
     pool: () => getCurrentPool(),
     useLang: () => useTranslation().i18n.language || 'en',
     useTexts: <T,>(section: string) => {

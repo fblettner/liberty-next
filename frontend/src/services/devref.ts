@@ -81,7 +81,7 @@ export function filterRoutes(routes: ApiRoute[], q: string, group: string): ApiR
 export const CONFIG_LABELS: Record<string, string> = {
   'app.name': 'settings.app.name', 'app.environment': 'settings.app.environment', 'app.host': 'settings.app.host', 'app.port': 'settings.app.port',
   'app.log_level': 'settings.app.logLevel', 'app.log_format': 'settings.app.logFormat', 'app.log_file': 'settings.app.logFile',
-  'app.log_file_max_mb': 'settings.app.logMaxMb', 'app.log_file_backups': 'settings.app.logBackups',
+  'app.log_file_max_mb': 'settings.app.logMaxMb', 'app.upload_max_mb': 'settings.app.uploadMaxMb', 'app.log_file_backups': 'settings.app.logBackups',
   'app.log_levels': 'developer.labels.logLevels', 'app.static_dir': 'developer.labels.staticDir', 'app.base_path': 'settings.app.basePath',
   'app.hot_reload': 'settings.app.hotReload', 'app.default_language': 'settings.app.defaultLanguage', 'app.oracle_thick': 'settings.app.oracleThick',
   'app.default_period': 'settings.app.defaultPeriod', 'app.default_page_size': 'settings.app.defaultPageSize',

@@ -69,6 +69,12 @@ export function evalConditions(rules: FieldCondition[] | undefined, formValues: 
   return true
 }
 
+/** Whether a click on this row follows the screen's route: there is one, and the row is one it is for
+ *  (``row_click_route_when``, every rule holding — none: every row). Any other row opens the screen's own record. */
+export function routeIsFor(route: string | null | undefined, when: FieldCondition[] | undefined, row: Row): boolean {
+  return !!route && (!when?.length || evalConditions(when, row))
+}
+
 /** A conditional forced-default rule (``ColumnHint.default_when``). ``lock`` (default true) forces +
  *  disables the field; ``lock === false`` seeds the value but leaves it editable. */
 export type DefaultWhenRule = { field: string; value: string | string[]; default: string; lock?: boolean }

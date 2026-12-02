@@ -509,6 +509,8 @@ export interface ScreenListItem {
    *  row's columns; values are URL-encoded. Example: ``/nomaflow/runs/{id}``. Wins over
    *  ``row_click_screen`` when both are set — explicit route is the more specific intent. */
   row_click_route?: string | null
+  /** The rows the route is for (AND of the rules); any other row opens the screen's own dialog. */
+  row_click_route_when?: FieldCondition[]
 }
 
 /** Full screen detail — what `GET /api/screens/{app}/{id}` returns: list-view fields + the

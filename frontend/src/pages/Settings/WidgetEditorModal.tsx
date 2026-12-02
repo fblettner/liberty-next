@@ -104,7 +104,7 @@ export function WidgetEditorModal({
     title_column: str(initial.title_column), subtitle_column: str(initial.subtitle_column), count_column: str(initial.count_column),
     count_label: str(initial.count_label), tone_column: str(initial.tone_column), tag_column: str(initial.tag_column),
     label_column: str(initial.label_column), sub_label_column: str(initial.sub_label_column), share: str(initial.share) || 'total', note: str(initial.note),
-    tone: str(initial.tone), open: str(initial.open), total_tone: str(initial.total_tone), bars_tone: str(initial.tone_column),
+    tone: str(initial.tone), open: str(initial.open), open_column: str(initial.open_column), total_tone: str(initial.total_tone), bars_tone: str(initial.tone_column),
   })
   // a stat card against the previous period: whether, a rise is bad, a rate's change in points
   // a pivot: the dimensions that group, the one spread across, the measures, each value's share
@@ -219,7 +219,7 @@ export function WidgetEditorModal({
       if (!connector || !query) return setError(t('settings.dash.errConnQuery'))
       if (!plain.title_column) return setError(t('settings.dash.errTitleColumn'))
       base.connector = connector; base.query = query
-      put(['title_column', 'subtitle_column', 'value_column', 'format', 'unit', 'count_column', 'count_label', 'tone_column', 'tag_column', 'open'])
+      put(['title_column', 'subtitle_column', 'value_column', 'format', 'unit', 'count_column', 'count_label', 'tone_column', 'tag_column', 'open', 'open_column'])
       if (listTotal) { base.total = true; put(['total_tone']) }
       const mr = parseInt(maxRows, 10)
       if (Number.isFinite(mr) && mr > 0) base.max_rows = mr
@@ -564,6 +564,8 @@ export function WidgetEditorModal({
                 placeholder={kind === 'chart' ? '/screen/<app>/<screen>?KCO={KCO}' : '/screen/<app>/<screen>?STATUS={STATUS}'} />
             </Field>
           )}
+          {/* a list's lines may lead to different places: a column of the row holds each one's route, over the card's */}
+          {kind === 'list' && colPick('open_column', t('settings.dash.openColumn'))}
           {kind === 'list' && (
             <>
               <Grid3>

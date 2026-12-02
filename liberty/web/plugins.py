@@ -21,7 +21,16 @@ import time
 from pathlib import Path
 from typing import Annotated, Any
 
-from fastapi import APIRouter, Body, Depends, HTTPException, Request, status
+import json
+import mimetypes
+import os
+import re
+import shutil
+import tempfile
+
+from fastapi import APIRouter, Body, Depends, File, Form, HTTPException, Request, UploadFile, status
+from fastapi.responses import FileResponse
+from starlette.background import BackgroundTask
 
 from liberty import kept
 from liberty.auth.dependencies import CurrentPrincipal
@@ -127,6 +136,7 @@ def _may_run(principal: Any, ref: str, connectors: Any = None) -> None:
 
 async def run_plugin_callable(
     state: Any, principal: Any, connectors: Any, ref: str, params: dict[str, Any], action_ctx: Any = None,
+    injected: tuple[tuple[str, Any], ...] = (),
 ) -> dict[str, Any]:
     """Run the plugin callable *ref* for *principal* — the route's body, also what a ``call_plugin``
     step does when a screen action runs on the server (:mod:`liberty.screens.actions`): the
@@ -156,7 +166,7 @@ async def run_plugin_callable(
             dict(params),
             injections=(("connectors", connectors), ("ctx", ctx), ("settings", settings), ("changesets", changesets_db),
                         # the installation itself (liberty.web.instance): its licence key, a pool's secret — a superuser's
-                        ("instance", getattr(state, "instance", None))),
+                        ("instance", getattr(state, "instance", None)), *injected),
         )
     except PluginInvocationError as exc:
         raise HTTPException(status.HTTP_400_BAD_REQUEST, detail=str(exc)) from exc
@@ -202,3 +212,94 @@ async def run_plugin_callable(
         "rows": rows,
         "first_row": extras,
     }
+
+
+# ── files to and from an application's function ─────────────────────────────────────────────────────────────────────
+
+#: a part of a relative path an upload may carry (a folder dropped: "sub/a.pdf") — never "..", never absolute
+_SAFE_PART = re.compile(r"^[^/\\\x00]+$")
+
+
+def safe_relative(path: str | None, fallback: str) -> str:
+    """The relative path a browser gave a dropped file (its folders), made safe: ``/`` separators, no empty / ``.`` /
+    ``..`` part, no drive or root — else just the file name. What the function gets as ``rel``."""
+    parts = [p for p in re.split(r"[\\/]+", str(path or "")) if p not in ("", ".")]
+    if not parts or any(p == ".." or not _SAFE_PART.match(p) or ":" in p for p in parts):
+        return os.path.basename(str(fallback or "file").replace("\\", "/")) or "file"
+    return "/".join(parts)
+
+
+@router.post("/upload", summary="Send files to a plugin callable")
+async def upload_to_plugin(
+    request: Request,
+    principal: CurrentPrincipal,
+    connectors: Connectors,
+    callable: Annotated[str, Form(description="The function, `module:function`.")],
+    files: Annotated[list[UploadFile], File(description="The files.")],
+    params: Annotated[str, Form(description="Its other arguments, as a JSON object.")] = "{}",
+    paths: Annotated[str, Form(description="Each file's relative path when a folder was dropped (a JSON list, in the files' order).")] = "[]",
+) -> dict[str, Any]:
+    """Hand files to an application's function — what a page's drop zone sends. Each file is written to a private
+    temporary folder first (its size checked against ``[app] upload_max_mb``), then the function runs with
+    ``uploads = [{name, rel, path, size, content_type}]`` (``rel``: the file's folders when a folder was dropped, made
+    safe) beside its *params*; the temporary files are removed after it returns — the function moves or copies what
+    it keeps. The same gate as ``/run``: the ``plugin:<callable>`` permission, the licence, the allow-list. Answers
+    what ``/run`` answers."""
+    ref = callable
+    if ":" not in ref:
+        raise HTTPException(status.HTTP_422_UNPROCESSABLE_CONTENT, detail="`callable` must be 'module:function'")
+    try:
+        args = json.loads(params or "{}")
+        rels = json.loads(paths or "[]")
+    except ValueError as exc:
+        raise HTTPException(status.HTTP_422_UNPROCESSABLE_CONTENT, detail="`params` / `paths`: JSON") from exc
+    if not isinstance(args, dict) or not isinstance(rels, list):
+        raise HTTPException(status.HTTP_422_UNPROCESSABLE_CONTENT, detail="`params` must be an object, `paths` a list")
+    _may_run(principal, ref, connectors)          # before a byte is written
+    settings = getattr(request.app.state, "settings", None)
+    cap = int(getattr(getattr(settings, "app", None), "upload_max_mb", 1024) or 1024) * 1024 * 1024
+    tmp = tempfile.mkdtemp(prefix="liberty-upload-")
+    try:
+        uploads: list[dict[str, Any]] = []
+        for i, f in enumerate(files):
+            name = os.path.basename(str(f.filename or f"file-{i}").replace("\\", "/")) or f"file-{i}"
+            dest = os.path.join(tmp, str(i))
+            size = 0
+            with open(dest, "wb") as out:
+                while chunk := await f.read(1024 * 1024):
+                    size += len(chunk)
+                    if size > cap:
+                        raise HTTPException(status.HTTP_413_CONTENT_TOO_LARGE, detail=f"{name}: larger than {cap // (1024 * 1024)} MB ([app] upload_max_mb)")
+                    out.write(chunk)
+            uploads.append({"name": name, "rel": safe_relative(rels[i] if i < len(rels) else None, name), "path": dest, "size": size,
+                            "content_type": f.content_type or ""})
+        return await run_plugin_callable(request.app.state, principal, connectors, ref, args, injected=(("uploads", uploads),))
+    finally:
+        shutil.rmtree(tmp, ignore_errors=True)
+
+
+@router.post("/file", summary="A file from a plugin callable")
+async def file_from_plugin(
+    request: Request,
+    principal: CurrentPrincipal,
+    connectors: Connectors,
+    body: dict[str, Any] | None = Body(default=None),
+) -> FileResponse:
+    """The file an application's function answers, to download or to show — ``{callable, params, inline}``. The
+    function returns ``{path, filename?, media_type?, delete_after?}``: a file on the server it chose (the gate is
+    ``/run``'s), sent as an attachment, or ``inline`` to be shown; ``delete_after`` removes it once sent (a zip made for
+    the answer). Never run as a page of this site: ``nosniff`` and a sandboxing CSP go with it."""
+    body = body or {}
+    ref, params = body.get("callable"), body.get("params") or {}
+    if not isinstance(ref, str) or ":" not in ref or not isinstance(params, dict):
+        raise HTTPException(status.HTTP_422_UNPROCESSABLE_CONTENT, detail="`callable` must be 'module:function', `params` an object")
+    result = await run_plugin_callable(request.app.state, principal, connectors, ref, params)
+    answer = result.get("extras") or {}
+    path = str(answer.get("path") or "")
+    if not path or not os.path.isfile(path):
+        raise HTTPException(status.HTTP_404_NOT_FOUND, detail=f"{ref}: no file to send")
+    name = str(answer.get("filename") or os.path.basename(path))
+    media = str(answer.get("media_type") or mimetypes.guess_type(name)[0] or "application/octet-stream")
+    return FileResponse(path, media_type=media, filename=name, content_disposition_type="inline" if body.get("inline") else "attachment",
+                        headers={"X-Content-Type-Options": "nosniff", "Content-Security-Policy": "sandbox"},
+                        background=BackgroundTask(os.unlink, path) if answer.get("delete_after") else None)

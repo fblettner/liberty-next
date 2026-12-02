@@ -304,6 +304,7 @@ LABELS.update({
         "row_click_connector": ("In the application", "The application of that screen; blank for this one."),
         "row_click_binds": ("Values handed over", "Which columns of the clicked row find the record in the other screen."),
         "row_click_route": ("A click opens the page", "A page of the application opened when a row is clicked."),
+        "row_click_route_when": ("The page only when", "The rows the page is for; any other row opens its record here."),
         "override": _KEEP,
     },
     "ColumnHint": {

@@ -41,7 +41,7 @@ import { colors, fontSize, fonts, radius } from '../../theme'
 import { CellSpan } from './styled'
 import { ScreenDialog, type DialogMode } from './ScreenDialog'
 import { ImportDialog } from './ImportDialog'
-import { resolveBindList, forcedDefault, activeRulesWhen, evalConditions, offeredOn } from './dialogHelpers'
+import { resolveBindList, forcedDefault, activeRulesWhen, evalConditions, offeredOn, routeIsFor } from './dialogHelpers'
 import { iconFor } from '../../components/SidebarMenu'
 import { runChain } from './actionRunner'
 
@@ -346,6 +346,15 @@ export function ResultTable({
     await openRecord(screen.app, screen.row_click_screen, screen.row_click_connector || screen.connector || connector,
       resolveBindList(screen.row_click_binds, row) as Record<string, string>)
   }, [screen, connector, openRecord])
+  // what a row click opens, in this order: the route — for the rows it is for (``row_click_route_when``) —; the
+  // screen's own dialog (also for a row the route is not for); a sibling screen's dialog (``row_click_screen``)
+  const routeWhen = screen?.row_click_route_when
+  const openRow = (row: DataRow) => {
+    if (routeIsFor(rowClickRoute, routeWhen, valuesOf(row))) openRouteForRow(row)
+    else if (hasDialog) openDialogForRow(row)
+    else if (hasRowClickProxy) void openProxyForRow(row)
+  }
+  const opensRow = !!rowClickRoute || hasDialog || hasRowClickProxy
   const openRecordOf = useCallback((app: string, target: string, params: Record<string, string>) => { void openRecord(app, target, app, params) }, [openRecord])
   // The app's default for a drill whose action does not say (`[app] drill_inline`).
   const drillInlineDefault = useBranding().ui.drill_inline === true
@@ -1281,7 +1290,7 @@ export function ResultTable({
         renderDetail={effectiveRenderDetail}
         renderRows={rowsView && screen?.rows ? (rows) => (
           <RowsView rows={rows as Record<string, unknown>[]} columns={result.columns} cfg={screen.rows!} rowMenu={rowMenu}
-            onOpen={rowClickRoute ? (row) => { onCurrentRow?.(row as DataRow); openRouteForRow(row) } : hasDialog ? (row) => { onCurrentRow?.(row as DataRow); openDialogForRow(row) } : undefined}
+            onOpen={opensRow ? (row) => { onCurrentRow?.(row as DataRow); openRow(row as DataRow) } : undefined}
             onAction={(a, row) => { onCurrentRow?.(row as DataRow); void runRowAction(a, row as DataRow) }}
             onMenu={rowMenu.length > 0 ? (row, e) => openRowMenu(row as DataRow, e) : undefined} />
         ) : editorView && screen?.editor ? (rows) => (
@@ -1305,15 +1314,7 @@ export function ResultTable({
         // sibling-screen dialog proxy (row_click_screen — the v1 ctx-menu "Display Properties"
         // promotion). Batch-edit mode disables all of them — the row controls are the actions.
         onRowClick={
-          !editMode
-            ? rowClickRoute
-              ? (row) => { onCurrentRow?.(row); openRouteForRow(row) }
-              : hasDialog
-                ? (row) => { onCurrentRow?.(row); openDialogForRow(row) }
-                : hasRowClickProxy
-                  ? (row) => { onCurrentRow?.(row); void openProxyForRow(row) }
-                  : undefined
-            : undefined
+          !editMode && opensRow ? (row) => { onCurrentRow?.(row); openRow(row) } : undefined
         }
         // Right-click → row context menu when the screen carries any `row_menu` actions and
         // we're not in batch-edit mode (in batch mode the row controls are the actions).

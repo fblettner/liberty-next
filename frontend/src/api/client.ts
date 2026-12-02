@@ -229,6 +229,53 @@ export async function apiUpload<T>(path: string, file: File, field = "file", fie
   return (await res.json()) as T;
 }
 
+/** One file of an upload, with its folders when a folder was dropped ("docs/a.pdf"). */
+export interface UploadItem { file: File; path?: string }
+
+/**
+ * POST *items* as multipart to *path* (`files`, one `paths` JSON list beside, the *fields*), telling *onProgress* how
+ * many bytes are sent of how many; one silent refresh + retry on a 401. The JSON answer, or an ApiError.
+ */
+export function apiUploadFiles<T>(path: string, items: UploadItem[], fields: Record<string, string> = {},
+  onProgress?: (sent: number, total: number) => void, signal?: AbortSignal): Promise<T> {
+  const send = (): Promise<{ status: number; text: string }> => new Promise((resolve, reject) => {
+    const form = new FormData()
+    for (const [k, v] of Object.entries(fields)) form.append(k, v)
+    form.append('paths', JSON.stringify(items.map((i) => i.path ?? i.file.name)))
+    for (const i of items) form.append('files', i.file, i.file.name)
+    const xhr = new XMLHttpRequest()
+    xhr.open('POST', resolveApiPath(path))
+    for (const [k, v] of Object.entries(authHeaders())) xhr.setRequestHeader(k, v)
+    if (onProgress) xhr.upload.onprogress = (e) => onProgress(e.loaded, e.lengthComputable ? e.total : 0)
+    xhr.onload = () => resolve({ status: xhr.status, text: xhr.responseText })
+    xhr.onerror = () => reject(new ApiError(0, 'the upload could not reach the server'))
+    xhr.onabort = () => reject(new ApiError(0, 'the upload was stopped'))
+    signal?.addEventListener('abort', () => xhr.abort())
+    xhr.send(form)
+  })
+  const asError = (r: { status: number; text: string }) => {
+    let detail = r.text
+    try { const j = JSON.parse(r.text); detail = typeof j.detail === 'string' ? j.detail : JSON.stringify(j.detail ?? j) } catch { /* the text as it is */ }
+    return new ApiError(r.status, detail || `HTTP ${r.status}`)
+  }
+  return (async () => {
+    let r = await send()
+    if (r.status === 401 && canRefresh(path) && (await refreshOnce())) r = await send()
+    if (r.status === 401) onUnauthorized?.()
+    if (r.status < 200 || r.status >= 300) throw asError(r)
+    return JSON.parse(r.text || 'null') as T
+  })()
+}
+
+/** POST *json* to *path* and take the file it answers as a Blob, with the name the server gives it (else *fallback*)
+ *  and its type — to show it in the page (a PDF, an image, a text) rather than save it. An ApiError when it fails. */
+export async function apiBlob(path: string, json: unknown, fallback = 'file'): Promise<{ blob: Blob; name: string; type: string }> {
+  const res = await apiFetch(path, { method: 'POST', body: JSON.stringify(json), headers: { 'Content-Type': 'application/json' } })
+  if (!res.ok) throw await parseError(res)
+  const blob = await res.blob()
+  return { blob, name: fileNameOf(res) ?? fallback, type: res.headers.get('content-type') ?? blob.type }
+}
+
 /** The file name a Content-Disposition header carries (``filename*=UTF-8''…`` or ``filename="…"``). */
 function fileNameOf(res: Response): string | null {
   const cd = res.headers.get("content-disposition") ?? "";

@@ -31,6 +31,12 @@ export function ListWidget({ widget, ...common }: { widget: ListWidgetWire } & W
   const col = (name?: string) => (result && name ? resolveColumnName(result, name) : null)
   const titleC = col(widget.title_column), subC = col(widget.subtitle_column), valueC = col(widget.value_column)
   const countC = col(widget.count_column), toneC = col(widget.tone_column), tagC = col(widget.tag_column)
+  // where a line leads: its own route (``open_column``) or the card's, filled from the line; none: not a link
+  const openC = col(widget.open_column)
+  const targetOf = (r: Record<string, unknown>): string | null => {
+    const route = widget.open_column ? String((openC ? r[openC] : '') ?? '') : widget.open ?? ''
+    return route ? openPath(route, r, common.filters, common.filterValues) : null
+  }
   const rows = result ? result.rows.slice(0, widget.max_rows) : []
   return (
     <Card>
@@ -54,10 +60,11 @@ export function ListWidget({ widget, ...common }: { widget: ListWidgetWire } & W
             {rows.map((r, i) => {
               const tone = toneOf(toneC ? r[toneC] : null)
               const count = countC ? r[countC] : null
+              const target = targetOf(r)
               return (
-                <Line key={i} {...(widget.open ? { role: 'link', tabIndex: 0, style: { cursor: 'pointer' },
-                  onClick: () => navigate(openPath(widget.open!, r, common.filters, common.filterValues)),
-                  onKeyDown: (e: { key: string }) => { if (e.key === 'Enter') navigate(openPath(widget.open!, r, common.filters, common.filterValues)) } } : {})}>
+                <Line key={i} {...(target ? { role: 'link', tabIndex: 0, style: { cursor: 'pointer' },
+                  onClick: () => navigate(target),
+                  onKeyDown: (e: { key: string }) => { if (e.key === 'Enter') navigate(target) } } : {})}>
                   {toneC && <Dot $tone={tone} />}
                   <Main>
                     {/* the tag sits on the title line: a row stays two lines high on both sides */}

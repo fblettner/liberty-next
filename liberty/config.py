@@ -155,6 +155,8 @@ class AppSettings(BaseModel):
     # searches. None = <config dir>/.logs/liberty.log; "" = no file.
     log_file: str | None = None
     log_file_max_mb: int = Field(default=10, ge=1, le=1024)
+    # The largest file one upload to an application's function may hold (POST /api/plugins/upload), in MB.
+    upload_max_mb: int = Field(default=1024, ge=1, le=102400)
     log_file_backups: int = Field(default=5, ge=0, le=100)
     # Levels per logger, applied at startup and changeable from the page: {"liberty.jobs" = "DEBUG"}.
     log_levels: dict[str, str] = Field(default_factory=dict)

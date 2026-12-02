@@ -7,6 +7,7 @@ end-to-end against the actual wiring (connector injection, kwarg coercion, permi
 from __future__ import annotations
 
 import asyncio
+import json
 import textwrap
 from pathlib import Path
 
@@ -52,6 +53,28 @@ sql = "SELECT 42 AS answer"
 _PLUGIN_MODULE = '''
 async def j_echo_merge(*, connectors, role_id: int, note: str = "") -> dict:
     return {"role_id": role_id, "note": note, "got_connectors": connectors is not None}
+
+
+import os, shutil
+
+
+async def j_take(*, uploads, into: str = "") -> dict:
+    """keeps the files sent (a drop zone's upload) under *into*, as each one's relative path says"""
+    out = []
+    for u in uploads:
+        dest = os.path.join(into, u["rel"])
+        os.makedirs(os.path.dirname(dest), exist_ok=True)
+        shutil.copyfile(u["path"], dest)
+        out.append([u["name"], u["rel"], u["size"], u["content_type"]])
+    return {"kept": out}
+
+
+async def j_give(*, path: str = "", gone: str = "") -> dict:
+    return {"path": path, "filename": "report.txt", "delete_after": gone == "yes"}
+
+
+async def j_people(*, instance) -> dict:
+    return await instance.people()
 '''
 
 
@@ -248,3 +271,57 @@ def test_an_application_the_licence_does_not_cover_offers_no_function_and_no_pag
         client.app.state.connectors.unlicensed = frozenset()
         assert client.post("/api/plugins/run", headers=admin, json={"callable": CALLABLE, "params": {"role_id": "7"}}).status_code == 200
         assert client.get("/api/pages/plg/browse", headers=admin).status_code == 200
+
+
+
+# ── files to and from a function ──────────────────────────────────────────────────────────────
+def test_files_dropped_reach_the_function_with_their_folders_made_safe(env, tmp_path) -> None:
+    into = tmp_path / "kept"
+    with TestClient(env) as client:
+        files = [("files", ("a.txt", b"hello", "text/plain")), ("files", ("b.pdf", b"%PDF-1.4", "application/pdf")),
+                 ("files", ("c.txt", b"x", "text/plain"))]
+        data = {"callable": "plg.merge:j_take", "params": json.dumps({"into": str(into)}), "paths": json.dumps(["docs/a.txt", "../../etc/b.pdf", ""])}
+        assert client.post("/api/plugins/upload", data=data, files=files).status_code == 401
+        assert client.post("/api/plugins/upload", data=data, files=files, headers=_h(client, "reader")).status_code == 403
+        r = client.post("/api/plugins/upload", data=data, files=files, headers=_h(client, "merger"))
+        assert r.status_code == 200, r.text
+        # a folder dropped keeps its folders; a path climbing out is just the file's name
+        assert r.json()["extras"]["kept"] == [["a.txt", "docs/a.txt", 5, "text/plain"], ["b.pdf", "b.pdf", 8, "application/pdf"], ["c.txt", "c.txt", 1, "text/plain"]]
+        assert (into / "docs" / "a.txt").read_bytes() == b"hello" and (into / "b.pdf").exists()
+        # an unknown function is refused before a byte is written
+        assert client.post("/api/plugins/upload", data={**data, "callable": "plg.merge:j_nope"}, files=files, headers=_h(client, "merger")).status_code == 404
+
+
+def test_an_upload_larger_than_the_limit_is_refused(env, tmp_path) -> None:
+    with TestClient(env) as client:
+        client.app.state.settings.app.upload_max_mb = 1
+        files = [("files", ("big.bin", b"x" * (1024 * 1024 + 1), "application/octet-stream"))]
+        r = client.post("/api/plugins/upload", data={"callable": "plg.merge:j_take", "params": json.dumps({"into": str(tmp_path / "k")})},
+                        files=files, headers=_h(client, "merger"))
+        assert r.status_code == 413 and "upload_max_mb" in r.json()["detail"]
+        assert not (tmp_path / "k").exists()
+
+
+def test_a_function_answers_a_file_to_download_or_to_show(env, tmp_path) -> None:
+    f = tmp_path / "out.txt"
+    f.write_text("the report")
+    with TestClient(env) as client:
+        h = _h(client, "merger")
+        r = client.post("/api/plugins/file", json={"callable": "plg.merge:j_give", "params": {"path": str(f)}}, headers=h)
+        assert r.status_code == 200 and r.text == "the report"
+        assert r.headers["content-disposition"].startswith("attachment") and 'filename="report.txt"' in r.headers["content-disposition"]
+        assert r.headers["x-content-type-options"] == "nosniff" and r.headers["content-security-policy"] == "sandbox"
+        r = client.post("/api/plugins/file", json={"callable": "plg.merge:j_give", "params": {"path": str(f), "gone": "yes"}, "inline": True}, headers=h)
+        assert r.headers["content-disposition"].startswith("inline")
+        assert not f.exists()                                  # a file made for the answer goes once sent
+        assert client.post("/api/plugins/file", json={"callable": "plg.merge:j_give", "params": {"path": str(f)}}, headers=h).status_code == 404
+        assert client.post("/api/plugins/file", json={"callable": "plg.merge:j_give", "params": {}}, headers=_h(client, "reader")).status_code == 403
+
+
+def test_a_function_reads_the_people_never_their_secrets(env) -> None:
+    with TestClient(env) as client:
+        r = client.post("/api/plugins/run", json={"callable": "plg.merge:j_people", "params": {}}, headers=_h(client, "merger"))
+        out = r.json()["extras"]
+        assert {u["username"] for u in out["users"]} >= {"admin", "merger", "reader"}
+        assert set(out["users"][0]) == {"username", "full_name", "roles", "has_email"}
+        assert "plugins" in {x["name"] for x in out["roles"]}

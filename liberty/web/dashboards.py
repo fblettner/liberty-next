@@ -37,7 +37,7 @@ from liberty.dashboards import BarsWidget, PivotWidget, ChartWidget, Dashboard, 
 from liberty.dashboards.report import PeriodPick, dashboard_sections, resolve_column
 from liberty.screens import ScreensFile
 from liberty.web.deps import get_connectors, get_screens, request_language
-from liberty.web.screens import localize_actions
+from liberty.web.screens import localize_actions, offered_actions
 
 _log = logging.getLogger(__name__)
 
@@ -270,9 +270,9 @@ def _resolve_dashboard(dashboard: Dashboard, charts: ChartsFile, principal: Prin
             continue                 # unresolvable chart reference — logged in the resolver
         if not _can_read(principal, wd):
             continue
-        for key in ("actions", "row_actions"):            # a card's / a line's buttons, in the reader's language
+        for key in ("actions", "row_actions"):            # a card's / a line's buttons: those the reader may run, in his language
             if wd.get(key):
-                wd[key] = localize_actions(wd[key], language)
+                wd[key] = localize_actions(offered_actions(wd[key], principal), language)
         resolved.append(_localize(wd, w.l, language))
     head = _localize({"label": dashboard.label, "description": dashboard.description or ""}, dashboard.l, language)
     out: dict[str, Any] = {"id": dashboard.qualified_id, "label": head["label"], "widgets": resolved}

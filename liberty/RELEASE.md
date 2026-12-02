@@ -2,6 +2,31 @@
 
 ## 7.0.106 — unreleased
 
+- **A screen's page for some rows only.** `row_click_route_when` (the screen designer, under *Page route*: *The page only when*):
+  the page opens for a row where the rules hold; any other row opens the screen's own record — an event naming its
+  invoice opens it, one naming none its detail. A dashboard list's lines may each lead to their own place:
+  `open_column`, a column of the row holding its route, over the card's `open` (the widget editor: *Or each line
+  opens the route in column*).
+- **Files in and out of an application's functions (page contract version 20).** `POST /api/plugins/upload` hands a
+  function the files a page sends (several, a folder with its sub-folders, each with its path inside it): written
+  first to a temporary folder — at most `[app] upload_max_mb` each (1024 by default, App → Display) —, given to the
+  function as `uploads` (name, path inside the folder sent, where it is on disk, size, type), the temporary folder
+  removed after the call; a path that tries to leave its folder is refused. `POST /api/plugins/file` answers the file a
+  function names (`path`, `filename`, `media_type`, `delete_after` for a zip it made), to see in the page or to
+  download, sent so that a browser never runs it. Both are the same gate as `/api/plugins/run` (`plugin:<function>`,
+  the licence, the allow-list). For the pages: `sdk.upload(fn, files, params, onProgress, signal)` (the progress of the
+  bytes sent, stopped by an `AbortSignal`), `sdk.fetchFile` / `sdk.downloadFile`, `sdk.fileKind` / `sdk.sizeText`,
+  and three shared components — `ui.DropZone` (drop files or folders on any part of a page, said by an outline while
+  they are dragged over), `ui.pickFiles` (the picker, files or a folder) and `ui.FileViewer` (a PDF drawn, an image, a
+  text — XML, JSON, CSV, a log, code — in the read-only editor, XML and JSON laid out by default, "As it is" one click
+  away; anything else says it has no preview). With an API token, another system deposits a file the same way
+  (`curl -H "Authorization: Bearer …" -F callable=… -F files=@invoice.xml`).
+- An application's functions may tell someone (`instance.notify`: the portal, an e-mail with files attached, as the
+  notification rules do) and list who may be told (`instance.people()`: the active users with their roles and whether
+  they have an e-mail, and the roles).
+- The menus' icons gain `download`, `eye`, `folderplus`, `folderup`, `messagesquare` and `harddrive`.
+- A dashboard card offers only the buttons its reader may run; a `follow` step's functions count among the permissions
+  an action needs.
 - **A dashboard card acts on what it counts.** A stat card takes `actions` and a list takes `row_actions`: the
   screens' actions (a confirmation, a plugin function, a notification…) as buttons under the figure or on each line,
   run with the card's row as their context — `{COUNT}` in a label ("Resend all {COUNT}"), `source = "PID"` in a bind,

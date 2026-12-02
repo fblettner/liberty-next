@@ -423,6 +423,8 @@ export default function ScreenEditor({ app, id, value, schema, siblingScreenIds 
   // out (rendered manually as SearchSelects); everything else still goes through SchemaForm so
   // its field-level enums + descriptions kick in.
   const generalSchema = useMemo<JsonSchema>(() => pickSchemaProperties(schema, GENERAL_FORM_KEYS as unknown as string[]), [schema])
+  // the rows the page is for (the others open their record here): edited under the route itself
+  const routeWhenSchema = useMemo<JsonSchema>(() => pickSchemaProperties(schema, ['row_click_route_when']), [schema])
 
   // ── Row-click "open a sibling Screen as a dialog" binds ───────────────────────────────────
   // The binds map THIS screen's clicked-row columns (``source``) → the TARGET screen's
@@ -656,7 +658,7 @@ export default function ScreenEditor({ app, id, value, schema, siblingScreenIds 
         delete next.row_click_connector
         delete next.row_click_binds
       }
-      if (m !== 'route') delete next.row_click_route
+      if (m !== 'route') { delete next.row_click_route; delete next.row_click_route_when }
       // Seed a sensible default for the active mode so the new field set has
       // something to bind to AND so the existence check above flips currentMode
       // to the picked mode immediately (previously only ``route`` was seeded —
@@ -792,6 +794,20 @@ export default function ScreenEditor({ app, id, value, schema, siblingScreenIds 
                   ))}
                 </PlaceholderChipRow>
               )}
+              <FrameworkEnumsContext.Provider value={augmentedEnums}>
+                <SchemaForm
+                  schema={routeWhenSchema}
+                  defs={defs}
+                  value={value}
+                  onChange={(v) => {
+                    const next: Row = { ...value }
+                    const w = v.row_click_route_when
+                    if (Array.isArray(w) && w.length > 0) next.row_click_route_when = w
+                    else delete next.row_click_route_when
+                    onChange(next)
+                  }}
+                />
+              </FrameworkEnumsContext.Provider>
             </>
           )
         })()}

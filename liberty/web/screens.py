@@ -361,6 +361,8 @@ def action_permissions(action: Any) -> set[str]:
     kind = action.get("type")
     if kind == "call_plugin" and action.get("callable"):
         needed.add(f"plugin:{action['callable']}")
+    elif kind == "follow":                      # its state function, and its stop function when it has one
+        needed |= {f"plugin:{action[k]}" for k in ("callable", "cancel_callable") if action.get(k)}
     elif kind == "call_api" and action.get("connector") and action.get("endpoint"):
         needed.add(f"api:{action['connector']}:{action['endpoint']}")
     for key in ("steps", "then_steps", "else_steps"):
@@ -484,6 +486,8 @@ def _list_view(screen: Screen, *, app: str, language: str | None) -> dict[str, A
         # Surfaced on the list view alongside row_click_screen so the TableView can decide which
         # path to take without fetching the full body.
         "row_click_route": screen.row_click_route,
+        # the rows the page is for; the others open the screen's own record
+        "row_click_route_when": [r.model_dump(mode="json") for r in screen.row_click_route_when],
     }
 
 

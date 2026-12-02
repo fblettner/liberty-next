@@ -740,3 +740,14 @@ def test_a_download_step_is_an_action_of_a_screen() -> None:
             {"id": "save", "type": "download", "source": "conv.first_row.xml", "filename": "{DOC}.xml", "content_type": "application/xml"}]}]}}}})
     step = file.screens["app"]["docs"].row_menu[0].steps[1]
     assert isinstance(step, DownloadAction) and (step.source, step.filename) == ("conv.first_row.xml", "{DOC}.xml")
+
+
+def test_a_route_may_be_for_some_rows_only() -> None:
+    """``row_click_route_when``: the page opens for the rows that hold the rules; the browser is told them with the
+    screen, and opens any other row's record (the screen's dialog) — an event without an invoice, its detail."""
+    from liberty.connectors.config import ColumnHint
+    from liberty.web.screens import _list_view
+    s = Screen(id="events", read_query="q", columns=[ColumnHint(name="DOC"), ColumnHint(name="HAS_INVOICE")],
+               row_click_route="/app/shop/invoice?doc={DOC}", row_click_route_when=[{"field": "HAS_INVOICE", "value": "Y"}])
+    assert _list_view(s, app="shop", language=None)["row_click_route_when"] == [{"field": "HAS_INVOICE", "value": "Y"}]
+    assert _list_view(Screen(id="x", read_query="q"), app="shop", language=None)["row_click_route_when"] == []

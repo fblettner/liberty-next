@@ -261,6 +261,13 @@ class ListWidget(WidgetBase):
             "rows behind it. ``{COLUMN}`` placeholders are filled from its row; the dashboard's filters are added."
         ),
     )
+    open_column: str | None = Field(
+        default=None,
+        description=(
+            "A column of the row holding the route its click opens, over ``open`` — when the lines lead to different "
+            "places (an error naming its invoice opens it, another its list); a blank value: the line opens nothing."
+        ),
+    )
     row_actions: list[Action] = Field(
         default_factory=list,
         description=(
