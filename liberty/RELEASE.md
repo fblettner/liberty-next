@@ -528,7 +528,11 @@
 - **An application added or removed from Liberty → Overview** — each application's card has *Remove the application…* (its
   "…"), and the applications delivered but not installed here (optional, or removed) are listed below with *Add*; the
   page says first what goes or comes, where the data stays and what uses it (`GET /admin/applications`), then starts
-  the framework's job and follows it in the shared follow window — no nomaflow needed. The two jobs are the framework's
+  the framework's job and follows it in the shared follow window — no nomaflow needed.
+  An application the licence key does not cover is marked *not covered by the licence* and not offered (added, it would
+  stay hidden); without a delivery on record (a development checkout) the page says so. Another application's entry
+  *about* the one removed (NomaHub's entry managing its pools: `applications` lists it) stays — NomaHub's own.
+  The two jobs are the framework's
   (listed under Framework on the Jobs page), a superuser's only (no role gives them,
   `job:*` included): *Add an application* (`liberty-app-add`) takes it from the last delivery (`<config>/.bundled/`,
   no wheel needed), writes what the configuration lacks, reloads, checks its database answers, then runs its install

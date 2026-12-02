@@ -3,7 +3,8 @@
 import type { FollowState } from './follow'
 
 export interface AppParts { files: Record<string, number>; jobs: string[]; pools: string[]; shared: string[]; dependents: string[] }
-export interface AppLine { app: string; label: string; optional: boolean; removed: boolean; parts: AppParts; data?: string[] }
+/** ``covered``: false for a licensed application the licence key does not cover (added, it would stay hidden). */
+export interface AppLine { app: string; label: string; optional: boolean; removed: boolean; covered: boolean; parts: AppParts; data?: string[] }
 export interface Applications { installed: AppLine[]; addable: AppLine[]; shipment: boolean }
 
 /** The files an application's parts live in, in the order they are said (the key of their name: apps.part.<stem>). */

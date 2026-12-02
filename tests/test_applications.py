@@ -501,3 +501,53 @@ async def test_the_overview_lists_what_each_application_brings_or_takes(tmp_path
     assert [a["app"] for a in out["installed"]] == ["main"]
     back = out["addable"][0]
     assert back["app"] == "demo" and back["removed"] is True and back["parts"]["files"]["menus.toml"] >= 1
+
+
+
+def test_another_applications_entry_about_this_one_stays_and_never_blocks() -> None:
+    """NomaHub's menu holds an entry per application whose pools it manages (``applications = ["jde"]``): NomaHub's
+    own, added and removed with NomaHub — left in place when jde goes, never a reason to refuse; an entry of
+    another application that uses jde without saying so still blocks."""
+    from liberty.applications import application_parts
+
+    docs = {
+        "connectors.toml": {"pools": {"jde": {"url": "x"}}, "connectors": {"jde": {"type": "sql", "pool": "jde"}, "hub": {"type": "sql", "pool": "jde"}}},
+        "menus.toml": {"menus": {
+            "jde": {"label": "JDE", "items": [{"id": "root", "label": "R"}]},
+            "hub": {"label": "Hub", "items": [
+                {"id": "jde", "label": "JDE setup", "type": "page", "target": "/app/hub/setup", "applications": ["jde"], "params": {"app": "jde"}},
+                {"id": "other", "label": "Other", "type": "page", "target": "/app/hub/x", "params": {"app": "jde"}},
+            ]},
+        }},
+    }
+    parts = application_parts(docs, "jde")
+    assert ("menu_item/hub", "jde") not in parts.keys("menus.toml")
+    assert any("menu_item/hub: jde" in s and "stays" in s for s in parts.shared)
+    assert not any("menu_item/hub: jde " in d for d in parts.dependents)
+    assert any("menu_item/hub: other" in d for d in parts.dependents)        # a plain entry using it still blocks
+
+
+
+async def test_an_application_the_licence_does_not_cover_is_said(tmp_path: Path) -> None:
+    """A licensed application the key does not cover is listed ``covered: false`` (the page does not offer to add it:
+    it would stay hidden); one with no licensed connector, or covered by the key, is ``covered: true``."""
+    from types import SimpleNamespace as NS
+
+    from liberty.jobs.applications import remove_application
+    from liberty.licensing import LicenseResult
+    from liberty.web.admin.applications import list_applications
+
+    s = _install(tmp_path)
+    for p in (s.connectors.config_path, s.connectors.config_path.parent / ".bundled" / "connectors.toml"):
+        p.write_text(p.read_text().replace("[connectors.demo]\n", "[connectors.demo]\nlicensed = true\n", 1))
+    await remove_application("demo", settings=s, ctx=_ctx())
+
+    async def listed(license_: object) -> dict:
+        out = await list_applications(NS(app=NS(state=NS(settings=s, license=license_)), headers={}), None)
+        return {a["app"]: a["covered"] for a in [*out["installed"], *out["addable"]]}
+
+    assert await listed(None) == {"main": True, "demo": False}                                  # no key: not offered
+    assert await listed(LicenseResult(mode="full", apps=["main"])) == {"main": True, "demo": False}
+    assert await listed(LicenseResult(mode="full", apps=["demo"])) == {"main": True, "demo": True}
+    assert await listed(LicenseResult(mode="full")) == {"main": True, "demo": True}            # no apps claim: all
+    assert await listed(LicenseResult(mode="restricted", apps=["demo"])) == {"main": True, "demo": False}

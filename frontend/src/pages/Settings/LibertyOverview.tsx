@@ -136,10 +136,13 @@ export default function LibertyOverview() {
         })}
         {data.apps.length === 0 && <Lead>{t('studio.noApp')}</Lead>}
       </Apps>
-      {!!applications.data?.addable.length && (
+      {/* the applications delivered but not here; no delivery on record (a development checkout): said, nothing to add */}
+      {applications.data && (applications.data.addable.length > 0 || !applications.data.shipment) && (
         <>
           <Title>{t('overview.notInstalled')}<small>{t('overview.notInstalledHint')}</small></Title>
-          <Apps><NotInstalled lines={applications.data.addable} onDone={afterJob} /></Apps>
+          {applications.data.shipment
+            ? <Apps><NotInstalled lines={applications.data.addable} onDone={afterJob} /></Apps>
+            : <Lead data-app-no-delivery>{t('overview.noDelivery')}</Lead>}
         </>
       )}
 

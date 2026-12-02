@@ -231,6 +231,11 @@ def application_parts(
                 continue
             if kind == "connector" and isinstance(value, dict):     # the pools it runs on: the pool rule below keeps them
                 value = {k: v for k, v in value.items() if k not in ("pool", "pools", "server", "targets")}
+            # another application's entity ABOUT this one (``applications`` lists it: NomaHub's entry that manages
+            # NomaJDE's pools) is that application's own: it stays, added and removed with it — never a reason to refuse
+            if isinstance(value, dict) and app in [str(a) for a in value.get("applications") or []]:
+                parts.shared.append(f"{filename} — {kind}: {name} (another application's, about {app}: stays)")
+                continue
             hit = names_application(value, app, taken_conns)
             if hit is not None:
                 parts.dependents.append(f"{filename} — {kind}: {name} (names {hit!r})")

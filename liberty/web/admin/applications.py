@@ -22,9 +22,10 @@ def _summary(parts: Any) -> dict[str, Any]:
 
 @router.get("/applications", summary="List the applications to add or remove")
 async def list_applications(request: Request, _: Superuser) -> dict[str, Any]:
-    """``{installed: [...], addable: [...]}`` — each ``{app, label, optional, removed, parts}``: for an installed
+    """``{installed: [...], addable: [...]}`` — each ``{app, label, optional, removed, covered, parts}``: for an installed
     one what removing it takes (and ``data`` = the pools whose database stays), for an addable one what adding it
-    brings (from the last shipment). ``shipment`` false when no shipment is on record (nothing can be added)."""
+    brings (from the last shipment). ``covered`` false for a licensed application the licence key does not cover (added,
+    it would stay hidden: the page does not offer it). ``shipment`` false when no shipment is on record."""
     from liberty.applications import (
         application_parts, connector_pools, dir_docs, label_of, load_docs, read_choices, shipped_declaration,
     )
@@ -40,11 +41,25 @@ async def list_applications(request: Request, _: Superuser) -> dict[str, Any]:
     declaration = shipped_declaration(cdir)
     choices = read_choices(cdir)
     keep = framework_pools(settings)
+    license_ = getattr(request.app.state, "license", None)
 
-    def line(app: str, parts: Any, **extra: Any) -> dict[str, Any]:
+    def covered(app: str, docs: Any) -> bool:
+        """Whether the licence lets *app* be offered: it has no licensed connector of its own, or the key covers it
+        (the rule of :func:`liberty.connectors.registry.load_connectors`, asked of the configuration given)."""
+        from liberty.licensing import ALWAYS_LICENSED_CONNECTORS
+
+        conns = (docs.get("connectors.toml") or {}).get("connectors") or {}
+        own = [n for n, c in conns.items() if isinstance(c, dict)
+               and (n == app or [str(a) for a in c.get("applications") or []] == [app])]
+        if app not in ALWAYS_LICENSED_CONNECTORS and not any(conns[n].get("licensed") or n in ALWAYS_LICENSED_CONNECTORS for n in own):
+            return True
+        return license_ is not None and bool(getattr(license_, "valid", False)) and license_.covers(app)
+
+    def line(app: str, parts: Any, docs: Any, **extra: Any) -> dict[str, Any]:
         return {"app": app, "label": label_of(app, declaration, language),
                 "optional": (declaration.get(app) or {}).get("optional") is True,
-                "removed": (choices.get(app) or {}).get("state") == "removed", "parts": _summary(parts), **extra}
+                "removed": (choices.get(app) or {}).get("state") == "removed", "covered": covered(app, docs),
+                "parts": _summary(parts), **extra}
 
     live = load_docs(live_paths(settings), strict=False)
     live_jobs = load_docs({"jobs.toml": jobs_path(settings)}, strict=False)["jobs.toml"]
@@ -54,7 +69,7 @@ async def list_applications(request: Request, _: Superuser) -> dict[str, Any]:
         parts = application_parts(live, app, jobs=live_jobs, keep_pools=keep)
         taken = [n for kind, n in parts.entities.get("connectors.toml") or [] if kind == "connector"]
         data = sorted({p for n in taken for p in connector_pools(conns.get(n) or {})})
-        installed.append(line(app, parts, data=data))
+        installed.append(line(app, parts, live, data=data))
 
     bundled = cdir / BUNDLED_DIR
     addable = []
@@ -62,5 +77,5 @@ async def list_applications(request: Request, _: Superuser) -> dict[str, Any]:
         ship = dir_docs(bundled, strict=False)
         ship_jobs = load_docs({"jobs.toml": shipped_jobs_path(settings)}, strict=False)["jobs.toml"]
         for app in addable_applications(settings):
-            addable.append(line(app, application_parts(ship, app, jobs=ship_jobs, keep_pools=keep)))
+            addable.append(line(app, application_parts(ship, app, jobs=ship_jobs, keep_pools=keep), ship))
     return {"installed": installed, "addable": addable, "shipment": bundled.is_dir()}

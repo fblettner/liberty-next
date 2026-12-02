@@ -1244,6 +1244,8 @@ filter: 'Seulement les lignes où', partRead: 'Ce qui est lu', partRows: 'Quelle
     dataKept: 'Ses données restent : la base de {{pools}} et ses tables ne sont pas touchées.', noData: "Elle n'a pas de base à elle.",
     notBack: 'Les prochaines mises à jour ne la ramèneront pas.', sharedKept_one: '{{count}} élément partagé avec une autre application reste.',
     sharedKept_other: "{{count}} éléments partagés avec d'autres applications restent.",
+    notCovered: 'non couverte par la licence', notCoveredHint: "La clé de licence ne couvre pas cette application : ajoutée, elle resterait cachée.",
+    noDelivery: "Aucune livraison enregistrée ici (config/.bundled, écrit par liberty-apps install) : rien ne peut être ajouté depuis cette page.",
     notInstalled: 'Non installées ici', notInstalledHint: 'livrées, à ajouter — celles retirées aussi',
     optional: 'facultative', removedHere: 'retirée ici', add: 'Ajouter', addTitle: 'Ajouter {{app}} ?',
     addLead: "Reprise de la dernière livraison, puis ses tâches d'installation s'exécutent (ses tables, ses premières données) :",

@@ -592,7 +592,12 @@
   l'application…* (son « … »), et les applications livrées mais non installées ici (facultatives, ou retirées) sont
   listées dessous avec *Ajouter* ; la page dit d'abord ce qui part ou arrive, où restent les données et ce qui s'en sert
   (`GET /admin/applications`), puis lance la tâche du framework et la suit dans la fenêtre de suivi partagée — sans
-  nomaflow. Les deux tâches sont celles du framework (listées sous Framework dans la page des tâches), réservées au
+  nomaflow.
+  Une application que la clé de licence ne couvre pas est marquée *non couverte par la licence* et n'est pas proposée
+  (ajoutée, elle resterait cachée) ; sans livraison enregistrée (un poste de développement) la page le dit. L'entrée d'une
+  autre application *à propos* de celle retirée (celle de NomaHub qui gère ses pools : `applications` la nomme) reste —
+  elle est à NomaHub.
+  Les deux tâches sont celles du framework (listées sous Framework dans la page des tâches), réservées au
   superutilisateur (aucun rôle ne les donne, `job:*` compris) : *Ajouter une application* (`liberty-app-add`) la prend dans la dernière
   livraison (`<config>/.bundled/`, sans wheel), écrit ce qui manque à la configuration, recharge, vérifie que sa base
   répond, puis lance ses tâches d'installation l'une après l'autre ; *Retirer une application* (`liberty-app-remove`)

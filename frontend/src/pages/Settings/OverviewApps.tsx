@@ -33,6 +33,7 @@ const Off = styled.div`
   & .name { display: flex; align-items: center; gap: 8px; font-size: ${fontSize.md}; font-weight: 600; color: ${colors.text.primary}; }
   & .name code { font-family: ${fonts.mono}; font-size: ${fontSize.sm}; color: ${colors.text.muted}; font-weight: 400; }
   & .tag { font-size: ${fontSize.micro}; padding: 1px 8px; border-radius: 999px; border: 1px solid ${colors.border}; color: ${colors.text.muted}; font-weight: 400; }
+  & .tag.warn { color: ${colors.orange.main}; border-color: ${colors.orange.border}; background: ${colors.orange.bg}; }
   & .what { font-size: ${fontSize.sm}; color: ${colors.text.muted}; }`
 
 /** The applications this installation may add or remove, read again when a job ends. */
@@ -143,9 +144,12 @@ export function NotInstalled({ lines, onDone }: { lines: AppLine[]; onDone: () =
         return (
           <Off key={line.app} data-app-addable={line.app}>
             <div className="name">{line.label}{line.label !== line.app && <code>{line.app}</code>}
-              <span className="tag">{line.removed ? t('overview.removedHere') : t('overview.optional')}</span></div>
+              <span className="tag">{line.removed ? t('overview.removedHere') : t('overview.optional')}</span>
+              {!line.covered && <span className="tag warn">{t('overview.notCovered')}</span>}</div>
             <div className="what">{parts.slice(0, 4).map((p) => `${p.n} ${name(p.part).toLowerCase()}`).join(' · ')}</div>
-            <div><Button $variant="primary" $size="sm" onClick={() => void add(line)}><Plus size={13} /> {t('overview.add')}</Button></div>
+            {/* a licensed application the key does not cover would stay hidden once added: not offered */}
+            <div><Button $variant="primary" $size="sm" disabled={!line.covered} title={line.covered ? undefined : t('overview.notCoveredHint')}
+              onClick={() => void add(line)}><Plus size={13} /> {t('overview.add')}</Button></div>
           </Off>
         )
       })}
