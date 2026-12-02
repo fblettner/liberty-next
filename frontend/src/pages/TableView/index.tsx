@@ -15,7 +15,7 @@ import { colors, radius, fontSize, fonts } from '../../theme'
 import { useWorkspace } from '../../workspace/WorkspaceContext'
 import { findMenuLabel } from '../../services/menuLabels'
 import { setPageContext } from '../../services/aiContext'
-import { bindsToSearchParams, type DrillTarget, type EmbeddedDrill } from '../../services/drill'
+import { bindsToSearchParams, stepTo, type DrillTarget, type EmbeddedDrill } from '../../services/drill'
 import { tabPath } from '../../tabs/TabsContext'
 import type { ScreenDetail } from '../../types/screens'
 import { Meta } from './styled'
@@ -800,7 +800,10 @@ export default function TableView({ connector, query, screenApp, screenId, embed
       // own connector and read query, the screen pinned; a query target opens as is.
       const scr = drill.screen ? findScreenById(drill.connector, drill.screen) : null
       const crumbsBelow = [...crumbs, { label: friendlyName, onClick: () => setDrill(null) }]
-      const embeddedDrill = { binds: drill.params, crumbs: crumbsBelow, onBack: () => setDrill(null), active: onThisTab }
+      // opened from one of this grid's rows: previous / next go to the others, in the grid's order
+      const seq = drill.sequence
+      const step = seq ? { at: seq.at, count: seq.urls.length, go: (at: number) => { const to = stepTo(seq, at); if (to) setDrill(to) } } : undefined
+      const embeddedDrill = { binds: drill.params, crumbs: crumbsBelow, onBack: () => setDrill(null), active: onThisTab, step }
       // an application's page opened in place (an `open_url` / row click to `/app/<app>/<page>`), the crumbs leading back
       if (drill.page) return <Suspense fallback={<Centered />}><AppPage app={drill.connector} page={drill.page} params={drill.params} embedded={embeddedDrill} /></Suspense>
       if (drill.screen && !scr) return <Banner $tone="error">{t('table.drillScreenMissing', { screen: drill.screen, app: drill.connector })}</Banner>
@@ -809,7 +812,7 @@ export default function TableView({ connector, query, screenApp, screenId, embed
         : <TableView connector={drill.connector} query={drill.query} embedded={embeddedDrill} />
     })()}
     {embedded && !embedded.inPage && !drill && (
-      <DrillCrumbs crumbs={crumbs} here={friendlyName} onBack={embedded.onBack} />
+      <DrillCrumbs crumbs={crumbs} here={friendlyName} onBack={embedded.onBack} step={embedded.step} active={embedded.active} />
     )}
     <div style={{ display: drill ? 'none' : 'flex', flexDirection: 'column', flex: 1, minHeight: 0 }}>
     <PageLayout

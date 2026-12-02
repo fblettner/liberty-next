@@ -2,6 +2,10 @@
 
 ## 7.0.106 — unreleased
 
+- **A page opened from a grid's row steps through the rows.** The bar above it says where it stands ("3 / 50", in
+  the grid's order — its filters and sort, every page) with previous / next, and the arrow keys step too (not while
+  typing): an invoice opened from the list goes to the next one without going back. Any screen whose row opens a
+  page or another screen in place has it.
 - A table inside a record's window shows what its read says beside its rows (an endpoint's `message_field`: "no line
   kept for this run"), as a screen does above its grid.
 - **A screen's page for some rows only.** `row_click_route_when` (the screen designer, under *Page route*: *The page only when*):
@@ -26,7 +30,7 @@
 - An application's functions may tell someone (`instance.notify`: the portal, an e-mail with files attached, as the
   notification rules do) and list who may be told (`instance.people()`: the active users with their roles and whether
   they have an e-mail, and the roles).
-- The menus' icons gain `download`, `eye`, `folderplus`, `folderup`, `messagesquare` and `harddrive`.
+- The menus' icons gain `download`, `eye`, `folderplus`, `folderup`, `messagesquare`, `harddrive` and `send`.
 - A dashboard card offers only the buttons its reader may run; a `follow` step's functions count among the permissions
   an action needs.
 - **A dashboard card acts on what it counts.** A stat card takes `actions` and a list takes `row_actions`: the

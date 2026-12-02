@@ -11,12 +11,26 @@ export interface DrillTarget {
   params: Record<string, string>
   /** An application's page opened in place (`/app/<app>/<page>`; `connector` = the application): its params are the page's. */
   page?: string
+  /** The opener's rows it was one of, as the addresses they open, in the grid's order — stepped through (previous / next). */
+  sequence?: { urls: string[]; at: number }
+}
+
+/** Where a drilled level stands among its opener's rows, and how to go to another one. */
+export interface DrillStep { at: number; count: number; go: (at: number) => void }
+
+/** The target another row of the sequence opens, the sequence carried on. */
+export function stepTo(seq: { urls: string[]; at: number }, at: number): DrillTarget | null {
+  if (at < 0 || at >= seq.urls.length) return null
+  const to = drillOfUrl(seq.urls[at])
+  return to ? { ...to, sequence: { urls: seq.urls, at } } : null
 }
 
 export interface Crumb { label: string; onClick: () => void }
 
 /** What a nested TableView receives: its binds, the crumbs above it, how to close it. */
 export interface EmbeddedDrill { binds: Record<string, string>; crumbs: Crumb[]; onBack: () => void
+  /** Opened from a grid's row: its place among the rows, previous / next. */
+  step?: DrillStep
   /** Whether the tab the panel lives in is the active route (the parent's own flag). */
   active: boolean
   /** Shown inside an application's page (`sdk.Screen`): no header of its own, no crumbs — the page frames it. */

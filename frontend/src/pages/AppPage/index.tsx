@@ -15,12 +15,12 @@ import { installedLanguagesRead } from '../../i18n'
 import { Banner, Centered, PageLayout } from '../../common'
 import { DrillCrumbs } from '../../common/DrillCrumbs'
 import { findMenuLabel } from '../../services/menuLabels'
-import type { Crumb } from '../../services/drill'
+import type { Crumb, DrillStep } from '../../services/drill'
 import { buildSdk, PageFrameContext, PageParamsContext, type PageFrame } from './sdk'
 
 type DrillTo = { app: string; page: string; params: Record<string, string> }
 /** What a page drilled over another one receives: the crumbs above it, how to close it, whether its tab is on screen. */
-type Embedded = { crumbs: Crumb[]; onBack: () => void; active: boolean }
+type Embedded = { crumbs: Crumb[]; onBack: () => void; active: boolean; step?: DrillStep }
 
 type Loaded = { Page: ComponentType } | { problem: 'missing' | 'forbidden' | 'broken'; detail?: string }
 
@@ -83,7 +83,7 @@ export default function AppPage({ app, page, params = {}, embedded }: { app: str
           <AppPage app={drill.app} page={drill.page} params={drill.params}
             embedded={{ crumbs: [...crumbs, { label: here, onClick: () => setDrill(null) }], onBack: () => setDrill(null), active: tabActive }} />
         )}
-        {embedded && !drill && <DrillCrumbs crumbs={crumbs} here={here} onBack={embedded.onBack} />}
+        {embedded && !drill && <DrillCrumbs crumbs={crumbs} here={here} onBack={embedded.onBack} step={embedded.step} active={embedded.active} />}
         <div style={{ display: drill ? 'none' : 'flex', flexDirection: 'column', flex: 1, minHeight: 0 }} data-app-page={key}>
           <PageFrameContext.Provider value={frame}>
             <PageParamsContext.Provider value={params}><value.Page key={currentPool ?? ''} /></PageParamsContext.Provider>

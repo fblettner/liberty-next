@@ -2,6 +2,10 @@
 
 ## 7.0.106 — non publiée
 
+- **Une page ouverte depuis une ligne de grille parcourt les lignes.** La barre au-dessus dit où elle en est
+  (« 3 / 50 », dans l'ordre de la grille — ses filtres et son tri, toutes les pages) avec précédent / suivant, et les
+  flèches du clavier aussi (pas pendant une saisie) : une facture ouverte depuis la liste passe à la suivante sans y
+  revenir. Tout écran dont la ligne ouvre une page ou un autre écran sur place en profite.
 - Une table dans la fenêtre d'un enregistrement montre ce que dit sa lecture à côté de ses lignes (le `message_field`
   d'un point d'accès : « aucune ligne conservée pour cette exécution »), comme un écran au-dessus de sa grille.
 - **La page d'un écran pour certaines lignes seulement.** `row_click_route_when` (le concepteur d'écran, sous *Route de
@@ -29,7 +33,7 @@
 - Les fonctions d'une application peuvent prévenir quelqu'un (`instance.notify` : le portail, un e-mail avec des
   fichiers joints, comme les règles de notification) et lister qui peut l'être (`instance.people()` : les utilisateurs
   actifs avec leurs rôles et s'ils ont un e-mail, et les rôles).
-- Les icônes des menus gagnent `download`, `eye`, `folderplus`, `folderup`, `messagesquare` et `harddrive`.
+- Les icônes des menus gagnent `download`, `eye`, `folderplus`, `folderup`, `messagesquare`, `harddrive` et `send`.
 - Une carte de tableau de bord ne propose que les boutons que son lecteur peut exécuter ; les fonctions d'une étape
   `follow` comptent parmi les permissions dont une action a besoin.
 - **Une carte de tableau de bord agit sur ce qu'elle compte.** Une carte chiffre prend des `actions` et une liste des

@@ -23,6 +23,7 @@ import {
   FolderPlus,
   FolderUp,
   HardDrive,
+  Send,
   MessageSquare,
   // The icon whitelist — extend as more menus reference icons. Pick from
   // https://lucide.dev/icons (the schema's `icon` field is the lucide name).
@@ -97,7 +98,7 @@ const ICONS: Record<string, LucideIcon> = {
   check: Check, trash: Trash2, mailopen: MailOpen, externallink: ExternalLink,
   arrowup: ArrowUp, arrowdown: ArrowDown,
   // a file manager's (an application's page: download, preview, new folder, folder upload, comments, a drive)
-  download: Download, eye: Eye, folderplus: FolderPlus, folderup: FolderUp, messagesquare: MessageSquare, harddrive: HardDrive,
+  download: Download, eye: Eye, folderplus: FolderPlus, folderup: FolderUp, messagesquare: MessageSquare, harddrive: HardDrive, send: Send,
 }
 export function iconFor(name: string | undefined): LucideIcon | null {
   return name ? (ICONS[name.toLowerCase().replace(/[^a-z0-9]/g, '')] ?? null) : null

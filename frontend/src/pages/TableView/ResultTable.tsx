@@ -266,8 +266,8 @@ export function ResultTable({
   // to the ``nomaflow_run`` tab kind (TabsContext.tabPath ↔ App's TabRoute marker); routes
   // outside that allow-list fall back to plain SPA navigation.
   const rowClickRoute = screen?.row_click_route ?? null
-  const openRouteForRow = useCallback((row: Record<string, unknown>) => {
-    if (!rowClickRoute) return
+  const urlOfRow = useCallback((row: Record<string, unknown>): string => {
+    if (!rowClickRoute) return ''
     // Replace every ``{name}`` with the row's column value (URL-encoded so columns containing
     // ``/`` / ``?`` / ``#`` don't break the route). An unknown column produces an empty segment
     // — the screen's validator caught that at config-load time, this is the runtime safety net.
@@ -289,6 +289,11 @@ export function ResultTable({
       }
       return v == null ? '' : encodeURIComponent(String(v))
     })
+    return url
+  }, [rowClickRoute])
+  const openRouteForRow = useCallback((row: Record<string, unknown>, ordered?: Record<string, unknown>[]) => {
+    if (!rowClickRoute) return
+    const url = urlOfRow(row)
     // Plain SPA navigation — the destination URL's TabRoute marker (App.tsx) auto-creates
     // the workspace tab if needed (no need to pre-create here). We thread the source
     // pathname + active tab id through location.state so the destination's BackButton can
@@ -296,9 +301,15 @@ export function ResultTable({
     // feel the operator wants without re-architecting URL↔tab coupling.
     // a page or a screen of this application opens over the grid, the crumbs leading back
     const inPlace = onDrill ? drillOfUrl(url) : null
-    if (inPlace && onDrill) { onDrill(inPlace); return }
+    if (inPlace && onDrill) {
+      // the rows it is one of, in the grid's order (those the page is for): the page steps through them
+      const others = (ordered ?? []).filter((r) => routeIsFor(rowClickRoute, screen?.row_click_route_when, r))
+      const at = others.indexOf(row)
+      onDrill(at >= 0 && others.length > 1 ? { ...inPlace, sequence: { urls: others.map(urlOfRow), at } } : inPlace)
+      return
+    }
     navigate(url, { state: { from: location.pathname, fromTabId: activeId } })
-  }, [rowClickRoute, navigate, location.pathname, activeId, onDrill])
+  }, [rowClickRoute, urlOfRow, navigate, location.pathname, activeId, onDrill, screen?.row_click_route_when])
   // an address of this application opened in the same tab: a page or a screen over the grid (crumbs lead back),
   // another path by the router; a new tab, or an outside address, by the browser
   const openUrlHere = useCallback((url: string, newTab: boolean) => {
@@ -349,8 +360,8 @@ export function ResultTable({
   // what a row click opens, in this order: the route — for the rows it is for (``row_click_route_when``) —; the
   // screen's own dialog (also for a row the route is not for); a sibling screen's dialog (``row_click_screen``)
   const routeWhen = screen?.row_click_route_when
-  const openRow = (row: DataRow) => {
-    if (routeIsFor(rowClickRoute, routeWhen, valuesOf(row))) openRouteForRow(row)
+  const openRow = (row: DataRow, ordered?: DataRow[]) => {
+    if (routeIsFor(rowClickRoute, routeWhen, valuesOf(row))) openRouteForRow(row, ordered)
     else if (hasDialog) openDialogForRow(row)
     else if (hasRowClickProxy) void openProxyForRow(row)
   }
@@ -1290,7 +1301,7 @@ export function ResultTable({
         renderDetail={effectiveRenderDetail}
         renderRows={rowsView && screen?.rows ? (rows) => (
           <RowsView rows={rows as Record<string, unknown>[]} columns={result.columns} cfg={screen.rows!} rowMenu={rowMenu}
-            onOpen={opensRow ? (row) => { onCurrentRow?.(row as DataRow); openRow(row as DataRow) } : undefined}
+            onOpen={opensRow ? (row) => { onCurrentRow?.(row as DataRow); openRow(row as DataRow, rows as DataRow[]) } : undefined}
             onAction={(a, row) => { onCurrentRow?.(row as DataRow); void runRowAction(a, row as DataRow) }}
             onMenu={rowMenu.length > 0 ? (row, e) => openRowMenu(row as DataRow, e) : undefined} />
         ) : editorView && screen?.editor ? (rows) => (
@@ -1314,7 +1325,7 @@ export function ResultTable({
         // sibling-screen dialog proxy (row_click_screen — the v1 ctx-menu "Display Properties"
         // promotion). Batch-edit mode disables all of them — the row controls are the actions.
         onRowClick={
-          !editMode && opensRow ? (row) => { onCurrentRow?.(row); openRow(row) } : undefined
+          !editMode && opensRow ? (row, ordered) => { onCurrentRow?.(row); openRow(row, ordered) } : undefined
         }
         // Right-click → row context menu when the screen carries any `row_menu` actions and
         // we're not in batch-edit mode (in batch mode the row controls are the actions).

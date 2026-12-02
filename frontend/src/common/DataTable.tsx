@@ -104,7 +104,7 @@ export interface DataTableProps<T extends object> {
    *  children (links, buttons, inputs) still take precedence — the handler bails when the click
    *  target lives inside such a control, so the user can copy text and use cell widgets normally.
    *  The TableView wires this to "open the screen dialog on the clicked row" when a dialog exists. */
-  onRowClick?: (row: T) => void
+  onRowClick?: (row: T, ordered?: T[]) => void
   /** When provided, right-clicking a (non-grouped) row fires this — the consumer typically opens
    *  a positioned overlay menu at the click coords (the TableView wires this to ``Screen.row_menu``,
    *  the slice-4 ``Action`` chain bound to each row). ``event.preventDefault()`` is called for you
@@ -1069,7 +1069,9 @@ export function DataTable<T extends object>({
     const onClick = clickable
       ? (e: React.MouseEvent<HTMLTableRowElement>) => {
           if ((e.target as HTMLElement).closest('input,button,a,select,textarea,label')) return
-          onRowClick!(row.original)
+          // with the rows as the grid orders them (its filters and sort, every page): what a page opened from
+          // the row steps through (previous / next)
+          onRowClick!(row.original, table.getPrePaginationRowModel().flatRows.filter((r) => !r.getIsGrouped()).map((r) => r.original))
         }
       : undefined
     const contextable = !groupLike && onRowContextMenu != null
