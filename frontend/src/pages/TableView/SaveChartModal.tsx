@@ -10,8 +10,8 @@
 //   4. POST /admin/reload so the runtime picks it up (the new chart shows in GET /api/charts)
 //   5. Close + onSaved() so the parent can refresh anything that lists charts
 //
-// Superuser only — the underlying admin endpoints return 403 otherwise; the button shouldn't
-// render for non-superusers (callers gate it via the principal's is_superuser flag).
+// A developer's (`liberty:develop`) or a superuser's — the underlying admin endpoints return 403 otherwise; the
+// button shouldn't render for anybody else (callers gate it with services/permissions canDevelop).
 import { useState } from 'react'
 import styled from '@emotion/styled'
 import { Save, AlertTriangle } from 'lucide-react'

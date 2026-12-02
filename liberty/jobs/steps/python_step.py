@@ -34,6 +34,7 @@ from __future__ import annotations
 
 import asyncio
 import logging
+import sys
 from typing import Any
 
 from liberty.config import Settings
@@ -88,8 +89,18 @@ class PythonStepExecutor:
 
         # Resolve + bind via the shared invoker; re-wrap its operator-friendly error as
         # StepFailed so the runner's retry/broadcast semantics are unchanged.
+        # Only an application's function or one of the framework's job functions (liberty.jobs.allowed) — asked
+        # before anything is imported, then on the module found.
+        from liberty.jobs.allowed import callable_refusal, module_refusal
+
+        why = callable_refusal(step.callable)
+        if why:
+            raise StepFailed(f"python step {step.name!r}: {why}")
         try:
             target = resolve_callable(step.callable)
+            why = module_refusal(step.callable, getattr(sys.modules.get(step.callable.partition(":")[0]), "__file__", None))
+            if why:
+                raise StepFailed(f"python step {step.name!r}: {why}")
             kwargs = build_kwargs(
                 target,
                 dict(step.op_kwargs),

@@ -13,6 +13,7 @@ import styled from '@emotion/styled'
 import { useTranslation } from 'react-i18next'
 import { Save } from 'lucide-react'
 import { useAuth } from '../../auth/AuthContext'
+import { canDevelop } from '../../services/permissions'
 import { Button, Field, SearchSelect } from '../../common'
 import { isNumericColumn } from '../../services/chartData'
 import type { Column, QueryResult } from '../../types/connectors'
@@ -122,9 +123,9 @@ export function ChartView({ result, connector, query, screen }: ChartViewProps) 
    *  series-label resolution internally). */
   const seriesName = (col: Column): string => col.label ?? col.name
 
-  // Save-chart modal — only shown for superusers (the underlying admin endpoint is gated).
+  // Save-chart modal — only shown for a developer or a superuser (the underlying admin endpoint is gated).
   const { user } = useAuth()
-  const canSave = !!user?.is_superuser
+  const canSave = canDevelop(user)
   const [saveOpen, setSaveOpen] = useState(false)
   const canSubmit = canSave && !!cleanSpec.x && cleanSpec.y.length > 0
 

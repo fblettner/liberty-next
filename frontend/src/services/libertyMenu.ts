@@ -1,9 +1,11 @@
-// The Liberty Next workspace (superuser): the framework's own pages as a menu tree, offered in the app
+// The Liberty Next workspace (a developer — `liberty:develop` — or a superuser; Administer: a superuser's only): the framework's own pages as a menu tree, offered in the app
 // picker beside the applications. Built here, not in menus.toml — it ships with the framework and is the
 // same on every install — so the applications' sidebars keep their space for the end users' menus.
 // Each configuration editor is its own page, `/liberty/<page>` (they were tabs of one Settings page).
 import type { AppMenuTree, MenuNode } from '../types/menus'
+import type { Principal } from '../types/auth'
 import { resolveApiPath } from '../api/client'
+import { canDevelop } from './permissions'
 
 /** The workspace's id in the app picker — `@` cannot start a connector name, so it never clashes. */
 export const LIBERTY_APP = '@liberty'
@@ -34,6 +36,11 @@ export function libertyPageOf(pathname: string): LibertyPage | null {
 
 export const libertyPath = (page: LibertyPage): string => `/liberty/${page}`
 
+/** The pages of Administer — the installation itself (its settings, its databases' connections, who signs in, its
+ *  look): a superuser's. A developer builds the applications without them. */
+export const ADMIN_PAGES: readonly LibertyPage[] = ['app', 'pools', 'access', 'theme']
+export const isAdminPage = (page: LibertyPage): boolean => ADMIN_PAGES.includes(page)
+
 // The former Settings page's `?tab=` ids that were renamed as pages.
 const RENAMED: Record<string, LibertyPage> = { reports: 'report-templates', releasenotes: 'release-notes' }
 
@@ -54,9 +61,11 @@ type T = (key: string) => string
 const route = (id: string, label: string, target: string, icon: string): MenuNode => ({ id, label, type: 'page', target, icon })
 const page = (id: LibertyPage, label: string, icon: string): MenuNode => route(id, label, libertyPath(id), icon)
 
-export function libertyMenu(t: T): AppMenuTree {
+/** The workspace's menu — Administer included only for a superuser (`admin`: true, the default — every page named,
+ *  for a tab's title and icon). */
+export function libertyMenu(t: T, { admin = true }: { admin?: boolean } = {}): AppMenuTree {
   const tab = (k: string) => t(`settings.tabs.${k}`)
-  return {
+  const menu: AppMenuTree = {
     app: LIBERTY_APP,
     label: t('liberty.name'),
     items: [
@@ -125,6 +134,14 @@ export function libertyMenu(t: T): AppMenuTree {
       ] },
     ],
   }
+  return admin ? menu : { ...menu, items: menu.items.filter((n) => n.id !== 'administer') }
+}
+
+/** The Liberty Next workspace's menu as *user* sees it: a superuser's whole; a developer's (`liberty:develop`)
+ *  without Administer; nobody else's (null — the workspace is not offered). */
+export function libertyMenuFor(user: Pick<Principal, 'is_superuser' | 'permissions'> | null | undefined, t: T): AppMenuTree | null {
+  if (!canDevelop(user)) return null
+  return libertyMenu(t, { admin: !!user?.is_superuser })
 }
 
 /** The label of the Liberty Next leaf that opens *path*, for a tab title. */

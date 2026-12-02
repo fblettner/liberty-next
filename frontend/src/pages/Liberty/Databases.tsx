@@ -7,6 +7,7 @@ import { useTranslation } from 'react-i18next'
 import styled from '@emotion/styled'
 import { Activity, Database, Download, Table as TableIcon, Trash2 } from 'lucide-react'
 import { api, apiDownload } from '../../api/client'
+import { useAuth } from '../../auth/AuthContext'
 import { Banner, Button, Centered, Finding, Findings, HeaderActions, Panel, SimpleTable, Stat, Stats, ViewCards, useModals } from '../../common'
 import { colors, fontSize, fonts } from '../../theme'
 import {
@@ -38,6 +39,7 @@ const SERVER_DATABASES = ['postgres', 'template0', 'template1']
 
 export default function Databases() {
   const { t, i18n } = useTranslation()
+  const superuser = !!useAuth().user?.is_superuser
   const lang = i18n.language
   const [nonce, setNonce] = useState(0)
   const [state, setState] = useState<{ busy: boolean; data: any; error: string | null }>({ busy: true, data: null, error: null })
@@ -157,10 +159,11 @@ export default function Databases() {
                         <td>{points.length > 1 ? <Spark points={points} /> : <span className="muted">{t('databases.noHistory')}</span>}</td>
                         <td className="num muted">{n(r.dead_rows)}</td><td className="num">{n(r.connections)}</td>
                         <td className="num muted">{r.cache_hit != null ? `${oneDecimal(100 * r.cache_hit, lang)} %` : ''}</td><td className="muted">{r.version}</td>
-                        <td><Button $size="sm" $variant="ghost" disabled={!!backup.running} onClick={() => takeBackup(x.read_by, x.database)}
+                        {/* a backup and a drop reach the server: a superuser's — a developer reads the list and the figures */}
+                        <td>{superuser && <><Button $size="sm" $variant="ghost" disabled={!!backup.running} onClick={() => takeBackup(x.read_by, x.database)}
                           title={t('databases.backupHint')} data-dbs-backup={x.database}><Download size={13} /> {backup.running === x.read_by ? t('databases.backingUp') : t('databases.backup')}</Button>
                           {!x.framework && !SERVER_DATABASES.includes(x.database) && <Button $size="sm" $variant="ghost" onClick={() => dropDatabase(x.read_by, x.database, x.pools ?? [])}
-                            title={t('databases.dropHint')} data-dbs-drop={x.database}><Trash2 size={13} /> {t('databases.drop')}</Button>}</td>
+                            title={t('databases.dropHint')} data-dbs-drop={x.database}><Trash2 size={13} /> {t('databases.drop')}</Button>}</>}</td>
                       </>
                     )}
                   </tr>

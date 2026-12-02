@@ -71,10 +71,48 @@ def test_build_kwargs_skips_none_injection() -> None:
     assert kwargs == {}   # None is never injected (don't stub over a real-expected param)
 
 
-def test_build_kwargs_op_kwargs_win_over_injection() -> None:
+def test_build_kwargs_a_caller_never_replaces_an_injection() -> None:
+    """What the framework hands is the framework's: a caller's value under an injected name is refused, in any case,
+    whether this run hands that name (``connectors``) or not (``uploads`` outside an upload — the files received:
+    a caller sending them would name any file of the server as his)."""
     def fn(*, connectors) -> None: ...
-    kwargs = build_kwargs(fn, {"connectors": "OPERATOR"}, injections=[("connectors", "FRAMEWORK")])
-    assert kwargs == {"connectors": "OPERATOR"}
+    with pytest.raises(PluginInvocationError, match="connectors: handed to the function by the server"):
+        build_kwargs(fn, {"connectors": "OPERATOR"}, injections=[("connectors", "FRAMEWORK")])
+
+    def upload(*, connectors, uploads: list[dict] | None = None, space: str = "", **_: object) -> None: ...
+    for given in ({"uploads": [{"name": "x", "path": "/etc/passwd"}]}, {"UPLOADS": []}, {"ctx": "mine"}, {"instance": {}}):
+        with pytest.raises(PluginInvocationError, match="handed to the function by the server"):
+            build_kwargs(upload, {"space": "1", **given}, injections=[("connectors", "REG")])
+    # a run that hands it: the server's value, never the caller's
+    mine = [{"name": "a", "path": "/tmp/liberty-upload-x/0"}]
+    assert build_kwargs(upload, {"space": "1"}, injections=[("connectors", "REG"), ("uploads", mine)])["uploads"] is mine
+
+
+def test_build_kwargs_a_plain_parameter_sharing_a_name_is_the_functions_own() -> None:
+    """nomajde's ``instance: str`` (an instance of JD Edwards) is the caller's argument: the installation object is
+    not handed to it, the caller's value is; an ``instance`` meant for the installation (unannotated / Any) is the
+    framework's."""
+    class Installation: ...
+
+    def ini(*, connectors, instance: str = "", host: str = "") -> None: ...
+    inst = Installation()
+    assert build_kwargs(ini, {"instance": "AS1"}, injections=[("connectors", "REG"), ("instance", inst)]) == \
+        {"instance": "AS1", "connectors": "REG"}
+    assert build_kwargs(ini, {}, injections=[("instance", inst)]) == {}
+
+    def licences(*, connectors, instance=None, **_: object) -> None: ...
+    assert build_kwargs(licences, {}, injections=[("instance", inst)])["instance"] is inst
+    with pytest.raises(PluginInvocationError):
+        build_kwargs(licences, {"instance": "x"}, injections=[("instance", inst)])
+
+
+def test_connector_arguments_names_another_connector_than_the_functions_own() -> None:
+    from liberty.plugins.invoke import connector_arguments
+
+    def fn(*, connectors, connector: str = "nomaubl", database: str = "jdedwards", app: str = "x", **_: object) -> None: ...
+    known = {"nomaubl", "jdedwards", "nomasx1"}
+    assert connector_arguments(fn, {"connector": "nomaubl", "database": "jdedwards"}, known) == []
+    assert connector_arguments(fn, {"CONNECTOR": "nomasx1", "database": "nomasx1", "app": "y"}, known) == ["nomasx1", "nomasx1"]
 
 
 # ── normalise_result ──────────────────────────────────────────────────────────────────────────

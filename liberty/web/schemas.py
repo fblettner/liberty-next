@@ -402,6 +402,7 @@ class JobSummary(_Open):
     in_flight: bool
     last_run: LastRun | None = None
     next_run: str | None = Field(default=None, description="The soonest fire across its schedules.")
+    approval: dict[str, Any] | None = Field(default=None, description="Its steps that reach the server: approved (source, by, at) or awaiting a superuser's approval (changed_by, changed_at); None when it has none.")
 
 
 class JobList(_Closed):

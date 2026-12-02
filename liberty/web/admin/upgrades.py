@@ -6,12 +6,12 @@ from pathlib import Path
 from typing import Any
 
 from fastapi import HTTPException, Request, status
-from liberty.web.admin._base import Superuser, router
+from liberty.web.admin._base import Developer, router
 
 
 # ── upgrade history + release notes ───────────────────────────────────────────────────────
 @router.get("/upgrades", summary="List application upgrade history")
-async def list_upgrades(request: Request, _: Superuser) -> dict[str, object]:
+async def list_upgrades(request: Request, _: Developer) -> dict[str, object]:
     """Application upgrade history — one row per app (code/model) version change, recorded at startup.
     Newest first. ``{upgrades: [{id, from_version, to_version, kind, summary, who, created_at}]}``."""
     store = getattr(request.app.state, "config_versions", None)
@@ -19,7 +19,7 @@ async def list_upgrades(request: Request, _: Superuser) -> dict[str, object]:
 
 
 @router.get("/upgrades/{upgrade_id}/report", summary="One upgrade's report")
-async def get_upgrade_report(request: Request, upgrade_id: int, _: Superuser) -> dict[str, Any]:
+async def get_upgrade_report(request: Request, upgrade_id: int, _: Developer) -> dict[str, Any]:
     """The report ``liberty upgrade`` / ``liberty rollback`` recorded for one history row:
     ``{upgrade, markdown, data}``. 404 when the row has no report (the version-bump rows the
     server records at startup don't)."""
@@ -34,7 +34,7 @@ async def get_upgrade_report(request: Request, upgrade_id: int, _: Superuser) ->
 
 
 @router.get("/release-notes", summary="Release notes")
-async def get_release_notes(request: Request, _: Superuser) -> dict[str, Any]:
+async def get_release_notes(request: Request, _: Developer) -> dict[str, Any]:
     """Bundled changelogs per component — the framework (liberty-next) and the licensed apps
     (liberty-apps, when installed). Each entry is raw markdown (EN + FR) + the running version; the
     frontend builds a per-version table of contents from the ``## <version> — <date>`` headings."""

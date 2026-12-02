@@ -33,12 +33,26 @@ export const can = (user: Holder | null | undefined, perm: string): boolean => {
   return hasPermission(perms, perm) || (user.implied ?? []).includes(perm)
 }
 
+/** What makes a developer: the Liberty Next workspace without its administration (liberty/auth/principal.py DEVELOP). */
+export const DEVELOP = 'liberty:develop'
+
+/** Whether *user* builds the applications — a superuser, or who holds `liberty:develop` BY NAME (a role's `*` does
+ *  not give it; a deny on it wins): the server's `Principal.is_developer`. Opens the Liberty Next workspace without
+ *  Administer; what configures the installation or reaches the server stays a superuser's (`is_superuser`). */
+export const canDevelop = (user: Holder | null | undefined): boolean => {
+  if (!user) return false
+  if (user.is_superuser) return true
+  const perms = user.permissions ?? []
+  return perms.includes(DEVELOP) && !isDenied(perms, DEVELOP)
+}
+
 /** What the user may do in nomaflow (liberty/web/jobs.py): follow the jobs, edit them (which
  *  includes following), run one (`job:<id>`), and — superuser — the retention / missed policies. */
 export function nomaflowAccess(user: Holder | null | undefined) {
   const edit = can(user, 'nomaflow:edit')
   return {
-    view: edit || can(user, 'nomaflow:view'),
+    // a developer follows the jobs (Liberty Next → Operate → Jobs); editing them stays nomaflow:edit
+    view: edit || can(user, 'nomaflow:view') || canDevelop(user),
     edit,
     run: (jobId: string) => can(user, `job:${jobId}`),
     policies: !!user?.is_superuser,

@@ -45,18 +45,23 @@ async def get_jobs_parsed(request: Request, _: JobsEditor) -> dict[str, Any]:
 
     from liberty.jobs.builtin import builtin_jobs
 
+    from liberty.jobs.registry import raw_job_tables, unresolved_dump
+
     path = Path(request.app.state.settings.jobs.config_path)
     # with the framework's built-in jobs: the editor shows them, and saving one writes it to the file
     registry = load_jobs(path, builtins=builtin_jobs(request.app.state.settings))
+    # the jobs as the file writes them: a ``${VAR}`` reference is sent as written, never the environment's value
+    # (a description or a step naming ``${LIBERTY_MASTER_KEY}`` would show the key) — the runner resolves at run time
+    raw = raw_job_tables(path)
+    approvals = getattr(getattr(request.app.state, "jobs", None), "approvals", None)
     return {
         "path": str(path),
         # Defaults included on purpose — see docstring. Without this the panel inputs
         # would be blank for a fresh install where the operator hasn't customised meta.
         "meta": registry.config.meta.model_dump(),
-        "jobs": [
-            j.model_dump(by_alias=True, exclude_defaults=True, exclude_none=True)
-            for j in registry.jobs()
-        ],
+        "jobs": [unresolved_dump(j, raw.get(j.id)) for j in registry.jobs()],
+        # each job holding steps that reach the server: approved, or awaiting a superuser's approval (liberty.jobs.approval)
+        "approvals": {j.id: st for j in registry.jobs() if approvals is not None and (st := approvals.state_of(j)) is not None},
     }
 
 
@@ -71,22 +76,10 @@ class JobsBody(BaseModel):
 
 
 def _restore_env_refs(new: Any, raw: Any) -> Any:
-    """*new* (a job as the builder sends it — loaded with ``${…}`` resolved) with each value that
-    equals the resolution of the file's ``${…}`` reference at the same place put back as that
-    reference, so a save does not write one server's paths into a shipped file. Lists of named
-    entries (steps, params) pair by ``name``, other lists by position."""
-    from liberty.config import substitute_env
+    """See :func:`liberty.jobs.registry.restore_env_refs`."""
+    from liberty.jobs.registry import restore_env_refs
 
-    if isinstance(raw, str) and isinstance(new, str):
-        return raw if "${" in raw and substitute_env(raw) == new else new
-    if isinstance(new, dict) and isinstance(raw, dict):
-        return {k: _restore_env_refs(v, raw.get(k)) for k, v in new.items()}
-    if isinstance(new, list) and isinstance(raw, list):
-        named = all(isinstance(x, dict) and "name" in x for x in raw)
-        by_name = {x["name"]: x for x in raw} if named else {}
-        return [_restore_env_refs(v, by_name.get(v.get("name")) if named and isinstance(v, dict) else (raw[i] if i < len(raw) else None))
-                for i, v in enumerate(new)]
-    return new
+    return restore_env_refs(new, raw)
 
 
 def _merge_jobs(doc: Any, text: str, path: Path, submitted: list[dict[str, Any]], builtins: dict[str, Any] | None = None) -> Any:
@@ -98,6 +91,7 @@ def _merge_jobs(doc: Any, text: str, path: Path, submitted: list[dict[str, Any]]
     A framework built-in job (*builtins*, :mod:`liberty.jobs.builtin`) the file does not hold is written
     only when it was changed: the editor lists it with the others, and saving any job put it in the file
     as it is — a copy that then outlives the framework's own definition."""
+    from liberty.config import substitute_env
     from liberty.jobs import load_jobs
     from liberty.jobs.registry import _merge_step_defaults
     from liberty.jobs.schema import Job
@@ -114,9 +108,9 @@ def _merge_jobs(doc: Any, text: str, path: Path, submitted: list[dict[str, Any]]
     out = tomlkit.aot()
     for job in submitted:
         jid = str(job.get("id"))
-        if jid not in old_tables and builtins and jid in builtins and Job.model_validate(_drop_none(job)) == builtins[jid]:
+        if jid not in old_tables and builtins and jid in builtins and Job.model_validate(substitute_env(_drop_none(job))) == builtins[jid]:
             continue
-        if jid in old_tables and jid in loaded and Job.model_validate(_drop_none(job)) == loaded[jid]:
+        if jid in old_tables and jid in loaded and Job.model_validate(substitute_env(_drop_none(job))) == loaded[jid]:
             out.append(old_tables[jid])
         else:
             out.append(_drop_none(_restore_env_refs(job, raw_jobs.get(jid))))
@@ -141,16 +135,19 @@ async def put_jobs_parsed(body: JobsBody, request: Request, principal: JobsEdito
 
     ``nomaflow:edit`` saves the jobs; the ``[meta]`` policies (retention, missed schedule) stay
     with a superuser."""
+    from liberty.config import substitute_env
     from liberty.jobs import JobsFile
 
     if body.meta is not None and not principal.is_superuser:
         raise HTTPException(status.HTTP_403_FORBIDDEN, detail="Superuser required for the jobs policies ([meta])")
 
+    # The editor sends the jobs as the file writes them (``${VAR}`` unresolved — see the GET): they are checked as the
+    # loader will read them, resolved.
     try:
         validate_payload: dict[str, Any] = {"jobs": body.jobs}
         if body.meta is not None:
             validate_payload["meta"] = body.meta
-        JobsFile.model_validate(validate_payload)
+        JobsFile.model_validate(substitute_env(validate_payload))
     except ValidationError as exc:
         raise config_invalid("jobs", exc, validate_payload, JobsFile, language=request_language(request)) from exc
     # an active schedule that leaves a required parameter empty would fail at each fire: refused here, said by name —
@@ -160,10 +157,19 @@ async def put_jobs_parsed(body: JobsBody, request: Request, principal: JobsEdito
 
     cfg_path = Path(request.app.state.settings.jobs.config_path)
     on_file = {j.id: j for j in load_jobs(cfg_path).jobs()} if cfg_path.exists() else {}
-    submitted = [Job.model_validate(_drop_none(raw)) for raw in body.jobs]
+    submitted = [Job.model_validate(substitute_env(_drop_none(raw))) for raw in body.jobs]
     problems = [p for job in submitted if on_file.get(job.id) != job for p in job.schedule_problems()]
     if problems:
         raise HTTPException(status.HTTP_422_UNPROCESSABLE_CONTENT, detail="; ".join(problems))
+    # the function a changed python step names: an application's or one of the framework's job functions only
+    # (liberty.jobs.allowed) — a job left as it is on disk is not asked again
+    for i, (raw_job, job) in enumerate(zip(body.jobs, submitted, strict=True)):
+        if on_file.get(job.id) == job:
+            continue
+        try:
+            Job.model_validate(substitute_env(_drop_none(raw_job)), context={"saving": True})
+        except ValidationError as exc:
+            raise config_invalid("jobs", exc, raw_job, Job, prefix=("jobs", i), language=request_language(request)) from exc
 
     path = Path(request.app.state.settings.jobs.config_path)
     text = path.read_text(encoding="utf-8") if path.exists() else ""
@@ -199,4 +205,67 @@ async def put_jobs_parsed(body: JobsBody, request: Request, principal: JobsEdito
     path.parent.mkdir(parents=True, exist_ok=True)
     _snapshot_config(request, path)
     path.write_text(new_text, encoding="utf-8")
-    return {"saved": True, "path": str(path)}
+    approvals = await _record_approvals(request, principal, on_file, new_text)
+    return {"saved": True, "path": str(path), **({"approvals": approvals} if approvals else {})}
+
+
+async def _record_approvals(request: Request, principal: Any, on_file: dict[str, Any], new_text: str) -> dict[str, Any]:
+    """What a save means for the approvals (:mod:`liberty.jobs.approval`), for each job whose steps that reach the
+    server this save changed: saved by a superuser, approved in his name; by anyone else, awaiting approval — the
+    superusers are told in their inbox. Returns ``{job id: its approval state}`` of those jobs."""
+    import logging
+
+    from liberty.jobs.registry import parse_jobs_data
+
+    approvals = getattr(getattr(request.app.state, "jobs", None), "approvals", None)
+    if approvals is None:
+        return {}
+    out: dict[str, Any] = {}
+    newly: list[Any] = []
+    try:
+        written = parse_jobs_data(tomllib.loads(new_text)).jobs
+        for job in written:
+            d = approvals.digest(job)
+            before = on_file.get(job.id)
+            if d is None or (before is not None and approvals.digest(before) == d):
+                continue
+            if principal.is_superuser:
+                await approvals.approve(job, principal.username)
+            elif await approvals.record_change(job, principal.username):
+                newly.append(job)
+            out[job.id] = approvals.state_of(job)
+    except Exception as exc:  # noqa: BLE001 — the file is saved; a job then waits for its approval
+        logging.getLogger(__name__).warning("nomaflow.approval: the save's approvals were not recorded: %s", exc)
+    if newly:
+        await _tell_superusers(request, principal, newly)
+    return out
+
+
+async def _tell_superusers(request: Request, principal: Any, jobs: list[Any]) -> None:
+    """A portal notification to every active superuser: these jobs await their approval. Best-effort."""
+    import logging
+
+    from liberty.jobs.approval import steps_needing_approval
+
+    dispatcher = getattr(request.app.state, "notify", None)
+    backend = getattr(request.app.state, "auth_backend", None)
+    if dispatcher is None or backend is None:
+        return
+    try:
+        from liberty.notify.dispatcher import Message
+
+        users = [u for u in await backend.list_users() if getattr(u, "is_superuser", False) and getattr(u, "is_active", True)]
+        recipients = [f"user:{u.username}" for u in users if u.username != principal.username]
+        if not recipients:
+            return
+        for job in jobs:
+            steps = ", ".join(f"{s.name} ({s.type.value}{': ' + s.callable if s.callable else ''})"
+                              for s in steps_needing_approval(job, work_area=request.app.state.jobs.approvals.work_area, protected=request.app.state.jobs.approvals.protected))
+            await dispatcher.dispatch(Message(
+                subject=f"Job {job.id} awaits your approval",
+                body=f"{principal.username} changed the job {job.id}: its step(s) {steps} reach the server. It does not run "
+                     f"until a superuser approves it (Nomaflow → Jobs).",
+                link=f"/nomaflow/jobs/{job.id}", rule=f"job:{job.id}:approval", payload={"job": job.id, "changed_by": principal.username},
+            ), channels=["portal"], recipients=recipients)
+    except Exception as exc:  # noqa: BLE001 — a notification never fails a save
+        logging.getLogger(__name__).warning("nomaflow.approval: superusers not notified: %s", exc)

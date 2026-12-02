@@ -6,7 +6,7 @@ import logging
 from typing import Any
 
 from fastapi import HTTPException, Request, status
-from liberty.web.admin._base import Superuser, router
+from liberty.web.admin._base import Developer, router
 from pydantic import BaseModel
 
 _log = logging.getLogger(__name__)
@@ -26,9 +26,10 @@ class TestSqlBody(BaseModel):
 
 
 @router.post("/config/connectors/{connector}/test-sql", summary="Test SQL query")
-async def test_sql(connector: str, body: TestSqlBody, request: Request, _: Superuser) -> dict[str, Any]:
+async def test_sql(connector: str, body: TestSqlBody, request: Request, _: Developer) -> dict[str, Any]:
     """Run a free-form SQL string against *connector*'s pool — powers the SQL editor's Run
-    button in the config builder. **Superuser only** (already gated by the ``Superuser`` dep);
+    button in the config builder. A developer's or a superuser's — never, but for a superuser, on a pool holding
+    Liberty's own tables (:mod:`liberty.protected`);
     bypasses the per-query ``writable`` flag (the operator is *editing* the query — they need to
     be able to try the write SQL they're typing). The same statement-type allow-list applies
     (``DROP``/``ALTER``/``TRUNCATE`` rejected). With ``dry_run = True`` (default), a write
@@ -45,6 +46,9 @@ async def test_sql(connector: str, body: TestSqlBody, request: Request, _: Super
     from liberty.web.errors import http_for_connector_error
 
     connectors = request.app.state.connectors
+    # a pool holding Liberty's own tables (accounts, roles…): a superuser's only — liberty.protected
+    from liberty.web.protected_guard import refuse_protected_connector
+    refuse_protected_connector(request.app.state, connector, f"the SQL of {connector!r}")
     try:
         sql_conn = connectors.sql(connector)  # UnknownConnectorError → 404; wrong-type → 404
     except ConnectorError as exc:

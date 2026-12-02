@@ -255,6 +255,8 @@ async def perform_job_run(
     missing = sorted(n for n, p in declared.items() if p.get("required") and not ((params or {}).get(n) or p.get("default")))
     if missing:
         raise ScreenWriteError(f"the job {job} needs a value for: {', '.join(missing)}")
+    if info.get("awaiting_approval"):              # its steps that reach the server await a superuser's approval
+        raise ScreenWriteError(f"{info['awaiting_approval']} Tell the user: it cannot run before that.")
     if info.get("in_flight"):
         raise ScreenWriteError(f"the job {job} is already running: wait for it to finish")
     preview = {"job": job, **({"description": info["description"]} if info.get("description") else {}),

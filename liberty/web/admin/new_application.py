@@ -22,7 +22,7 @@ from pydantic import BaseModel, Field, ValidationError
 from liberty.config import substitute_env
 from liberty.connectors.config import PoolConfig, load_connectors_file
 from liberty.menus.config import MenusFile
-from liberty.web.admin._base import Superuser, _snapshot_config, router
+from liberty.web.admin._base import Developer, _snapshot_config, router
 from liberty.web.admin.bundles import reload_connectors
 from liberty.web.admin.builders import _pools_file, save_pool_tables
 
@@ -60,7 +60,7 @@ def _menus_doc(path: Path) -> dict[str, Any]:
 
 
 @router.post("/applications/new", summary="Create an application's base")
-async def new_application(body: NewApplicationBody, request: Request, principal: Superuser) -> dict[str, Any]:
+async def new_application(body: NewApplicationBody, request: Request, principal: Developer) -> dict[str, Any]:
     """Write a new application's pool (when *pool* gives one), its SQL connector ``[connectors.<app>]`` on that pool and
     its menu ``[menus.<app>]`` (its name, its folders), then reload. Everything is checked before anything is written:
     409 when an application, a connector, a menu or a screen set already has the id, or the new pool's name is taken;
@@ -83,16 +83,23 @@ async def new_application(body: NewApplicationBody, request: Request, principal:
         if app in taken:
             raise HTTPException(status.HTTP_409_CONFLICT, detail=f"{app}: {what} already has this name")
 
+    from liberty.web.protected_guard import pool_without_redirected_secrets, refuse_protected
+
+    dropped: list[str] = []
     if isinstance(body.pool, str):
         pool_name = body.pool.strip()
         if pool_name not in current.pools:
             raise HTTPException(status.HTTP_404_NOT_FOUND, detail=f"no pool {pool_name!r}")
+        # a pool holding Liberty's own tables (accounts, roles…): no application of a developer's on it
+        refuse_protected(request.app.state, [pool_name], f"an application on {pool_name!r}", principal)
     else:
         pool_name = body.pool.name.strip()
         if not APP_ID.match(pool_name):
             raise HTTPException(status.HTTP_422_UNPROCESSABLE_CONTENT, detail=f"pool {body.pool.name!r}: lower-case letters, digits and _ only")
         if pool_name in current.pools:
             raise HTTPException(status.HTTP_409_CONFLICT, detail=f"a pool is already named {pool_name!r}")
+        # a secret written for another server is not sent to this one: typed anew (liberty.secrets_guard)
+        body.pool.config, dropped = pool_without_redirected_secrets(request.app.state, pool_name, body.pool.config, principal)
         try:
             PoolConfig.model_validate(substitute_env(body.pool.config))
         except ValidationError as exc:
@@ -138,6 +145,7 @@ async def new_application(body: NewApplicationBody, request: Request, principal:
     reload_result = await reload_connectors(request, principal)
     return {
         "created": {"app": app, "connector": app, "pool": pool_name, "pool_added": not isinstance(body.pool, str),
-                    "pools_file": str(_pools_file(request)), "menu": app, "folders": [f.id for f in body.folders], "files": written},
+                    "pools_file": str(_pools_file(request)), "menu": app, "folders": [f.id for f in body.folders], "files": written,
+                    "dropped_secrets": dropped},
         "reload": reload_result,
     }

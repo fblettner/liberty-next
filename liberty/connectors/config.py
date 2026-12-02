@@ -1442,6 +1442,19 @@ class ApiConnectorConfig(BaseModel):
                     "made for nobody — a scheduled job, a server-side check — carries no header: the connector's account acts.",
         json_schema_extra={"x_group": "Acting user"},
     )
+    acting_user_skip_roles: list[str] = Field(
+        default_factory=list,
+        description="Liberty roles whose holders are NEVER named to the server: their calls carry no acting-user header — the "
+                    "connector's own account acts —, even on an endpoint marked \"acting user\". For the people who administer "
+                    "the server through Liberty when the server refuses to be acted as an administrator (NomaUBL refuses an "
+                    "account whose role has Settings).",
+        json_schema_extra={"x_group": "Acting user", "x_enum_ref": "ROLE_NAMES"},
+    )
+    acting_user_skip_superusers: bool = Field(
+        default=False,
+        description="Liberty superusers are never named to the server either: their calls go as the connector's own account.",
+        json_schema_extra={"x_group": "Acting user"},
+    )
     default_headers: dict[str, str] = Field(default_factory=dict, json_schema_extra={"x_group": "Transport"}, description="Headers sent on every request from this connector.")
     timeout: float = Field(default=30.0, json_schema_extra={"x_group": "Transport"}, description="Per-request timeout in seconds.")
     verify_ssl: bool = Field(default=True, json_schema_extra={"x_group": "Transport"}, description="Verify the server's TLS certificate (disable only for dev / self-signed).")

@@ -8,6 +8,7 @@ import styled from '@emotion/styled'
 import { Layers, ArrowRight, Send, Check, X, EyeOff, Eye, Download, Upload, Rocket, ChevronRight, ChevronDown, RefreshCw, Trash2, Search, Inbox, Plus, FolderInput } from 'lucide-react'
 import { Banner, Button, Card, HeaderActions, Segment, Segmented, useModals } from '../../common'
 import { api, ApiError } from '../../api/client'
+import { useAuth } from '../../auth/AuthContext'
 import { colors, fontSize, fonts, radius } from '../../theme'
 import { ApplyBundlePanel } from './ApplyBundleModal'
 import { PostApplyEditor } from './PostApplyEditor'
@@ -212,7 +213,10 @@ export default function ChangePackagesBuilder() {
   const [busy, setBusy] = useState(false)
   const [promote, setPromote] = useState<PromotionPayload | null>(null)
   // Two tabs, like the Package page: review/manage change packages, or apply an imported bundle.
-  const [mode, setMode] = useState<'changes' | 'apply'>('changes')
+  const [picked, setMode] = useState<'changes' | 'apply'>('changes')
+  // applying a package, promoting one and the post-apply steps (app.toml) are a superuser's: a developer builds them
+  const superuser = !!useAuth().user?.is_superuser
+  const mode = superuser ? picked : 'changes'
   const [filter, setFilter] = useState('')
   // Target-side import log — bundles applied to THIS environment (shown in the Apply tab). Each row
   // expands to its per-op detail.
@@ -426,7 +430,7 @@ export default function ChangePackagesBuilder() {
         onApplied={() => { if (selId) void Promise.all([loadList(), loadDetail(selId)]) }} />}
       <Segmented style={{ marginBottom: 14 }}>
         <Segment on={mode === 'changes'} onClick={() => setMode('changes')} icon={<Layers size={13} />}>{t('settings.changes.changesTab')}</Segment>
-        <Segment on={mode === 'apply'} onClick={() => setMode('apply')} icon={<Upload size={13} />}>{t('settings.changes.applyTab')}</Segment>
+        {superuser && <Segment on={mode === 'apply'} onClick={() => setMode('apply')} icon={<Upload size={13} />}>{t('settings.changes.applyTab')}</Segment>}
       </Segmented>
       <HeaderActions>
         <Button $size="sm" $variant="ghost" disabled={busy || !(detail?.application ?? visiblePackages[0]?.application)}
@@ -555,9 +559,9 @@ export default function ChangePackagesBuilder() {
                       <Button $size="sm" $variant="primary" disabled={busy} onClick={() => void exportPkg()}>
                         <Download size={13} /> {t('settings.changes.export')}
                       </Button>
-                      <Button $size="sm" disabled={busy} onClick={() => setPromote({ kind: 'changes', packageId: detail.id, name: detail.name })}>
+                      {superuser && <Button $size="sm" disabled={busy} onClick={() => setPromote({ kind: 'changes', packageId: detail.id, name: detail.name })}>
                         <Rocket size={13} /> {t('settings.promotion.promoteTo')}
-                      </Button>
+                      </Button>}
                     </>
                   )}
                   <Button $size="sm" $variant="ghost" disabled={busy} style={{ color: colors.red.main }}
@@ -698,7 +702,7 @@ export default function ChangePackagesBuilder() {
           </DetailCard>
         </Wrap>
       )}
-        <PostApplyEditor />
+        {superuser && <PostApplyEditor />}
         </>
       )}
       {moveFor && createPortal(

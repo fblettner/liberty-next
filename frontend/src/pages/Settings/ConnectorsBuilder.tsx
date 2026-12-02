@@ -750,7 +750,8 @@ export default function ConnectorsBuilder() {
     try {
       const connsDirty = JSON.stringify(conns) !== original
       const dictDirty = dictionary != null && JSON.stringify(dictionary) !== dictOriginal
-      if (connsDirty) await api.put<{ saved: boolean }>('/admin/config/connectors/parsed', { connectors: conns })
+      // a connector moved to another server goes without the secrets not typed anew (liberty/secrets_guard.py): said
+      const dropped = connsDirty ? (await api.put<{ saved: boolean; dropped_secrets?: string[] }>('/admin/config/connectors/parsed', { connectors: conns })).dropped_secrets ?? [] : []
       // Scaffold writes a sequence / lookup entry into dictionary.toml — PUT here so a single
       // Save commits both files atomically (from the operator's view). The reload below then
       // re-reads everything; ``load()`` resets both originals so the dirty flag clears.
@@ -761,7 +762,8 @@ export default function ConnectorsBuilder() {
       // Without this, freshly-added endpoint params don't surface in the call_api action's
       // param-bind dropdown until the operator hard-refreshes the page.
       refreshWorkspace()
-      setStatus(t('settings.connectors.saved', { connectors: r.connectors.join(', ') || `(${t('common.none')})` }))
+      setStatus(t('settings.connectors.saved', { connectors: r.connectors.join(', ') || `(${t('common.none')})` })
+        + (dropped.length ? ` ${t('settings.connectors.secretsDropped', { fields: dropped.join(', ') })}` : ''))
       load()
     } catch (e) {
       setFailure(failureOf(e))

@@ -436,12 +436,12 @@ class JobScheduler:
         self._last_missed = await check_missed(
             self._runner._db, self._registry, policy,  # noqa: SLF001 — same module-family
             watermarks=self._missed_watermarks, started_at=self._started_at or datetime.now(timezone.utc),
-            on_missed=self._on_missed,
+            on_missed=self._on_missed, skip=self.held,
         )
         # the deadlines (alerts.finish_by) on the same beat — cheap when no job declares one
         from liberty.jobs.sla import check_late
         try:
-            self._last_late = await check_late(self._runner._db, self._registry, judged=self._late_judged, on_late=self._on_late)  # noqa: SLF001
+            self._last_late = await check_late(self._runner._db, self._registry, judged=self._late_judged, on_late=self._on_late, skip=self.held)  # noqa: SLF001
         except Exception:
             _log.exception("nomaflow.sla check raised — will retry on next interval")
         return self._last_missed
@@ -530,6 +530,14 @@ class JobScheduler:
             "log_level": preset.log_level if preset else None,
         }
 
+        # A job whose steps await a superuser's approval does not run (liberty.jobs.approval): the fire is recorded as
+        # not run, with the reason — and, being recorded, the missed-schedule check does not report it.
+        reason = self._runner.refusal(job) if self._runner.refusal is not None else None
+        if reason:
+            _log.warning("nomaflow.scheduler %r not run: %s", job_id, reason)
+            await self._record_held(job, schedule_name, reason)
+            return
+
         if job_id in self._in_flight:
             _log.warning(
                 "nomaflow.scheduler %r already RUNNING — dropping concurrent fire", job_id
@@ -571,6 +579,25 @@ class JobScheduler:
             _log.exception("nomaflow.scheduler %r failed", job_id)
         finally:
             self._in_flight.discard(job_id)
+
+    def held(self, job: Job) -> bool:
+        """Whether *job* awaits a superuser's approval (it does not run; no missed or late fire is blamed on it)."""
+        return bool(self._runner.refusal is not None and self._runner.refusal(job))
+
+    async def _record_held(self, job: Job, schedule_name: str | None, reason: str) -> None:
+        """A scheduled fire of a job awaiting approval: a CANCELED run at the fire's instant saying why — the run
+        history and the job's last-run badge show it."""
+        from liberty.jobs.models import JobRun, RunState, TriggerKind
+
+        now = datetime.now(timezone.utc)
+        label = f"the schedule {schedule_name!r}" if schedule_name else "the schedule"
+        try:
+            async with self._runner._db.session() as s:  # noqa: SLF001 — same module-family
+                s.add(JobRun(job_id=job.id, trigger_kind=TriggerKind.SCHEDULED.value, triggered_by=f"schedule:{schedule_name or job.id}",
+                             scheduled_at=now, started_at=now, finished_at=now, state=RunState.CANCELED.value,
+                             error_message=f"not run ({label}): {reason}"[:4096]))
+        except Exception:  # noqa: BLE001 — a duplicate instant or a DB hiccup: the log line above says it
+            _log.exception("nomaflow.scheduler could not record the held fire of %r", job.id)
 
     async def _record_dropped(self, job: Job, schedule_name: str | None) -> None:
         """A dropped fire is a missed one: record the MISSED row for the instant (so the run

@@ -433,7 +433,14 @@ async def _check_and_install(app: str, parts: Any, *, settings: Any, ctx: Any, a
     chain = [*getattr(ctx, "parent_chain", []), (getattr(ctx, "job_id", "liberty-app-add"), run)]
     for job in install:
         trigger = ManualTrigger(triggered_by=f"call_job:{getattr(ctx, 'job_id', 'liberty-app-add')}@{run}")
-        child = await comps.runner.create_run(job, trigger)
+        from liberty.jobs.approval import JobNotApproved
+
+        try:
+            child = await comps.runner.create_run(job, trigger)
+        except JobNotApproved as exc:
+            rest = [j.id for j in install if j.id not in done and j.id != job.id]
+            raise StepFailed(f"the install job {job.id} of {app} is not run: {exc.reason}"
+                             + (f" — not run either: {', '.join(rest)}" if rest else "")) from exc
         _log.info("applications run=%s → %s (run %s)", run, job.id, child.id)
         child = await comps.runner.execute_run(job, trigger, child, parent_chain=chain)
         if child.state != RunState.SUCCEEDED.value:

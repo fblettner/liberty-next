@@ -14,7 +14,7 @@ from typing import Any
 from fastapi import HTTPException, Request, status
 from fastapi.responses import FileResponse
 
-from liberty.web.admin._base import Superuser, router
+from liberty.web.admin._base import Developer, router
 
 #: An application's state on the Overview: installed here; in the delivery and in the licence; in the delivery only.
 INSTALLED, READY, UNLICENSED = "installed", "ready", "unlicensed"
@@ -143,7 +143,7 @@ class _Overview:
 
 
 @router.get("/applications", summary="List the applications to add or remove")
-async def list_applications(request: Request, _: Superuser) -> dict[str, Any]:
+async def list_applications(request: Request, _: Developer) -> dict[str, Any]:
     """``{installed: [...], addable: [...]}`` — each ``{app, label, optional, removed, covered, state, catalog, figures,
     parts}``: for an installed one what removing it takes (and ``data`` = the pools whose database stays), for an
     addable one what adding it brings (from the last shipment). ``covered`` false for a licensed application the
@@ -159,7 +159,7 @@ async def list_applications(request: Request, _: Superuser) -> dict[str, Any]:
 
 
 @router.get("/applications/{app}/catalog", summary="Describe an application")
-async def application_catalog(app: str, request: Request, _: Superuser) -> dict[str, Any]:
+async def application_catalog(app: str, request: Request, _: Developer) -> dict[str, Any]:
     """An application's page (Liberty → Overview → an application): what its catalogue says, in the request's
     language (``pitch``, ``description``, ``points``, ``needs``, ``installing``, ``pictures`` = ``[{file, caption}]``),
     its ``figures`` counted from the configuration it lives in (the live one when installed, else the last shipment),
@@ -199,7 +199,7 @@ async def application_catalog(app: str, request: Request, _: Superuser) -> dict[
 
 
 @router.get("/applications/{app}/catalog/pictures/{file}", summary="A picture of an application")
-async def application_picture(app: str, file: str, request: Request, _: Superuser) -> FileResponse:
+async def application_picture(app: str, file: str, request: Request, _: Developer) -> FileResponse:
     """One picture an application's catalogue lists (png / jpg / webp, a file of its catalogue folder). 404 for any
     other name."""
     from liberty.app_catalog import PICTURE_TYPES, picture_file

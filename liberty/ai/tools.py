@@ -139,7 +139,8 @@ class Tool:
     func: Callable[..., Any]
     is_async: bool = False
     summary_keys: tuple[str, ...] = ()  # which input keys to surface in the UI indicator
-    superuser_only: bool = False        # configuration / operations tools: offered to and run for superusers only
+    superuser_only: bool = False        # operations tools: offered to and run for superusers only
+    developer_only: bool = False        # configuration tools (the scaffold): a developer's (liberty:develop) or a superuser's
     permission: str | None = None       # a permission the caller must hold to be offered the tool and to run it
     chat_only: bool = False             # its result is a card of the Liberty chat (a proposal to apply): not offered over MCP
     read_only: bool = True              # False for a tool that saves something (told to an MCP client as a hint)
@@ -195,6 +196,7 @@ def tool(
     description: str | None = None,
     summary_keys: tuple[str, ...] = (),
     superuser_only: bool = False,
+    developer_only: bool = False,
     chat_only: bool = False,
     read_only: bool = True,
     permission: str | None = None,
@@ -211,6 +213,7 @@ def tool(
             is_async=inspect.iscoroutinefunction(fn),
             summary_keys=summary_keys,
             superuser_only=superuser_only,
+            developer_only=developer_only,
             chat_only=chat_only,
             read_only=read_only,
             permission=permission,
@@ -257,11 +260,13 @@ class ToolRegistry:
 
     def offered(self, principal: Principal | None = None) -> list[Tool]:
         """The tools *principal* is offered: all of them for a superuser (or outside a request),
-        the others without the superuser-only ones. Two stable lists, so the prompt cache holds."""
+        the others without the superuser-only ones (and without the developer-only ones but for a developer). Stable
+        lists, so the prompt cache holds."""
         tools = list(self._all().values())
         if principal is None or principal.is_superuser:
             return tools
-        return [t for t in tools if not t.superuser_only and (t.permission is None or principal.has_permission(t.permission))]
+        return [t for t in tools if not t.superuser_only and (not t.developer_only or principal.is_developer)
+                and (t.permission is None or principal.has_permission(t.permission))]
 
     def definitions(self, principal: Principal | None = None) -> list[dict[str, Any]]:
         return [t.definition() for t in self.offered(principal)]
@@ -274,6 +279,8 @@ class ToolRegistry:
         who = current_principal.get()
         if t.superuser_only and who is not None and not who.is_superuser:
             return json.dumps({"error": f"permission denied: {name} is for administrators"}), True
+        if t.developer_only and who is not None and not who.is_developer:
+            return json.dumps({"error": f"permission denied: {name} is for who builds the applications (liberty:develop)"}), True
         if t.permission is not None and who is not None and not who.has_permission(t.permission):
             return json.dumps({"error": f"permission denied: the signed-in user may not use {name} (missing {t.permission}). Tell the user."}), True
         try:

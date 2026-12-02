@@ -823,7 +823,7 @@ def _stream_sql_ndjson(
     responses={200: {"model": PoolSchemas, "description": "The pool's schemas."},},
 )
 async def sql_pool_schemas(
-    connector: str, principal: CurrentPrincipal, connectors: Connectors,
+    connector: str, request: Request, principal: CurrentPrincipal, connectors: Connectors,
 ) -> dict[str, Any]:
     """List the non-system schema names on the connector's pool. **No tables, no columns** —
     just the schema names. Used by the CRUD wizard's schema picker so an Oracle pool with
@@ -831,9 +831,11 @@ async def sql_pool_schemas(
     JDE's PS920 + SY920 + DTA920 + CTL920 + CRP920 + PRD920 takes 10+ seconds; this returns
     in milliseconds). Pairs with the ``?schema=<sch>`` filter on ``/_schema`` below.
 
-    **Superuser only** — same restriction as the table walk."""
-    if not principal.is_superuser:
-        raise HTTPException(status.HTTP_403_FORBIDDEN, detail="Superuser only")
+    **A developer's** (``liberty:develop``) or a superuser's — same restriction as the table walk."""
+    if not principal.is_developer:
+        raise HTTPException(status.HTTP_403_FORBIDDEN, detail="Developer or superuser only")
+    from liberty.web.protected_guard import refuse_protected_connector
+    refuse_protected_connector(request.app.state, connector, f"the schemas of {connector!r}", principal)
     try:
         conn = connectors.sql(connector)
     except (ConnectorError, ScopeDeniedError) as exc:
@@ -862,8 +864,8 @@ async def sql_pool_schema(
 ) -> dict[str, Any]:
     """Introspect the connector's pool — list its tables/views + their columns. Powers the
     Phase-7 SQL editor's autocomplete (Monaco CompletionItemProvider) and the wizard's table
-    picker. **Superuser only** — this leaks every accessible table on the pool, which is fine
-    for an operator using the config builder (the only consumer) but not for a regular caller
+    picker. **A developer's or a superuser's** — this leaks every accessible table on the pool, which is fine
+    for who builds with the config builder (the only consumer) but not for a regular caller
     who only knows about named queries. Returns 502 on connection failure so the frontend can
     degrade gracefully (autocomplete just doesn't show suggestions).
 
@@ -877,8 +879,10 @@ async def sql_pool_schema(
     narrowed to ``F009%`` (≈10 tables) returns in well under a second instead of 5+s.
     Empty matches all.
     """
-    if not principal.is_superuser:
-        raise HTTPException(status.HTTP_403_FORBIDDEN, detail="Superuser only")
+    if not principal.is_developer:
+        raise HTTPException(status.HTTP_403_FORBIDDEN, detail="Developer or superuser only")
+    from liberty.web.protected_guard import refuse_protected_connector
+    refuse_protected_connector(request.app.state, connector, f"the schemas of {connector!r}", principal)
     try:
         conn = connectors.sql(connector)  # UnknownConnectorError → 404; wrong-type → 404
     except (ConnectorError, ScopeDeniedError) as exc:

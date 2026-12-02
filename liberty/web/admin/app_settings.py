@@ -8,7 +8,7 @@ from typing import Any
 
 import tomlkit
 from fastapi import HTTPException, Request, status
-from liberty.web.admin._base import Superuser, _snapshot_config, router
+from liberty.web.admin._base import Developer, Superuser, _snapshot_config, router
 from pydantic import BaseModel, ValidationError
 
 from liberty.ai.catalog import KNOWN_MODELS
@@ -477,7 +477,7 @@ async def put_reports_branding(
 # (id + title + params + data + template_inline + pdf_options) ships through
 # the UI in one round-trip.
 @router.get("/config/reports/parsed", summary="Get custom reports")
-async def get_reports_parsed(request: Request, _: Superuser) -> dict[str, Any]:
+async def get_reports_parsed(request: Request, _: Developer) -> dict[str, Any]:
     """Return every ``[reports.<id>]`` block from reports.toml as a list of
     :class:`liberty.reports.custom.CustomReportTemplate` dicts. Includes the
     list of available connectors + their queries so the UI can populate the
@@ -518,7 +518,7 @@ class ReportsTemplatesBody(BaseModel):
 
 @router.put("/config/reports/parsed", summary="Update custom reports")
 async def put_reports_parsed(
-    body: ReportsTemplatesBody, request: Request, _: Superuser,
+    body: ReportsTemplatesBody, request: Request, _: Developer,
 ) -> dict[str, object]:
     """Replace every ``[reports.<id>]`` table in reports.toml with the
     submitted list. Each entry is validated against
@@ -645,7 +645,7 @@ _PREVIEW_ROW_CAP = 200
 
 @router.post("/config/reports/preview", summary="Preview custom report")
 async def preview_report_template(
-    body: ReportsTemplatePreviewBody, request: Request, _: Superuser,
+    body: ReportsTemplatePreviewBody, request: Request, _: Developer,
 ) -> dict[str, Any]:
     """Render *body.template_inline* against the live connector data (or an
     empty dataset when no data binding is supplied) and return the rendered
@@ -748,7 +748,7 @@ class ReportsTemplateColumnsBody(BaseModel):
 
 @router.post("/config/reports/columns", summary="Introspect query columns")
 async def introspect_report_query_columns(
-    body: ReportsTemplateColumnsBody, request: Request, _: Superuser,
+    body: ReportsTemplateColumnsBody, request: Request, _: Developer,
 ) -> dict[str, Any]:
     """Return the column metadata for *body.query* on *body.connector*.
 
@@ -763,7 +763,9 @@ async def introspect_report_query_columns(
     fetch, not a full result set. Errors (unknown connector, query failure)
     surface as 422 so the UI can show a clear "couldn't introspect" message."""
     from liberty.reports.custom import CustomReportDataBinding
+    from liberty.web.protected_guard import refuse_protected_connector
 
+    refuse_protected_connector(request.app.state, body.connector, f"a query of {body.connector!r}")   # Liberty's own tables
     connectors = getattr(request.app.state, "connectors", None)
     if connectors is None:
         raise HTTPException(

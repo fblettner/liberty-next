@@ -1,13 +1,15 @@
 // The Server log (C8): the log file searched — level floor, module, text (message, logger,
 // exception, request id), period — newest first; a line opens its exception; a request id
 // filters on that request; Export (the matches as text) and Download (every file, zipped); the
-// levels per module, changed at run time or saved to app.toml. Superuser routes /admin/logs.
+// levels per module, changed at run time or saved to app.toml. Routes /admin/logs: a developer (`liberty:develop`)
+// searches and reads the levels; the export, the download and a level changed are a superuser's.
 import { useCallback, useEffect, useMemo, useState } from 'react'
 import styled from '@emotion/styled'
 import { useTranslation } from 'react-i18next'
 import { Download, FileText, RefreshCw, Search } from 'lucide-react'
 import { ApiError } from '../../api/client'
 import { Banner, Button, Card, Centered, Input, SearchSelect, Tag, type SearchSelectOption } from '../../common'
+import { useAuth } from '../../auth/AuthContext'
 import { colors, fontSize, fonts, radius } from '../../theme'
 import { download, formatBytes, getLevels, logQuery, searchLog, setLevels, type LogEntry, type LogFilters, type LogLevels, type LogSearch } from '../../services/serverLog'
 
@@ -44,6 +46,7 @@ function readFilters(): LogFilters {
 
 export default function ServerLog() {
   const { t, i18n } = useTranslation()
+  const superuser = !!useAuth().user?.is_superuser
   const [f, setF] = useState<LogFilters>(readFilters)
   const [data, setData] = useState<LogSearch | null>(null)
   const [error, setError] = useState<string | null>(null)
@@ -89,8 +92,8 @@ export default function ServerLog() {
         <div style={{ width: 170 }}><SearchSelect value={f.hours} onChange={(v) => setF({ ...f, hours: v || '24' })} options={periodOpts} /></div>
         <Spacer />
         <Button $variant="ghost" $size="sm" onClick={load} disabled={busy}><RefreshCw size={14} /> {t('common.reload')}</Button>
-        <Button $variant="ghost" $size="sm" onClick={() => void download(`/admin/logs/export?${logQuery(f)}`, 'liberty-log.txt').catch((e) => setError(String(e)))}><FileText size={14} /> {t('serverLog.export')}</Button>
-        <Button $variant="ghost" $size="sm" onClick={() => void download('/admin/logs/download', 'liberty-logs.zip').catch((e) => setError(String(e)))}><Download size={14} /> {t('serverLog.download')}</Button>
+        {superuser && <Button $variant="ghost" $size="sm" onClick={() => void download(`/admin/logs/export?${logQuery(f)}`, 'liberty-log.txt').catch((e) => setError(String(e)))}><FileText size={14} /> {t('serverLog.export')}</Button>}
+        {superuser && <Button $variant="ghost" $size="sm" onClick={() => void download('/admin/logs/download', 'liberty-logs.zip').catch((e) => setError(String(e)))}><Download size={14} /> {t('serverLog.download')}</Button>}
       </Bar>
       {error && <Banner $tone="error">{error}</Banner>}
       {data && (
@@ -127,13 +130,16 @@ export default function ServerLog() {
             {Object.entries(levels.levels).map(([name, level]) => (
               <div key={name} style={{ display: 'contents' }}>
                 <span style={{ fontFamily: fonts.mono }}>{name}{levels.configured[name] ? ' ●' : ''}</span>
-                <SearchSelect value={level} onChange={(v) => void changeLevel(name, v || 'NOTSET', true)} options={choiceOpts} />
+                {superuser ? <SearchSelect value={level} onChange={(v) => void changeLevel(name, v || 'NOTSET', true)} options={choiceOpts} />
+                  : <span style={{ fontFamily: fonts.mono }}>{level}</span>}
                 <span />
               </div>
             ))}
-            <SearchSelect sort allowCustom value={newLogger} onChange={setNewLogger} options={loggerOpts} placeholder={t('serverLog.pickLogger')} />
-            <SearchSelect value={newLevel} onChange={(v) => setNewLevel(v || 'DEBUG')} options={choiceOpts} />
-            <Button disabled={!newLogger} onClick={() => { void changeLevel(newLogger, newLevel, true); setNewLogger('') }}>{t('common.add')}</Button>
+            {superuser && <>
+              <SearchSelect sort allowCustom value={newLogger} onChange={setNewLogger} options={loggerOpts} placeholder={t('serverLog.pickLogger')} />
+              <SearchSelect value={newLevel} onChange={(v) => setNewLevel(v || 'DEBUG')} options={choiceOpts} />
+              <Button disabled={!newLogger} onClick={() => { void changeLevel(newLogger, newLevel, true); setNewLogger('') }}>{t('common.add')}</Button>
+            </>}
           </LevelsGrid>
         )}
       </Card>

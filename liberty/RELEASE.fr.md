@@ -1,5 +1,133 @@
 # Liberty Next — Notes de version
 
+## 7.0.108 — 2026-12-02
+
+- **Sécurité — un superutilisateur approuve les étapes de tâche qui atteignent le serveur.** Qui modifie les tâches
+  (`nomaflow:edit`) peut toujours enregistrer une tâche comportant une étape `python` (une fonction exécutée dans le
+  processus du serveur) ou un `file_load` lisant un `path` / `watch_dir` du serveur hors de la zone de travail des
+  tâches (`[jobs] files_dir`) ; la tâche est alors *En attente d'approbation* et ne s'exécute pas — ni à la main,
+  ni depuis un menu, l'assistant ou MCP (`job_run`), une autre tâche (`call_job`), comme tâche d'installation d'une
+  application, ni sur planification (le déclenchement est enregistré comme une exécution annulée qui dit pourquoi ;
+  aucune alerte de déclenchement manqué ou de retard pour elle). Un superutilisateur voit les étapes à approuver —
+  leur fonction et leurs arguments, leurs dossiers — et les approuve ; l'approbation porte sur une empreinte de ces
+  étapes exactement (type et définition complète, `enabled` exclu) : modifier l'une d'elles demande une nouvelle
+  approbation, modifier les autres étapes de la tâche non. Une tâche enregistrée par un superutilisateur est
+  approuvée d'emblée ; les tâches livrées par une application (telles que dans la dernière livraison, `.bundled`) et
+  les tâches intégrées du framework valent approuvées tant que ces étapes ne sont pas modifiées. Les approbations sont
+  dans `ly2_job_approval` sur la base nomaflow, jamais dans `jobs.toml` ; les tâches en place au premier démarrage de
+  cette version sont tenues pour approuvées. `GET /admin/jobs/approvals`, `POST /admin/jobs/{id}/approve`
+  (superutilisateur, lié à l'empreinte affichée) ; la liste, l'éditeur et la page de tâche de l'utilisateur disent
+  l'état (`approval`, `awaiting_approval`), une exécution refusée répond 409 en nommant les étapes ; les
+  superutilisateurs reçoivent une notification du portail quand une tâche passe en attente. Page Tâches : une
+  étiquette *En attente d'approbation* (liste, éditeur, planification), un filtre d'état, Exécuter désactivé avec la
+  raison, *Approuver* pour un superutilisateur dans une fenêtre de confirmation listant les étapes
+  (liberty.jobs.approval, services/jobApproval.ts).
+- **Sécurité — une étape python n'exécute qu'une fonction d'application.** Son `callable` doit être un module des
+  plugins des applications ou l'une des fonctions de tâche du framework (`liberty.kept:j_keep`, celles des tâches
+  intégrées, le rafraîchissement du dictionnaire, la purge des versions, les exemples de bascule) — jamais la
+  bibliothèque standard (`os:system`, `subprocess`, `shutil`, `builtins`, `importlib`…) ni un paquet installé. Refusé
+  à l'enregistrement d'une tâche (une tâche laissée telle quelle sur disque n'est pas revérifiée) et à l'exécution de
+  l'étape (liberty.jobs.allowed).
+- **Sécurité — `${VAR}` n'est plus envoyé résolu.** `GET /admin/config/jobs/parsed`, `GET
+  /admin/jobs/{id}/definition`, la liste des tâches et la page de tâche de l'utilisateur donnent les tâches telles
+  que le fichier les écrit : une référence `${VAR}` (une description, un argument d'étape) n'est plus remplie depuis
+  l'environnement du serveur (un `${LIBERTY_MASTER_KEY}` affichait la clé). L'éditeur la renvoie telle qu'écrite ; le
+  moteur la résout à l'exécution.
+- **Sécurité — les surcharges d'exécution pour qui modifie les tâches.** `POST /admin/jobs/{id}/run` n'accepte des
+  arguments, des activations d'étape, un niveau de journal, des paramètres non déclarés ou un chemin de fichier que
+  d'un superutilisateur ou d'un détenteur de `nomaflow:edit` ; qui ne détient que `job:<id>` l'exécute selon les
+  règles de la route utilisateur (les paramètres déclarés dans leurs choix, un fichier seulement depuis les dépôts de
+  la tâche) — tout le reste est refusé (403).
+- **Sécurité — ce que le serveur remet à une fonction d'application n'est jamais celui de l'appelant.** Les noms du
+  framework (`connectors`, `ctx`, `settings`, `changesets`, `instance`, `uploads`, `app_state`, et le `connector`
+  propre à un point d'accès) donnés par un appelant — `/api/plugins/run`, `/upload`, `/file`, le `call_plugin` d'un
+  écran, un point d'accès servi par une fonction, un outil de l'assistant, les arguments d'une étape de tâche — sont
+  refusés (400, quelle que soit la casse), que l'exécution les remette ou non : `params.uploads` faisait passer
+  n'importe quel fichier du serveur pour un fichier envoyé (nomafile le copiait dans le dossier de l'appelant). Un
+  paramètre qui ne fait que porter le nom et dit une valeur simple (`instance: str`, une instance JD Edwards) reste à
+  l'appelant, et l'objet de l'installation ne lui est plus remis (liberty.plugins.invoke.build_kwargs).
+- **Sécurité — une fonction dirigée vers un autre connecteur demande le droit sur ce connecteur.** Un appelant qui donne
+  à une fonction un autre connecteur que le sien (`connector`, `…_connector`, ou tout paramètre dont la valeur par
+  défaut est un connecteur) doit détenir une requête ou un point d'accès de celui-ci (par son nom, un motif ou un droit
+  de menu) ; un superutilisateur peut tout (`Principal.may_use_connector` ; les routes de `/api/plugins` et les outils
+  d'application de l'assistant).
+- **Sécurité — `/api/plugins/file` n'envoie un fichier que si la réponse en nomme un hors de l'installation.** Un `path`
+  absolu avec son `filename` (un chemin relatif était lu depuis le dossier du serveur : `config/app.toml`,
+  `liberty.db` ; un `{path}` seul est un endroit propre à la fonction), liens suivis, un fichier ordinaire, jamais sous
+  la configuration (le dossier d'`app.toml`, ceux des fichiers des connecteurs et des comptes, `LIBERTY_APPS_DIR`, les
+  plugins), le dossier d'où le serveur est lancé, le code du framework, `/proc` `/sys` `/dev` — sauf dans le dossier
+  temporaire (`servable_file`).
+- **Sécurité — les tests d'application n'appellent que les points d'accès permis au testeur.** `/admin/tests/try`,
+  `/starter` et l'exécution d'une suite demandent `api:<connecteur>:<point d'accès>` pour chaque appel qu'ils feraient
+  (demandé avant de chercher le connecteur) ; `tests:run` lance les tests, il ne donne pas leurs points d'accès.
+- **Sécurité — une notification d'action est déclenchée par qui peut lire un écran qui l'envoie.** `POST
+  /api/notify/fire` demande un écran dont les actions envoient cette règle (une étape d'enchaînement, une action
+  partagée comprise) et que l'appelant peut lire ; un superutilisateur peut tout.
+- **Un connecteur API peut ne jamais agir au nom de certains utilisateurs.** À côté de l'en-tête de l'utilisateur
+  agissant (connecteur API → Authentification → Utilisateur agissant) : *Jamais nommés : ces rôles*
+  (`acting_user_skip_roles`, les rôles Liberty choisis dans Accès, ou saisis) et *Superutilisateurs*
+  (`acting_user_skip_superusers`). Les appels de leurs titulaires ne portent pas l'en-tête — le compte du connecteur
+  agit — sur chaque point d'accès, y compris un point d'accès marqué `acting_user = true` : l'exclusion l'emporte, pour
+  un serveur qui refuse d'agir au nom d'un administrateur (NomaUBL refuse un compte dont le rôle a Paramètres). Les
+  autres utilisateurs sont nommés comme avant ; un appel pour personne (une tâche) est inchangé.
+  `APIConnector.never_acts_for(roles, is_superuser=…)` donne la même réponse au code d'une application (une tâche qui
+  tient les comptes du serveur à jour).
+- **Un développeur construit les applications sans être superutilisateur.** Une nouvelle permission,
+  `liberty:develop` (Accès → un rôle → Autres accès → *Liberty Next*), ouvre l'espace Liberty Next sans *Administrer* :
+  Vue d'ensemble (en lecture), Studio, Nouvelle application (sa base et son pool compris), Interfaces, l'assistant de
+  création d'écran et les outils de génération de l'assistant, Connecteurs (requêtes, points d'accès, les tests SQL et
+  API, les schémas des pools), Dictionnaire, Écrans, Menus, Actions, Tests (comme `tests:edit`), règles de
+  Notifications, matériel IA, Tableaux de bord, Graphiques, modèles de l'Explorer, Modèles de rapport, Intégrité,
+  Paquet (construit), Paquets de changements, Versions, la référence développeur, les notes de version, la
+  documentation de l'API — et Exploiter en lecture : Résultats des tests, Supervision (la vue en direct, le journal du
+  serveur consulté), Bases de données (la liste et les chiffres), Tâches (les modifier reste `nomaflow:edit`, avec
+  l'approbation par un superutilisateur des étapes qui atteignent le serveur). Elle n'est donnée que nommément : le `*`
+  d'un rôle ne fait pas un développeur. Restent à un superutilisateur : Paramètres de l'application, Pools, Accès,
+  Thème, installer ou retirer une application, la sauvegarde ou la suppression d'une base, un niveau de journal changé
+  ou le journal exporté, une purge de rétention, l'usage de l'IA, un paquet importé ou un paquet de changements
+  appliqué (et ses étapes après application), la promotion vers une autre instance, l'approbation des tâches. Chaque
+  route qui était d'un superutilisateur est classée, et une nouvelle doit l'être (`tests/test_developer_access.py` : la
+  table des routes, 131 à un développeur, 36 à un superutilisateur) ; la référence développeur indique
+  `liberty:develop` sur les routes du développeur. Ce qu'un développeur voit ne porte jamais les secrets du serveur :
+  les pools sans leurs mots de passe (ni celui d'une URL), le secret `${VAR}` d'un connecteur d'API sous sa référence,
+  l'historique d'app.toml / du fichier des pools / d'auth / du thème / des rôles ni listé, ni lu, ni restauré (un
+  connectors.toml qui porte les pools n'est restauré que si la version les laisse tels quels) ; et sa modification ne
+  peut pas apporter une nouvelle référence `${VAR}` — la configuration est lue avec elles résolues, une nouvelle
+  mettrait l'environnement du serveur (son secret de signature, sa clé maîtresse) là où il la relit : un
+  superutilisateur les écrit (`liberty.auth.dependencies.require_developer`, `Developer` ; `Principal.is_developer` ;
+  côté interface `services/permissions.canDevelop`, `services/libertyMenu.libertyMenuFor`).
+- **Sécurité — les pools de Liberty lui-même sont à un superutilisateur.** Les pools qui portent les magasins du
+  framework — les comptes et les rôles, les exécutions et les approbations nomaflow, les paquets de changements, les
+  vues enregistrées, la boîte de réception, les réponses gardées, l'usage de l'IA, les plans de bascule, les accès
+  OAuth (`pool` de `[auth]` / `[jobs]` / `[changesets]` / `[notify]` et chaque magasin trouvé sur l'installation en
+  marche : `liberty.protected.protected_pools`) — ne sont jamais atteints par qui n'est pas superutilisateur : le test
+  SQL, la structure d'une table (plan, application, lecture, chargement), une interface (sa source ou sa cible :
+  aperçu, colonnes, exécution, enregistrement), les schémas et tables d'un pool, l'analyse du dictionnaire, une entité
+  ou un préréglage de l'Explorer, les colonnes d'un rapport, l'assistant de création d'écran et les outils de
+  génération de l'assistant les refusent (403), et la page Interfaces ne les liste pas ; un connecteur sur l'un d'eux
+  (ses requêtes, ses tables) n'est ni ajouté, ni modifié, ni déplacé vers lui ou ailleurs, ni retiré ; Nouvelle
+  application ne s'y crée pas. Le test SQL d'un développeur reste en lecture et écriture sur les pools métier. Chaque
+  écriture sous `/admin` par qui n'est pas superutilisateur est vérifiée une fois faite (`ProtectedConfigMiddleware`) :
+  un connecteur, une interface ou une entité de l'Explorer (une table lue telle quelle) sur ces pools changé, un pool existant modifié ou retiré, un secret envoyé ailleurs —
+  quelle que soit la route qui l'a écrit, chaque fichier de configuration est remis tel qu'il était, le runtime
+  reconstruit, et la réponse est un 403. Une étape de tâche qui lit ou écrit l'un d'eux (`sql_query`, `sql_copy`,
+  `file_load`, `file_export`, `interface`, `ldap_sync`) demande l'approbation d'un superutilisateur, comme une étape
+  `python` (`needs_approval(…, protected=…)`) : un titulaire de `nomaflow:edit` ne peut pas écrire `ly2_user` depuis
+  une tâche.
+- **Sécurité — un secret ne suit jamais son serveur ailleurs.** Quand qui n'est pas superutilisateur dirige un
+  connecteur d'API vers un autre endroit — son `base_url`, son point d'obtention du jeton, un chemin de point d'accès
+  absolu, son `server`, celui d'un environnement (`targets`) — les secrets qu'il n'a pas saisis à nouveau sont
+  retirés (valeurs `ENC:`, références `${VAR}`, mots de passe, jetons, clés de signature) : il saisit ceux de ce
+  serveur ; l'enregistrement dit lesquels (`dropped_secrets`, affiché dans l'éditeur des connecteurs). Un nouveau
+  connecteur ou un nouveau pool (Nouvelle application, le test d'un pool) ne prend pas un secret déjà écrit pour un
+  autre serveur ; celui d'un pool aux mêmes hôte, port et base reste. Les pools ne sont jamais écrits par
+  l'enregistrement des connecteurs d'un développeur (`pools` dedans : 403) — la page Pools est à un superutilisateur
+  (`liberty.secrets_guard`).
+- **Sécurité — pas de nouveau `${VAR}` non plus pour qui modifie les tâches ou les tests.** La vérification des
+  écritures d'un développeur s'applique aux tâches enregistrées par un titulaire de `nomaflow:edit` (et à chaque
+  écriture sous nomaflow) et aux suites d'un titulaire de `tests:edit` : une référence à l'environnement du serveur qui
+  n'est pas déjà écrite au même endroit est refusée (403), sauf écrite par un superutilisateur.
+
 ## 7.0.107 — 2026-12-02
 
 - **Retour sur toute page ouverte depuis une autre.** Une page atteinte depuis une carte de tableau de bord, une ligne,

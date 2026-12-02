@@ -128,6 +128,7 @@ export default function JobRunner({ jobId: target }: { jobId: string }) {
     <PageLayout icon={<Play size={18} />} title={title} description={job.description ?? undefined}>
       <Body>
         {error && <Banner $tone="error">{error}</Banner>}
+        {job.awaiting_approval && <Banner $tone="warning" data-job-awaiting-approval>{t('nomaflow.approval.cannotRun')}</Banner>}
         <Card>
           <Row>
             {job.params.map((p) => (
@@ -147,7 +148,7 @@ export default function JobRunner({ jobId: target }: { jobId: string }) {
                 <FileInput value={files[u.step] ?? null} onChange={(f) => setFiles((p) => ({ ...p, [u.step]: f }))} accept=".xlsx,.xlsm,.csv,.txt,.tsv" disabled={busy != null || inFlight} />
               </Field>
             ))}
-            <Button $variant="primary" onClick={() => void run()} disabled={busy != null || inFlight}>
+            <Button $variant="primary" onClick={() => void run()} disabled={busy != null || inFlight || !!job.awaiting_approval}>
               {busy ? <SpinnerRing size={13} thickness={2} /> : <Play size={14} />} {busy === 'upload' ? t('jobrun.uploading') : inFlight ? t('jobrun.running') : t('jobrun.run')}
             </Button>
             {inFlight && !busy && <span style={{ fontSize: fontSize.sm, color: colors.text.muted }}>{t('jobrun.inFlight')}</span>}

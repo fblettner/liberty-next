@@ -1386,11 +1386,15 @@ LABELS_FR.update({
 LABELS.update({
     "ApiConnectorConfig": {
         "acting_user_all": ("Every call as the signed-in user", "Name the signed-in user on every endpoint, not only those marked; a job stays the connector's."),
+        "acting_user_skip_roles": ("Never named: these roles", "Their holders' calls go as the connector's own account, on every endpoint (the server's administrators)."),
+        "acting_user_skip_superusers": ("Never named: superusers", "Liberty superusers' calls go as the connector's own account too."),
     },
 })
 LABELS_FR.update({
     "ApiConnectorConfig": {
         "acting_user_all": ("Tout appel au nom de l’utilisateur", "Nommer l’utilisateur connecté sur chaque point d’accès, pas seulement ceux marqués ; une tâche reste le connecteur."),
+        "acting_user_skip_roles": ("Jamais nommés : ces rôles", "Les appels de leurs titulaires passent par le compte du connecteur, sur chaque point d’accès (les administrateurs du serveur)."),
+        "acting_user_skip_superusers": ("Jamais nommés : superutilisateurs", "Les appels des superutilisateurs de Liberty passent aussi par le compte du connecteur."),
     },
 })
 

@@ -6,6 +6,7 @@ import { useTranslation } from 'react-i18next'
 import { Eye, RefreshCw, Trash2 } from 'lucide-react'
 import { ApiError } from '../../api/client'
 import { Banner, Button, Centered, useModals } from '../../common'
+import { useAuth } from '../../auth/AuthContext'
 import { colors, fontSize, fonts, radius } from '../../theme'
 import { formatBytes } from '../../services/serverLog'
 import { getRetention, policyText, runRetention, sizeText, type RunResult, type StoreStatus } from '../../services/retentionCenter'
@@ -30,6 +31,7 @@ const Row = styled.div`
 export default function RetentionCenter() {
   const { t } = useTranslation()
   const modals = useModals()
+  const superuser = !!useAuth().user?.is_superuser   // a purge (and its preview) is a superuser's; a developer reads
   const [stores, setStores] = useState<StoreStatus[] | null>(null)
   const [error, setError] = useState<string | null>(null)
   const [busy, setBusy] = useState<string | null>(null)
@@ -75,7 +77,7 @@ export default function RetentionCenter() {
               </div>
               <div>{sizeText(s, t)}</div>
               <div className="acts">
-                {s.can_run && (
+                {s.can_run && superuser && (
                   <>
                     <Button $variant="ghost" $size="sm" disabled={busy === s.id} onClick={() => void go(s, true)}><Eye size={13} /> {t('retentionCenter.preview')}</Button>
                     <Button $variant="danger" $size="sm" disabled={busy === s.id} onClick={() => void go(s, false)}><Trash2 size={13} /> {t('retentionCenter.runNow')}</Button>

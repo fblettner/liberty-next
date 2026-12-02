@@ -54,7 +54,7 @@ export default function WorkspaceSelect({ collapsed = false }: { collapsed?: boo
       const linked = appOfPath(location.pathname)
       setCurrentApp(linked && apps.some((a) => a.name === linked) ? linked : apps[0].name, { initial: true })
     } else if (apps && apps.length === 0 && libertyMenu && !currentApp) {
-      // no application yet (the framework alone): a superuser lands in the Liberty Next workspace
+      // no application yet (the framework alone): a superuser (or a developer) lands in the Liberty Next workspace
       setCurrentApp(libertyMenu.app, { initial: true })
     }
   }, [apps, currentApp, setCurrentApp, libertyMenu, location.pathname])
@@ -72,7 +72,7 @@ export default function WorkspaceSelect({ collapsed = false }: { collapsed?: boo
   }
 
   if (collapsed) return null
-  // the Liberty Next workspace (superusers) is picked like an application, listed after them
+  // the Liberty Next workspace (developers, superusers) is picked like an application, listed after them
   // each application under its menu's label, in its menu's order, under its group (services/appSwitcher)
   const options = switcherOptions(apps ?? [], menus, libertyMenu, t('workspace.administration'))
   const showApps = !!apps && options.length >= 2

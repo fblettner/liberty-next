@@ -2,8 +2,9 @@
 
 ``GET /admin/changesets`` lists packages (optionally filtered to one application/connector);
 ``GET /admin/changesets/{id}`` returns one package with its entries. Lifecycle transitions
-(submit/approve), compaction, and export/apply land in later phases. Superuser-only — these expose
-the captured row values across the connector.
+(submit/approve), compaction, and export/apply land in later phases. A developer's (``liberty:develop``) or a
+superuser's — these expose the captured row values across the connector; applying a package and the post-apply
+steps (written to app.toml) are a superuser's.
 """
 
 from __future__ import annotations
@@ -16,7 +17,7 @@ from fastapi import APIRouter, Depends, HTTPException, Request, status
 from pydantic import BaseModel
 from sqlalchemy import func, select
 
-from liberty.auth.dependencies import require_superuser
+from liberty.auth.dependencies import Developer, require_superuser
 from liberty.auth.principal import Principal
 from liberty.changesets import store
 from liberty.changesets.apply import apply_bundle
@@ -115,7 +116,7 @@ async def _entry_counts(session: Any, package_ids: list[str]) -> dict[str, int]:
 
 
 @router.get("", summary="List change packages")
-async def list_changesets(request: Request, _: Superuser, application: str | None = None) -> dict[str, Any]:
+async def list_changesets(request: Request, _: Developer, application: str | None = None) -> dict[str, Any]:
     """Every change package (newest first), optionally filtered to one ``application`` (= the
     connector name). Each carries an ``entry_count``; entries themselves come from the detail route."""
     db = _db(request)
@@ -134,7 +135,7 @@ class CreatePackageBody(BaseModel):
 
 
 @router.post("", summary="Create a custom change package")
-async def create_changeset(body: CreatePackageBody, request: Request, principal: Superuser) -> dict[str, Any]:
+async def create_changeset(body: CreatePackageBody, request: Request, principal: Developer) -> dict[str, Any]:
     """Open a CUSTOM holding package for ``application``. It never receives auto-captures — the
     operator moves entries into it to park work for a future promotion — but has the full lifecycle.
     Many custom packages may coexist with the one auto draft per application."""
@@ -157,7 +158,7 @@ class RenamePackageBody(BaseModel):
 
 
 @router.patch("/{package_id}", summary="Rename a draft change package")
-async def rename_changeset(package_id: str, body: RenamePackageBody, request: Request, _: Superuser) -> dict[str, Any]:
+async def rename_changeset(package_id: str, body: RenamePackageBody, request: Request, _: Developer) -> dict[str, Any]:
     db = _db(request)
     async with db.session() as session:
         try:
@@ -181,7 +182,7 @@ def _applied_dict(a: Any) -> dict[str, Any]:
 
 
 @router.get("/applied", summary="List bundles applied to this environment")
-async def list_applied(request: Request, _: Superuser, application: str | None = None) -> dict[str, Any]:
+async def list_applied(request: Request, _: Developer, application: str | None = None) -> dict[str, Any]:
     """The target-side import log — every promotion bundle applied to THIS environment (newest
     first), optionally filtered to one ``application``. Defined before ``/{package_id}`` so the
     static path wins over the path param."""
@@ -197,7 +198,7 @@ class PostApplyBody(BaseModel):
 
 
 @router.get("/config/post-apply", summary="Get the configured post-apply steps")
-async def get_post_apply(request: Request, _: Superuser) -> dict[str, Any]:
+async def get_post_apply(request: Request, _: Developer) -> dict[str, Any]:
     """The run-once post-apply steps (``[changesets] post_apply``) + the connector names for the
     editor's dropdowns. Static path — defined before ``/{package_id}``."""
     settings = getattr(request.app.state, "settings", None)
@@ -246,7 +247,7 @@ async def put_post_apply(body: PostApplyBody, request: Request, _: Superuser) ->
 
 
 @router.get("/{package_id}", summary="Get a change package + its entries")
-async def get_changeset(package_id: str, request: Request, _: Superuser) -> dict[str, Any]:
+async def get_changeset(package_id: str, request: Request, _: Developer) -> dict[str, Any]:
     """One package with its captured entries, in capture order."""
     db = _db(request)
     async with db.session() as session:
@@ -257,7 +258,7 @@ async def get_changeset(package_id: str, request: Request, _: Superuser) -> dict
 
 
 @router.delete("/{package_id}", summary="Delete a change package")
-async def delete_changeset(package_id: str, request: Request, _: Superuser) -> dict[str, Any]:
+async def delete_changeset(package_id: str, request: Request, _: Developer) -> dict[str, Any]:
     """Delete a package + its entries. Any status — discard a draft or prune old records. Only the
     package log is removed; the captured rows already live in their own tables. 404 if not found."""
     db = _db(request)
@@ -289,17 +290,17 @@ async def _transition(request: Request, package_id: str, fn, *, user: str | None
 
 
 @router.post("/{package_id}/submit", summary="Submit a draft package for approval")
-async def submit_changeset(package_id: str, request: Request, principal: Superuser) -> dict[str, Any]:
+async def submit_changeset(package_id: str, request: Request, principal: Developer) -> dict[str, Any]:
     return await _transition(request, package_id, store.submit_package, user=principal.username)
 
 
 @router.post("/{package_id}/approve", summary="Approve a pending package")
-async def approve_changeset(package_id: str, request: Request, principal: Superuser) -> dict[str, Any]:
+async def approve_changeset(package_id: str, request: Request, principal: Developer) -> dict[str, Any]:
     return await _transition(request, package_id, store.approve_package, user=principal.username)
 
 
 @router.post("/{package_id}/reject", summary="Reject a pending package")
-async def reject_changeset(package_id: str, request: Request, principal: Superuser) -> dict[str, Any]:
+async def reject_changeset(package_id: str, request: Request, principal: Developer) -> dict[str, Any]:
     return await _transition(request, package_id, store.reject_package, user=principal.username)
 
 
@@ -317,14 +318,14 @@ async def _set_excluded(request: Request, entry_id: str, *, excluded: bool) -> d
 
 
 @router.post("/{package_id}/entries/{entry_id}/exclude", summary="Exclude an entry from its package")
-async def exclude_entry(package_id: str, entry_id: str, request: Request, _: Superuser) -> dict[str, Any]:
+async def exclude_entry(package_id: str, entry_id: str, request: Request, _: Developer) -> dict[str, Any]:
     """Cherry-pick an entry OUT of its (draft) package — skipped on submit/export. ``package_id`` is
     path context; the entry is addressed by its own id."""
     return await _set_excluded(request, entry_id, excluded=True)
 
 
 @router.post("/{package_id}/entries/{entry_id}/include", summary="Re-include a previously excluded entry")
-async def include_entry(package_id: str, entry_id: str, request: Request, _: Superuser) -> dict[str, Any]:
+async def include_entry(package_id: str, entry_id: str, request: Request, _: Developer) -> dict[str, Any]:
     return await _set_excluded(request, entry_id, excluded=False)
 
 
@@ -335,7 +336,7 @@ class EntryIdsBody(BaseModel):
 
 
 @router.post("/{package_id}/entries/move-in", summary="Move entries into this package")
-async def move_entries_in(package_id: str, body: EntryIdsBody, request: Request, _: Superuser) -> dict[str, Any]:
+async def move_entries_in(package_id: str, body: EntryIdsBody, request: Request, _: Developer) -> dict[str, Any]:
     """Move the given entries (from their current packages) INTO ``package_id``, re-sequenced at its
     tail. ``package_id`` is the DESTINATION. Both source and destination must be drafts of the same
     application. Returns the destination package detail with a ``moved`` count."""
@@ -351,7 +352,7 @@ async def move_entries_in(package_id: str, body: EntryIdsBody, request: Request,
 
 
 @router.post("/{package_id}/entries/delete", summary="Permanently delete entries from a package")
-async def delete_entries(package_id: str, body: EntryIdsBody, request: Request, _: Superuser) -> dict[str, Any]:
+async def delete_entries(package_id: str, body: EntryIdsBody, request: Request, _: Developer) -> dict[str, Any]:
     """Permanently remove the given entries from their (draft) package — unlike ``exclude`` (which
     only skips on export), a deleted entry is gone, so a later re-export can't re-include it. Only
     the package log rows go; the rows already written to their own tables are untouched."""
@@ -403,7 +404,7 @@ def _post_apply_ops(settings: Any, post_apply_ids: list[str] | None, application
 
 
 @router.get("/{package_id}/export", summary="Export an approved package as a promotion bundle")
-async def export_changeset(package_id: str, request: Request, _: Superuser) -> dict[str, Any]:
+async def export_changeset(package_id: str, request: Request, _: Developer) -> dict[str, Any]:
     """Compact the (approved) package's entries to the net change per row and return a portable
     bundle for promotion to another environment. Appends the connector's configured run-once
     ``post_apply`` steps (e.g. a JDE remerge) to the bundle tail. Marks the package ``exported``.

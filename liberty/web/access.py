@@ -19,7 +19,7 @@ from fastapi import APIRouter, Depends, HTTPException, Request, status
 from pydantic import BaseModel, Field
 
 from liberty.auth.authstore import AuthBackend, AuthError
-from liberty.auth.dependencies import CurrentPrincipal, get_auth_backend, require_superuser
+from liberty.auth.dependencies import CurrentPrincipal, Developer, get_auth_backend, require_superuser
 from liberty.auth.principal import Principal
 from liberty.auth.scope import ScopeRule
 
@@ -74,7 +74,7 @@ def _role_dict(t: tuple[str, list[str], str | None, list[dict]]) -> dict[str, An
 
 # ── users ─────────────────────────────────────────────────────────────────────────────────
 @router.get("/users", summary="List users")
-async def list_users(_: Superuser, backend: Backend) -> dict[str, Any]:
+async def list_users(_: Developer, backend: Backend) -> dict[str, Any]:
     return {"users": [u.public_dict() for u in await backend.list_users()]}
 
 
@@ -227,7 +227,7 @@ async def role_templates(request: Request, _: Superuser, backend: Backend) -> di
 
 
 @router.get("/roles", summary="List roles")
-async def list_roles(_: Superuser, backend: Backend) -> dict[str, Any]:
+async def list_roles(_: Developer, backend: Backend) -> dict[str, Any]:
     return {"roles": [_role_dict(r) for r in await backend.list_roles()]}
 
 

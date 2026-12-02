@@ -8,7 +8,7 @@ from typing import Any
 
 import tomlkit
 from fastapi import HTTPException, Request, status
-from liberty.web.admin._base import Superuser, _snapshot_all_config, _snapshot_config, router
+from liberty.web.admin._base import Developer, _snapshot_all_config, _snapshot_config, router
 from liberty.web.admin.bundles import reload_connectors
 from pydantic import BaseModel, ValidationError
 
@@ -42,7 +42,7 @@ class DeleteWithDepsBody(BaseModel):
 
 
 @router.post("/delete-with-deps/preview", summary="Preview delete-with-deps")
-async def delete_with_deps_preview(body: DeleteWithDepsBody, request: Request, _: Superuser) -> dict[str, Any]:
+async def delete_with_deps_preview(body: DeleteWithDepsBody, request: Request, _: Developer) -> dict[str, Any]:
     """Compute (without applying) the deletion plan: which queries are safely orphaned by
     deleting *body.name* and which would be preserved (still referenced by other entities).
     The frontend uses this to show the operator a preview before they confirm."""
@@ -58,7 +58,7 @@ async def delete_with_deps_preview(body: DeleteWithDepsBody, request: Request, _
 
 
 @router.post("/delete-with-deps", summary="Delete entity with dependencies")
-async def delete_with_deps_endpoint(body: DeleteWithDepsBody, request: Request, _: Superuser) -> dict[str, object]:
+async def delete_with_deps_endpoint(body: DeleteWithDepsBody, request: Request, _: Developer) -> dict[str, object]:
     """Delete *body.name* (a screen / chart / dashboard) and — when
     ``options.delete_queries`` is set — every query exclusively used by it. Queries
     referenced by other entities are PRESERVED + listed in the response.

@@ -9,15 +9,17 @@ import { useCallback, useEffect, useMemo, useState } from 'react'
 import { useNavigate } from 'react-router-dom'
 import styled from '@emotion/styled'
 import { useTranslation } from 'react-i18next'
-import { Play, Ban, Pencil, Plus, RefreshCw, Workflow, Clock, CalendarClock, ChevronDown, ChevronRight, Copy, Download, Trash2, Search, Star } from 'lucide-react'
+import { Play, Ban, Pencil, Plus, RefreshCw, Workflow, Clock, CalendarClock, ChevronDown, ChevronRight, Copy, Download, Trash2, Search, Star, ShieldCheck } from 'lucide-react'
 import { api, apiDownload, ApiError } from '../../api/client'
 import { PageLayout, Button, Banner, Centered, Tag, Mono, SpinnerRing, Overlay, Modal, ModalHeader, ModalBody, ModalFooter, Checkbox, FileInput, Input, SearchSelect, type SearchSelectOption, useModals } from '../../common'
 import { useWorkspace } from '../../workspace/WorkspaceContext'
 import { useAuth } from '../../auth/AuthContext'
-import { nomaflowAccess } from '../../services/permissions'
+import { canDevelop, nomaflowAccess } from '../../services/permissions'
 import { colors, fontSize, fonts, radius } from '../../theme'
 import type { JobSummary, JobsListResponse, JobsParsedResponse, StepConfig } from './types'
 import { STATE_TONE, relative, uploadJobFile } from './util'
+import { ApprovalTag, useApproveJob } from './Approval'
+import { isAwaiting, keptByApprovalFilter } from '../../services/jobApproval'
 import { describeCron } from '../../services/cronText'
 import { applyPresetState } from './presetState'
 import { toMulti } from '../../services/multiChoice'
@@ -69,6 +71,7 @@ const JobRow = styled.div`
   & .named .name { color: ${colors.text.primary}; font-weight: 600; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
   & .named:hover .name { color: ${colors.blue.main}; }
   & .named .sub { font-family: ${fonts.mono}; font-size: ${fontSize.micro}; color: ${colors.text.muted}; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  & .named [data-job-awaiting-approval] { align-self: flex-start; margin-top: 2px; }
   & .desc { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
   & .when { display: flex; flex-direction: column; line-height: 1.25; font-size: ${fontSize.micro}; color: ${colors.text.muted}; }
   & .acts { display: flex; gap: 2px; justify-content: flex-end; }
@@ -283,6 +286,17 @@ export default function JobsList() {
     }
   }, [_postRun])
 
+  // a superuser approves the steps that reach the server (shown first in the confirm dialog)
+  const approveSteps = useApproveJob()
+  const approve = useCallback(async (job: JobSummary) => {
+    setBusyId(job.id); setError(null)
+    try {
+      if (await approveSteps(job.id)) load()
+    } catch (e) {
+      setError(e instanceof Error ? e.message : String(e))
+    } finally { setBusyId(null) }
+  }, [approveSteps, load])
+
   const cancelRun = useCallback(async (job: JobSummary) => {
     if (!job.last_run) return
     setBusyId(job.id); setError(null)
@@ -422,6 +436,7 @@ export default function JobsList() {
       if (status === 'manual' && (j.schedules?.length ?? 0) > 0) return false
       if (status === 'running' && !j.in_flight) return false
       if (status === 'failed' && j.last_run?.state !== 'FAILED') return false
+      if (!keptByApprovalFilter(j.approval, status)) return false
       if (needle && !`${j.id} ${j.label ?? ''} ${j.description ?? ''} ${j.tags.join(' ')}`.toLowerCase().includes(needle)) return false
       return true
     })
@@ -475,7 +490,7 @@ export default function JobsList() {
         </div>
         <div style={{ width: 170 }}>
           <SearchSelect value={status} onChange={setStatus} anyLabel={t('nomaflow.jobs.anyStatus')} placeholder={t('nomaflow.jobs.anyStatus')}
-            options={['scheduled', 'manual', 'running', 'failed'].map((v) => ({ value: v, label: t(`nomaflow.jobs.status.${v}`) }))} />
+            options={['scheduled', 'manual', 'running', 'failed', 'awaiting'].map((v) => ({ value: v, label: t(`nomaflow.jobs.status.${v}`) }))} />
         </div>
         <div style={{ width: 170 }}>
           <SearchSelect value={tagFilter} onChange={setTagFilter} options={allTags.map((tg) => ({ value: tg, label: tg }))} anyLabel={t('nomaflow.jobs.anyTag')} placeholder={t('nomaflow.jobs.anyTag')} sort />
@@ -528,6 +543,7 @@ export default function JobsList() {
                       <span className="named" title={job.id} data-job-name={job.id} {...clickable(access.edit ? () => navigate(`/nomaflow/jobs/${encodeURIComponent(job.id)}`) : undefined)}>
                         <span className="name">{jobName(job, i18n.language)}</span>
                         {jobName(job, i18n.language) !== job.id && <span className="sub">{job.id}</span>}
+                        <ApprovalTag state={job.approval} />
                       </span>
                       <span className="desc" title={job.description ?? ''}>{job.description}</span>
                       <span>
@@ -545,14 +561,18 @@ export default function JobsList() {
                       <span className="acts">
                         {!access.run(job.id) ? null : job.in_flight
                           ? <IconBtn className="danger" type="button" disabled={busy} onClick={() => cancelRun(job)} title={t('nomaflow.jobs.cancel')}><Ban size={14} /></IconBtn>
-                          : <IconBtn type="button" disabled={busy} onClick={() => runNow(job)} title={t('nomaflow.jobs.runNow')}>{busy ? <SpinnerRing size={12} thickness={2} /> : <Play size={14} />}</IconBtn>}
+                          : <IconBtn type="button" disabled={busy || isAwaiting(job.approval)} onClick={() => runNow(job)}
+                              title={isAwaiting(job.approval) ? t('nomaflow.approval.cannotRun') : t('nomaflow.jobs.runNow')}>{busy ? <SpinnerRing size={12} thickness={2} /> : <Play size={14} />}</IconBtn>}
+                        {access.policies && isAwaiting(job.approval) && (
+                          <IconBtn type="button" disabled={busy} data-job-approve={job.id} onClick={() => void approve(job)} title={t('nomaflow.approval.approveHint')}><ShieldCheck size={14} /></IconBtn>
+                        )}
                         {access.edit && <>
                           <IconBtn type="button" disabled={busy} data-job-schedule={job.id} onClick={() => setScheduling({ jobId: job.id, create: true })} title={t('nomaflow.scheduleJob.title')}><CalendarClock size={14} /></IconBtn>
                           <IconBtn type="button" disabled={busy} onClick={() => navigate(`/nomaflow/jobs/${encodeURIComponent(job.id)}`)} title={t('common.edit')}><Pencil size={14} /></IconBtn>
                           <IconBtn type="button" disabled={busy} onClick={() => duplicateJob(job)} title={t('nomaflow.jobs.duplicate')}><Copy size={14} /></IconBtn>
                         </>}
-                        {/* the export is a deployment package — Liberty Next → Deploy, superuser */}
-                        {access.policies && <IconBtn type="button" disabled={busy} onClick={() => void exportJob(job)} title={t('nomaflow.jobs.export')}><Download size={14} /></IconBtn>}
+                        {/* the export is a deployment package — Liberty Next → Deploy: a developer's or a superuser's */}
+                        {canDevelop(user) && <IconBtn type="button" disabled={busy} onClick={() => void exportJob(job)} title={t('nomaflow.jobs.export')}><Download size={14} /></IconBtn>}
                         {access.edit && <IconBtn className="danger" type="button" disabled={busy} onClick={() => deleteJob(job)} title={t('nomaflow.jobs.delete')}><Trash2 size={14} /></IconBtn>}
                       </span>
                     </JobRow>

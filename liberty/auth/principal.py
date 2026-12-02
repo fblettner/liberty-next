@@ -20,6 +20,12 @@ from dataclasses import dataclass, field
 #: jobs that change the configuration (an application added or removed: liberty.jobs.applications).
 SUPERUSER_ONLY = frozenset({"job:liberty-app-add", "job:liberty-app-remove"})
 
+#: A developer: the Liberty Next workspace — building the applications (connectors, screens, menus, actions, the
+#: Studio, packages…) — without its administration (App settings, pools, access, theme, the server). Held BY NAME
+#: only: a role's ``*`` does not give it (building the applications is a role of its own, given on purpose) — see
+#: :attr:`Principal.is_developer` and :func:`liberty.auth.dependencies.require_developer`.
+DEVELOP = "liberty:develop"
+
 
 def _segment_match(pattern: str, value: str) -> bool:
     """Colon-segment glob: ``*`` matches one segment; a trailing ``*`` matches
@@ -94,6 +100,11 @@ class Principal:
     def has_role(self, role: str) -> bool:
         return self.is_superuser or role in self.roles
 
+    @property
+    def is_developer(self) -> bool:
+        """A superuser, or who holds :data:`DEVELOP` by name (a deny on it wins; ``*`` does not give it)."""
+        return self.is_superuser or (DEVELOP in self.permissions and not self.is_denied(DEVELOP))
+
     def is_denied(self, permission: str) -> bool:
         """Whether an explicit *deny* rule (a ``"!"``-prefixed pattern) matches *permission*.
         Deny wins over any allow — see :meth:`has_permission`. Separate from ``not
@@ -120,6 +131,27 @@ class Principal:
         from liberty.auth import implied
 
         return implied.grants(self.permissions, permission)
+
+    def may_use_connector(self, name: str) -> bool:
+        """Whether the caller may use the connector *name* at all: a superuser, or a grant on one of its queries or
+        endpoints — held by name (``sql:<name>:…``, ``api:<name>:…``, a glob covering them) or given by a menu
+        grant — that a deny on the whole connector does not take back. What a plugin function pointed at another
+        connector than its own asks (:func:`liberty.plugins.invoke.connector_arguments`)."""
+        if self.is_superuser:
+            return True
+        from liberty.auth import implied
+
+        held = [p for p in self.permissions if not p.startswith("!")] + implied.implied(self.permissions)
+        for kind in ("sql", "api"):
+            if self.is_denied(f"{kind}:{name}:*"):
+                continue
+            for p in held:
+                segs = p.split(":")
+                if segs == ["*"]:
+                    return True
+                if len(segs) >= 2 and segs[0] in (kind, "*") and segs[1] in (name, "*"):
+                    return True
+        return False
 
     def require_permission(self, permission: str) -> None:
         if not self.has_permission(permission):

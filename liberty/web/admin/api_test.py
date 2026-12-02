@@ -5,7 +5,7 @@ from __future__ import annotations
 from typing import Any
 
 from fastapi import HTTPException, Request, status
-from liberty.web.admin._base import Superuser, router
+from liberty.web.admin._base import Developer, router
 from pydantic import BaseModel, ValidationError
 
 from liberty.config import (
@@ -34,7 +34,7 @@ class ApiTestBody(BaseModel):
 
 
 @router.post("/config/api/test", summary="Test API connector")
-async def test_api_connector(body: ApiTestBody, request: Request, _: Superuser) -> dict[str, Any]:
+async def test_api_connector(body: ApiTestBody, request: Request, _: Developer) -> dict[str, Any]:
     """Smoke-test the operator's API connector definition without saving. Two modes:
 
     * **OAuth2 token fetch** — the most useful test, since it confirms the token endpoint +
@@ -132,7 +132,7 @@ _GENERATOR_STEPS = ("search", "options", "build")
 
 
 @router.post("/config/api/generate", summary="Create an endpoint from discovery")
-async def generate_api_endpoint(body: EndpointGenerateBody, request: Request, _: Superuser) -> dict[str, Any]:
+async def generate_api_endpoint(body: EndpointGenerateBody, request: Request, _: Developer) -> dict[str, Any]:
     """Run one step of a connector's endpoint generator (a plugin function declared in the
     connector's ``generators``) against the **saved** connector — it calls the server, so it
     needs the stored credentials. Nothing is written: ``build`` answers with an endpoint

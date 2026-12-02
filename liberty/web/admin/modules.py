@@ -7,7 +7,7 @@ from pathlib import Path
 from typing import Any
 
 from fastapi import HTTPException, Request, status
-from liberty.web.admin._base import Superuser, _drop_none, _reinject_action_type, _snapshot_config, router
+from liberty.web.admin._base import Developer, _drop_none, _reinject_action_type, _snapshot_config, router
 from pydantic import BaseModel, ValidationError
 
 from liberty.actions import load_actions
@@ -88,7 +88,7 @@ async def _module_plan(request: Request, module: Any, *, replace: bool = False):
 
 
 @router.get("/assistant/modules", summary="List module catalogues")
-async def list_modules(request: Request, _: Superuser, connector: str | None = None) -> dict[str, Any]:
+async def list_modules(request: Request, _: Developer, connector: str | None = None) -> dict[str, Any]:
     """The modules of the catalogue files (``[[modules]]`` beside the presets): id, label, group,
     connector, app and their screens (id, table, label)."""
     from liberty.modules import ModuleError, load_modules
@@ -104,7 +104,7 @@ async def list_modules(request: Request, _: Superuser, connector: str | None = N
 
 
 @router.post("/assistant/modules/{module_id}/preview", summary="Preview applying a module")
-async def preview_module(module_id: str, request: Request, _: Superuser, replace: bool = False) -> dict[str, Any]:
+async def preview_module(module_id: str, request: Request, _: Developer, replace: bool = False) -> dict[str, Any]:
     """What applying the module would do — per screen its table, the resolved column prefix, the
     columns found and the module's data items the table lacks, new / exists for the query, the
     screen and the menu items — and the errors that block it (a table or a key column not found).
@@ -115,7 +115,7 @@ async def preview_module(module_id: str, request: Request, _: Superuser, replace
 
 
 @router.post("/assistant/modules/{module_id}/apply", summary="Apply a module")
-async def apply_module(module_id: str, request: Request, _: Superuser, replace: bool = False) -> dict[str, Any]:
+async def apply_module(module_id: str, request: Request, _: Developer, replace: bool = False) -> dict[str, Any]:
     """Apply the module: the new read queries, screens (read-only, with their detail tabs) and menu
     items written additively — what exists is kept as it is — then the dictionary entries of its
     tables (the JDE data dictionary's labels, formats and UDC lookups) under the app's scope, and
@@ -147,7 +147,7 @@ async def apply_module(module_id: str, request: Request, _: Superuser, replace: 
 
 
 @router.get("/config/charts/parsed", summary="Get charts config")
-async def get_charts_parsed(request: Request, _: Superuser) -> dict[str, Any]:
+async def get_charts_parsed(request: Request, _: Developer) -> dict[str, Any]:
     """The current ``charts.toml`` parsed and normalised — ``{path, charts: {<id>: ChartConfig
     dict}}``. A missing file → an empty chart set. Default-valued keys are dropped (so a saved
     chart with all spec defaults round-trips cleanly without empty noise)."""
@@ -176,7 +176,7 @@ class ChartsBody(BaseModel):
 
 
 @router.put("/config/charts/parsed", summary="Update charts config")
-async def put_charts_parsed(body: ChartsBody, request: Request, _: Superuser) -> dict[str, object]:
+async def put_charts_parsed(body: ChartsBody, request: Request, _: Developer) -> dict[str, object]:
     """Validate the submitted dict against :class:`ChartsFile`, then rewrite ``charts.toml`` via
     ``tomli-w`` (same perf pattern as :func:`put_screens_parsed`). Charts is currently small so
     the gain here is mostly future-proofing — keeps the per-PUT-endpoint behaviour consistent.
@@ -217,7 +217,7 @@ class FromPresetBody(BaseModel):
 
 
 @router.post("/explorer/from-preset", summary="Fill an explorer model from a preset")
-async def explorer_from_preset(body: FromPresetBody, request: Request, _: Superuser) -> dict[str, Any]:
+async def explorer_from_preset(body: FromPresetBody, request: Request, _: Developer) -> dict[str, Any]:
     """The Liberty Next → Build → Explorer "apply a preset": the preset's tables as entities (the base table
     the hub), its joins as relations resolved on the discovered columns. Returns the model body
     to put in the editor + the warnings (a join column not found, a table that does not run)."""
@@ -231,6 +231,8 @@ async def explorer_from_preset(body: FromPresetBody, request: Request, _: Superu
         model = ExplorerModel.model_validate({**_drop_none(body.model), "preset": body.preset, "id": "draft", "app": body.app})
     except (ValidationError, ValueError) as exc:
         raise HTTPException(status.HTTP_422_UNPROCESSABLE_CONTENT, detail=f"invalid model: {exc}") from exc
+    from liberty.web.protected_guard import refuse_protected_connector
+    refuse_protected_connector(request.app.state, body.app, "this model")   # Liberty's own tables
     filled, warnings = await materialize_preset(
         request.app.state.connectors, getattr(request.app.state, "screens", None), body.app, model, preset,
         language=request.headers.get("x-liberty-lang"),
@@ -248,7 +250,7 @@ class DescribeEntityBody(BaseModel):
 
 
 @router.post("/explorer/describe-entity", summary="Discover an explorer entity's columns")
-async def explorer_describe_entity(body: DescribeEntityBody, request: Request, _: Superuser) -> dict[str, Any]:
+async def explorer_describe_entity(body: DescribeEntityBody, request: Request, _: Developer) -> dict[str, Any]:
     """The entity editor's column list for a **table** entity (a query entity runs the query
     itself): ``{columns: [{name, type, label, key, hidden, format}], error}``."""
     from liberty.explorer.config import ExplorerEntity
@@ -257,12 +259,14 @@ async def explorer_describe_entity(body: DescribeEntityBody, request: Request, _
         ent = ExplorerEntity.model_validate({**_drop_none(body.entity), "id": body.entity.get("id") or "draft"})
     except (ValidationError, ValueError) as exc:
         raise HTTPException(status.HTTP_422_UNPROCESSABLE_CONTENT, detail=f"invalid entity: {exc}") from exc
+    from liberty.web.protected_guard import refuse_protected_connector
+    refuse_protected_connector(request.app.state, ent.connector or body.app, "this entity")   # Liberty's own tables
     view = await describe_entity(request.app.state.connectors, getattr(request.app.state, "screens", None), body.app, ent, language=request.headers.get("x-liberty-lang"))
     return {"columns": [{"name": f.name, "type": f.type, "label": f.label, "hidden": f.hidden, "format": f.format} for f in view.fields], "error": view.error}
 
 
 @router.get("/config/explorer/parsed", summary="Get explorer config")
-async def get_explorer_parsed(request: Request, _: Superuser) -> dict[str, Any]:
+async def get_explorer_parsed(request: Request, _: Developer) -> dict[str, Any]:
     """The current ``explorer.toml`` parsed — ``{path, explorer: {<app>: {<model>: model dict}}}``;
     a missing file is an empty set. Relations keep their ``from`` key; entity ids are the table keys."""
     from liberty.explorer import load_explorer
@@ -289,7 +293,7 @@ class ExplorerBody(BaseModel):
 
 
 @router.get("/config/ai/parsed", summary="Get the apps' AI config")
-async def get_ai_parsed(request: Request, _: Superuser) -> dict[str, Any]:
+async def get_ai_parsed(request: Request, _: Developer) -> dict[str, Any]:
     """The current ``ai.toml`` parsed — ``{path, ai: {<app>: {starters, screens: {<id>: {starters}}}}}``;
     a missing file reads as empty."""
     from liberty.ai.appconfig import load_ai_config
@@ -303,7 +307,7 @@ class AiBody(BaseModel):
 
 
 @router.put("/config/ai/parsed", summary="Update the apps' AI config")
-async def put_ai_parsed(body: AiBody, request: Request, _: Superuser) -> dict[str, object]:
+async def put_ai_parsed(body: AiBody, request: Request, _: Developer) -> dict[str, object]:
     """Validate against :class:`AiFile`, rewrite ``ai.toml`` through ``tomli-w`` (the builder
     owns the file; empty lists and empty screen blocks are dropped). Does not reload — call
     ``POST /admin/reload``."""
@@ -342,7 +346,7 @@ async def put_ai_parsed(body: AiBody, request: Request, _: Superuser) -> dict[st
 
 
 @router.put("/config/explorer/parsed", summary="Update explorer config")
-async def put_explorer_parsed(body: ExplorerBody, request: Request, _: Superuser) -> dict[str, object]:
+async def put_explorer_parsed(body: ExplorerBody, request: Request, _: Developer) -> dict[str, object]:
     """Validate against :class:`ExplorerFile`, rewrite ``explorer.toml`` through ``tomli-w`` (the
     builder owns the file). Does not reload — call ``POST /admin/reload``."""
     from liberty.explorer import parse_explorer
@@ -367,7 +371,7 @@ async def put_explorer_parsed(body: ExplorerBody, request: Request, _: Superuser
 
 
 @router.get("/config/actions/parsed", summary="Get shared actions config")
-async def get_actions_parsed(request: Request, _: Superuser) -> dict[str, Any]:
+async def get_actions_parsed(request: Request, _: Developer) -> dict[str, Any]:
     """The current ``actions.toml`` parsed — ``{path, actions: {<id>: SharedAction dict}}``. The
     ``id`` is the map key, so it's dropped from each body (re-injected by parse_actions on save)."""
     path = Path(request.app.state.settings.actions.config_path)
@@ -389,7 +393,7 @@ class ActionsBody(BaseModel):
 
 
 @router.put("/config/actions/parsed", summary="Update shared actions config")
-async def put_actions_parsed(body: ActionsBody, request: Request, _: Superuser) -> dict[str, object]:
+async def put_actions_parsed(body: ActionsBody, request: Request, _: Developer) -> dict[str, object]:
     """Validate the submitted dict against :class:`SharedActionsFile`, then rewrite ``actions.toml``
     via ``tomli-w`` (tomllib+tomli_w, not tomlkit — actions can carry large step trees). Re-parses
     the written text. Does not reload — call ``POST /admin/reload``."""
@@ -419,7 +423,7 @@ async def put_actions_parsed(body: ActionsBody, request: Request, _: Superuser) 
 
 
 @router.get("/config/notifications/parsed", summary="Get notification rules")
-async def get_notifications_parsed(request: Request, _: Superuser) -> dict[str, Any]:
+async def get_notifications_parsed(request: Request, _: Developer) -> dict[str, Any]:
     """The current ``notifications.toml`` — ``{path, notifications: {<id>: rule dict}, sources: {<app>: source dict}}``."""
     from liberty.notify import load_notification_rules
 
@@ -435,7 +439,7 @@ class NotificationsBody(BaseModel):
 
 
 @router.put("/config/notifications/parsed", summary="Update notification rules")
-async def put_notifications_parsed(body: NotificationsBody, request: Request, _: Superuser) -> dict[str, object]:
+async def put_notifications_parsed(body: NotificationsBody, request: Request, _: Developer) -> dict[str, object]:
     """Validate against :class:`NotificationsFile`, rewrite ``notifications.toml`` (tomllib +
     tomli_w — a small file the editor owns) and reload the rules section at once. ``notifications`` (the rules) and
     ``sources`` (the applications' notices) are each the whole table; one not sent keeps the file's."""
@@ -471,7 +475,7 @@ async def put_notifications_parsed(body: NotificationsBody, request: Request, _:
 
 
 @router.get("/config/dashboards/parsed", summary="Get dashboards config")
-async def get_dashboards_parsed(request: Request, _: Superuser) -> dict[str, Any]:
+async def get_dashboards_parsed(request: Request, _: Developer) -> dict[str, Any]:
     """The current ``dashboards.toml`` parsed and normalised — ``{path, dashboards: {<id>: dict}}``.
     A missing file → an empty dict. Defaults are dropped so the wire payload stays terse."""
     path = Path(request.app.state.settings.dashboards.config_path)
@@ -497,7 +501,7 @@ class DashboardsBody(BaseModel):
 
 
 @router.put("/config/dashboards/parsed", summary="Update dashboards config")
-async def put_dashboards_parsed(body: DashboardsBody, request: Request, _: Superuser) -> dict[str, object]:
+async def put_dashboards_parsed(body: DashboardsBody, request: Request, _: Developer) -> dict[str, object]:
     """Validate against :class:`DashboardsFile` (each dashboard's ``id`` injected from its key,
     each widget's discriminator + grid bounds enforced), then rewrite ``dashboards.toml`` via
     ``tomli-w``. Widget specs ARE discriminated unions (ChartWidget / KpiWidget / …) so

@@ -15,17 +15,16 @@ channels (SMTP settings, a webhook) without waiting for an event.
 
 from __future__ import annotations
 
-from typing import Annotated, Any, Literal
+from typing import Any, Literal
 
-from fastapi import APIRouter, Depends, HTTPException, Request, status
+from fastapi import APIRouter, HTTPException, Request, status
 from pydantic import BaseModel, Field
 
-from liberty.auth.dependencies import CurrentPrincipal, require_superuser
+from liberty.auth.dependencies import CurrentPrincipal, Developer
 from liberty.auth.principal import Principal
 from liberty.notify import ActionTarget, Message
 
 router = APIRouter(tags=["notifications"])
-Superuser = Annotated[Principal, Depends(require_superuser)]
 
 
 def _store(request: Request):
@@ -167,12 +166,50 @@ class FireBody(BaseModel):
     payload: dict[str, Any] = Field(default_factory=dict, description="The values for the rule's placeholders (the row).")
 
 
+def _sends(node: Any, rule: str, shared: dict[str, Any], seen: frozenset[str] = frozenset()) -> bool:
+    """Whether *node* (a screen or an action, as plain data) holds a ``send_notification`` step naming *rule* —
+    anywhere: its buttons, its row menu, its form's tabs, its hooks, a chain, a condition, a loop, a shared action
+    it calls (``call_action``)."""
+    if isinstance(node, dict):
+        if node.get("type") == "send_notification" and node.get("rule") == rule:
+            return True
+        ref = node.get("ref") if node.get("type") == "call_action" else None
+        if isinstance(ref, str) and ref not in seen and ref in shared:
+            sh = shared[ref]
+            if _sends(sh.model_dump() if hasattr(sh, "model_dump") else sh, rule, shared, seen | {ref}):
+                return True
+        return any(_sends(v, rule, shared, seen) for v in node.values())
+    if isinstance(node, list):
+        return any(_sends(v, rule, shared, seen) for v in node)
+    return False
+
+
+def may_fire(state: Any, principal: Principal, rule: str) -> bool:
+    """Who may fire the action rule *rule* (``POST /api/notify/fire``): a superuser, or a user who may read a screen
+    whose actions send it — the screen that would fire it. A rule no screen sends is a superuser's to fire."""
+    if principal.is_superuser:
+        return True
+    from liberty.web.screens import _can_read
+
+    screens = getattr(getattr(state, "screens", None), "screens", None) or {}
+    shared = getattr(getattr(state, "actions", None), "actions", None) or {}
+    connectors = getattr(state, "connectors", None)
+    for app, by_id in screens.items():
+        for screen in (by_id or {}).values():
+            if _can_read(principal, screen, app=app, connectors=connectors) and _sends(screen.model_dump(), rule, shared):
+                return True
+    return False
+
+
 @router.post("/api/notify/fire", summary="Fire an action rule")
 async def fire_rule(body: FireBody, request: Request, principal: CurrentPrincipal) -> dict[str, Any]:
     """A screen's ``send_notification`` action. Only a rule whose trigger is ``kind = "action"``
-    can be fired this way — the operator opted it in; channels and recipients stay the rule's."""
+    can be fired this way — the operator opted it in; channels and recipients stay the rule's —
+    and only by who may read a screen that sends it (:func:`may_fire`)."""
     from liberty.notify.events import fire_action_rule
 
+    if not may_fire(request.app.state, principal, body.rule):
+        raise HTTPException(status.HTTP_403_FORBIDDEN, detail=f"Missing permission: a screen that sends the notification {body.rule!r}")
     rules = getattr(request.app.state, "notification_rules", None)
     report = await fire_action_rule(rules, getattr(request.app.state, "notify", None), rule_id=body.rule, payload=body.payload, user=principal.username)
     if report is None:
@@ -181,7 +218,7 @@ async def fire_rule(body: FireBody, request: Request, principal: CurrentPrincipa
 
 
 @router.post("/admin/notify/test", summary="Send a test notification")
-async def send_test(body: TestBody, request: Request, principal: Superuser) -> dict[str, Any]:
+async def send_test(body: TestBody, request: Request, principal: Developer) -> dict[str, Any]:
     recipients = body.recipients or [f"user:{principal.username}"]
     action = None
     if body.action:

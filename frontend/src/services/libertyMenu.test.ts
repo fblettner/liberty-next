@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { LIBERTY_APP, LIBERTY_PAGES, isLibertyApp, libertyIcon, libertyLabel, libertyMenu, libertyPageOf, settingsRedirect } from './libertyMenu'
+import { ADMIN_PAGES, LIBERTY_APP, LIBERTY_PAGES, isAdminPage, isLibertyApp, libertyIcon, libertyLabel, libertyMenu, libertyMenuFor, libertyPageOf, settingsRedirect } from './libertyMenu'
 import { leafPath } from './menuPath'
 import type { MenuNode } from '../types/menus'
 
@@ -19,6 +19,21 @@ describe('libertyMenu', () => {
     expect(targets.filter((x) => x?.startsWith('/liberty/'))).toEqual(LIBERTY_PAGES.map((p) => `/liberty/${p}`))
     for (const p of LIBERTY_PAGES) expect(targets.filter((x) => x === `/liberty/${p}`)).toHaveLength(1)
     expect(targets).toEqual(expect.arrayContaining(['/developer', '/monitoring', '/nomaflow']))
+  })
+  it('is a developer\'s without Administer, a superuser\'s whole, nobody else\'s', () => {
+    const ids = (m: ReturnType<typeof libertyMenuFor>) => m?.items.map((n) => n.id)
+    const dev = libertyMenuFor({ is_superuser: false, permissions: ['liberty:develop', 'nomaflow:edit'] }, t)
+    expect(ids(dev)).toEqual(['overview', 'build', 'data', 'screens', 'logic', 'insight', 'operate', 'deploy', 'document'])
+    const devTargets = leaves(dev!.items).map((l) => l.target)
+    for (const p of ADMIN_PAGES) expect(devTargets).not.toContain(`/liberty/${p}`)
+    expect(devTargets).toEqual(expect.arrayContaining(['/liberty/studio', '/liberty/connectors', '/liberty/package', '/monitoring', '/nomaflow']))
+    expect(ids(libertyMenuFor({ is_superuser: true, permissions: [] }, t))).toContain('administer')
+    // no Liberty Next for anybody else — a role's `*` included, a deny on it winning
+    expect(libertyMenuFor({ is_superuser: false, permissions: ['nomaflow:edit', 'tests:edit', 'ai:chat'] }, t)).toBeNull()
+    expect(libertyMenuFor({ is_superuser: false, permissions: ['*'] }, t)).toBeNull()
+    expect(libertyMenuFor({ is_superuser: false, permissions: ['liberty:develop', '!liberty:develop'] }, t)).toBeNull()
+    expect(libertyMenuFor(null, t)).toBeNull()
+    expect(ADMIN_PAGES.every(isAdminPage) && !isAdminPage('screens')).toBe(true)
   })
   it('names a tab and its icon from its route', () => {
     const m = libertyMenu(t)

@@ -15,14 +15,15 @@ work with whatever ``Settings`` the app was started with.
 
 from __future__ import annotations
 
-from typing import Annotated
+from pathlib import Path
+from typing import Annotated, Any
 
 from fastapi import Depends, HTTPException, Request, status
 from fastapi.security import HTTPAuthorizationCredentials, HTTPBearer
 
 from liberty.auth.authstore import AuthBackend
 from liberty.auth.oidc import OIDCClient
-from liberty.auth.principal import Principal
+from liberty.auth.principal import DEVELOP, Principal
 from liberty.auth.principal import current_principal
 from liberty.auth.scope import current_scope, current_username
 from liberty.auth.tokens import ACCESS, PERSONAL, TokenError, TokenService
@@ -175,3 +176,118 @@ def require_superuser(principal: CurrentPrincipal) -> Principal:
     if not principal.is_superuser:
         raise HTTPException(status.HTTP_403_FORBIDDEN, detail="Superuser required")
     return principal
+
+
+# -- the developer: the Liberty Next workspace without its administration --------------------------- #
+
+def _config_files(settings: Any) -> set[Path]:
+    """The configuration files on disk: every ``*.toml`` of the configuration folder and the files the settings name
+    elsewhere (the pools, the jobs, the AI material, the notifications, the report templates, the interfaces…)."""
+    files: set[Path] = set()
+    base = Path(settings.connectors.config_path).parent
+    if base.is_dir():
+        files.update(base.glob("*.toml"))
+        files.update((base / "tests").glob("*.toml"))          # the applications' test suites (liberty.apptests)
+    for section in (settings.menus, settings.screens, settings.charts, settings.actions, settings.dashboards, settings.explorer,
+                    settings.interfaces, settings.ai, settings.jobs, settings.notify):
+        if getattr(section, "config_path", None):
+            files.add(Path(section.config_path))
+    for extra in (settings.connectors.dictionary_path, settings.connectors.pools_path, settings.reports.templates_config_path):
+        if extra:
+            files.add(Path(extra))
+    return {f for f in files if f.is_file()}
+
+
+def _env_values_on_disk(settings: Any) -> set[tuple[str, str]]:
+    """Every ``(key, value)`` of the configuration on disk whose value holds a ``${VAR}`` reference."""
+    import tomllib
+
+    found: set[tuple[str, str]] = set()
+
+    def walk(node: Any, key: str = "") -> None:
+        if isinstance(node, dict):
+            for k, v in node.items():
+                walk(v, str(k))
+        elif isinstance(node, list):
+            for v in node:
+                walk(v, key)
+        elif isinstance(node, str) and "${" in node:
+            found.add((key, node))
+
+    for f in _config_files(settings):
+        try:
+            walk(tomllib.loads(f.read_text(encoding="utf-8")))
+        except (OSError, tomllib.TOMLDecodeError, UnicodeDecodeError):
+            continue
+    return found
+
+
+def new_env_references(body: Any, on_disk: set[tuple[str, str]]) -> list[str]:
+    """The ``${VAR}`` references *body* (a request's JSON) brings that the configuration does not hold: a string with
+    one is accepted only as a value already written so on disk (the same key, the same value — an editor sending back
+    what it was shown, a secret shown as its reference). Every
+    configuration file is read with its references resolved (:func:`liberty.config.substitute_env`): a new one would
+    put the server's environment — its signing secret, its master key — where a developer reads it back."""
+    from liberty.config import _ENV_REF
+
+    bad: list[str] = []
+
+    def walk(node: Any, key: str = "") -> None:
+        if isinstance(node, dict):
+            for k, v in node.items():
+                walk(v, str(k))
+        elif isinstance(node, list):
+            for v in node:
+                walk(v, key)
+        elif isinstance(node, str) and _ENV_REF.search(node):
+            if (key, node) not in on_disk:
+                bad.extend(m.group(0) for m in _ENV_REF.finditer(node))
+
+    walk(body)
+    return bad
+
+
+async def refuse_new_env_references(request: Request, principal: Principal) -> None:
+    """403 when *principal* — not a superuser — writes a new ``${VAR}`` reference (:func:`new_env_references`): what a
+    developer, who edits jobs (``nomaflow:edit``) or writes the tests (``tests:edit``) sends is read back with its
+    references resolved. Reads (GET…) and forms (an upload carries data, not configuration) pass."""
+    if principal.is_superuser or request.method in ("GET", "HEAD", "OPTIONS"):
+        return
+    # what FastAPI reads as JSON: a json content type, or none at all
+    content_type = (request.headers.get("content-type") or "").lower()
+    if content_type and "json" not in content_type:
+        return
+    raw = await request.body()
+    if b"${" not in raw and b"\\u" not in raw:         # a "$" or a "{" may be written \u0024 / \u007b in JSON
+        return
+    import json
+
+    try:
+        body = json.loads(raw)
+    except ValueError:
+        body = None
+    if body is None:                                     # not JSON after all: refused only when it plainly writes one
+        bad = ["${"] if b"${" in raw else []
+    else:
+        bad = new_env_references(body, _env_values_on_disk(request.app.state.settings))
+    if bad:
+        raise HTTPException(status.HTTP_403_FORBIDDEN,
+                            detail=f"a reference to the server's environment ({', '.join(sorted(set(bad)))}) is written by a superuser")
+
+
+async def require_developer(request: Request, principal: CurrentPrincipal) -> Principal:
+    """Dependency: a superuser, or a developer (:data:`liberty.auth.principal.DEVELOP` — the Liberty Next workspace
+    without its administration). A developer's change may not bring a new ``${VAR}`` reference to the server's
+    environment (:func:`refuse_new_env_references`): that stays a superuser's. 403 otherwise."""
+    if principal.is_superuser:
+        return principal
+    if not principal.is_developer:
+        raise HTTPException(status.HTTP_403_FORBIDDEN, detail="Developer or superuser required")
+    await refuse_new_env_references(request, principal)
+    return principal
+
+
+require_developer.permission = DEVELOP  # type: ignore[attr-defined]  — read by the developer reference (devref)
+
+#: A superuser or a developer (``liberty:develop``) — the routes that build the applications.
+Developer = Annotated[Principal, Depends(require_developer)]

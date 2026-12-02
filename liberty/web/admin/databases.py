@@ -8,12 +8,12 @@ from __future__ import annotations
 from typing import Any
 
 from fastapi import Request
-from liberty.web.admin._base import Superuser, router
+from liberty.web.admin._base import Developer, Superuser, router
 from pydantic import BaseModel
 
 
 @router.get("/databases", summary="Read the databases")
-async def get_databases(request: Request, _: Superuser, history_days: int = 90) -> dict[str, Any]:
+async def get_databases(request: Request, _: Developer, history_days: int = 90) -> dict[str, Any]:
     """``{databases, jobs, figures, findings}`` — every PostgreSQL database the pools point at (once per database),
     read side by side; a database that cannot be read is said and the others still read."""
     from liberty.databases import j_databases

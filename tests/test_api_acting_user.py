@@ -118,3 +118,38 @@ def test_a_users_account_on_the_server_is_one_rule_for_every_caller() -> None:
     assert conn.account_name("paul", {}) == "paul" and conn.account_name("paul", None) == "paul"
     assert conn.account_name("  ", {"nomaubl_user": " "}) is None
     assert _conn(_cfg(acting_user_uppercase=True), []).account_name("paul") == "PAUL"
+
+
+@pytest.mark.asyncio
+async def test_a_skipped_role_or_a_superuser_is_never_named_even_where_an_endpoint_asks() -> None:
+    """``acting_user_skip_roles`` / ``acting_user_skip_superusers``: those users' calls go as the connector's own account,
+    on every endpoint — an endpoint's ``acting_user = true`` included (a server that refuses to be acted as an
+    administrator); the others are still named."""
+    seen: list = []
+    conn = _conn(_cfg(acting_user_all=True, acting_user_skip_roles=["NomaUBL_Admin"], acting_user_skip_superusers=True), seen)
+    for who in (Principal(id="1", username="ana", roles=("viewer", "nomaubl_admin")),
+                Principal(id="2", username="root", is_superuser=True)):
+        token = current_principal.set(who)
+        try:
+            for name in ("inbox", "invoices"):                          # "inbox" says acting_user = true: the skip wins
+                assert (await conn.call(name)).success
+                assert "x-acting-user" not in seen[-1] and seen[-1]["authorization"] == "Bearer svc"
+            assert conn.acting_name() is None and conn.acting_user_token() is None
+        finally:
+            current_principal.reset(token)
+    token = current_principal.set(Principal(id="3", username="marie", roles=("viewer",)))
+    try:
+        await conn.call("invoices")
+        assert jwt.decode(seen[-1]["x-acting-user"], SECRET, algorithms=["HS256"])["sub"] == "marie"
+    finally:
+        current_principal.reset(token)
+    assert conn.never_acts_for(["NOMAUBL_ADMIN"]) and conn.never_acts_for([], is_superuser=True)
+    assert not conn.never_acts_for(["viewer"]) and not conn.never_acts_for(None)
+    plain = _conn(_cfg(), seen)                                         # nothing set (the default): a superuser is named
+    assert not plain.never_acts_for(["nomaubl_admin"], is_superuser=True)
+    token = current_principal.set(Principal(id="2", username="root", is_superuser=True))
+    try:
+        await plain.call("inbox")
+        assert jwt.decode(seen[-1]["x-acting-user"], SECRET, algorithms=["HS256"])["sub"] == "root"
+    finally:
+        current_principal.reset(token)

@@ -22,12 +22,12 @@ import os
 from pathlib import Path
 from typing import Any, Callable
 
-from liberty.ai.tools import Tool, caller, schema_of
+from liberty.ai.tools import Tool, ToolPermissionError, caller, schema_of
 
 _log = logging.getLogger(__name__)
 
-# What the framework passes to a plugin callable by name — never an argument of the model.
-INJECTED = ("connectors", "ctx", "settings", "changesets")
+# What the framework passes to a plugin callable by name is never an argument of the model: each function's
+# liberty.plugins.invoke.reserved_names, left out of its schema and of what the model gives.
 
 
 def plugins_root() -> Path:
@@ -50,7 +50,9 @@ def build_app_tools(ai_config: Any, *, state: Callable[[], Any], allowed: list[s
     """The tools of *ai_config* that can be offered now (see the module doc for what is left out)."""
     from liberty.jobs.discover import discover_callables
     from liberty.licensing import offered
-    from liberty.plugins.invoke import PluginInvocationError, build_kwargs, call_target, resolve_callable
+    from liberty.plugins.invoke import (
+        PluginInvocationError, build_kwargs, call_target, connector_arguments, reserved_names, resolve_callable,
+    )
 
     declared = ai_config.tools() if ai_config is not None else []
     if not declared:
@@ -70,7 +72,7 @@ def build_app_tools(ai_config: Any, *, state: Callable[[], Any], allowed: list[s
             continue
         try:
             target = resolve_callable(spec.callable)
-            _doc, schema = schema_of(target, exclude=INJECTED)
+            _doc, schema = schema_of(target, exclude=tuple(sorted(reserved_names(target))))
         except (PluginInvocationError, Exception) as exc:  # noqa: BLE001 — a broken plugin must not take the assistant down
             _log.warning("ai.toml: tool %s — %s cannot be loaded (%s); left out", name, spec.callable, exc)
             continue
@@ -84,7 +86,15 @@ def build_app_tools(ai_config: Any, *, state: Callable[[], Any], allowed: list[s
                 who = caller()
                 username = who.username if who is not None else "assistant"
                 # what the framework injects is never the model's to give
-                args = {k: v for k, v in arguments.items() if k not in INJECTED}
+                reserved = {n.casefold() for n in reserved_names(target)}
+                args = {k: v for k, v in arguments.items() if str(k).casefold() not in reserved}
+                # pointed at another connector than its own: one the user may use (as /api/plugins/run asks)
+                if who is not None and not who.is_superuser:
+                    for other in connector_arguments(target, args, getattr(live, "connectors", None) or ()):
+                        if not who.may_use_connector(other):
+                            raise ToolPermissionError(
+                                f"permission denied: the signed-in user has no access to the connector {other} (a query or an endpoint of it). "
+                                "Tell the user; do not try another tool to get the same data.")
                 ctx = RunContext(run_id=f"ai:{username}", job_id="__ai__", trigger=ManualTrigger(triggered_by=username))
                 kwargs = build_kwargs(target, args, injections=(
                     ("connectors", getattr(live, "connectors", None)), ("ctx", ctx), ("settings", getattr(live, "settings", None)),

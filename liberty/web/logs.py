@@ -1,6 +1,6 @@
 """``/admin/logs`` — the Server log page's backend (C8): search the log file (level floor,
 module, text, since), export the matches as text, download the files, read and change the
-levels per module. Superuser only. See :mod:`liberty.logfile`."""
+levels per module. Searched by a developer (``liberty:develop``) too; the levels set and the export are a superuser's. See :mod:`liberty.logfile`."""
 
 from __future__ import annotations
 
@@ -13,7 +13,7 @@ from typing import Annotated, Any
 from fastapi import APIRouter, Body, Depends, HTTPException, Request, status
 from fastapi.responses import PlainTextResponse, StreamingResponse
 
-from liberty.auth.dependencies import require_superuser
+from liberty.auth.dependencies import Developer, require_superuser
 from liberty.auth.principal import Principal
 from liberty.logfile import LEVELS, apply_levels, as_text, log_files, log_path, read_entries
 
@@ -37,7 +37,7 @@ def _since(hours: float | None) -> str | None:
 
 @router.get("", summary="Search the server log")
 async def search_log(
-    request: Request, _: Superuser, level: str | None = None, module: str | None = None, q: str | None = None,
+    request: Request, _: Developer, level: str | None = None, module: str | None = None, q: str | None = None,
     hours: float | None = 24, limit: int = 500,
 ) -> dict[str, Any]:
     """The entries matching the filters, newest first (``level`` a floor, ``module`` a logger
@@ -91,7 +91,7 @@ def _level_view(request: Request) -> dict[str, Any]:
 
 
 @router.get("/levels", summary="Get the log levels per module")
-async def get_levels(request: Request, _: Superuser) -> dict[str, Any]:
+async def get_levels(request: Request, _: Developer) -> dict[str, Any]:
     return _level_view(request)
 
 

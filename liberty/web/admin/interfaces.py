@@ -9,7 +9,7 @@ from pathlib import Path
 from typing import Any
 
 from fastapi import HTTPException, Request, status
-from liberty.web.admin._base import Superuser, _drop_none, _snapshot_config, router
+from liberty.web.admin._base import Developer, _drop_none, _snapshot_config, router
 from pydantic import BaseModel, ValidationError
 
 
@@ -37,7 +37,7 @@ class OneInterface(BaseModel):
 
 
 @router.get("/config/interfaces/parsed", summary="Get interfaces config")
-async def get_interfaces_parsed(request: Request, _: Superuser) -> dict[str, Any]:
+async def get_interfaces_parsed(request: Request, _: Developer) -> dict[str, Any]:
     """``{path, interfaces: {<id>: Interface dict}}`` — the file as the studio edits it."""
     from liberty.etl.interfaces import InterfaceError, load_interfaces
 
@@ -50,7 +50,7 @@ async def get_interfaces_parsed(request: Request, _: Superuser) -> dict[str, Any
 
 
 @router.put("/config/interfaces/parsed", summary="Update interfaces config")
-async def put_interfaces_parsed(body: InterfacesBody, request: Request, _: Superuser) -> dict[str, Any]:
+async def put_interfaces_parsed(body: InterfacesBody, request: Request, _: Developer) -> dict[str, Any]:
     """Validate every interface, then rewrite ``interfaces.toml`` (``tomli-w``: the studio owns the file; the previous
     one is kept in the configuration history)."""
     import tomli_w
@@ -63,6 +63,16 @@ async def put_interfaces_parsed(body: InterfacesBody, request: Request, _: Super
         validated = InterfacesFile.model_validate({"interfaces": _drop_none(body.interfaces)})
     except ValidationError as exc:
         raise _said(exc) from exc
+    from liberty.protected import interface_pools
+    from liberty.web.protected_guard import refuse_protected
+
+    try:
+        on_disk = load_interfaces(_path(request)).interfaces
+    except InterfaceError:
+        on_disk = {}
+    for name, iface in validated.interfaces.items():          # one on Liberty's own pools: a superuser's, unless unchanged
+        if on_disk.get(name) != iface:
+            refuse_protected(request.app.state, interface_pools(iface), f"interface {name!r}")
     for name, iface in validated.interfaces.items():          # a table Liberty or an application owns is never dropped
         try:
             refuse_owned(request.app.state.connectors, iface)
@@ -108,7 +118,7 @@ def interface_users(request: Request) -> dict[str, list[dict[str, Any]]]:
 
 
 @router.get("/interfaces/usages", summary="List the jobs that run each interface")
-async def interface_usages(request: Request, _: Superuser) -> dict[str, Any]:
+async def interface_usages(request: Request, _: Developer) -> dict[str, Any]:
     """``{usages: {interface: [{id, label}]}}``: what the studio names before an interface is deleted."""
     return {"usages": interface_users(request)}
 
@@ -118,20 +128,31 @@ def _interface(request: Request, body: OneInterface) -> tuple[str, Any]:
 
     if body.interface is not None:
         try:
-            return body.id or "draft", Interface.model_validate(_drop_none(body.interface))
+            drafted = Interface.model_validate(_drop_none(body.interface))
         except ValidationError as exc:
             raise _said(exc) from exc
+        _refuse_protected(request, drafted)
+        return body.id or "draft", drafted
     try:
         found = load_interfaces(_path(request)).interfaces.get(body.id or "")
     except InterfaceError as exc:
         raise _said(exc) from exc
     if found is None:
         raise HTTPException(status.HTTP_404_NOT_FOUND, detail=f"no interface {body.id!r}")
+    _refuse_protected(request, found)
     return body.id or "", found
 
 
+def _refuse_protected(request: Request, iface: Any) -> None:
+    """An interface reading or writing a pool that holds Liberty's own tables: a superuser's (liberty.protected)."""
+    from liberty.protected import interface_pools
+    from liberty.web.protected_guard import refuse_protected
+
+    refuse_protected(request.app.state, interface_pools(iface), "this interface")
+
+
 @router.post("/interfaces/preview", summary="Preview an interface")
-async def preview_interface(body: OneInterface, request: Request, _: Superuser) -> dict[str, Any]:
+async def preview_interface(body: OneInterface, request: Request, _: Developer) -> dict[str, Any]:
     """The first rows of the source, transformed — nothing written (the interface as the studio holds it)."""
     from liberty.etl.interfaces import preview
 
@@ -143,7 +164,7 @@ async def preview_interface(body: OneInterface, request: Request, _: Superuser) 
 
 
 @router.post("/interfaces/source-columns", summary="List an interface's source columns")
-async def interface_source_columns(body: OneInterface, request: Request, _: Superuser) -> dict[str, Any]:
+async def interface_source_columns(body: OneInterface, request: Request, _: Developer) -> dict[str, Any]:
     """``{columns}`` the source gives (the interface as the studio holds it), read without a row."""
     from liberty.etl.interfaces import source_columns
 
@@ -155,7 +176,7 @@ async def interface_source_columns(body: OneInterface, request: Request, _: Supe
 
 
 @router.post("/interfaces/run", summary="Run an interface")
-async def run_interface(body: OneInterface, request: Request, principal: Superuser) -> dict[str, Any]:
+async def run_interface(body: OneInterface, request: Request, principal: Developer) -> dict[str, Any]:
     """Run a saved interface (``id``) now: ``{read, written, mode, target, seconds, load, since}``; all the rows or
     none. ``full``: a delta interface reads every row this time and its watermark is set anew."""
     import logging
@@ -174,7 +195,7 @@ async def run_interface(body: OneInterface, request: Request, principal: Superus
 
 
 @router.get("/interfaces/marks", summary="List the delta interfaces' watermarks")
-async def interface_marks(request: Request, _: Superuser) -> dict[str, Any]:
+async def interface_marks(request: Request, _: Developer) -> dict[str, Any]:
     """``{marks: {interface: {mark, load, read, written, at}}}`` — for each interface read in delta, the start of its
     last successful run (what the next one reads from, less its overlap) and what that run did; ``problem`` when the
     store cannot be read."""
@@ -188,12 +209,14 @@ async def interface_marks(request: Request, _: Superuser) -> dict[str, Any]:
 
 
 @router.get("/interfaces/pools", summary="List the pools an interface reads or writes")
-async def interface_pools(request: Request, _: Superuser) -> dict[str, Any]:
+async def interface_pools(request: Request, _: Developer) -> dict[str, Any]:
     """The database pools (not the HTTP servers nor the directories), each with its kind of database and its database
     links (``#DBLINK.<KEY>#`` → ``@LINK``: a source table read through one)."""
+    from liberty.web.protected_guard import visible_pools
+
     pools = request.app.state.connectors.pools
     out = []
-    for name in sorted(pools.names()):
+    for name in visible_pools(request.app.state, sorted(pools.names())):   # not Liberty's own, but for a superuser
         try:
             if pools.is_server(name) or pools.is_directory(name):
                 continue
@@ -204,7 +227,7 @@ async def interface_pools(request: Request, _: Superuser) -> dict[str, Any]:
 
 
 @router.get("/interfaces/tables", summary="List a pool's tables")
-async def interface_tables(request: Request, _: Superuser, pool: str, schema: str | None = None) -> dict[str, Any]:
+async def interface_tables(request: Request, _: Developer, pool: str, schema: str | None = None) -> dict[str, Any]:
     """``{schemas, schema, tables}`` of *pool*. ``schemas``: the pool's own first — its ``#SCHEMA.<KEY>#`` with the
     schema each names (an interface written with one follows the environment, as a query does) —, then every other
     schema of the database. ``tables``: those of *schema* (a token or a name; none given: the connection's own when the
@@ -219,6 +242,8 @@ async def interface_tables(request: Request, _: Superuser, pool: str, schema: st
     pools = registry.pools
     if pool not in pools.names():
         raise HTTPException(status.HTTP_404_NOT_FOUND, detail=f"no pool {pool!r}")
+    from liberty.web.protected_guard import refuse_protected
+    refuse_protected(request.app.state, [pool], "the tables")
     mapped = pools.schemas(pool)
     tokens = [{"value": f"#SCHEMA.{k}#" if k else "#SCHEMA#", "label": k or "#SCHEMA#", "schema": v}
               for k, v in sorted(mapped.items(), key=lambda kv: kv[0].lower()) if v]
@@ -294,7 +319,7 @@ def column_labels(registry: Any, pool: str, names: list[str], language: str | No
 
 
 @router.get("/interfaces/columns", summary="List a table's columns")
-async def interface_columns(request: Request, _: Superuser, pool: str, table: str, app: str | None = None) -> dict[str, Any]:
+async def interface_columns(request: Request, _: Developer, pool: str, table: str, app: str | None = None) -> dict[str, Any]:
     """``{columns: [{name, type, label?}]}`` of *table* (``schema.table``) in *pool*; ``exists`` false when there is none.
     ``label`` = the column's label in the dictionary (:func:`column_labels`; *app* = the interface's application)."""
     from liberty.jobs.steps.sql_copy import _introspect_columns
@@ -303,7 +328,9 @@ async def interface_columns(request: Request, _: Superuser, pool: str, table: st
     if pool not in pools.names():
         raise HTTPException(status.HTTP_404_NOT_FOUND, detail=f"no pool {pool!r}")
     from liberty.connectors.introspect import resolve_schema_token
+    from liberty.web.protected_guard import refuse_protected
 
+    refuse_protected(request.app.state, [pool], "the columns")
     schema, _, name = table.rpartition(".")
     schema = resolve_schema_token(schema, pools.schemas(pool)) if schema else schema
     try:

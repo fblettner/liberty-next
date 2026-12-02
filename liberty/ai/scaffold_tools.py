@@ -17,10 +17,12 @@ Gated by ``[ai] scaffold_tools`` (default off) — see :func:`liberty.ai.assista
 
 from __future__ import annotations
 
+from collections.abc import Callable, Iterable
 from typing import Any
 
 from liberty.ai.proposal import Proposal, wrap
 from liberty.ai.tools import Tool, tool
+from liberty.auth.principal import current_principal
 from liberty.connectors import ConnectorRegistry, SQLConnector
 from liberty.connectors.base import ConnectorError
 from liberty.connectors.introspect import introspect_pool
@@ -30,9 +32,11 @@ def build_scaffold_tools(
     connectors: ConnectorRegistry,
     *,
     allowed: list[str] | None = None,
+    protected: Callable[[], Iterable[str]] | None = None,
 ) -> list[Tool]:
     """Build the scaffold tool set. ``allowed`` mirrors the connector-tools setting —
-    if non-empty, restrict the connectors the assistant can introspect / scaffold against."""
+    if non-empty, restrict the connectors the assistant can introspect / scaffold against. ``protected``: the pools
+    holding Liberty's own tables (liberty.protected) — a connector on one is a superuser's only."""
     allow = set(allowed or [])
 
     def _visible(name: str) -> bool:
@@ -44,6 +48,11 @@ def build_scaffold_tools(
             raise ConnectorError(f"{name!r} is not a SQL connector")
         if not _visible(name):
             raise ConnectorError(f"connector {name!r} is not available to the assistant")
+        who = current_principal.get()
+        if protected is not None and who is not None and not who.is_superuser:
+            hit = set(getattr(conn, "allowed_pools", None) or {conn.pool_name}) & set(protected())
+            if hit:
+                raise ConnectorError(f"connector {name!r} runs on {', '.join(sorted(hit))}, which holds Liberty's own tables: a superuser's")
         return conn
 
     # -- introspect (read-only, no Proposal) ---------------------------------- #
@@ -333,9 +342,9 @@ def build_scaffold_tools(
         return wrap(prop, message=f"Proposed menu item for {screen_id}.")
 
     return [
-        tool(introspect_table, summary_keys=("connector", "table"), superuser_only=True, chat_only=True),
-        tool(scaffold_crud_queries, summary_keys=("connector", "table"), superuser_only=True, chat_only=True),
-        tool(scaffold_dict_entries, summary_keys=("scope",), superuser_only=True, chat_only=True),
-        tool(scaffold_screen, summary_keys=("app", "screen_id"), superuser_only=True, chat_only=True),
-        tool(scaffold_menu_item, summary_keys=("app", "screen_id"), superuser_only=True, chat_only=True),
+        tool(introspect_table, summary_keys=("connector", "table"), developer_only=True, chat_only=True),
+        tool(scaffold_crud_queries, summary_keys=("connector", "table"), developer_only=True, chat_only=True),
+        tool(scaffold_dict_entries, summary_keys=("scope",), developer_only=True, chat_only=True),
+        tool(scaffold_screen, summary_keys=("app", "screen_id"), developer_only=True, chat_only=True),
+        tool(scaffold_menu_item, summary_keys=("app", "screen_id"), developer_only=True, chat_only=True),
     ]

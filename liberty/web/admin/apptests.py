@@ -14,7 +14,7 @@ from typing import Annotated
 
 from fastapi import Depends
 
-from liberty.auth.dependencies import CurrentPrincipal
+from liberty.auth.dependencies import CurrentPrincipal, refuse_new_env_references
 from liberty.auth.principal import Principal
 from liberty.web.admin._base import router
 
@@ -23,10 +23,13 @@ def _may(*permissions: str):
     """Who holds one of *permissions* (a superuser holds them all): the tests are an application's
     matter, not the installation's — a functional team writes and plays them without being
     administrators. ``tests:view`` reads suites and results, ``tests:run`` plays them (and may
-    read), ``tests:edit`` writes them (and may read and play)."""
-    def guard(principal: CurrentPrincipal) -> Principal:
-        if not any(principal.has_permission(p) for p in permissions):
+    read), ``tests:edit`` writes them (and may read and play) — and so does a developer."""
+    async def guard(request: Request, principal: CurrentPrincipal) -> Principal:
+        # a developer (liberty:develop) writes and plays the tests: as tests:edit
+        if not (principal.is_developer or any(principal.has_permission(p) for p in permissions)):
             raise HTTPException(status.HTTP_403_FORBIDDEN, detail=f"Missing permission: {permissions[0]}")
+        # a suite written with a new ${VAR} would send the server's environment to an endpoint: a superuser's
+        await refuse_new_env_references(request, principal)
         return principal
     return guard
 
@@ -34,6 +37,15 @@ def _may(*permissions: str):
 Viewer = Annotated[Principal, Depends(_may("tests:view", "tests:run", "tests:edit"))]
 Runner = Annotated[Principal, Depends(_may("tests:run", "tests:edit"))]
 Editor = Annotated[Principal, Depends(_may("tests:edit"))]
+
+
+def _may_call(principal: Principal, connector: str | None, endpoint: str) -> None:
+    """The tests call the endpoints AS the caller would: ``tests:run`` plays a case, it does not give the endpoints it
+    calls — each one needs its ``api:<connector>:<endpoint>`` (a superuser holds them all). Asked before the
+    connector is looked up (no name is told to who may not use it)."""
+    permission = f"api:{connector or ''}:{endpoint}"
+    if not principal.has_permission(permission):
+        raise HTTPException(status.HTTP_403_FORBIDDEN, detail=f"Missing permission: {permission}")
 
 
 def _suite(request: Request, name: str) -> dict[str, Any]:
@@ -121,6 +133,11 @@ async def tests_run(suite: str, body: RunBody, request: Request, principal: Runn
         raise HTTPException(status.HTTP_422_UNPROCESSABLE_CONTENT, detail=str(exc)) from exc
     if body.case and not any(c.id == body.case for c in loaded.case):
         raise HTTPException(status.HTTP_404_NOT_FOUND, detail=f"no case {body.case!r} in {suite}")
+    for case in loaded.case:                # every call the run will make: the caller may make each one
+        if (body.case and case.id != body.case) or (case.writes and not body.allow_writes):
+            continue
+        for step in case.steps:
+            _may_call(principal, case.connector or loaded.connector, step.endpoint)
     reference = store.reference(state.settings, suite) if body.mode == "compare" else None
     played = await r.run_suite(state.connectors, loaded.case, connector=loaded.connector, reference=reference,
                                allow_writes=body.allow_writes, only=[body.case] if body.case else None)
@@ -138,10 +155,11 @@ class TryBody(BaseModel):
 
 
 @router.post("/tests/try", summary="Play one call now")
-async def tests_try(body: TryBody, request: Request, _: Runner) -> dict[str, Any]:
+async def tests_try(body: TryBody, request: Request, principal: Runner) -> dict[str, Any]:
     """What the endpoint answers NOW to these parameters — to fill what a step expects from it:
     the number of rows and the first row by column name. A call that changes data is not made
     from here (the case is run for that); a failing call is reported, not raised."""
+    _may_call(principal, body.connector, body.endpoint)
     connectors = request.app.state.connectors
     try:
         api = connectors.api(body.connector)
@@ -174,12 +192,13 @@ class StarterBody(BaseModel):
 
 
 @router.post("/tests/starter", summary="Prepare a first case from an endpoint")
-async def tests_starter(body: StarterBody, request: Request, _: Runner) -> dict[str, Any]:
+async def tests_starter(body: StarterBody, request: Request, principal: Runner) -> dict[str, Any]:
     """A case to start from, for one endpoint: a step calling it with the example values of its
     variables, expecting what it answers NOW (rows, or the keys that hold something). Nothing is
     saved: the page adds the case to the suite being edited. An endpoint that changes data is not
     called — its case comes marked ``writes``; a call that fails is said in ``note`` and the case is
     given all the same, to be filled."""
+    _may_call(principal, body.connector, body.endpoint)
     connectors = request.app.state.connectors
     try:
         api = connectors.api(body.connector)

@@ -5,7 +5,7 @@ from __future__ import annotations
 from typing import Any
 
 from fastapi import HTTPException, Request, status
-from liberty.web.admin._base import Superuser, _snapshot_all_config, router
+from liberty.web.admin._base import Developer, Superuser, _snapshot_all_config, router
 from liberty.web.admin.bundles import reload_connectors
 from pydantic import BaseModel
 
@@ -37,7 +37,7 @@ class FindDependenciesBody(BaseModel):
 
 
 @router.post("/find-dependencies", summary="Find dependencies")
-async def find_dependencies_endpoint(body: FindDependenciesBody, request: Request, _: Superuser) -> dict[str, Any]:
+async def find_dependencies_endpoint(body: FindDependenciesBody, request: Request, _: Developer) -> dict[str, Any]:
     """Walk the dependency closure for *seeds* — every connector / query / pool / DD entry
     / lookup / sequence / chart / screen / menu item the seeds transitively reach. Returns
     the manifest (counts, per-kind groups, missing refs, warnings) for the inspect UI to
@@ -66,7 +66,7 @@ class BuildPackageBody(BaseModel):
 
 
 @router.post("/build-package", summary="Build deployment package")
-async def build_package_endpoint(body: BuildPackageBody, request: Request, _: Superuser):
+async def build_package_endpoint(body: BuildPackageBody, request: Request, _: Developer):
     """Build a ZIP package of the dependency closure — returns ``application/zip`` ready to
     download. Optional ``include`` list filters the closure to the operator's per-dep
     selection (the frontend default-excludes connector / pool / api_endpoint).
@@ -162,7 +162,7 @@ class ExportJobBody(BaseModel):
 
 
 @router.post("/export-job", summary="Export job package")
-async def export_job_endpoint(body: ExportJobBody, request: Request, _: Superuser):
+async def export_job_endpoint(body: ExportJobBody, request: Request, _: Developer):
     """Export ONE nomaflow job as a ZIP — minimal ``jobs.toml`` carrying just this job, plus
     a MANIFEST.md. Job deployment is intentionally separate from the screen / dashboard
     package: jobs are operational and the operator decides per-environment whether to ship
@@ -215,7 +215,7 @@ async def export_job_endpoint(body: ExportJobBody, request: Request, _: Superuse
 
 
 @router.post("/find-usages", summary="Find usages")
-async def find_usages_endpoint(body: FindUsagesBody, request: Request, _: Superuser) -> dict[str, Any]:
+async def find_usages_endpoint(body: FindUsagesBody, request: Request, _: Developer) -> dict[str, Any]:
     """Return every reference to ``(kind, name, scope)`` across the loaded configs. Walks the
     in-memory state — call ``POST /admin/reload`` first if you've edited a file on disk and
     need fresh results. Empty ``usages`` means safe to rename / delete (no references)."""

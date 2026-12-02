@@ -518,7 +518,7 @@ def test_put_jobs_parsed_rewrites_only_the_changed_job(env, monkeypatch) -> None
     with TestClient(app) as client:
         h = _h(client, "admin")
         jobs = client.get("/admin/config/jobs/parsed", headers=h).json()["jobs"]
-        assert jobs[0]["steps"][0]["path"] == "/srv/one-server/items.xlsx"       # the builder sees them resolved
+        assert jobs[0]["steps"][0]["path"] == "${SAMPLES_DIR}/items.xlsx"        # the builder sees them as written (never the env's value)
         jobs[1]["schedules"][0]["schedule"] = "0 6 * * *"
         r = client.put("/admin/config/jobs/parsed", json={"jobs": jobs}, headers=h)
         assert r.status_code == 200, r.text

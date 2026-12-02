@@ -11,21 +11,20 @@ table's columns, flags the ones with no dictionary entry yet, and fills a propos
 * **Non-JDE**: the label is left blank for the operator to fill; the format is inferred from the
   column's SQL type (number / date / boolean / text).
 
-Superuser only (it leaks a pool's schema, like the ``_schema`` introspection route). It does NOT
+A developer's or a superuser's (it leaks a pool's schema, like the ``_schema`` introspection route). It does NOT
 write anything — it returns proposals; the frontend lets the operator edit + then PUTs the chosen
 entries through the normal ``/admin/config/dictionary/parsed`` save.
 """
 from __future__ import annotations
 
 from pathlib import Path
-from typing import Annotated, Any
+from typing import Any
 
-from fastapi import APIRouter, Depends, HTTPException, Request, status
+from fastapi import APIRouter, HTTPException, Request, status
 from pydantic import BaseModel, ConfigDict, Field
 from sqlalchemy.exc import SQLAlchemyError
 
-from liberty.auth.dependencies import require_superuser
-from liberty.auth.principal import Principal
+from liberty.auth.dependencies import Developer
 from liberty.connectors.base import ConnectorError
 from liberty.connectors.dictionary import load_dictionary
 from liberty.connectors.introspect import introspect_pool, resolve_schema_token
@@ -36,7 +35,6 @@ _log = logging.getLogger(__name__)
 
 router = APIRouter(prefix="/admin", tags=["dictionary"])
 
-Superuser = Annotated[Principal, Depends(require_superuser)]
 
 
 class ScanBody(BaseModel):
@@ -200,7 +198,9 @@ async def _fetch_jde_dd_filters(
 
 
 @router.post("/dictionary/scan", summary="Scan dictionary")
-async def scan_dictionary(body: ScanBody, request: Request, _: Superuser) -> dict[str, Any]:
+async def scan_dictionary(body: ScanBody, request: Request, _: Developer) -> dict[str, Any]:
+    from liberty.web.protected_guard import refuse_protected_connector
+    refuse_protected_connector(request.app.state, body.connector, f"the scan of {body.connector!r}")   # Liberty's own tables
     return await propose_entries(body, registry=request.app.state.connectors, settings=request.app.state.settings)
 
 
@@ -419,13 +419,16 @@ def model_sources(model: Any, presets_dir: Path | str | None) -> list[dict[str, 
 
 
 @router.post("/explorer/{app}/{model}/dictionary", summary="Create the dictionary entries an explorer model lacks")
-async def explorer_model_dictionary(app: str, model: str, request: Request, principal: Superuser) -> dict[str, Any]:
+async def explorer_model_dictionary(app: str, model: str, request: Request, principal: Developer) -> dict[str, Any]:
     """The Explorer page's "create the dictionary entries": every table / query of the model
     scanned, the missing entries written under the app's scope (:func:`create_entries`). The
     model cache is emptied by the rebuild, so the next model fetch shows the labels."""
     m = request.app.state.explorer.get(app, model)
     if m is None:
         raise HTTPException(status.HTTP_404_NOT_FOUND, detail=f"no explorer model {app}/{model}")
+    from liberty.web.protected_guard import refuse_protected_connector
+    for conn in sorted({(getattr(e, "connector", None) or app) for e in (getattr(m, "entities", None) or {}).values()} or {app}):
+        refuse_protected_connector(request.app.state, conn, f"the scan of {conn!r}", principal)
     cache = getattr(request.app.state, "explorer_cache", None)
     sources = model_sources(m, getattr(cache, "presets_dir", None))
     return await create_entries_and_reload(request, scope=app, sources=sources)

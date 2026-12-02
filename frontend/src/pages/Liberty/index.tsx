@@ -1,12 +1,15 @@
-// A page of the Liberty Next workspace, `/liberty/<page>` (superuser): one configuration editor, a
+// A page of the Liberty Next workspace, `/liberty/<page>` (a developer's — `liberty:develop` — or a superuser's; the
+// Administer pages a superuser's only): one configuration editor, a
 // deployment tool or a documentation page, framed with its menu label and icon. They were the tabs of
 // the Settings page (and, for Package / Changes / Integrity, pages of the nomaflow application); the
 // editors themselves are unchanged — the configuration ones get the "reload the configuration" button.
 import { lazy, Suspense, useMemo, useState, type ComponentType, type LazyExoticComponent } from 'react'
 import { useTranslation } from 'react-i18next'
-import { Centered, HeaderSlot, HeaderSlotProvider, PageLayout } from '../../common'
+import { Banner, Centered, HeaderSlot, HeaderSlotProvider, PageLayout } from '../../common'
+import { useAuth } from '../../auth/AuthContext'
 import { iconFor } from '../../components/SidebarMenu'
-import { libertyIcon, libertyLabel, libertyMenu, libertyPath, type LibertyPage } from '../../services/libertyMenu'
+import { isAdminPage, libertyIcon, libertyLabel, libertyMenu, libertyPath, type LibertyPage } from '../../services/libertyMenu'
+import { canDevelop } from '../../services/permissions'
 import ReloadConfigButton from './ReloadConfigButton'
 
 type Entry = { C: LazyExoticComponent<ComponentType>; reload?: boolean; framed?: boolean }
@@ -48,16 +51,19 @@ const PAGES: Record<LibertyPage, Entry> = {
 export default function LibertyPageView({ page }: { page: LibertyPage }) {
   const { t } = useTranslation()
   const menu = useMemo(() => libertyMenu(t), [t])
+  const { user } = useAuth()
   const { C, reload, framed } = PAGES[page]
   const [slot, setSlot] = useState<HTMLElement | null>(null)
-  const body = <Suspense fallback={<Centered />}><C /></Suspense>
+  // a link to an Administer page (or any page, for who does not build) says so — the server refuses it anyway
+  const allowed = isAdminPage(page) ? !!user?.is_superuser : canDevelop(user)
+  const body = allowed ? <Suspense fallback={<Centered />}><C /></Suspense> : <Banner $tone="error">{t('settings.superuserRequired')}</Banner>
   if (framed) return body
   const path = libertyPath(page)
   const Icon = iconFor(libertyIcon(menu, path))
   // the page's own buttons (Save, Discard) come to the header, before Reload config — common/HeaderActions
   return (
     <PageLayout icon={Icon ? <Icon size={18} /> : undefined} title={libertyLabel(menu, path) ?? page}
-      headerRight={<><HeaderSlot ref={setSlot} />{reload && <ReloadConfigButton />}</>}>
+      headerRight={<><HeaderSlot ref={setSlot} />{reload && allowed && <ReloadConfigButton />}</>}>
       <HeaderSlotProvider value={slot}>{body}</HeaderSlotProvider>
     </PageLayout>
   )

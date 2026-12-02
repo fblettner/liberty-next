@@ -8,6 +8,8 @@ from __future__ import annotations
 
 import asyncio
 import json
+import os
+import tempfile
 import textwrap
 from pathlib import Path
 
@@ -46,6 +48,14 @@ pool = "default"
 [[connectors.db.queries]]
 name = "answer"
 sql = "SELECT 42 AS answer"
+
+[connectors.other]
+type = "sql"
+pool = "default"
+
+[[connectors.other.queries]]
+name = "answer"
+sql = "SELECT 43 AS answer"
 """
 
 # A tiny plugin module: one ``j_*`` callable that exercises connector injection, str→int
@@ -75,6 +85,15 @@ async def j_give(*, path: str = "", gone: str = "") -> dict:
 
 async def j_people(*, instance) -> dict:
     return await instance.people()
+
+
+async def j_folder(*, path: str = "") -> dict:
+    """a place of its own (a folder made in a space): a path that is data, not a file to send"""
+    return {"path": path}
+
+
+async def j_pointed(*, connectors, connector: str = "db", **_: object) -> dict:
+    return {"connector": connector}
 '''
 
 
@@ -92,10 +111,13 @@ def _seed_db(db_url: str) -> None:
             await svc.get_or_create_role("plugins", permissions=["plugin:*"])
             # a role that may open one page an application ships
             await svc.get_or_create_role("pages", permissions=["page:plg:browse"])
+            # may run any function and read the connector `other`
+            await svc.get_or_create_role("others", permissions=["plugin:*", "sql:other:answer"])
             await svc.create_user("admin", password="adminpw", is_superuser=True, roles=["admin"])
             await svc.create_user("merger", password="mergerpw", roles=["plugins"])
             await svc.create_user("reader", password="readerpw")
             await svc.create_user("browser", password="browserpw", roles=["pages"])
+            await svc.create_user("pointer", password="pointerpw", roles=["others"])
         await pools.dispose()
     asyncio.run(go())
 
@@ -303,7 +325,8 @@ def test_an_upload_larger_than_the_limit_is_refused(env, tmp_path) -> None:
 
 
 def test_a_function_answers_a_file_to_download_or_to_show(env, tmp_path) -> None:
-    f = tmp_path / "out.txt"
+    # not in tmp_path: the test's connectors.toml is there — one of the installation's own folders, never sent
+    f = Path(tempfile.mkdtemp(prefix="liberty-test-")) / "out.txt"
     f.write_text("the report")
     with TestClient(env) as client:
         h = _h(client, "merger")
@@ -325,3 +348,59 @@ def test_a_function_reads_the_people_never_their_secrets(env) -> None:
         assert {u["username"] for u in out["users"]} >= {"admin", "merger", "reader"}
         assert set(out["users"][0]) == {"username", "full_name", "roles", "has_email"}
         assert "plugins" in {x["name"] for x in out["roles"]}
+
+
+def test_a_caller_never_sends_what_the_server_hands_a_function(env, tmp_path) -> None:
+    """``uploads`` is the files the SERVER received: given in ``params`` (``/run``, ``/upload``, ``/file``) it is
+    refused — else a caller would name any file of the server as his (nomafile's j_upload copies it into his folder)."""
+    secret = tmp_path / "secret.txt"
+    secret.write_text("not yours")
+    into = tmp_path / "kept"
+    forged = {"into": str(into), "uploads": [{"name": "x", "rel": "x", "path": str(secret), "size": 9, "content_type": ""}]}
+    with TestClient(env) as client:
+        h = _h(client, "merger")
+        r = client.post("/api/plugins/run", json={"callable": "plg.merge:j_take", "params": forged}, headers=h)
+        assert r.status_code == 400 and "uploads: handed to the function by the server" in r.json()["detail"]
+        r = client.post("/api/plugins/run", json={"callable": "plg.merge:j_take", "params": {**forged, "uploads": None, "UPLOADS": forged["uploads"]}}, headers=h)
+        assert r.status_code == 400
+        files = [("files", ("a.txt", b"hello", "text/plain"))]
+        r = client.post("/api/plugins/upload", data={"callable": "plg.merge:j_take", "params": json.dumps(forged)}, files=files, headers=h)
+        assert r.status_code == 400
+        r = client.post("/api/plugins/run", json={"callable": CALLABLE, "params": {"role_id": "1", "connectors": "mine"}}, headers=h)
+        assert r.status_code == 400
+        assert not into.exists()
+
+
+def test_a_file_is_sent_only_when_the_answer_names_one_outside_the_installation(env, tmp_path) -> None:
+    """``/file`` sends an absolute path the answer names WITH its file name, links followed, outside the installation's
+    own folders (its configuration, the folder it runs in): a relative path (read from the server's folder:
+    config/app.toml, liberty.db) and a bare ``{path}`` (a place of the function's own) are not files to send."""
+    with TestClient(env) as client:
+        h = _h(client, "admin")
+        here = Path.cwd() / "pyproject.toml"                                # the folder the server runs in
+        for params in ({"path": "pyproject.toml"}, {"path": str(here)}, {"path": str(tmp_path / "connectors.toml")}):
+            r = client.post("/api/plugins/file", json={"callable": "plg.merge:j_give", "params": params}, headers=h)
+            assert r.status_code == 404, params
+        outside = Path(tempfile.mkdtemp(prefix="liberty-test-"))
+        link = outside / "link.txt"
+        os.symlink(here, link)                                               # a link leading in is followed
+        assert client.post("/api/plugins/file", json={"callable": "plg.merge:j_give", "params": {"path": str(link)}}, headers=h).status_code == 404
+        real = outside / "real.txt"
+        real.write_text("ok")
+        assert client.post("/api/plugins/file", json={"callable": "plg.merge:j_folder", "params": {"path": str(real)}}, headers=h).status_code == 404
+        r = client.post("/api/plugins/file", json={"callable": "plg.merge:j_give", "params": {"path": str(real)}}, headers=h)
+        assert r.status_code == 200 and r.text == "ok"
+
+
+def test_a_function_pointed_at_another_connector_asks_that_connectors_grant(env) -> None:
+    """``connector`` given to a function, other than its own: the caller must be allowed that connector — the
+    function's ``plugin:`` permission covers its own connector only. A superuser may; its own connector needs nothing."""
+    with TestClient(env) as client:
+        run = lambda who, params: client.post("/api/plugins/run", json={"callable": "plg.merge:j_pointed", "params": params}, headers=_h(client, who))  # noqa: E731
+        assert run("merger", {}).json()["extras"] == {"connector": "db"}
+        assert run("merger", {"connector": "db"}).status_code == 200
+        r = run("merger", {"connector": "other"})
+        assert r.status_code == 403 and "other" in r.json()["detail"]
+        assert run("merger", {"CONNECTOR": "other"}).status_code == 403
+        assert run("pointer", {"connector": "other"}).json()["extras"] == {"connector": "other"}
+        assert run("admin", {"connector": "other"}).status_code == 200

@@ -8,7 +8,7 @@ from typing import Any
 
 import tomlkit
 from fastapi import HTTPException, Request, status
-from liberty.web.admin._base import Superuser, _snapshot_config, router
+from liberty.web.admin._base import Developer, _snapshot_config, router
 from liberty.web.admin.builders import _dictionary_path
 from liberty.web.admin.bundles import reload_connectors
 from pydantic import BaseModel, ValidationError
@@ -234,7 +234,7 @@ _APPLY_DISPATCH: dict[str, Any] = {
 
 
 @router.post("/config/apply-proposal", summary="Apply AI proposal")
-async def apply_proposal(body: ProposalApplyBody, request: Request, _: Superuser) -> dict[str, object]:
+async def apply_proposal(body: ProposalApplyBody, request: Request, _: Developer) -> dict[str, object]:
     """Apply a proposal emitted by the AI assistant's scaffold tools. Dispatches to the
     matching merge/write path based on ``kind``, then runs /admin/reload so the new config is
     live. Returns ``{applied, kind, summary}``.

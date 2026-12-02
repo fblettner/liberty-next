@@ -21,7 +21,7 @@ from enum import Enum
 from typing import Any, Literal
 from zoneinfo import ZoneInfo, ZoneInfoNotFoundError
 
-from pydantic import BaseModel, ConfigDict, Field, field_validator, model_validator
+from pydantic import BaseModel, ConfigDict, Field, ValidationInfo, field_validator, model_validator
 
 
 # --------------------------------------------------------------------------- #
@@ -312,6 +312,20 @@ class Step(BaseModel):
                 "python step `callable` must be 'module.path:function_name'"
             )
         return v
+
+    @model_validator(mode="after")
+    def _allowed_callable(self, info: ValidationInfo) -> "Step":
+        # Which function a python step may run (liberty.jobs.allowed): an application's, or one of the framework's job
+        # functions — never the standard library's nor an installed package's. Refused when a job is SAVED (the save
+        # routes validate with ``context={"saving": True}``); a file already on disk still loads, and the step is
+        # refused when it runs.
+        if self.type is StepType.PYTHON and (info.context or {}).get("saving"):
+            from liberty.jobs.allowed import callable_refusal
+
+            why = callable_refusal(self.callable)
+            if why:
+                raise ValueError(f"step {self.name!r}: {why}")
+        return self
 
     @model_validator(mode="after")
     def _check_required_fields(self) -> "Step":

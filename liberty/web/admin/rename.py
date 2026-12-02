@@ -6,7 +6,7 @@ from pathlib import Path
 from typing import Any
 
 from fastapi import HTTPException, Request, status
-from liberty.web.admin._base import Superuser, _snapshot_all_config, router
+from liberty.web.admin._base import Developer, _snapshot_all_config, router
 from liberty.web.admin.builders import _dictionary_path
 from pydantic import BaseModel
 
@@ -56,7 +56,7 @@ class RenameBody(BaseModel):
 
 
 @router.post("/config/rename", summary="Rename entity (cross-file)")
-async def rename_top_level_key(body: RenameBody, request: Request, _: Superuser) -> dict[str, Any]:
+async def rename_top_level_key(body: RenameBody, request: Request, _: Developer) -> dict[str, Any]:
     """Rename a top-level config key + every cross-file reference in one atomic pass.
 
     The structured builders edit each file's body wholesale via tomlkit, but a top-level key
@@ -164,7 +164,7 @@ class MoveBody(BaseModel):
 
 
 @router.post("/config/move", summary="Move query between connectors (cross-file)")
-async def move_query_between_connectors(body: MoveBody, request: Request, _: Superuser) -> dict[str, Any]:
+async def move_query_between_connectors(body: MoveBody, request: Request, _: Developer) -> dict[str, Any]:
     """Relocate a table / query / sequence / lookup definition from one connector to another and
     rewrite every safe reference (dictionary lookups/sequences, menus, charts, dashboard widgets,
     actions, and screens whose connector isn't shared with queries left behind). References that

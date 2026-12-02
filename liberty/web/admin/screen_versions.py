@@ -6,13 +6,13 @@ from typing import Any
 
 from fastapi import HTTPException, Request, status
 from fastapi.responses import Response
-from liberty.web.admin._base import Superuser, _snapshot_all_config, router
+from liberty.web.admin._base import Developer, _snapshot_all_config, router
 from liberty.web.admin.bundles import _BUNDLE_PREFIX, _screen_bundle_key, reload_connectors
 
 
 # ── screen + dependency bundle versions ───────────────────────────────────────────────────
 @router.get("/config/screen-versions", summary="List screen bundle versions")
-async def list_screen_versions(request: Request, _: Superuser,
+async def list_screen_versions(request: Request, _: Developer,
                                app: str | None = None, screen: str | None = None) -> dict[str, object]:
     """Screen+dependency bundle history. Each version is the pre-save dependency closure of a screen,
     captured automatically on every screen save. Returns ``{bundles: [{app, screen, key, versions:[…]}]}``
@@ -36,7 +36,7 @@ async def list_screen_versions(request: Request, _: Superuser,
 
 
 @router.get("/config/screen-versions/{version_id}/download", summary="Download a screen bundle")
-async def screen_version_download(version_id: int, request: Request, _: Superuser) -> Response:
+async def screen_version_download(version_id: int, request: Request, _: Developer) -> Response:
     """The bundle ZIP for one version — a deployable package (the same shape /admin/build-package
     produces) of the screen + its dependency closure at that point in time."""
     store = getattr(request.app.state, "config_versions", None)
@@ -51,7 +51,7 @@ async def screen_version_download(version_id: int, request: Request, _: Superuse
 
 
 @router.get("/config/screen-versions/{version_id}/contents", summary="Inspect a screen bundle")
-async def screen_version_contents(version_id: int, request: Request, _: Superuser) -> dict[str, Any]:
+async def screen_version_contents(version_id: int, request: Request, _: Developer) -> dict[str, Any]:
     """The dependency closure captured in a bundle version — ``{app, screen, version, created_at,
     manifest}`` where ``manifest`` is the same ``{by_kind, counts, deps, missing, warnings}`` shape
     the dependency-inspect UI renders, read back from the ZIP's embedded ``manifest.json``. Lets the
@@ -77,7 +77,7 @@ async def screen_version_contents(version_id: int, request: Request, _: Superuse
 
 
 @router.post("/config/screen-versions/{version_id}/restore", summary="Restore a screen bundle")
-async def restore_screen_version(version_id: int, request: Request, principal: Superuser) -> dict[str, object]:
+async def restore_screen_version(version_id: int, request: Request, principal: Developer) -> dict[str, object]:
     """Re-apply a screen's stored dependency bundle — reverts the screen *and* its captured
     dependencies (queries / lookups / sequences / DD entries) together. Snapshots ALL config first
     (so the restore is itself undoable), then applies the bundle with the ``overwrite`` strategy:
@@ -101,7 +101,7 @@ async def restore_screen_version(version_id: int, request: Request, principal: S
 
 
 @router.delete("/config/screen-versions/{version_id}", summary="Delete a screen bundle version")
-async def delete_screen_version(version_id: int, request: Request, _: Superuser) -> dict[str, object]:
+async def delete_screen_version(version_id: int, request: Request, _: Developer) -> dict[str, object]:
     """Permanently delete one screen-bundle snapshot. 404s on a non-bundle id (use the file-version
     endpoint for those)."""
     store = getattr(request.app.state, "config_versions", None)
@@ -115,7 +115,7 @@ async def delete_screen_version(version_id: int, request: Request, _: Superuser)
 
 
 @router.delete("/config/screen-versions", summary="Clear a screen's bundle history")
-async def clear_screen_versions(request: Request, _: Superuser, app: str, screen: str) -> dict[str, object]:
+async def clear_screen_versions(request: Request, _: Developer, app: str, screen: str) -> dict[str, object]:
     """Delete EVERY bundle version for one screen — its whole dependency-snapshot history."""
     store = getattr(request.app.state, "config_versions", None)
     if store is None:

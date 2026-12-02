@@ -382,7 +382,13 @@ async def _cmd_run_install_jobs(ctx: _Context, args: argparse.Namespace) -> int:
 
             print(f"[run]  {job.id} (step {job.install_step}) …", flush=True)
             trigger = ManualTrigger(triggered_by="install")
-            run = await components.runner.create_run(job, trigger)
+            from liberty.jobs.approval import JobNotApproved
+
+            try:
+                run = await components.runner.create_run(job, trigger)
+            except JobNotApproved as exc:
+                print(f"[FAIL] {job.id} — not run: {exc.reason}", file=sys.stderr)
+                return 1
             await components.runner.execute_run(job, trigger, run)
 
             async with components.db.session() as sess:

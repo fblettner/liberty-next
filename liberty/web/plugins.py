@@ -39,7 +39,7 @@ from liberty.jobs.discover import discover_callables, framework_callables
 from liberty.licensing import application_of, offered
 from liberty.jobs.steps.base import RunContext, StepResult
 from liberty.jobs.triggers import ManualTrigger
-from liberty.plugins.invoke import PluginInvocationError, invoke_callable, plugins_root
+from liberty.plugins.invoke import PluginInvocationError, connector_arguments, invoke_callable, plugins_root, resolve_callable
 from liberty.web.deps import get_connectors, require_permission
 
 _log = logging.getLogger(__name__)
@@ -134,6 +134,22 @@ def _may_run(principal: Any, ref: str, connectors: Any = None) -> None:
         raise HTTPException(status.HTTP_404_NOT_FOUND, detail=f"Unknown plugin callable: {ref}")
 
 
+def _may_point_at(principal: Any, ref: str, params: dict[str, Any], connectors: Any) -> None:
+    """A function pointed at another connector than its own (``connector = "…"`` given, or any parameter whose default
+    is a connector): the caller must be allowed that connector — a query or an endpoint of it. The ``plugin:``
+    permission covers what the function does on its own connector; it is not a way around another connector's
+    grants. A superuser may anything; the server's own runs (a job) do not come here."""
+    if principal is None or getattr(principal, "is_superuser", False) or not params:
+        return
+    try:
+        target = resolve_callable(ref)
+    except PluginInvocationError as exc:
+        raise HTTPException(status.HTTP_400_BAD_REQUEST, detail=str(exc)) from exc
+    for name in connector_arguments(target, params, connectors if connectors is not None else ()):
+        if not principal.may_use_connector(name):
+            raise HTTPException(status.HTTP_403_FORBIDDEN, detail=f"Missing permission: the connector {name} (a query or an endpoint of it)")
+
+
 async def run_plugin_callable(
     state: Any, principal: Any, connectors: Any, ref: str, params: dict[str, Any], action_ctx: Any = None,
     injected: tuple[tuple[str, Any], ...] = (), *, permission: bool = True, quiet: bool = False,
@@ -154,6 +170,7 @@ async def run_plugin_callable(
     known = {c.callable for c in discover_callables(_plugins_root())}
     if ref not in known:
         raise HTTPException(status.HTTP_404_NOT_FOUND, detail=f"Unknown plugin callable: {ref}")
+    _may_point_at(principal, ref, params, connectors)
 
     settings = getattr(state, "settings", None)
     # The change-package DB — injected for callables that declare a ``changesets`` param (e.g. a
@@ -284,6 +301,59 @@ async def upload_to_plugin(
         shutil.rmtree(tmp, ignore_errors=True)
 
 
+#: pseudo files of the system: ``/proc/self/environ`` holds the server's secrets (the master key, the JWT secret)
+_SYSTEM_PLACES = ("/proc", "/sys", "/dev")
+
+
+def _installation_places(settings: Any) -> list[str]:
+    """The installation's own folders, never sent by ``/file``: the configuration (``app.toml``'s folder, the
+    connectors' and the accounts' files' folders, ``LIBERTY_APPS_DIR``, the applications' ``plugins``), the folder the server runs in (the default SQLite database, ``.env``), the framework's code, and
+    the system's pseudo files. The filesystem's root is never one (a server started from ``/`` would refuse all)."""
+    from liberty.config import resolve_app_config_path
+
+    places: list[Any] = [resolve_app_config_path().parent, Path.cwd(), Path(__file__).resolve().parents[1], plugins_root(), *_SYSTEM_PLACES]
+    for section, attr in (("connectors", "config_path"), ("auth", "toml_path")):
+        p = getattr(getattr(settings, section, None), attr, None)
+        if p:
+            places.append(Path(p).parent)
+    apps = os.environ.get("LIBERTY_APPS_DIR", "").strip()
+    if apps:
+        places.append(Path(apps))
+    out: list[str] = []
+    for p in places:
+        real = os.path.realpath(str(p))
+        if real != os.path.realpath(os.sep) and real not in out:
+            out.append(real)
+    return out
+
+
+def _under(path: str, folder: str) -> bool:
+    return path == folder or path.startswith(folder.rstrip(os.sep) + os.sep)
+
+
+def servable_file(answer: dict[str, Any], settings: Any = None) -> str | None:
+    """The file a function's answer names to send (``/file``), or None. The rule: the answer names a FILE — an
+    absolute ``path`` and its ``filename`` (a function answering ``{path}`` alone speaks of a place of its own, a
+    folder made, a name inside a space: data, never a file of the server); the path, links followed, is a regular
+    file; and it is not one of the installation's own (:func:`_installation_places`) unless it lies in the server's
+    temporary folder (a zip made for the answer). A relative path would be read from the server's working folder —
+    ``config/app.toml``, ``liberty.db`` — so it is never sent."""
+    path, filename = answer.get("path"), answer.get("filename")
+    if not isinstance(path, str) or not path or not isinstance(filename, str) or not filename.strip() or not os.path.isabs(path):
+        return None
+    real = os.path.realpath(path)
+    if not os.path.isfile(real):
+        return None
+    temp = os.path.realpath(tempfile.gettempdir())
+    in_temp = _under(real, temp)
+    # the temporary folder wins over a place holding it (TMPDIR inside the server's folder), never over a place
+    # inside it (a server run from /tmp keeps its configuration)
+    if any(_under(real, place) and not (in_temp and not _under(place, temp)) for place in _installation_places(settings)):
+        _log.warning("plugins/file: %s is one of the installation's own files — not sent", real)
+        return None
+    return real
+
+
 @router.post("/file", summary="A file from a plugin callable")
 async def file_from_plugin(
     request: Request,
@@ -292,8 +362,8 @@ async def file_from_plugin(
     body: dict[str, Any] | None = Body(default=None),
 ) -> FileResponse:
     """The file an application's function answers, to download or to show — ``{callable, params, inline}``. The
-    function returns ``{path, filename?, media_type?, delete_after?}``: a file on the server it chose (the gate is
-    ``/run``'s), sent as an attachment, or ``inline`` to be shown; ``delete_after`` removes it once sent (a zip made for
+    function returns ``{path, filename, media_type?, delete_after?}``: a file on the server it chose (the gate is
+    ``/run``'s; an absolute path, never one of the installation's own files — :func:`servable_file`), sent as an attachment, or ``inline`` to be shown; ``delete_after`` removes it once sent (a zip made for
     the answer). Never run as a page of this site: ``nosniff`` and a sandboxing CSP go with it."""
     body = body or {}
     ref, params = body.get("callable"), body.get("params") or {}
@@ -301,8 +371,8 @@ async def file_from_plugin(
         raise HTTPException(status.HTTP_422_UNPROCESSABLE_CONTENT, detail="`callable` must be 'module:function', `params` an object")
     result = await run_plugin_callable(request.app.state, principal, connectors, ref, params)
     answer = result.get("extras") or {}
-    path = str(answer.get("path") or "")
-    if not path or not os.path.isfile(path):
+    path = servable_file(answer, getattr(request.app.state, "settings", None))
+    if path is None:
         raise HTTPException(status.HTTP_404_NOT_FOUND, detail=f"{ref}: no file to send")
     name = str(answer.get("filename") or os.path.basename(path))
     media = str(answer.get("media_type") or mimetypes.guess_type(name)[0] or "application/octet-stream")

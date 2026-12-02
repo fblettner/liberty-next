@@ -7,7 +7,7 @@ from __future__ import annotations
 from typing import Any
 
 from fastapi import HTTPException, Request, status
-from liberty.web.admin._base import Superuser, router
+from liberty.web.admin._base import Developer, router
 from pydantic import BaseModel, Field, ValidationError
 
 from liberty.connectors.config import TableDef
@@ -41,6 +41,8 @@ def _engine(request: Request, connector: str, pool: str | None) -> Any:
     target = pool or conn.pool_name
     if target not in conn.allowed_pools:
         raise HTTPException(status.HTTP_422_UNPROCESSABLE_CONTENT, detail=f"{target!r} is not one of {connector}'s databases")
+    from liberty.web.protected_guard import refuse_protected
+    refuse_protected(request.app.state, [target], f"a table of {connector!r}")   # Liberty's own tables: a superuser's
     return registry.pools.engine(target)
 
 
@@ -66,7 +68,7 @@ async def _run(fn: Any, *args: Any) -> dict[str, Any]:
 
 
 @router.post("/config/tables/plan", summary="Preview a table's changes")
-async def plan_table(body: TableBody, request: Request, _: Superuser) -> dict[str, Any]:
+async def plan_table(body: TableBody, request: Request, _: Developer) -> dict[str, Any]:
     """What applying the declared structure would do on the connector's database: ``{table, exists, statements,
     refused, kept}``. Reads only."""
     from liberty.connectors import ddl
@@ -75,7 +77,7 @@ async def plan_table(body: TableBody, request: Request, _: Superuser) -> dict[st
 
 
 @router.post("/config/tables/apply", summary="Apply a table's structure")
-async def apply_table(body: TableBody, request: Request, principal: Superuser) -> dict[str, Any]:
+async def apply_table(body: TableBody, request: Request, principal: Developer) -> dict[str, Any]:
     """Create or complete the table as declared, in one transaction (the refused changes are not made, and said)."""
     import logging
 
@@ -88,7 +90,7 @@ async def apply_table(body: TableBody, request: Request, principal: Superuser) -
 
 
 @router.post("/config/tables/read", summary="Read a table's structure")
-async def read_table(body: ReadTableBody, request: Request, _: Superuser) -> dict[str, Any]:
+async def read_table(body: ReadTableBody, request: Request, _: Developer) -> dict[str, Any]:
     """An existing table of the connector's database as a declaration: ``{table, schema?, columns, indexes}``. Without a
     connector, the table of *pool* (an application being made, its connector not there yet)."""
     from liberty.connectors import ddl
@@ -102,13 +104,15 @@ async def read_table(body: ReadTableBody, request: Request, _: Superuser) -> dic
         pools = request.app.state.connectors.pools
         if not body.pool or not pools.has(body.pool):
             raise HTTPException(status.HTTP_404_NOT_FOUND, detail=f"no pool {body.pool!r}")
+        from liberty.web.protected_guard import refuse_protected
+        refuse_protected(request.app.state, [body.pool], "a table")
         engine = pools.engine(body.pool)
         schema = resolve_schema_token(schema, pools.schemas(body.pool)) if schema else None   # a #SCHEMA.<KEY># of the pool
     return await _run(ddl.structure_from_database, engine, body.name, schema)
 
 
 @router.post("/config/tables/load", summary="Load a file into a table")
-async def load_table_file(request: Request, principal: Superuser) -> dict[str, Any]:
+async def load_table_file(request: Request, principal: Developer) -> dict[str, Any]:
     """Seed data: a spreadsheet (xlsx) or a delimited file (csv / txt) loaded into a table of the connector's database
     (:mod:`liberty.connectors.seed`) — form fields ``connector``, ``table``, ``schema``, ``pool``, ``replace``
     (``true`` empties the table first), ``sheet``, and the ``file``. One transaction: all the rows or none."""
@@ -143,7 +147,7 @@ async def load_table_file(request: Request, principal: Superuser) -> dict[str, A
 
 
 @router.get("/config/tables/owned", summary="List the tables an application owns")
-async def owned_tables_route(request: Request, _: Superuser, connector: str) -> dict[str, Any]:
+async def owned_tables_route(request: Request, _: Developer, connector: str) -> dict[str, Any]:
     """``{app, tables}``: the tables the application owning *connector*'s database declares in its models (shown in the
     Structure stage, read-only — its upgrade changes them), by name in lower case."""
     from liberty.app_schemas import owned_tables

@@ -3,13 +3,14 @@
 from __future__ import annotations
 
 import copy
+import re
 import tomllib
 from pathlib import Path
 from typing import Any
 
 import tomlkit
 from fastapi import HTTPException, Request, status
-from liberty.web.admin._base import Superuser, _drop_none, _dump_screen, _snapshot_config, router
+from liberty.web.admin._base import Developer, Superuser, _drop_none, _dump_screen, _snapshot_config, router
 from liberty.web.admin.bundles import _capture_screen_bundles
 from pydantic import BaseModel, ValidationError
 
@@ -50,7 +51,7 @@ from liberty.web.save_errors import config_invalid
 
 # ── structured config: the Phase-7 builders ───────────────────────────────────────────────
 @router.get("/config/schema", summary="Get config JSON Schemas")
-async def get_config_schema(request: Request, _: Superuser) -> dict[str, Any]:
+async def get_config_schema(request: Request, _: Developer) -> dict[str, Any]:
     """JSON Schema of the structured-config models — the builder UI renders forms from it.
     Each carries its own ``$defs`` (QueryDef / ColumnHint / ParamDef / …) for the UI to resolve.
     ``framework_enums`` is v2's port of v1's ``ly_enum``-for-the-framework (the reusable dropdowns
@@ -99,13 +100,30 @@ def _dictionary_path(settings: Any) -> Path:
     return Path(settings.connectors.config_path).with_name("dictionary.toml")
 
 
+#: A password written in a URL (``scheme://user:password@host``).
+_URL_PASSWORD = re.compile(r"(://[^:/@\s]*:)[^@\s]*@")
+
+
+def without_secrets(pool: dict[str, Any]) -> dict[str, Any]:
+    """*pool* as a developer sees it: its secrets (password, signing key, the password in its URL) left out — the
+    editors he opens name a pool, they never change one (that is the Pools page, a superuser's)."""
+    out = {k: v for k, v in pool.items() if k not in _POOL_PASSWORD_FIELDS}
+    if isinstance(out.get("url"), str):
+        out["url"] = _URL_PASSWORD.sub(r"\1***@", out["url"])
+    return out
+
+
 @router.get("/config/pools", summary="Get pools")
-async def get_pools_config(request: Request, _: Superuser) -> dict[str, Any]:
+async def get_pools_config(request: Request, principal: Developer) -> dict[str, Any]:
     """The current ``[pools.*]`` as ``{name: PoolConfig dict}`` (a missing file → no pools): connectors.toml's,
-    overlaid by ``[connectors] pools_path``'s when set — ``path`` is the file a save writes to."""
+    overlaid by ``[connectors] pools_path``'s when set — ``path`` is the file a save writes to. A developer gets them
+    without their secrets (:func:`without_secrets`)."""
     s = request.app.state.settings.connectors
     cfg = load_connectors_file(Path(s.config_path), pools_path=s.pools_path)
-    return {"path": str(_pools_file(request)), "pools": {name: p.model_dump() for name, p in cfg.pools.items()}}
+    pools = {name: p.model_dump() for name, p in cfg.pools.items()}
+    if not principal.is_superuser:
+        pools = {name: without_secrets(p) for name, p in pools.items()}
+    return {"path": str(_pools_file(request)), "pools": pools}
 
 
 def _pools_file(request: Request) -> Path:
@@ -123,7 +141,7 @@ class PoolTestBody(BaseModel):
 
 
 @router.post("/config/pools/test", summary="Test a pool's connection")
-async def probe_pool_connection(body: PoolTestBody, request: Request, _: Superuser) -> dict[str, Any]:
+async def probe_pool_connection(body: PoolTestBody, request: Request, _: Developer) -> dict[str, Any]:
     """Open one connection with the pool **as the editor holds it** (saved or not) and run ``SELECT 1``:
     ``{ok, dialect, duration_ms, version}`` or ``{ok: false, error}`` with the driver's own words. Nothing is
     saved and the running pools are not touched — the probe has its own engine, closed afterwards. A
@@ -131,6 +149,9 @@ async def probe_pool_connection(body: PoolTestBody, request: Request, _: Superus
     from liberty.connectors.db import try_pool
 
     settings = request.app.state.settings
+    # a secret written for another server is not sent to the one tried (liberty.secrets_guard): typed anew
+    from liberty.web.protected_guard import pool_without_redirected_secrets
+    body.pool, _dropped = pool_without_redirected_secrets(request.app.state, "tried", body.pool)
     try:
         cfg = PoolConfig.model_validate(substitute_env(body.pool))
     except ValidationError as exc:
@@ -148,7 +169,7 @@ class CreateDatabaseBody(BaseModel):
 
 
 @router.post("/config/pools/create-database", summary="Create a database")
-async def create_database(body: CreateDatabaseBody, request: Request, _: Superuser) -> dict[str, Any]:
+async def create_database(body: CreateDatabaseBody, request: Request, _: Developer) -> dict[str, Any]:
     """Create the account and the database it owns — and a read-only account when asked — on the PostgreSQL server
     of *admin_pool* (:mod:`liberty.connectors.provision`). Returns ``{steps, pool}``: what was done, and the pool that
     reaches the new database (its password already ``ENC:``), for the editor to add and save. Nothing is saved here."""
@@ -183,7 +204,7 @@ def _server_of(url: Any) -> tuple[str, int]:
 
 
 @router.post("/config/pools/{pool}/create-database", summary="Create the database of a pool")
-async def create_pool_database(pool: str, body: CreatePoolDatabaseBody, request: Request, _: Superuser) -> dict[str, Any]:
+async def create_pool_database(pool: str, body: CreatePoolDatabaseBody, request: Request, _: Developer) -> dict[str, Any]:
     """Create the database a saved pool names — its account and password as the pool holds them (an ``ENC:`` password
     decrypted with the master key), on the PostgreSQL server of *admin_pool*, which must be the pool's own server. What
     exists is kept (:func:`~liberty.connectors.provision.create_postgres_database` drops nothing): an existing database
@@ -323,7 +344,7 @@ def save_pool_tables(request: Request, pools: dict[str, dict[str, Any]], *, repl
 
 
 @router.get("/config/integrity", summary="Config integrity check")
-async def config_integrity(request: Request, _: Superuser) -> dict[str, Any]:
+async def config_integrity(request: Request, _: Developer) -> dict[str, Any]:
     """Walk every cross-reference in the loaded config and report broken references (errors) +
     smells (unused connectors / orphan screens — warnings). Runs against the in-memory registries
     (``app.state``), so it reflects the last ``/admin/reload``. Feeds Liberty Next → Build → Integrity."""
@@ -336,26 +357,85 @@ async def config_integrity(request: Request, _: Superuser) -> dict[str, Any]:
     }
 
 
+#: An API connector's secrets (and each of its environments'): what a ``${VAR}`` may resolve to on the server.
+_API_SECRET_FIELDS = ("auth_password", "auth_token", "auth_jwt_key", "acting_user_key")
+
+
+def _secrets_as_written(connectors: dict[str, dict[str, Any]], raw: dict[str, Any]) -> dict[str, dict[str, Any]]:
+    """*connectors* (read back with their ``${VAR}`` references resolved) with each secret that is a reference on disk
+    given as that reference — what a developer sees: the server's environment is not his to read. A save sends it back
+    unchanged (:func:`liberty.config.keep_env_refs` keeps it, the developer guard knows it)."""
+    def fix(entry: dict[str, Any], on_disk: Any) -> dict[str, Any]:
+        if not isinstance(on_disk, dict):
+            return entry
+        out = dict(entry)
+        for f in _API_SECRET_FIELDS:
+            written = on_disk.get(f)
+            if isinstance(written, str) and "${" in written and f in out:
+                out[f] = written
+        if isinstance(out.get("targets"), dict) and isinstance(on_disk.get("targets"), dict):
+            out["targets"] = {k: fix(t, on_disk["targets"].get(k)) if isinstance(t, dict) else t for k, t in out["targets"].items()}
+        return out
+    return {name: fix(c, raw.get(name)) for name, c in connectors.items()}
+
+
 @router.get("/config/connectors/parsed", summary="Get connectors")
-async def get_connectors_parsed(request: Request, _: Superuser) -> dict[str, Any]:
+async def get_connectors_parsed(request: Request, principal: Developer) -> dict[str, Any]:
     """The current ``[connectors.*]`` as ``{name: connector dict}`` (default-valued keys dropped).
     ``always_licensed`` lists connector names that the framework gates regardless of their
-    on-disk ``licensed`` flag — the editor uses this to lock the corresponding checkbox."""
+    on-disk ``licensed`` flag — the editor uses this to lock the corresponding checkbox. A developer gets an API
+    connector's secrets as written (a ``${VAR}`` stays one, :func:`_secrets_as_written`)."""
     path = Path(request.app.state.settings.connectors.config_path)
     cfg = load_connectors_file(path)
+    connectors = {name: c.model_dump(exclude_defaults=True) for name, c in cfg.connectors.items()}
+    if not principal.is_superuser and path.exists():
+        try:
+            raw = tomllib.loads(path.read_text(encoding="utf-8")).get("connectors") or {}
+        except tomllib.TOMLDecodeError:
+            raw = {}
+        connectors = _secrets_as_written(connectors, raw)
     return {
         "path": str(path),
-        "connectors": {name: c.model_dump(exclude_defaults=True) for name, c in cfg.connectors.items()},
+        "connectors": connectors,
         "always_licensed": sorted(ALWAYS_LICENSED_CONNECTORS),
     }
 
 
 class ConnectorsParsedBody(BaseModel):
     connectors: dict[str, dict[str, Any]]
+    # never written here (the Pools page, a superuser's): refused from who is not a superuser, ignored otherwise
+    pools: dict[str, Any] | None = None
+
+
+def _developer_connectors(request: Request, principal: Any, connectors: dict[str, dict[str, Any]],
+                          on_disk: dict[str, Any]) -> tuple[dict[str, dict[str, Any]], list[str]]:
+    """What who is not a superuser may save of *connectors*: a connector on a pool holding Liberty's own tables left
+    as it is (added, changed, moved there or away, removed: 403), and an API connector pointing elsewhere without the
+    secrets he did not type (dropped — :mod:`liberty.secrets_guard`). Returns ``(connectors, dropped)``."""
+    from liberty.protected import protected_pools, raw_connector_pools
+    from liberty.secrets_guard import drop_redirected_connector_secrets, known_secrets
+    from liberty.web.protected_guard import PROTECTED_DETAIL, as_loaded, secrets_on_disk
+
+    protected = protected_pools(request.app.state)
+    for name in sorted(set(connectors) | set(on_disk)):
+        new, old = connectors.get(name), on_disk.get(name)
+        if not ((raw_connector_pools(new) | raw_connector_pools(old)) & protected):
+            continue
+        if new is None or old is None or as_loaded(name, new) != as_loaded(name, old):
+            raise HTTPException(status.HTTP_403_FORBIDDEN, detail=f"connector {name!r}: on a pool that {PROTECTED_DETAIL}")
+    _conns, pools, _known = secrets_on_disk(request.app.state)
+    known = known_secrets({"connectors": on_disk, "pools": pools})
+    dropped: list[str] = []
+    out: dict[str, dict[str, Any]] = {}
+    for name, new in connectors.items():
+        old = on_disk.get(name)
+        out[name], gone = drop_redirected_connector_secrets(name, new, old if isinstance(old, dict) else None, known)
+        dropped += gone
+    return out, dropped
 
 
 @router.put("/config/connectors/parsed", summary="Update connectors")
-async def put_connectors_parsed(body: ConnectorsParsedBody, request: Request, _: Superuser) -> dict[str, object]:
+async def put_connectors_parsed(body: ConnectorsParsedBody, request: Request, principal: Developer) -> dict[str, object]:
     """Validate each connector against the (discriminated) connector schema, then rewrite *only* the
     ``[connectors.*]`` tables of ``connectors.toml`` via ``tomlkit`` — the ``[pools.*]`` tables, the
     comments and the file's overall structure are preserved (a *changed* connector's own subtree is
@@ -387,6 +467,13 @@ async def put_connectors_parsed(body: ConnectorsParsedBody, request: Request, _:
     # are encrypted, so a ${VAR} password isn't turned into an ENC: copy of its value
     on_disk = existing_doc.get("connectors") or {}
     body.connectors = {n: keep_env_refs(c, on_disk.get(n) or {}) for n, c in body.connectors.items()}
+    dropped: list[str] = []
+    if not principal.is_superuser:
+        # the pools are the Pools page's (a superuser's); a connector on Liberty's own pools is left as it is; an API
+        # connector pointing elsewhere goes without the secrets that were not typed anew
+        if body.pools is not None:
+            raise HTTPException(status.HTTP_403_FORBIDDEN, detail="the pools are changed on the Pools page, a superuser's")
+        body.connectors, dropped = _developer_connectors(request, principal, body.connectors, on_disk)
     for name, raw in body.connectors.items():
         # Enforce always-licensed names: the UI may have stripped or unset the flag, but the
         # framework gates these regardless of what's on disk — keep the file accurate by
@@ -441,11 +528,11 @@ async def put_connectors_parsed(body: ConnectorsParsedBody, request: Request, _:
     path.parent.mkdir(parents=True, exist_ok=True)
     _snapshot_config(request, path)
     path.write_text(new_text, encoding="utf-8")
-    return {"saved": True, "path": str(path)}
+    return {"saved": True, "path": str(path), **({"dropped_secrets": dropped} if dropped else {})}
 
 
 @router.get("/config/dictionary/parsed", summary="Get dictionary")
-async def get_dictionary_parsed(request: Request, _: Superuser) -> dict[str, Any]:
+async def get_dictionary_parsed(request: Request, _: Developer) -> dict[str, Any]:
     """The current ``dictionary.toml`` parsed and normalised — ``{path, dictionary: {default_language,
     entries, enums, lookups, connectors: {<name>: {entries, enums, lookups}}}}``. A missing file →
     an empty dictionary. Default-valued keys are dropped so the wire payload stays terse."""
@@ -459,7 +546,7 @@ class DictionaryBody(BaseModel):
 
 
 @router.put("/config/dictionary/parsed", summary="Update dictionary")
-async def put_dictionary_parsed(body: DictionaryBody, request: Request, _: Superuser) -> dict[str, object]:
+async def put_dictionary_parsed(body: DictionaryBody, request: Request, _: Developer) -> dict[str, object]:
     """Validate the submitted dict against :class:`DictionaryFile`, then rewrite
     ``dictionary.toml`` from scratch via ``tomli-w``.
 
@@ -500,7 +587,7 @@ async def put_dictionary_parsed(body: DictionaryBody, request: Request, _: Super
 
 
 @router.get("/config/menus/parsed", summary="Get menus")
-async def get_menus_parsed(request: Request, _: Superuser) -> dict[str, Any]:
+async def get_menus_parsed(request: Request, _: Developer) -> dict[str, Any]:
     """The current ``menus.toml`` parsed and normalised — ``{path, menus: {<app>: AppMenu dict}}``.
     A missing file → an empty menu set. Default-valued keys are dropped."""
     path = Path(request.app.state.settings.menus.config_path)
@@ -513,7 +600,7 @@ class MenusBody(BaseModel):
 
 
 @router.put("/config/menus/parsed", summary="Update menus")
-async def put_menus_parsed(body: MenusBody, request: Request, _: Superuser) -> dict[str, object]:
+async def put_menus_parsed(body: MenusBody, request: Request, _: Developer) -> dict[str, object]:
     """Validate each app against :class:`AppMenu` (which enforces the v1-style invariants —
     unique ids, parents exist, no cycles, folder-vs-leaf shape), then rewrite ``menus.toml``
     via ``tomli-w``. Same perf rationale as :func:`put_screens_parsed`: tomlkit round-trip is
@@ -544,7 +631,7 @@ async def put_menus_parsed(body: MenusBody, request: Request, _: Superuser) -> d
 
 
 @router.get("/config/screens/parsed", summary="Get screens config")
-async def get_screens_parsed(request: Request, _: Superuser) -> dict[str, Any]:
+async def get_screens_parsed(request: Request, _: Developer) -> dict[str, Any]:
     """The current ``screens.toml`` parsed and normalised — ``{path, screens: {<app>: {<screen_id>:
     Screen dict}}}``. A missing file → an empty screen set. Default-valued keys are dropped (terser
     JSON), **except** the ``type`` discriminator on each tab / action variant which is re-injected
@@ -623,7 +710,7 @@ def _merge_screens(path: Path, validated: Any) -> dict[str, Any]:
 
 
 @router.put("/config/screens/parsed", summary="Update screens config")
-async def put_screens_parsed(body: ScreensBody, request: Request, _: Superuser) -> dict[str, object]:
+async def put_screens_parsed(body: ScreensBody, request: Request, _: Developer) -> dict[str, object]:
     """Validate the submitted dict against :class:`ScreensFile` (every screen's ``id`` injected from
     its dict key, dialog/tabs/fields/param-binds round-trip cleanly), then write ``screens.toml`` via
     ``tomli-w`` — the screens left unchanged as they are on disk, a changed one without its defaults

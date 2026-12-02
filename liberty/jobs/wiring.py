@@ -93,6 +93,38 @@ class NomaflowComponents:
     # ``() -> app.state`` for the report / notify steps (the explorer, the reports registry, the
     # dispatcher, the auth backend are read at run time, so a reload is seen).
     state: Any | None = None
+    # The superuser approvals of the steps that reach the server (liberty.jobs.approval) — the runner's gate.
+    approvals: Any | None = None
+
+
+async def build_approvals(settings: Settings, db: JobDatabase, runner: JobRunner, *, state: Any | None = None) -> Any:
+    """The approvals of this installation, read (the jobs in place taken as approved the first time), trusting the
+    built-in and delivered jobs, and set as *runner*'s gate. A database that cannot be read leaves the gate closed:
+    a job holding such a step then waits until it can be."""
+    from liberty.jobs.approval import JobApprovals
+    from liberty.jobs.files import files_dir
+
+    # a step on a protected pool (Liberty's own stores — liberty.protected) needs an approval too: *state* is
+    # ``() -> app.state``, read at each question so a reload that moves a store is seen
+    protected = None
+    if state is not None:
+        from liberty.protected import step_touches_protected
+
+        def protected(step: Any) -> bool:
+            return step_touches_protected(state(), step)
+    approvals = JobApprovals(db, work_area=files_dir(settings), protected=protected)
+    approvals.trust_from(settings)
+    try:
+        everything = load_jobs(settings.jobs.config_path, builtins=builtin_jobs(settings)).jobs()
+    except Exception as exc:  # noqa: BLE001 — the registry load reports a broken file itself
+        _log.warning("nomaflow.approval: jobs file unreadable for the approvals (%s)", exc)
+        everything = []
+    try:
+        await approvals.load(everything)
+    except Exception as exc:  # noqa: BLE001
+        _log.warning("nomaflow.approval: the approvals cannot be read (%s) — a job awaiting one does not run", exc)
+    runner.refusal = approvals.refusal
+    return approvals
 
 
 def build_executors(
@@ -291,12 +323,15 @@ async def build_nomaflow(
         on_late=on_late,
     )
 
+    approvals = await build_approvals(settings, db, runner, state=state)
+
     if settings.jobs.enabled:
         await scheduler.start()
     else:
         _log.info("nomaflow.wiring scheduler disabled via [jobs] enabled=false")
 
-    return NomaflowComponents(registry=registry, runner=runner, scheduler=scheduler, db=db, changesets=changesets, state=state)
+    return NomaflowComponents(registry=registry, runner=runner, scheduler=scheduler, db=db, changesets=changesets, state=state,
+                              approvals=approvals)
 
 
 async def shutdown_nomaflow(components: NomaflowComponents | None) -> None:
@@ -337,6 +372,11 @@ async def hot_reload_registry(
     new_registry = load_jobs(settings.jobs.config_path, builtins=builtin_jobs(settings),
                              unlicensed=getattr(getattr(live, "connectors", None), "unlicensed", None))
     scheduler = components.scheduler
+    if components.approvals is not None:                 # an upgrade may have brought another shipment
+        from liberty.jobs.files import files_dir
+
+        components.approvals.work_area = files_dir(settings)
+        components.approvals.trust_from(settings)
 
     # The scheduler's _registry attribute is what _run_or_drop reads to find
     # the Job for a fired trigger. Swap it first so any fire that arrives mid-

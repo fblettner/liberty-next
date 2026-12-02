@@ -73,7 +73,7 @@ def _aware(d: datetime | None) -> datetime | None:
 
 async def check_late(
     db: JobDatabase, registry: JobRegistry, *, judged: set[tuple[str, str]], now: datetime | None = None,
-    on_late: OnLate | None = None,
+    on_late: OnLate | None = None, skip: Callable[[Any], bool] | None = None,
 ) -> LateReport:
     """One pass: every job with ``alerts.finish_by`` whose deadline of today has passed (within
     :data:`WINDOW`) and has not been judged yet. *judged* (``(job id, local day)``) is owned by
@@ -83,7 +83,7 @@ async def check_late(
     triggers = active_triggers(registry)
     for job in registry.jobs():
         finish_by = job.alerts.finish_by if job.alerts is not None else None
-        if not finish_by:
+        if not finish_by or (skip is not None and skip(job)):   # a job awaiting approval is not late: it may not run
             continue
         report.jobs += 1
         zone = ZoneInfo(job.timezone) if job.timezone else datetime.now().astimezone().tzinfo

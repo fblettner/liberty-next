@@ -220,3 +220,21 @@ class RunOverrides(Base):
 
     def __repr__(self) -> str:  # pragma: no cover - debug aid
         return f"RunOverrides(run_id={self.run_id!r}, len={len(self.overrides_json)})"
+
+
+class JobApproval(Base):
+    """A superuser's approval of a job's steps that reach the server (:mod:`liberty.jobs.approval`): the digest of
+    exactly those steps as he approved them, who and when — and, when a non-superuser changed them since, who and when
+    (``changed_*``: what the "awaiting approval" says). Kept here, outside the configuration, so no edit of
+    ``jobs.toml`` can write an approval. One row per job; the row ``job_id = "*"`` marks that the jobs in place when
+    approvals came (7.0.108) were taken as approved."""
+
+    __tablename__ = "ly2_job_approval"
+
+    job_id: Mapped[str] = mapped_column(String(128), primary_key=True)
+    digest: Mapped[str | None] = mapped_column(String(64))
+    approved_by: Mapped[str | None] = mapped_column(String(128))
+    approved_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    changed_digest: Mapped[str | None] = mapped_column(String(64))
+    changed_by: Mapped[str | None] = mapped_column(String(128))
+    changed_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))

@@ -139,4 +139,5 @@ def test_a_hand_drawn_editor_may_name_a_few_fields() -> None:
 
     assert title_of(ApiConnectorConfig, "acting_user_all") == "Every call as the signed-in user"
     assert title_of(ApiConnectorConfig, "acting_user_all", "fr") == "Tout appel au nom de l’utilisateur"
+    assert title_of(ApiConnectorConfig, "acting_user_skip_roles", "fr") == "Jamais nommés : ces rôles"
     assert not [p for p in problems_in(FORM_ROOTS) if p.startswith("ApiConnectorConfig")]

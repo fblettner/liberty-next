@@ -7,7 +7,7 @@ from pathlib import Path
 from typing import Any
 
 from fastapi import HTTPException, Request, status
-from liberty.web.admin._base import Superuser, _snapshot_all_config, _snapshot_config, router
+from liberty.web.admin._base import Developer, _snapshot_all_config, _snapshot_config, router
 from liberty.web.admin.bundles import reload_connectors
 from liberty.web.admin.proposals import _apply_connector_queries, _apply_screen
 from pydantic import BaseModel, ValidationError
@@ -37,7 +37,7 @@ class CloneWithDepsBody(BaseModel):
 
 
 @router.post("/clone-with-deps", summary="Clone entity with dependencies")
-async def clone_with_deps_endpoint(body: CloneWithDepsBody, request: Request, _: Superuser) -> dict[str, object]:
+async def clone_with_deps_endpoint(body: CloneWithDepsBody, request: Request, _: Developer) -> dict[str, object]:
     """Clone *body.name* under *body.new_name* + (per options) duplicate every referenced
     query under ``<original>_<suffix>``. Rewrites the cloned entity's refs so it's a
     self-contained fork.

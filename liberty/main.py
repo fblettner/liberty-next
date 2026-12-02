@@ -726,7 +726,11 @@ def create_app(settings: Settings | None = None) -> FastAPI:
         redoc_url="/redoc",    # ReDoc — print-friendly + better description rendering
     )
     from liberty.observability import RequestIdMiddleware
+    from liberty.web.protected_guard import ProtectedConfigMiddleware
 
+    # A write under /admin by who is not a superuser is checked once done: Liberty's own pools and the secrets'
+    # servers left as they were, else everything put back and a 403 (liberty.web.protected_guard).
+    app.add_middleware(ProtectedConfigMiddleware)
     # Outermost: every response carries X-Request-ID (the caller's, or a fresh one) and every log
     # line emitted while handling the request carries the same id.
     app.add_middleware(RequestIdMiddleware)

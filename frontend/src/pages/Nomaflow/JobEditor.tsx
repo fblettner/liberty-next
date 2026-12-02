@@ -10,7 +10,7 @@ import { createPortal } from 'react-dom'
 import { useNavigate, useParams } from 'react-router-dom'
 import styled from '@emotion/styled'
 import { useTranslation } from 'react-i18next'
-import { ArrowLeft, Save, Workflow, Layers, X, Plus, Check, CalendarClock } from 'lucide-react'
+import { ArrowLeft, Save, Workflow, Layers, X, Plus, Check, CalendarClock, ShieldCheck } from 'lucide-react'
 import { api, ApiError } from '../../api/client'
 import {
   PageLayout, Button, Banner, Centered, Card, Input, Checkbox,
@@ -31,6 +31,9 @@ import { describeCron } from '../../services/cronText'
 import { LOG_LEVELS, PresetEditor } from './PresetEditor'
 import { RETRY_DEFAULTS, type JobConfig, type JobPreset, type JobsParsedResponse } from './types'
 import { TabIdContext, useDirtyGuard } from '../../tabs/dirtyGuard'
+import { useAuth } from '../../auth/AuthContext'
+import { ApprovalTag, useApproveJob } from './Approval'
+import { isAwaiting, type JobApprovalState } from '../../services/jobApproval'
 import { useTabs } from '../../tabs/TabsContext'
 
 const Section = styled(Card)`display: flex; flex-direction: column; gap: 12px;`
@@ -328,12 +331,17 @@ export default function JobEditor({ jobId }: { jobId?: string } = {}) {
   const [status, setStatus] = useState<string | null>(null)
   const [busy, setBusy] = useState(false)
   const [editingSchedule, setEditingSchedule] = useState<string | null>(null)      // a schedule opened ('' = a new one)
+  // its steps that reach the server: approved, or awaiting a superuser's approval (who approves it from here)
+  const [approval, setApproval] = useState<JobApprovalState | null>(null)
+  const { user } = useAuth()
+  const approveSteps = useApproveJob()
 
   useEffect(() => {
     setError(null)
     api.get<JobsParsedResponse>('/admin/config/jobs/parsed')
       .then((r) => {
         setAllJobs(r.jobs)
+        setApproval((id && r.approvals?.[id]) || null)
         const found = isNew ? blankJob() : r.jobs.find((j) => j.id === id)
         if (!found) { setError(t('nomaflow.editor.notFound', { id })); return }
         const copy: JobConfig = JSON.parse(JSON.stringify(found))
@@ -480,7 +488,17 @@ export default function JobEditor({ jobId }: { jobId?: string } = {}) {
         <Button $variant="ghost" $size="sm" onClick={() => void back()} disabled={busy}>
           <ArrowLeft size={14} /> {t('nomaflow.editor.backToJobs')}
         </Button>
+        <ApprovalTag state={approval} />
         <Spacer />
+        {user?.is_superuser && id && isAwaiting(approval) && (
+          <Button $size="sm" data-job-approve={id} disabled={busy || dirty} title={t('nomaflow.approval.approveHint')} onClick={() => {
+            approveSteps(id)
+              .then((ok) => { if (ok) { setApproval((a) => (a ? { ...a, status: 'approved' } : a)); setStatus(t('nomaflow.approval.approved')) } })
+              .catch((e) => setError(e instanceof Error ? e.message : String(e)))
+          }}>
+            <ShieldCheck size={13} /> {t('nomaflow.approval.approve')}
+          </Button>
+        )}
         {dirty && <StatusText $tone="muted">{t('nomaflow.editor.unsaved')}</StatusText>}
         {status && <StatusText $tone="ok">{status}</StatusText>}
         <Button $variant="primary" $size="sm" onClick={save} disabled={busy || !job || !dirty}>

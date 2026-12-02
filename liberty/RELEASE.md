@@ -1,5 +1,112 @@
 # Liberty Next — Release notes
 
+## 7.0.108 — 2026-12-02
+
+- **Security — a superuser approves the job steps that reach the server.** Whoever edits jobs (`nomaflow:edit`) may
+  still save a job holding a `python` step (a function run in the server's process) or a `file_load` reading a server
+  `path` / `watch_dir` outside the jobs' work area (`[jobs] files_dir`); the job is then *Awaiting approval* and does
+  not run — not by hand, from a menu, the assistant or MCP (`job_run`), another job (`call_job`), as an application's
+  install job, nor on a schedule (the fire is recorded as a cancelled run saying why; no missed or late alert for it).
+  A superuser sees the steps to approve — their function and arguments, their folders — and approves them; the
+  approval is bound to a digest of exactly those steps (kind and whole definition, `enabled` left out), so a later
+  change to one of them asks again while a change to the job's other steps does not. A job saved by a superuser is
+  approved at once; the jobs an application delivers (as in the last shipment, `.bundled`) and the framework's
+  built-in jobs count as approved until one of those steps is changed. The approvals live in `ly2_job_approval` on
+  the nomaflow database, never in `jobs.toml`; the jobs in place when this version first starts are taken as approved.
+  `GET /admin/jobs/approvals`, `POST /admin/jobs/{id}/approve` (superuser, bound to the digest shown); the job list,
+  the editor and the user's job page say the state (`approval`, `awaiting_approval`), a refused run answers 409
+  naming the steps; the superusers get a portal notification when a job starts awaiting. Jobs page: an *Awaiting
+  approval* tag (list, editor, schedule), a status filter, Run disabled with the reason, *Approve* for a superuser in
+  a confirm dialog listing the steps (liberty.jobs.approval, services/jobApproval.ts).
+- **Security — a python step runs an application's function only.** Its `callable` must be a module of the
+  applications' plugins or one of the framework's job functions (`liberty.kept:j_keep`, the built-in jobs', the
+  dictionary refresh, the versions purge, the cutover samples) — never the standard library (`os:system`,
+  `subprocess`, `shutil`, `builtins`, `importlib`…) nor an installed package. Refused when a job is saved (a job left
+  as it is on disk is not asked again) and when the step runs (liberty.jobs.allowed).
+- **Security — `${VAR}` never sent resolved.** `GET /admin/config/jobs/parsed`, `GET /admin/jobs/{id}/definition`,
+  the job list and the user's job page give the jobs as the file writes them: a `${VAR}` reference (a description,
+  a step's argument) is no longer filled from the server's environment (a `${LIBERTY_MASTER_KEY}` showed the key).
+  The editor sends it back as written; the runner resolves it at run time.
+- **Security — run overrides for who edits jobs.** `POST /admin/jobs/{id}/run` takes arguments, step switches, a log
+  level, undeclared parameters or a file path only from a superuser or a holder of `nomaflow:edit`; who holds only
+  `job:<id>` runs it under the user route's rules (the declared parameters within their choices, a file only from the
+  job's uploads) — anything else is refused (403).
+- **Security — what the server hands an application's function is never the caller's.** The framework's names
+  (`connectors`, `ctx`, `settings`, `changesets`, `instance`, `uploads`, `app_state`, and an endpoint's own
+  `connector`) given by a caller — `/api/plugins/run`, `/upload`, `/file`, a screen's `call_plugin`, an endpoint served
+  by a function, an assistant tool, a job step's arguments — are refused (400, in any case), whether that run hands
+  them or not: `params.uploads` named any file of the server as one sent (nomafile copied it into the caller's
+  folder). A parameter that only shares the name and says a plain value (`instance: str`, a JD Edwards instance) stays
+  the caller's, and the installation object is no longer handed to it (liberty.plugins.invoke.build_kwargs).
+- **Security — a function pointed at another connector asks that connector's grant.** A caller giving a function a
+  connector other than its own (`connector`, `…_connector`, or any parameter whose default is a connector) must hold a
+  query or an endpoint of it (by name, a glob or a menu grant); a superuser may any (`Principal.may_use_connector`; the
+  routes of `/api/plugins` and the assistant's application tools).
+- **Security — `/api/plugins/file` sends a file only when the answer names one outside the installation.** An absolute
+  `path` with its `filename` (a relative path was read from the server's folder: `config/app.toml`, `liberty.db`; a
+  bare `{path}` is a place of the function's own), links followed, a regular file, never under the configuration
+  (`app.toml`'s folder, the connectors' and accounts' files', `LIBERTY_APPS_DIR`, the plugins), the folder the server
+  runs in, the framework's code, `/proc` `/sys` `/dev` — unless in the temporary folder (`servable_file`).
+- **Security — the application tests call only the endpoints the tester may.** `/admin/tests/try`, `/starter` and a
+  suite's run need `api:<connector>:<endpoint>` for each call they would make (asked before the connector is looked
+  up); `tests:run` plays the tests, it does not give their endpoints.
+- **Security — an action notification is fired by who may read a screen sending it.** `POST /api/notify/fire` needs
+  a screen whose actions send that rule (a chain's step, a shared action included) that the caller may read; a
+  superuser may any.
+- **An API connector may never act as some users.** Beside the acting-user header (API connector → Authentication →
+  Acting user): *Never named: these roles* (`acting_user_skip_roles`, the Liberty roles picked from Access, or typed)
+  and *Superusers* (`acting_user_skip_superusers`). Their holders' calls carry no acting-user header — the connector's
+  own account acts — on every endpoint, one marked `acting_user = true` included: the skip wins, for a server that
+  refuses to be acted as an administrator (NomaUBL refuses an account whose role has Settings). The other users are
+  named as before; a call for nobody (a job) is unchanged. `APIConnector.never_acts_for(roles, is_superuser=…)` gives
+  the same answer to an application's code (a job keeping the server's accounts in step).
+- **A developer builds the applications without being a superuser.** A new permission, `liberty:develop` (Access →
+  a role → Other access → *Liberty Next*), opens the Liberty Next workspace without *Administer*: Overview (read),
+  Studio, New application (its database and its pool included), Interfaces, the Screen Assistant and the assistant's
+  scaffold tools, Connectors (queries, endpoints, the SQL and API tests, the pools' schemas), Dictionary, Screens,
+  Menus, Actions, Tests (as `tests:edit`), Notifications rules, AI material, Dashboards, Charts, Explorer models,
+  Report templates, Integrity, Package (built), Change packages, Versions, the Developer reference, the Release notes,
+  the API docs — and Operate in read: Test results, Monitoring (the live view, the server log searched), Databases
+  (the list and the figures), Jobs (editing them stays `nomaflow:edit`, with the superuser's approval of the steps
+  that reach the server). It is given by name only: a role's `*` does not make a developer. Stay a superuser's:
+  App settings, Pools, Access, Theme, installing or removing an application, a database's backup or drop, a log level
+  changed or the log exported, a retention purge, the AI usage, a package imported or a change package applied (and
+  its post-apply steps), promotion to another instance, the job approvals. Every route that was a superuser's is
+  classified, and a new one must be (`tests/test_developer_access.py`: the route table, 131 a developer's, 36 a
+  superuser's); the developer reference says `liberty:develop` on the developer's routes. What a developer is shown
+  never carries the server's secrets: the pools without their passwords (nor the one in a URL), an API connector's
+  `${VAR}` secret as its reference, the history of app.toml / the pools' file / auth / theme / roles neither listed
+  nor read nor restored (a connectors.toml holding the pools is restored only when the version leaves them as they
+  are); and his change may not bring a new `${VAR}` reference — the configuration is read with them resolved, so one
+  would put the server's environment (its signing secret, its master key) where he reads it back: a superuser writes
+  them (`liberty.auth.dependencies.require_developer`, `Developer`; `Principal.is_developer`; frontend
+  `services/permissions.canDevelop`, `services/libertyMenu.libertyMenuFor`).
+- **Security — Liberty's own pools are a superuser's.** The pools holding the framework's stores — the accounts and
+  roles, the nomaflow runs and job approvals, the change packages, the saved views, the inbox, the kept answers, the
+  AI usage, the cutover plans, the OAuth grants (`[auth]` / `[jobs]` / `[changesets]` / `[notify]` `pool` and every
+  store found on the running installation: `liberty.protected.protected_pools`) — are never reached by who is not a
+  superuser: the SQL test, a table's structure (plan, apply, read, load), an interface (its source or its target:
+  preview, columns, run, save), a pool's schemas and tables, the dictionary scan, an Explorer entity or preset, a
+  report's columns, the Screen Assistant and the assistant's scaffold tools refuse them (403), and the Interfaces page
+  does not list them; a connector on one (its queries, its tables) is not added, changed, moved there or away, nor
+  removed; New application is not made on one. A developer's SQL test stays read and write on the business pools.
+  Every write under `/admin` by who is not a superuser is checked once done (`ProtectedConfigMiddleware`): a
+  connector, an interface or an Explorer entity (a raw table read) on those pools changed, a pool that was there changed or removed, a secret sent elsewhere
+  — whatever route wrote it, every configuration file is put back as it was, the runtime rebuilt, and the answer is a
+  403. A job step that reads or writes one of them (`sql_query`, `sql_copy`, `file_load`, `file_export`, `interface`,
+  `ldap_sync`) needs a superuser's approval, as a `python` step does (`needs_approval(…, protected=…)`): a
+  `nomaflow:edit` holder cannot write `ly2_user` from a job.
+- **Security — a secret never follows its server elsewhere.** When who is not a superuser points an API connector at
+  another place — its `base_url`, its token endpoint, an absolute endpoint path, its `server`, an environment's
+  (`targets`) — the secrets he did not type anew are dropped (`ENC:` values, `${VAR}` references, passwords, tokens,
+  signing keys): he types that server's own; the save says which (`dropped_secrets`, said in the Connectors editor). A
+  new connector or a new pool (New application, the pool test) does not take a secret already written for another
+  server; one of a pool at the same host, port and database stays. The pools are never written by a developer's
+  connectors save (`pools` in it: 403) — the Pools page is a superuser's (`liberty.secrets_guard`).
+- **Security — no new `${VAR}` from who edits jobs or tests either.** The check a developer's writes have applies to a
+  `nomaflow:edit` holder's job saves (and every write under nomaflow) and a `tests:edit` holder's suites: a reference
+  to the server's environment not already written at the same place is refused (403) unless a superuser writes it.
+
 ## 7.0.107 — 2026-12-02
 
 - **Back on every page opened from another one.** A page reached from a dashboard card, a row, a link or a button

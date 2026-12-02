@@ -1,4 +1,5 @@
 import type { UserParamConfig } from '../../services/jobParams'
+import type { JobApprovalState } from '../../services/jobApproval'
 // nomaflow API shapes — see liberty/web/jobs.py (GET /admin/jobs) and
 // liberty/web/admin.py (GET/PUT /admin/config/jobs/parsed). The UI design is
 // docs/NOMAFLOW-UI.md.
@@ -41,6 +42,8 @@ export interface JobSummary {
   /** The parameters the job declares a choice list for (`user_params`, resolved): the
    *  Run-with-parameters modal shows them as dropdowns. `step` null = a job-level parameter. */
   user_params?: { name: string; label: string; step: string | null; multiple?: boolean; choices: { value: string; label: string }[] }[]
+  /** Its steps that reach the server: approved, or awaiting a superuser's approval (null: it has none). */
+  approval?: JobApprovalState | null
 }
 
 /** One schedule of a job as the list shows it. */
@@ -174,6 +177,8 @@ export interface JobPreset {
 export interface JobsParsedResponse {
   path: string
   jobs: JobConfig[]
+  /** Each job holding steps that reach the server: approved, or awaiting a superuser's approval. */
+  approvals?: Record<string, JobApprovalState>
 }
 
 // ── run detail (GET /admin/jobs/runs/<id>) ───────────────────────────────────────

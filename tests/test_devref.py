@@ -79,7 +79,9 @@ def test_api_reference_reads_access_from_the_code(env) -> None:  # noqa: F811
     # a query's permission — or, for an endpoint a screen reads, the endpoint's
     assert sql["access"] == "permission" and sql["permissions"] == ["api:{connector}:{query}", "sql:{connector}:{query}"]
     assert sql["file"] == "liberty/web/connectors.py"
-    assert by[("POST", "/admin/reload")]["access"] == "superuser"
+    # a developer's route (liberty:develop — or a superuser), a superuser's
+    assert by[("POST", "/admin/reload")]["access"] == "permission" and by[("POST", "/admin/reload")]["permissions"] == ["liberty:develop"]
+    assert by[("PUT", "/admin/config/app/parsed")]["access"] == "superuser"
     assert by[("POST", "/ai/chat")]["permissions"] == ["ai:chat"]
     assert by[("GET", "/admin/config/screens/parsed")]["group"] == "settings · screens"
     assert all(r["category"] != "Other" for r in routes), [r["path"] for r in routes if r["category"] == "Other"]

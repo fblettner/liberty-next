@@ -172,6 +172,7 @@ OnMissed = Callable[[Any, JobRun, str], Awaitable[None]]
 async def check_missed(
     db: JobDatabase, registry: JobRegistry, policy: MissedPolicy, *, watermarks: dict[str, datetime],
     started_at: datetime, now: datetime | None = None, on_missed: OnMissed | None = None,
+    skip: Callable[[Any], bool] | None = None,
 ) -> MissedReport:
     """One pass over the active triggers. *watermarks* (``trigger key → checked up to``) is
     owned by the caller and advanced here; a trigger without one opens its window at the job's
@@ -184,6 +185,10 @@ async def check_missed(
     report = MissedReport(checked_at=now)
     for trig in active_triggers(registry):
         report.triggers += 1
+        if skip is not None and skip(registry.get(trig.job_id)):
+            # a job that awaits approval does not run: no fire of it is missed (its window moves on)
+            watermarks[trig.key] = until
+            continue
         since = watermarks.get(trig.key)
         if since is None:
             last = await last_run_instant(db, trig.job_id)

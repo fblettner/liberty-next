@@ -20,7 +20,7 @@ from pydantic import BaseModel, ConfigDict, Field, ValidationError
 
 from liberty.menus import load_menus
 from liberty.menus.config import MenusFile
-from liberty.web.admin._base import Superuser, router
+from liberty.web.admin._base import Developer, router
 from liberty.web.admin.builders import MenusBody, put_menus_parsed
 from liberty.web.admin.bundles import reload_connectors
 
@@ -46,7 +46,7 @@ class PublishBody(BaseModel):
 
 
 @router.post("/menus/publish", summary="Publish an analysis or a dashboard in a menu")
-async def publish_to_menu(body: PublishBody, request: Request, principal: Superuser) -> dict[str, Any]:
+async def publish_to_menu(body: PublishBody, request: Request, principal: Developer) -> dict[str, Any]:
     """Add the menu entry and reload. 404: no such model or saved object; 422: the object is private
     (share it first), or the folder does not exist; 409: the same target is already in that menu."""
     from liberty.explorer.store import KIND_ANALYSIS, KIND_DASHBOARD, AnalysisStore

@@ -9,6 +9,7 @@ import { useTranslation } from 'react-i18next'
 import styled from '@emotion/styled'
 import { CheckCircle2, ChevronLeft, ChevronRight, CircleDot, Download, Mail, Package, Tag as TagIcon, Trash2, Workflow, XCircle } from 'lucide-react'
 import { api, ApiError } from '../../../api/client'
+import { useAuth } from '../../../auth/AuthContext'
 import { Banner, Button, Centered, PageLayout, Tag } from '../../../common'
 import { figureLines, mainAction, stateTone, stepPicture, type AppPageData } from '../../../services/applications'
 import { useTabTitle } from '../../../tabs/tabTitles'
@@ -89,6 +90,8 @@ export default function ApplicationPage({ app }: { app: string }) {
   useTabTitle(data?.label ?? app)
   const add = useAddApplication()
   const remove = useRemoveApplication()
+  // installing or removing an application is a superuser's (the jobs liberty-app-add / -remove): a developer reads the page
+  const superuser = !!useAuth().user?.is_superuser
 
   if (error) return <PageLayout icon={<Package size={18} />} title={app}><Banner $tone="error">{error}</Banner></PageLayout>
   if (!data) return <Centered />
@@ -116,11 +119,11 @@ export default function ApplicationPage({ app }: { app: string }) {
       {data.release_notes && (
         <Button $variant="ghost" onClick={() => navigate('/liberty/release-notes', { state: { component: 'apps' } })}><TagIcon size={14} /> {t('appStore.releaseNotes')}</Button>
       )}
-      {data.removable && (
+      {data.removable && superuser && (
         <Button $variant="ghost" onClick={() => void remove(data.line)} data-app-page-remove={app}><Trash2 size={14} /> {t('appStore.remove')}</Button>
       )}
       {action === 'open' && <Button $variant="primary" onClick={studio} data-app-page-open={app}><Workflow size={14} /> {t('appStore.open')}</Button>}
-      {action === 'install' && <Button $variant="primary" onClick={() => void add(data.line)} data-app-page-install={app}><Download size={14} /> {t('appStore.install')}</Button>}
+      {action === 'install' && superuser && <Button $variant="primary" onClick={() => void add(data.line)} data-app-page-install={app}><Download size={14} /> {t('appStore.install')}</Button>}
       {action === 'ask' && (
         <span title={t('appStore.askHint')}><Button $variant="primary" disabled data-app-page-ask={app}><Mail size={14} /> {t('appStore.ask')}</Button></span>
       )}

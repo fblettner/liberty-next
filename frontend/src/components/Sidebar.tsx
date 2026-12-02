@@ -12,6 +12,7 @@ import { ChevronLeft, ChevronRight, PanelLeftDashed } from 'lucide-react'
 import { colors, fontSize, fonts, radius, glass, shadow } from '../theme'
 import { resolveApiPath } from '../api/client'
 import { useAuth } from '../auth/AuthContext'
+import { canDevelop } from '../services/permissions'
 import { useWorkspace } from '../workspace/WorkspaceContext'
 import { useViewport } from '../common/useViewport'
 import SidebarMenu from './SidebarMenu'
@@ -270,9 +271,9 @@ export default function Sidebar({ drawerOpen = false, onDrawerClose }: {
         <Resizer $active={resizing} onPointerDown={startResize} onDoubleClick={resetWidth} title={t('nav.resize')} />
       )}
 
-      {/* Superuser-only wizard — a modal so it opens over anything and closes cleanly (X / Esc /
+      {/* The Screen Assistant (a developer's or a superuser's) — a modal so it opens over anything and closes cleanly (X / Esc /
           click-outside) without leaving a workspace tab behind. Lazy so it stays out of the shell chunk. */}
-      {assistantOpen && user?.is_superuser && (
+      {assistantOpen && canDevelop(user) && (
         <Suspense fallback={null}>
           <ScreenAssistantModal onClose={() => setAssistantOpen(false)} />
         </Suspense>

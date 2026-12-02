@@ -178,6 +178,9 @@ def _more_users(db_url: str) -> None:
             svc = AuthService(s)
             await svc.get_or_create_role("studio", permissions=["api:studio:describe_code", "api:studio:rename_code", "tests:view"])
             await svc.create_user("caller", password="callerpw", roles=["studio"])
+            # plays the tests; may call one endpoint of the studio only (test_apptests)
+            await svc.get_or_create_role("tester", permissions=["tests:run", "api:studio:describe_code"])
+            await svc.create_user("tester", password="testerpw", roles=["tester"])
         await pools.dispose()
     asyncio.run(go())
 

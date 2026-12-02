@@ -14,6 +14,7 @@ import { describeCron } from '../../services/cronText'
 import type { JobSummary, JobsListResponse } from './types'
 import { STATE_TONE, relative } from './util'
 import ScheduleJobModal from './ScheduleJobModal'
+import { ApprovalTag } from './Approval'
 import { jobName } from '../../services/jobGroups'
 
 const Toolbar = styled.div`display: flex; align-items: center; gap: 10px; margin-bottom: 16px; flex-wrap: wrap;`
@@ -148,6 +149,7 @@ export default function Schedule() {
         <span className="time">{withTime && e.nextRun ? new Date(e.nextRun).toLocaleTimeString(i18n.language, { hour: '2-digit', minute: '2-digit' }) : '—'}</span>
         <span className="id" title={e.jobId} style={{ fontFamily: 'inherit' }}>
           {jobName(e.job, i18n.language)}{e.preset && <PresetTag>{e.preset}</PresetTag>}
+          {e.job.approval && <span style={{ marginLeft: 6 }}><ApprovalTag state={e.job.approval} /></span>}
           <IconLink type="button" title={t('nomaflow.scheduleJob.openJob')} onClick={(ev) => { ev.stopPropagation(); open(e.jobId) }}><Pencil size={12} /></IconLink>
         </span>
         <span className="sched">

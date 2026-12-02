@@ -55,7 +55,7 @@ the query it runs.
 | **Services and tests** | Chain queries, endpoints and conditions into a service, run it, expose it as an API endpoint. Write non-regression tests as a flow of calls, record a reference run, compare. |
 | **Notifications** | Rules on screen, job and action events, delivered to the inbox, by e-mail or through a connector. The bell lists Liberty's notifications and each application's own notices in one list. |
 | **AI assistant and MCP** | Anthropic-backed, in a drawer over every page: reads with the user's permissions and data scope, writes through a screen as a card you apply, follows the procedures your applications ship. A row, a failed job run or a page can ask it about itself in one click. The same tools over MCP for Claude Desktop, claude.ai and Claude Code. |
-| **Access** | Local users or OpenID Connect, roles with permissions, row-level data scope from user attributes, login throttling, password reset by mail. |
+| **Access** | Local users or OpenID Connect, roles with permissions, row-level data scope from user attributes, login throttling, password reset by mail. A developer role builds applications in the Liberty Next workspace without being superuser: the system's settings, pools, access, Liberty's own databases and the server stay a superuser's, and a job step that reaches the server (Python, a server file) runs only once a superuser approved it. |
 | **Operations** | The PostgreSQL databases at a glance (size, growth, autovacuum, connections; a new database with its accounts, a backup, a drop), version history with diff and restore, integrity checks, deployment packages, promotion to another instance, monitoring, server log, retention, health and readiness endpoints. |
 
 ## How an application is built

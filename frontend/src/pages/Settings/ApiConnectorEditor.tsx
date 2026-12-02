@@ -31,7 +31,8 @@ import StageStrip from '../../common/StageStrip'
 import { apiFigures } from '../../services/connectorFigures'
 import { api, ApiError } from '../../api/client'
 import {
-  Banner, Button, CallableSelect, Checkbox, FrameworkEnumsContext, Input, Row, SearchSelect, SpinnerRing, Stack, StringMapEditor, useModals, PasswordInput,
+  Banner, Button, CallableSelect, Checkbox, FrameworkEnumsContext, Input, Row, SearchSelect, SearchSelectMulti, SpinnerRing, Stack, StringMapEditor, useModals, PasswordInput,
+  type SearchSelectOption,
 } from '../../common'
 import { StringListEditor } from '../../common/SchemaForm'
 import { EndpointGeneratorModal, type EndpointGeneratorDef } from './EndpointGeneratorModal'
@@ -149,6 +150,10 @@ export type ApiConnector = {
   acting_user_ttl?: number                                  // seconds
   /** Every call names the signed-in user, not only the endpoints marked (an endpoint may say no). */
   acting_user_all?: boolean
+  /** Liberty roles never named to the server: their holders' calls go as the connector's own account, on every endpoint. */
+  acting_user_skip_roles?: string[]
+  /** Liberty superusers never named either. */
+  acting_user_skip_superusers?: boolean
   endpoints?: Endpoint[]
   /** Ways to create an endpoint from what the server describes — the Endpoints tab's "Create from…". */
   generators?: EndpointGeneratorDef[]
@@ -478,6 +483,19 @@ function AuthTab({
   const showToken = !pooled && (authType === 'bearer' || authType === 'api_key')
   const showApiKeyHeader = authType === 'api_key'
   const showTokenEndpoint = authType === 'oauth2'
+  // the roles of the auth store, for "never named": the surrounding builder's list, else asked here (typed when unreadable)
+  const enums = useContext(FrameworkEnumsContext)
+  const knownRoles = enums?.ROLE_NAMES?.values
+  const [roleNames, setRoleNames] = useState<string[]>([])
+  const acting = !!value.acting_user_header
+  useEffect(() => {
+    if (!acting || knownRoles?.length) return
+    let on = true
+    api.get<{ roles: { name: string }[] }>('/admin/access/roles').then((r) => { if (on) setRoleNames(r.roles.map((x) => x.name)) }).catch(() => undefined)
+    return () => { on = false }
+  }, [acting, knownRoles?.length])
+  const roleOptions: SearchSelectOption[] = knownRoles?.length ? knownRoles.map((r) => ({ value: r.value, label: r.label }))
+    : roleNames.map((r) => ({ value: r, label: r }))
   return (
     <Stack gap={4}>
       <SectionHead>{t('settings.api.auth.section')}</SectionHead>
@@ -703,6 +721,22 @@ function AuthTab({
             <SearchSelect value={value.acting_user_all ? 'all' : 'marked'} onChange={(v) => patch({ acting_user_all: v === 'all' ? true : undefined })} data-acting-all
               options={[{ value: 'marked', label: t('settings.api.auth.actingMarked') }, { value: 'all', label: t('settings.api.auth.actingEvery') }]} />
             <Hint>{t('settings.api.auth.actingAllHint')}</Hint>
+          </div>
+        </FieldRowTop>
+        <FieldRowTop>
+          <label>{t('settings.api.auth.actingSkipRoles')}</label>
+          <div data-acting-skip-roles>
+            <SearchSelectMulti sort allowCustom value={value.acting_user_skip_roles ?? []} options={roleOptions} placeholder={t('common.pick')}
+              onChange={(v) => patch({ acting_user_skip_roles: v.length ? v : undefined })} />
+            <Hint>{t('settings.api.auth.actingSkipRolesHint')}</Hint>
+          </div>
+        </FieldRowTop>
+        <FieldRowTop>
+          <label>{t('settings.api.auth.actingSkipSuperusers')}</label>
+          <div>
+            <SearchSelect value={value.acting_user_skip_superusers ? 'skip' : 'named'} onChange={(v) => patch({ acting_user_skip_superusers: v === 'skip' ? true : undefined })} data-acting-skip-superusers
+              options={[{ value: 'named', label: t('settings.api.auth.actingSuperusersNamed') }, { value: 'skip', label: t('settings.api.auth.actingSuperusersSkipped') }]} />
+            <Hint>{t('settings.api.auth.actingSkipSuperusersHint')}</Hint>
           </div>
         </FieldRowTop>
         {!pooled && (

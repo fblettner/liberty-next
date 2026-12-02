@@ -128,7 +128,12 @@ class CallJobExecutor:
         # Two-step (create_run + execute_run) so we have the child id BEFORE
         # it starts — lets us log the linkage immediately + return it in the
         # StepResult.extras even if execute_run later raises.
-        child_run = await self._runner.create_run(target_job, child_trigger)
+        from liberty.jobs.approval import JobNotApproved
+
+        try:
+            child_run = await self._runner.create_run(target_job, child_trigger)
+        except JobNotApproved as exc:
+            raise StepFailed(f"call_job step {step.name!r}: {exc.reason}") from exc
         _log.info(
             "nomaflow.call_job parent=%s/%s → child=%s/%s",
             ctx.job_id, ctx.run_id, target_job.id, child_run.id,

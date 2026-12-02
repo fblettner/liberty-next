@@ -138,3 +138,13 @@ def test_from_user_uses_derived_props() -> None:
     assert p.roles == ("reader", "zeta")
     assert set(p.permissions) == {"sql:liberty:read", "api:svc:*"}
     assert p.has_permission("api:svc:call") is True
+
+
+def test_may_use_connector_asks_a_grant_on_one_of_its_queries_or_endpoints() -> None:
+    """What a plugin function pointed at another connector asks (liberty.web.plugins._may_point_at)."""
+    p = Principal(id="1", username="u", permissions=("sql:nomajde:audit_get", "api:ais:*", "plugin:*"))
+    assert p.may_use_connector("nomajde") and p.may_use_connector("ais")
+    assert not p.may_use_connector("nomaubl")                      # plugin:* is not a connector's grant
+    assert Principal(id="1", username="u", permissions=("sql:*",)).may_use_connector("nomaubl")
+    assert not Principal(id="1", username="u", permissions=("sql:*", "!sql:nomaubl:*")).may_use_connector("nomaubl")
+    assert Principal(id="1", username="u", is_superuser=True).may_use_connector("anything")

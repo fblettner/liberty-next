@@ -45,7 +45,7 @@ from typing import Annotated, Any
 
 from fastapi import APIRouter, Body, Depends, HTTPException, Request, status
 
-from liberty.auth.dependencies import CurrentPrincipal, require_superuser
+from liberty.auth.dependencies import CurrentPrincipal, refuse_new_env_references, require_superuser
 from liberty.auth.principal import Principal
 from liberty.jobs import (
     JobRegistry,
@@ -69,10 +69,14 @@ VIEW, EDIT = "nomaflow:view", "nomaflow:edit"
 
 
 def _nomaflow_guard(permission: str):
-    """Dependency: 403 unless the caller holds *permission* (``nomaflow:edit`` includes view)."""
-    def _guard(principal: CurrentPrincipal) -> Principal:
-        if not (principal.has_permission(permission) or (permission == VIEW and principal.has_permission(EDIT))):
+    """Dependency: 403 unless the caller holds *permission* (``nomaflow:edit`` includes view, and a developer views)."""
+    async def _guard(request: Request, principal: CurrentPrincipal) -> Principal:
+        # a developer (liberty:develop) follows the jobs: Liberty Next → Operate → Jobs, read-only
+        if not (principal.has_permission(permission)
+                or (permission == VIEW and (principal.has_permission(EDIT) or principal.is_developer))):
             raise HTTPException(status.HTTP_403_FORBIDDEN, detail=f"Missing permission: {permission}")
+        # a job written with a new ${VAR} would put the server's environment in a run's log: a superuser's
+        await refuse_new_env_references(request, principal)
         return principal
     _guard.permission = permission  # type: ignore[attr-defined]  — read by the developer reference (devref)
     return _guard
@@ -115,6 +119,8 @@ def _job_summary(
     last_run: dict[str, Any] | None,
     next_fires: dict[str, datetime],
     language: str | None = None,
+    approval: dict[str, Any] | None = None,
+    description: str | None = None,
 ) -> dict[str, Any]:
     """Compact JSON representation of one Job — for ``GET /admin/jobs``.
 
@@ -148,7 +154,7 @@ def _job_summary(
 
     return {
         "id": job.id,
-        "description": job.description,
+        "description": description if description is not None else job.description,
         "timezone": job.timezone,
         # whether at least one of its schedules fires (a job without one is run by hand only)
         "scheduled": bool(job.active_schedules()),
@@ -162,7 +168,34 @@ def _job_summary(
         "in_flight": in_flight,
         "last_run": last_run,
         "next_run": next_run.isoformat() if next_run is not None else None,
+        # its steps that reach the server: approved, or awaiting a superuser's approval (None: it has none)
+        "approval": approval,
     }
+
+
+def _approvals(comps: Any) -> Any:
+    return getattr(comps, "approvals", None)
+
+
+def _refuse_unapproved(comps: Any, job: Any) -> None:
+    """409 when *job* awaits a superuser's approval (liberty.jobs.approval) — the message names its steps."""
+    approvals = _approvals(comps)
+    reason = approvals.refusal(job) if approvals is not None else None
+    if reason:
+        raise HTTPException(status.HTTP_409_CONFLICT, detail=reason)
+
+
+def _raw_tables(request: Request) -> dict[str, dict[str, Any]]:
+    """The jobs as the file writes them (``${…}`` unresolved): what a page is shown in place of the environment's values."""
+    from liberty.jobs.registry import raw_job_tables
+
+    return raw_job_tables(request.app.state.settings.jobs.config_path)
+
+
+def _shown_description(job: Any, raw: dict[str, dict[str, Any]]) -> str | None:
+    from liberty.jobs.registry import restore_env_refs
+
+    return restore_env_refs(job.description, (raw.get(job.id) or {}).get("description"))
 
 
 async def _latest_runs_by_job(db) -> dict[str, dict[str, Any]]:
@@ -221,9 +254,13 @@ async def list_jobs(request: Request, _: Viewer) -> dict[str, Any]:
     last_runs = await _latest_runs_by_job(comps.db)
     cache: dict = {}
     jobs_out = []
+    approvals = _approvals(comps)
+    raw = _raw_tables(request)
     for j in registry.jobs():
         summary = _job_summary(j, scheduled_ids=scheduled_ids, in_flight_ids=in_flight, last_run=last_runs.get(j.id), next_fires=next_fires,
-                               language=request.headers.get("x-liberty-lang"))
+                               language=request.headers.get("x-liberty-lang"),
+                               approval=approvals.state_of(j) if approvals is not None else None,
+                               description=_shown_description(j, raw))
         if j.user_params:
             summary["user_params"] = await _user_params(request, j, request.headers.get("x-liberty-lang"), cache=cache)
         jobs_out.append(summary)
@@ -237,12 +274,15 @@ async def list_jobs(request: Request, _: Viewer) -> dict[str, Any]:
 async def job_definition(job_id: str, request: Request, principal: CurrentPrincipal) -> dict[str, Any]:
     """The job as loaded — its parameters, steps and presets — for the "Run with parameters"
     dialog of someone who may run it (``job:<id>``) without editing the jobs file."""
+    from liberty.jobs.registry import unresolved_dump
+
     _require_run(principal, job_id)
     try:
         job = _components(request).registry.get(job_id)
     except UnknownJobError:
         raise HTTPException(status.HTTP_404_NOT_FOUND, detail=f"unknown job {job_id!r}") from None
-    return job.model_dump(by_alias=True, exclude_defaults=True, exclude_none=True)
+    # as the file writes it: a ``${VAR}`` reference is never sent resolved (it may name a secret)
+    return unresolved_dump(job, _raw_tables(request).get(job_id))
 
 
 @router.post("/{job_id}/run", summary="Run job now",
@@ -271,6 +311,10 @@ async def run_job_now(
     overrides the matching step's saved ``op_kwargs`` for this fire only.
     Useful for the nomasx1-init-db job (change ``target_connector`` per fire
     without editing jobs.toml). The saved config is untouched. Needs ``job:<id>``.
+
+    The overrides (``op_kwargs``, ``step_enabled``, ``log_level``, parameters the job does not declare, a file path)
+    are for a superuser or who edits jobs (``nomaflow:edit``); who holds only ``job:<id>`` runs it under the user
+    route's rules (:func:`_run_as_user`). A job whose steps await a superuser's approval → 409.
     """
     _require_run(principal, job_id)
     comps = _components(request)
@@ -281,6 +325,9 @@ async def run_job_now(
         job = registry.get(job_id)
     except UnknownJobError as exc:
         raise HTTPException(status.HTTP_404_NOT_FOUND, detail=str(exc)) from exc
+    _refuse_unapproved(comps, job)
+    if not (principal.is_superuser or principal.has_permission(EDIT)):
+        return await _run_as_user(job, request, principal, body)
 
     # Parse the optional overrides. Two fields, both optional:
     #   * `params` — override of job.params (shared kwargs that apply to every step).
@@ -369,6 +416,8 @@ async def run_job_now(
     # return) then spawns execute_run as a background task. The runner persists
     # every state transition to the DB; if this process dies the row stays
     # RUNNING and is swept on the next startup via mark_orphan_runs_failed.
+    from liberty.jobs.approval import JobNotApproved
+
     try:
         run_id = await scheduler.fire_now_async(
             job, triggered_by=principal.username,
@@ -377,6 +426,8 @@ async def run_job_now(
             step_enabled_overrides=step_enabled_overrides,
             log_level=log_level,
         )
+    except JobNotApproved as exc:
+        raise HTTPException(status.HTTP_409_CONFLICT, detail=exc.reason) from exc
     except ValueError as exc:  # a for_each job with nothing to run for
         raise HTTPException(status.HTTP_422_UNPROCESSABLE_CONTENT, detail=str(exc)) from exc
     return {
@@ -385,6 +436,107 @@ async def run_job_now(
         "triggered_by": principal.username,
         "status": "queued",
     }
+
+
+async def _run_as_user(job: Any, request: Request, principal: Principal, body: dict[str, Any] | None) -> dict[str, Any]:
+    """``POST /admin/jobs/{id}/run`` for who holds only ``job:<id>``: the user route's rules (:func:`user_run` — the
+    job's declared parameters within their choices, a file only from the job's uploads). What the Run-with-parameters
+    window sends is read into that: a declared parameter (job-level, or a step's), a ``file`` of a step that takes an
+    upload; a value equal to the saved one is no change. Anything else — another argument, a step switched, another
+    log level — is refused (403): changing how the job runs is for who edits jobs."""
+    body = body or {}
+    if not isinstance(body, dict):
+        raise HTTPException(status.HTTP_422_UNPROCESSABLE_CONTENT, detail="the body must be an object")
+    steps = {s.name: s for s in job.steps}
+    declared = {p.name: p for p in job.user_params}
+    uploads = {u["step"] for u in _upload_steps(job)}
+    params: dict[str, Any] = {}
+    files: dict[str, Any] = {}
+
+    def refuse(what: str) -> None:
+        raise HTTPException(status.HTTP_403_FORBIDDEN,
+                            detail=f"{what}: only who edits jobs (nomaflow:edit) changes how a job runs — you may set its declared parameters")
+
+    level = body.get("log_level")
+    if level is not None and str(level).upper() != job.log_level:
+        refuse("the log level")
+    for name, on in (body.get("step_enabled") or {}).items() if isinstance(body.get("step_enabled"), dict) else ():
+        st = steps.get(name)
+        if st is None or bool(on) != bool(st.enabled):
+            refuse(f"which steps run ({name})")
+    raw_params = body.get("params") or {}
+    if not isinstance(raw_params, dict):
+        raise HTTPException(status.HTTP_422_UNPROCESSABLE_CONTENT, detail="`params` must be an object of `{key: value}`")
+    for k, v in raw_params.items():
+        p = declared.get(k)
+        if p is not None and not p.step:
+            params[k] = v
+        elif job.params.get(k) != v:
+            refuse(f"the parameter {k}")
+    raw_kw = body.get("op_kwargs") or {}
+    if not isinstance(raw_kw, dict):
+        raise HTTPException(status.HTTP_422_UNPROCESSABLE_CONTENT, detail="`op_kwargs` must be an object of `{step_name: {key: value}}`")
+    for step_name, kw in raw_kw.items():
+        st = steps.get(step_name)
+        if not isinstance(kw, dict):
+            raise HTTPException(status.HTTP_422_UNPROCESSABLE_CONTENT, detail=f"`op_kwargs[{step_name!r}]` must be an object of `{{key: value}}`")
+        saved = {**job.params, **(st.op_kwargs if st is not None else {})}
+        for k, v in kw.items():
+            p = declared.get(k)
+            if k == "file" and step_name in uploads:
+                files[step_name] = v
+            elif p is not None and p.step == step_name:
+                params[k] = v
+            elif st is None or k not in saved or saved[k] != v:
+                refuse(f"{step_name} › {k}")
+    return await user_run(job.id, request, principal, {"params": params, "files": files})
+
+
+@router.get("/approvals", summary="Jobs awaiting approval")
+async def list_approvals(request: Request, _: Superuser, job: str | None = None) -> dict[str, Any]:
+    """The jobs whose steps that reach the server await a superuser's approval (:mod:`liberty.jobs.approval`): each
+    with who changed them and when (when known), the ``digest`` to approve, and the steps — their name, kind, function
+    and arguments (a python step), folders (a file_load) and whole definition. ``job`` narrows to one job."""
+    from liberty.jobs.approval import steps_to_approve
+
+    comps = _components(request)
+    approvals = _approvals(comps)
+    if approvals is None:
+        return {"approvals": []}
+    lang = request.headers.get("x-liberty-lang")
+    out: list[dict[str, Any]] = []
+    for j in comps.registry.jobs():
+        if job and j.id != job:
+            continue
+        st = approvals.state_of(j)
+        if st is None or st["status"] != "awaiting":
+            continue
+        out.append({**st, "job_id": j.id, "label": j.label_for(lang), "digest": approvals.digest(j),
+                    "steps": steps_to_approve(j, work_area=approvals.work_area, protected=approvals.protected)})
+    return {"approvals": out}
+
+
+@router.post("/{job_id}/approve", summary="Approve a job")
+async def approve_job(job_id: str, request: Request, principal: Superuser, body: dict[str, Any] | None = Body(default=None)) -> dict[str, Any]:
+    """Approve, in the superuser's name, the job's steps that reach the server as they are now. ``{digest}`` — the one
+    ``GET /admin/jobs/approvals`` showed: when the steps changed since (409), what was looked at is not what would be
+    approved."""
+    comps = _components(request)
+    approvals = _approvals(comps)
+    if approvals is None:
+        raise HTTPException(status.HTTP_503_SERVICE_UNAVAILABLE, detail="nomaflow is disabled or not yet started")
+    try:
+        job = comps.registry.get(job_id)
+    except UnknownJobError:
+        raise HTTPException(status.HTTP_404_NOT_FOUND, detail=f"unknown job {job_id!r}") from None
+    digest = approvals.digest(job)
+    if digest is None:
+        raise HTTPException(status.HTTP_422_UNPROCESSABLE_CONTENT, detail=f"the job {job_id!r} has no step that needs an approval")
+    expected = (body or {}).get("digest") if isinstance(body, dict) else None
+    if expected and expected != digest:
+        raise HTTPException(status.HTTP_409_CONFLICT, detail=f"the job {job_id!r} changed since it was shown: look at its steps again")
+    state = await approvals.approve(job, principal.username)
+    return {"job_id": job_id, "approval": state}
 
 
 @router.post(
@@ -1010,10 +1162,15 @@ async def user_get_job(job_id: str, request: Request, principal: CurrentPrincipa
     comps, job = _user_job(request, job_id, principal)
     runs = await _runs_of_job(comps.db, job_id)
     in_flight = job_id in comps.scheduler.in_flight_job_ids or any(r["state"] in ("RUNNING", "QUEUED") for r in runs)
+    approvals = _approvals(comps)
+    held = approvals.refusal(job) if approvals is not None else None
     return {
         "job": {
-            "id": job.id, "label": job.label_for(request.headers.get("x-liberty-lang")), "description": job.description, "tags": list(job.tags), "uploads": _upload_steps(job), "in_flight": in_flight,
+            "id": job.id, "label": job.label_for(request.headers.get("x-liberty-lang")), "description": _shown_description(job, _raw_tables(request)),
+            "tags": list(job.tags), "uploads": _upload_steps(job), "in_flight": in_flight,
             "params": await _user_params(request, job, request.headers.get("x-liberty-lang")),
+            # why it may not run now: its steps await a superuser's approval (None: it may)
+            "awaiting_approval": held,
         },
         "runs": runs,
     }
@@ -1033,8 +1190,10 @@ async def user_run(job_id: str, request: Request, principal: CurrentPrincipal, b
     is refused; a blank value is "not set"). ``preset`` names one of the job's presets (a menu item
     pins it): its params, step kwargs, step toggles and log level apply under the user's picks.
     No other per-fire override exists on this side."""
+    from liberty.jobs.approval import JobNotApproved
     from liberty.jobs.files import job_dir
     comps, job = _user_job(request, job_id, principal)
+    _refuse_unapproved(comps, job)
     if job_id in comps.scheduler.in_flight_job_ids:
         raise HTTPException(status.HTTP_409_CONFLICT, detail="the job is already running")
     steps = {u["step"] for u in _upload_steps(job)}
@@ -1107,6 +1266,8 @@ async def user_run(job_id: str, request: Request, principal: CurrentPrincipal, b
             step_enabled_overrides=dict(preset.step_enabled) if preset and preset.step_enabled else None,
             log_level=preset.log_level if preset else None,
         )
+    except JobNotApproved as exc:
+        raise HTTPException(status.HTTP_409_CONFLICT, detail=exc.reason) from exc
     except ValueError as exc:  # a for_each job with nothing to run for
         raise HTTPException(status.HTTP_422_UNPROCESSABLE_CONTENT, detail=str(exc)) from exc
     return {"job_id": job_id, "run_id": run_id, "triggered_by": principal.username, "status": "queued"}

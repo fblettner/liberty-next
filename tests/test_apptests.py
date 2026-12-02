@@ -171,3 +171,23 @@ def test_the_starter_route_plays_a_reading_endpoint_only(env) -> None:  # noqa: 
         assert refused["played"] is False and "did not work" in refused["note"] and refused["case"]["steps"][0]["endpoint"] == "describe_code"
         assert client.post("/admin/tests/starter", headers=h, json={"connector": "studio", "endpoint": "nope"}).status_code == 404
         assert client.post("/admin/tests/starter", headers=h, json={"connector": "nope", "endpoint": "x"}).status_code == 404
+
+
+def test_a_tester_calls_only_the_endpoints_he_may(env) -> None:  # noqa: F811
+    """``tests:run`` plays the tests; it does not give the endpoints they call: each one needs its ``api:`` permission
+    — the one-call try, the starter and a suite's run alike (a superuser holds them all)."""
+    with TestClient(env) as client:
+        h, t = _h(client, "admin"), _h(client, "tester")
+        r = client.post("/admin/tests/try", headers=t, json={"connector": "studio", "endpoint": "code_rows"})
+        assert r.status_code == 403 and "api:studio:code_rows" in r.json()["detail"]
+        assert client.post("/admin/tests/try", headers=t, json={"connector": "studio", "endpoint": "describe_code", "params": {"KY": "001"}}).status_code == 200
+        assert client.post("/admin/tests/starter", headers=t, json={"connector": "studio", "endpoint": "code_rows"}).status_code == 403
+        # refused before the connector is looked up: an unknown one is not told apart
+        assert client.post("/admin/tests/try", headers=t, json={"connector": "nope", "endpoint": "x"}).status_code == 403
+        rows = {"id": "rows", "steps": [{"name": "rows", "endpoint": "code_rows", "params": {"KY": "001"}}]}
+        card = {"id": "card", "steps": [{"name": "card", "endpoint": "describe_code", "params": {"KY": "001"}}]}
+        assert client.put("/admin/tests/mixed", headers=h, json={"connector": "studio", "case": [rows, card]}).status_code == 200
+        r = client.post("/admin/tests/mixed/run", headers=t, json={})
+        assert r.status_code == 403 and "api:studio:code_rows" in r.json()["detail"]
+        assert client.post("/admin/tests/mixed/run", headers=t, json={"case": "card"}).status_code == 200
+        assert client.post("/admin/tests/mixed/run", headers=h, json={}).status_code == 200

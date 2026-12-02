@@ -266,21 +266,18 @@ async def test_var_kwargs_receives_both_injections(registry) -> None:
 
 
 @pytest.mark.asyncio
-async def test_op_kwargs_can_override_injection(registry) -> None:
-    """If the operator passes ``connectors`` in op_kwargs, that wins —
-    useful for tests that inject a stub registry. The executor uses
-    ``setdefault`` to honour the override."""
+async def test_op_kwargs_cannot_override_injection(registry) -> None:
+    """``connectors`` in op_kwargs is refused: what the framework hands a function is the
+    framework's (liberty.plugins.invoke.build_kwargs) — the step fails with the name."""
     sentinel = object()
-    res = await PythonStepExecutor(registry).execute(
-        _step(
-            callable=f"{_MOD}:needs_connectors",
-            op_kwargs={"x": 5, "connectors": sentinel},  # type: ignore[dict-item]
-        ),
-        _ctx(),
-    )
-    # needs_connectors asserts connectors is not None — sentinel passes that
-    # and the function does x*2.
-    assert res.rows_affected == 10
+    with pytest.raises(StepFailed, match="connectors: handed to the function by the server"):
+        await PythonStepExecutor(registry).execute(
+            _step(
+                callable=f"{_MOD}:needs_connectors",
+                op_kwargs={"x": 5, "connectors": sentinel},  # type: ignore[dict-item]
+            ),
+            _ctx(),
+        )
 
 
 # --------------------------------------------------------------------------- #

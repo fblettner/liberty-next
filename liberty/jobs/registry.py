@@ -145,3 +145,57 @@ def _merge_step_defaults(defaults: dict[str, Any], step: dict[str, Any]) -> dict
         else:
             out[k] = v
     return out
+
+
+# --------------------------------------------------------------------------- #
+# the jobs as the file writes them (``${…}`` not resolved)
+# --------------------------------------------------------------------------- #
+
+
+def raw_job_tables(path: Path | str) -> dict[str, dict[str, Any]]:
+    """``{job id: the job's table}`` as *path* writes it — ``step_defaults`` merged into its steps, the ``${…}``
+    references NOT resolved. A missing or unreadable file → ``{}``."""
+    p = Path(path)
+    try:
+        data = tomllib.loads(p.read_text(encoding="utf-8")) if p.is_file() else {}
+    except (OSError, tomllib.TOMLDecodeError):
+        return {}
+    out: dict[str, dict[str, Any]] = {}
+    for j in data.get("jobs") or []:
+        if not isinstance(j, dict):
+            continue
+        j = dict(j)
+        defaults = j.pop("step_defaults", None)
+        if defaults:
+            j["steps"] = [_merge_step_defaults(defaults, st) for st in j.get("steps", [])]
+        out[str(j.get("id"))] = j
+    return out
+
+
+def restore_env_refs(new: Any, raw: Any) -> Any:
+    """*new* (a job loaded with ``${…}`` resolved) with each value that equals the resolution of the file's ``${…}``
+    reference at the same place put back as that reference — so what a page shows, or a save writes, is never the
+    environment's value (a password, a server's path). Lists of named entries (steps, params) pair by ``name``, other
+    lists by position."""
+    from liberty.config import _as_text, substitute_env
+
+    if isinstance(raw, str) and "${" in raw:
+        resolved = substitute_env(raw)
+        if resolved == new or (_as_text(new) is not None and resolved == _as_text(new)):
+            return raw
+        return new
+    if isinstance(new, dict) and isinstance(raw, dict):
+        return {k: restore_env_refs(v, raw.get(k)) for k, v in new.items()}
+    if isinstance(new, list) and isinstance(raw, list):
+        named = all(isinstance(x, dict) and "name" in x for x in raw)
+        by_name = {x["name"]: x for x in raw} if named else {}
+        return [restore_env_refs(v, by_name.get(v.get("name")) if named and isinstance(v, dict) else (raw[i] if i < len(raw) else None))
+                for i, v in enumerate(new)]
+    return new
+
+
+def unresolved_dump(job: Job, raw: dict[str, Any] | None) -> dict[str, Any]:
+    """*job* as the editor and the job pages read it: its terse dump with every ``${…}`` reference of *raw* (its
+    table in the file) put back unresolved."""
+    dump = job.model_dump(by_alias=True, exclude_defaults=True, exclude_none=True)
+    return restore_env_refs(dump, raw) if raw else dump

@@ -568,6 +568,42 @@ def test_screen_write_fires_notification_rules(app) -> None:
         assert client.get("/api/notifications", headers=h).json()["notifications"][0]["subject"] == "Look at 3"
 
 
+def test_an_action_rule_is_fired_by_who_may_read_a_screen_sending_it(tmp_path) -> None:
+    """``POST /api/notify/fire`` is a screen's ``send_notification`` action: the caller may fire a rule when he may read
+    a screen whose actions send it (a step of a chain counts); a superuser may any; a rule no screen he reads sends is
+    refused — else any signed-in user would send any action rule with any values."""
+    db_url = f"sqlite+aiosqlite:///{tmp_path / 'app.db'}"
+    (tmp_path / "connectors.toml").write_text(_connectors_toml(db_url))
+    (tmp_path / "screens.toml").write_text(_screens_toml() + textwrap.dedent("""
+        [screens.app1.asking]
+        label = "Asking"
+        read_query = "users_get"
+        actions = [ { id = "go", type = "chain", label = "Go", steps = [ { id = "tell", type = "send_notification", label = "Tell", rule = "ask" } ] } ]
+
+        [screens.app1.secret_asking]
+        label = "Secret asking"
+        read_query = "secret_get"
+        row_menu = [ { id = "tell", type = "send_notification", label = "Tell", rule = "ask_secret" } ]
+        """))
+    (tmp_path / "notifications.toml").write_text(_NOTIFICATIONS_TOML + '\n[notifications.ask_secret]\ntrigger = { kind = "action" }\nrecipients = ["user:admin"]\nsubject = "Secret {ID}"\n')
+    _seed(db_url)
+    settings = Settings(
+        app=AppSettings(static_dir=""),
+        connectors=ConnectorSettings(config_path=Path(tmp_path / "connectors.toml")),
+        screens=ScreenSettings(config_path=Path(tmp_path / "screens.toml")),
+        notify=NotifySettings(config_path=Path(tmp_path / "notifications.toml")),
+        auth=AuthSettings(backend="db", jwt_secret=JWT_SECRET, pool="default"),
+        ai=AISettings(enabled=False),
+    )
+    with TestClient(create_app(settings)) as client:
+        fire = lambda who, rule: client.post("/api/notify/fire", json={"rule": rule, "payload": {"ID": 1}}, headers=_h(client, who))  # noqa: E731
+        assert fire("user", "ask").status_code == 200
+        r = fire("user", "ask_secret")
+        assert r.status_code == 403 and "ask_secret" in r.json()["detail"]
+        assert fire("nobody", "ask").status_code == 403
+        assert fire("admin", "ask_secret").status_code == 200
+
+
 _TRANSLATED = """
 [screens.app1.users]
 label = "Users"

@@ -27,7 +27,7 @@ import type { AppMenuTree, MenusByApp } from '../types/menus'
 import type { ScreenListItem, ScreensByApp, SharedAction } from '../types/screens'
 import { type LicenseInfo, RESTRICTED } from '../types/license'
 import { useAuth } from '../auth/AuthContext'
-import { isLibertyApp, libertyMenu as buildLibertyMenu } from '../services/libertyMenu'
+import { isLibertyApp, libertyMenuFor } from '../services/libertyMenu'
 
 const APP_KEY = 'liberty.app'
 const LAST_APP_KEY = 'liberty.lastApp'  // the last application picked — where the Liberty Next switch returns
@@ -70,7 +70,8 @@ interface WorkspaceState {
   /** Pick the app — an operator's switch jumps to its home; ``initial`` (the first pick of a fresh
    *  session) only selects it, so a link opened in a new browser stays on its page and no tab closes. */
   setCurrentApp: (name: string | null, opts?: { initial?: boolean }) => void
-  /** The Liberty Next workspace's menu (the framework's pages) — superusers only, else null. */
+  /** The Liberty Next workspace's menu (the framework's pages) — a developer's (`liberty:develop`, without
+   *  Administer) or a superuser's, else null. */
   libertyMenu: AppMenuTree | null
   /** The last application picked (never the Liberty Next workspace) — where its switch returns. */
   lastApp: string | null
@@ -135,8 +136,9 @@ export function WorkspaceProvider({ children }: { children: ReactNode }) {
   const { user, ready } = useAuth()
   const navigate = useNavigate()
   const { t } = useTranslation()
-  const superuser = !!user?.is_superuser
-  const libertyMenu = useMemo(() => (superuser ? buildLibertyMenu(t) : null), [superuser, t])
+  // the Liberty Next workspace: a developer's (without Administer) or a superuser's — services/libertyMenu
+  const libertyMenu = useMemo(() => libertyMenuFor(user, t), [user, t])
+  const developer = libertyMenu !== null
   const [connectors, setConnectors] = useState<ConnectorMeta[] | null>(null)
   const [menus, setMenus] = useState<MenusByApp | null>(null)
   const [screens, setScreens] = useState<Record<string, ScreenListItem[]> | null>(null)
@@ -200,7 +202,7 @@ export function WorkspaceProvider({ children }: { children: ReactNode }) {
     const appNames = menus ? Object.keys(menus).filter((a) => menus[a].show_in_switcher !== false) : []
     return appNames.length ? connectors.filter((c) => appNames.includes(c.name)) : (menus && Object.keys(menus).length ? [] : connectors)
   }, [connectors, menus])
-  const isApp = useCallback((name: string) => (isLibertyApp(name) ? superuser : !!apps?.some((a) => a.name === name)), [apps, superuser])
+  const isApp = useCallback((name: string) => (isLibertyApp(name) ? developer : !!apps?.some((a) => a.name === name)), [apps, developer])
 
   // If the remembered app isn't (or no longer is) a pickable app, drop it.
   useEffect(() => {

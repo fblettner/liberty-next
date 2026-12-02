@@ -11,7 +11,7 @@ from fastapi import HTTPException, Request, status
 from pydantic import BaseModel, Field
 
 from liberty.connectors.config import load_connectors_file
-from liberty.web.admin._base import Superuser, router
+from liberty.web.admin._base import Developer, router
 from liberty.web.admin.builders import ConnectorsParsedBody, put_connectors_parsed
 from liberty.web.admin.bundles import reload_connectors
 
@@ -30,7 +30,7 @@ def _served(connectors: Any) -> dict[str, list[dict[str, Any]]]:
 
 
 @router.get("/studio/services", summary="List the studio's services")
-async def studio_services(request: Request, _: Superuser) -> dict[str, Any]:
+async def studio_services(request: Request, _: Developer) -> dict[str, Any]:
     """Every shared action with its inputs and the endpoints it serves, and the API connectors a
     service can be exposed on."""
     from liberty.screens.actions import shared_inputs
@@ -88,7 +88,7 @@ def _nested(mapping: Any) -> int:
 
 
 @router.get("/studio/overview", summary="What the installation is built of")
-async def studio_overview(request: Request, _: Superuser) -> dict[str, Any]:
+async def studio_overview(request: Request, _: Developer) -> dict[str, Any]:
     """The studio's home: how much of each building block the loaded configuration holds, what the
     integrity check finds — one call, read from the application state."""
     from liberty.web.integrity import check_integrity
@@ -156,7 +156,7 @@ def _screen_actions(screen: Any) -> Any:
 
 
 @router.get("/studio/map", summary="The map of an application")
-async def studio_map(request: Request, _: Superuser, app: str | None = None) -> dict[str, Any]:
+async def studio_map(request: Request, _: Developer, app: str | None = None) -> dict[str, Any]:
     """One application as a whole: its menu, its screens, the queries and endpoints each screen
     reads, saves through and calls, the services its screens call, its dashboards — and what
     nothing uses (a screen out of the menu, a query no screen reads). The links are in the items
@@ -294,7 +294,7 @@ class StudioRunBody(BaseModel):
 
 
 @router.post("/studio/run", summary="Run a service")
-async def studio_run(body: StudioRunBody, request: Request, principal: Superuser) -> dict[str, Any]:
+async def studio_run(body: StudioRunBody, request: Request, principal: Developer) -> dict[str, Any]:
     """Run the shared action *as saved*, with *inputs*, for the signed-in administrator — the
     studio's "Run": the answer it would give as an endpoint (what it returns, its messages), the
     steps it ran and how long it took. A step that fails is reported, not raised."""
@@ -323,7 +323,7 @@ class StudioExposeBody(BaseModel):
 
 
 @router.post("/studio/expose", summary="Expose a service as an endpoint")
-async def studio_expose(body: StudioExposeBody, request: Request, principal: Superuser) -> dict[str, Any]:
+async def studio_expose(body: StudioExposeBody, request: Request, principal: Developer) -> dict[str, Any]:
     """Create the endpoint that serves the shared action: on *connector* (an API connector — the
     ``studio`` connector is created when the installation has none), with the action's inputs as
     its parameters. 404 when the action is not defined, 409 when the endpoint's name is taken."""

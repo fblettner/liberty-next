@@ -596,12 +596,22 @@ class APIConnector:
     def _acting_name(self) -> str | None:
         """The signed-in user's name on the server for the acting-user header: his account on that application —
         the user attribute ``acting_user_attribute`` names, set in Access —, else his Liberty user name; ``None``
-        when nobody is signed in."""
+        when nobody is signed in, or he is one the connector never names (:meth:`never_acts_for`)."""
         from liberty.auth.principal import current_principal
         principal = current_principal.get()
-        if principal is None:
+        if principal is None or self.never_acts_for(principal.roles, is_superuser=principal.is_superuser):
             return None
         return self.account_name(principal.username, principal.attributes)
+
+    def never_acts_for(self, roles: Any, *, is_superuser: bool = False) -> bool:
+        """Whether a user holding *roles* is never named to the server: a role of ``acting_user_skip_roles`` (any case),
+        or a superuser when ``acting_user_skip_superusers`` — his calls go as the connector's own account, on every
+        endpoint (an endpoint's ``acting_user = true`` included: the server may refuse to be acted as an administrator).
+        The same rule for whoever asks — a call, or a job keeping the server's accounts in step with Liberty's users."""
+        if is_superuser and self.config.acting_user_skip_superusers:
+            return True
+        skipped = {str(r).strip().lower() for r in self.config.acting_user_skip_roles if str(r).strip()}
+        return bool(skipped) and any(str(r).strip().lower() in skipped for r in (roles or ()))
 
     def account_name(self, username: str, attributes: Any = None) -> str | None:
         """A Liberty user's account on the server, as the acting-user header names him: the user attribute
@@ -625,7 +635,7 @@ class APIConnector:
     def acts_for_user(self, endpoint: EndpointDef) -> bool:
         """Whether a call of *endpoint* names the signed-in user (the acting-user header): the endpoint's own
         ``acting_user`` when it says yes or no, else the connector's ``acting_user_all``. Who is named — nobody
-        for a job — is :meth:`acting_user_token`'s answer."""
+        for a job, nor a user :meth:`never_acts_for` skips — is :meth:`acting_user_token`'s answer."""
         return endpoint.acting_user if endpoint.acting_user is not None else self.config.acting_user_all
 
     def acting_user_token(self) -> str | None:

@@ -8,13 +8,43 @@ from typing import Annotated, Any
 
 from fastapi import APIRouter, Depends, Request
 
-from liberty.auth.dependencies import require_superuser
+from liberty.auth.dependencies import Developer as Developer, require_superuser  # Developer: re-exported for the sections
 from liberty.auth.principal import Principal
 from liberty.screens import Screen
 
 router = APIRouter(prefix="/admin", tags=["admin"])
 
+#: The routes that configure the installation or reach the server (App settings, pools, access, theme, a package
+#: applied, a database dropped…). The routes that build the applications take :data:`Developer` (a superuser or
+#: ``liberty:develop``).
 Superuser = Annotated[Principal, Depends(require_superuser)]
+
+
+def developer_files(request: Request, principal: Principal) -> set[Path]:
+    """The configuration files a developer works on — their history read, restored, cleared: what the builders write
+    (connectors, dictionary, screens, menus, charts, dashboards, actions, explorer, AI material, notification rules,
+    report templates, interfaces) and the jobs for who edits them (``nomaflow:edit``). The others — app.toml, the
+    pools' file, auth.toml, theme.toml, roles.toml… — are a superuser's (a superuser gets every file)."""
+    s = request.app.state.settings
+    paths: list[Any] = [
+        s.connectors.config_path,
+        s.connectors.dictionary_path or Path(s.connectors.config_path).with_name("dictionary.toml"),
+        s.menus.config_path, s.screens.config_path, s.charts.config_path, s.dashboards.config_path,
+        s.actions.config_path, s.explorer.config_path, s.interfaces.config_path, s.ai.config_path,
+        s.notify.config_path, s.reports.templates_config_path,
+    ]
+    if principal.has_permission("nomaflow:edit"):
+        paths.append(s.jobs.config_path)
+    pools = s.connectors.pools_path
+    out = {Path(p).resolve() for p in paths if p}
+    if pools:
+        out.discard(Path(pools).resolve())
+    return out
+
+
+def may_touch_file(request: Request, principal: Principal, path: Path) -> bool:
+    """Whether *principal* may read / restore / clear the history of the configuration file *path*."""
+    return principal.is_superuser or Path(path).resolve() in developer_files(request, principal)
 
 _log = logging.getLogger("liberty.admin")
 

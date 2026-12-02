@@ -403,8 +403,8 @@ class LibertySio:
         @sio.on("dashboard.subscribe")
         async def on_dashboard_subscribe(sid: str, _payload: Any = None) -> dict[str, Any]:
             sess = self._sessions.get(sid)
-            if sess is None or not sess.principal.is_superuser:
-                return {"ok": False, "reason": "superuser only"}
+            if sess is None or not sess.principal.is_developer:      # the live view: a developer reads it too
+                return {"ok": False, "reason": "superuser or developer only"}
             await sio.enter_room(sid, DASHBOARD_ROOM)
             snap = self._dashboard_payload()
             await sio.emit("dashboard:snapshot", snap, to=sid)
@@ -419,8 +419,8 @@ class LibertySio:
         @sio.on("logs.subscribe")
         async def on_logs_subscribe(sid: str, _payload: Any = None) -> dict[str, Any]:
             sess = self._sessions.get(sid)
-            if sess is None or not sess.principal.is_superuser:
-                return {"ok": False, "reason": "superuser only"}
+            if sess is None or not sess.principal.is_developer:      # the live view: a developer reads it too
+                return {"ok": False, "reason": "superuser or developer only"}
             await sio.enter_room(sid, LOGS_ROOM)
             await sio.emit("log:replay",
                            {"entries": [e.to_dict() for e in self.logs.snapshot()]},

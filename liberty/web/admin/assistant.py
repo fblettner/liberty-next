@@ -6,7 +6,7 @@ from pathlib import Path
 from typing import Any, Literal
 
 from fastapi import HTTPException, Request, status
-from liberty.web.admin._base import Superuser, _dump_screen, _snapshot_all_config, router
+from liberty.web.admin._base import Developer, _dump_screen, _snapshot_all_config, router
 from liberty.web.admin.builders import (
     ConnectorsParsedBody,
     DictionaryBody,
@@ -85,7 +85,7 @@ class ScaffoldBody(BaseModel):
 
 
 @router.post("/assistant/scaffold", summary="Scaffold a screen end-to-end")
-async def assistant_scaffold(body: ScaffoldBody, request: Request, principal: Superuser) -> dict[str, Any]:
+async def assistant_scaffold(body: ScaffoldBody, request: Request, principal: Developer) -> dict[str, Any]:
     """Create a connector table (+ its CRUD queries, its structure when the application owns it), optional
     dictionary entries (with the lists of values / lists from a table they name), a screen + dialog (optional),
     and an optional menu item — in one validated, reload-applied pass. Used by the Screen Creation
@@ -94,6 +94,8 @@ async def assistant_scaffold(body: ScaffoldBody, request: Request, principal: Su
     settings = request.app.state.settings
 
     # ── connectors.toml: append the new table to the target connector ───────────────────────
+    from liberty.web.protected_guard import refuse_protected_connector
+    refuse_protected_connector(request.app.state, body.connector, f"a screen on {body.connector!r}")   # Liberty's own tables
     cfile = load_connectors_file(Path(settings.connectors.config_path))
     if body.connector not in cfile.connectors:
         raise HTTPException(status.HTTP_404_NOT_FOUND, detail=f"unknown connector {body.connector!r}")
@@ -224,7 +226,7 @@ async def assistant_scaffold(body: ScaffoldBody, request: Request, principal: Su
 
 
 @router.get("/assistant/presets", summary="List screen-assistant table presets")
-async def list_assistant_presets(request: Request, _: Superuser, connector: str | None = None) -> dict[str, Any]:
+async def list_assistant_presets(request: Request, _: Developer, connector: str | None = None) -> dict[str, Any]:
     """Operator-managed table presets for the Screen Assistant — a catalog of ready-made base
     table + joins so an operator can start a screen without browsing the schema (e.g. the JDE
     Address Book). Read from TOML under ``<config_dir>/presets/`` (recursively); each file holds a

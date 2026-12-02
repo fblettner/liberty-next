@@ -548,6 +548,8 @@ def build_assistant(
         from anthropic import AsyncAnthropic  # imported lazily so tests can run without it
         client = AsyncAnthropic(api_key=api_key, timeout=settings.request_timeout)
 
+    from liberty.protected import protected_pools
+
     registry = ToolRegistry()
     if settings.connector_tools:
         registry.add(*build_connector_tools(
@@ -562,6 +564,7 @@ def build_assistant(
         registry.add(*build_scaffold_tools(
             connectors,
             allowed=settings.allowed_connectors or None,
+            protected=(lambda: protected_pools(state())) if state is not None else None,
         ))
     if state is not None:
         registry.add(*build_instance_tools(state, allowed=settings.allowed_connectors or None))

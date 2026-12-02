@@ -5,7 +5,7 @@ from __future__ import annotations
 from typing import Any
 
 from fastapi import Request
-from liberty.web.admin._base import Superuser, _dump_screen, _log, router
+from liberty.web.admin._base import Developer, _dump_screen, _log, router
 
 from liberty.web.dependencies import Seed, collect_dependencies
 from liberty.web.package import build_package_zip
@@ -60,7 +60,7 @@ def _capture_screen_bundles(request: Request, new_screens: dict[str, dict[str, d
 
 
 @router.post("/reload", summary="Reload config")
-async def reload_connectors(request: Request, _: Superuser) -> dict[str, object]:
+async def reload_connectors(request: Request, _: Developer) -> dict[str, object]:
     """Full reload: re-verify the license, rebuild the connector registry and **every**
     component that holds its pools (auth backend, change packages, saved views, the
     nomaflow job DB + executors, the AI tools, reports), re-read every config TOML and

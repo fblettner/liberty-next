@@ -1,4 +1,4 @@
-// Technical dashboard — superuser-only live view of the runtime: connected Socket.IO
+// Technical dashboard — the live view (a developer's or a superuser's) of the runtime: connected Socket.IO
 // sessions, held record locks, per-pool SQLAlchemy stats, AI / license / runtime info,
 // + a live log tail.
 //
@@ -13,6 +13,7 @@ import { Activity, Database, Lock as LockIcon, Users, Cpu, KeyRound, Server, Pau
 import { Banner, Card, Chip, Tag, Mono } from '../../common'
 import { useSio, useDashboardSnapshot, useLogStream } from '../../sio/SioContext'
 import { useAuth } from '../../auth/AuthContext'
+import { canDevelop } from '../../services/permissions'
 import { colors, fontSize, fonts, radius } from '../../theme'
 import type { LogEntry, PoolStats, HeldLock, ConnectedUser } from '../../sio/types'
 
@@ -309,7 +310,7 @@ export default function TechnicalDashboard(): ReactNode {
   const { status } = useSio()
   const snap = useDashboardSnapshot()
 
-  if (!user?.is_superuser) {
+  if (!canDevelop(user)) {   // the live view: a developer's (liberty:develop) or a superuser's
     return <Banner $tone="error">{t('dashboard.tech.superuserOnly')}</Banner>
   }
   if (snap === 'denied') {

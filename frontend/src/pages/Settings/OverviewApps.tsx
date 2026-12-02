@@ -13,6 +13,7 @@ import { PortalPanel, useModals } from '../../common'
 import { follow } from '../../services/follow'
 import { partLines, runState, type AppLine, type Applications } from '../../services/applications'
 import { useWorkspace } from '../../workspace/WorkspaceContext'
+import { useAuth } from '../../auth/AuthContext'
 import { colors, fontSize, fonts, radius } from '../../theme'
 
 /** Sent on `window` when an application was added or removed: the overview and the applications' pages read again. */
@@ -137,6 +138,7 @@ export function AppMore({ app, line, onAbout, onStudio }: { app: string; line: A
   const [open, setOpen] = useState(false)
   const btn = useRef<HTMLButtonElement>(null)
   const remove = useRemoveApplication()
+  const superuser = !!useAuth().user?.is_superuser   // removing an application is a superuser's
   return (
     <>
       <More ref={btn} type="button" aria-label={t('overview.more')} title={t('overview.more')} onClick={(e) => { e.stopPropagation(); setOpen((o) => !o) }} data-app-more={app}>
@@ -146,7 +148,7 @@ export function AppMore({ app, line, onAbout, onStudio }: { app: string; line: A
         <PortalPanel triggerRef={btn} minWidth={220} roomBelow={150} onDismiss={() => setOpen(false)}>
           <Item type="button" onClick={() => { setOpen(false); onAbout() }} data-app-about={app}><Info size={14} /> {t('appStore.about')}</Item>
           <Item type="button" onClick={() => { setOpen(false); onStudio() }}><Workflow size={14} /> {t('overview.openInStudio')}</Item>
-          {line && <Item type="button" $danger onClick={() => { setOpen(false); void remove(line) }} data-app-remove={app}><Trash2 size={14} /> {t('overview.removeApp')}</Item>}
+          {line && superuser && <Item type="button" $danger onClick={() => { setOpen(false); void remove(line) }} data-app-remove={app}><Trash2 size={14} /> {t('overview.removeApp')}</Item>}
         </PortalPanel>
       )}
     </>

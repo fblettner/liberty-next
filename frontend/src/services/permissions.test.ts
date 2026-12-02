@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { can, nomaflowAccess } from './permissions'
+import { can, canDevelop, nomaflowAccess } from './permissions'
 
 const user = (permissions: string[], is_superuser = false) => ({ permissions, is_superuser })
 
@@ -20,5 +20,16 @@ describe('can / nomaflowAccess', () => {
     const ed = nomaflowAccess(user(['nomaflow:edit']))
     expect([ed.view, ed.edit, ed.run('ping')]).toEqual([true, true, false])
     expect(nomaflowAccess(user([], true)).policies).toBe(true)
+    // a developer follows the jobs; editing them stays nomaflow:edit
+    const dev = nomaflowAccess(user(['liberty:develop']))
+    expect([dev.view, dev.edit, dev.policies]).toEqual([true, false, false])
+  })
+  it('tells a developer by name — a superuser is one, a role\'s `*` is not', () => {
+    expect(canDevelop(user(['liberty:develop']))).toBe(true)
+    expect(canDevelop(user([], true))).toBe(true)
+    expect(canDevelop(user(['*']))).toBe(false)
+    expect(canDevelop(user(['liberty:*']))).toBe(false)
+    expect(canDevelop(user(['liberty:develop', '!liberty:develop']))).toBe(false)
+    expect(canDevelop(null)).toBe(false)
   })
 })

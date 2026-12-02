@@ -20,7 +20,7 @@ from pydantic import BaseModel, Field
 from liberty.connectors.config import load_connectors_file, parse_connectors, read_raw_pools
 from liberty.environments import EnvModel, describe_pool, environments, load_model, models, plan, unbind_plan
 from liberty.licensing import offered
-from liberty.web.admin._base import Superuser, _snapshot_config, router
+from liberty.web.admin._base import Developer, Superuser, _snapshot_config, router
 from liberty.web.admin.builders import save_pool_tables
 from liberty.web.deps import request_language
 
@@ -52,7 +52,7 @@ def _describe(app: str, m: EnvModel, cfg: Any, lang: str | None) -> dict[str, An
 
 
 @router.get("/environments/{app}", summary="One application's environments")
-async def get_environments(app: str, request: Request, _: Superuser) -> dict[str, Any]:
+async def get_environments(app: str, request: Request, _: Developer) -> dict[str, Any]:
     """What one environment of *app* is made of and the ones set up (404 when it ships no model or is not offered)."""
     connectors = getattr(request.app.state, "connectors", None)
     if not offered(connectors, app):
@@ -61,7 +61,7 @@ async def get_environments(app: str, request: Request, _: Superuser) -> dict[str
 
 
 @router.get("/environments", summary="List the applications' environments")
-async def list_environments(request: Request, _: Superuser) -> dict[str, Any]:
+async def list_environments(request: Request, _: Developer) -> dict[str, Any]:
     """Per application shipping an environment model (and offered by the licence): its parts and its environments."""
     cfg, lang = _cfg(request), request_language(request)
     connectors = getattr(request.app.state, "connectors", None)

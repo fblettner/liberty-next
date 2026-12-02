@@ -12,6 +12,7 @@ import { setPageContext } from '../../services/aiContext'
 import { BookOpen, Compass, Play, Table2, List, ArrowLeft, Code2, X, Grid3x3, BarChart3, LineChart, PieChart, Gauge, Save, Copy, Trash2, LayoutDashboard, FlaskConical, Pencil, FileDown, LayoutGrid, SlidersHorizontal, ListPlus, Search } from 'lucide-react'
 import { api, ApiError } from '../../api/client'
 import { useAuth } from '../../auth/AuthContext'
+import { canDevelop } from '../../services/permissions'
 import { Banner, Button, Centered, Checkbox, Input, PageLayout, SearchSelect, SpinnerRing, useModals, type SearchSelectOption, HeaderActions, HeaderSlot, HeaderSlotProvider, Card, Segment, Segmented } from '../../common'
 import { useWorkspace } from '../../workspace/WorkspaceContext'
 import {
@@ -64,6 +65,8 @@ export default function ExplorerPage({ initial }: { initial?: { app: string; mod
   const { t, i18n } = useTranslation()
   const lang = i18n.language || 'en'
   const { user } = useAuth()
+  // who builds (a developer, a superuser): publish to a menu, the model's warnings, its dictionary entries created
+  const developer = canDevelop(user)
   const modals = useModals()
   const { focusApp: currentApp, explorerModels, menus, refresh: refreshWorkspace } = useWorkspace()
   const [models, setModels] = useState<ExplorerModelSummary[] | null>(null)
@@ -382,7 +385,7 @@ export default function ExplorerPage({ initial }: { initial?: { app: string; mod
             <Button $size="sm" $variant="ghost" onClick={() => setSaveModal({ kind: 'analyses', asNew: false })} disabled={def.rows.length === 0 && def.measures.length === 0}><Save size={13} /> {t('common.save')}</Button>
             {currentAnalysis && <Button $size="sm" $variant="ghost" onClick={() => setSaveModal({ kind: 'analyses', asNew: true })}><Copy size={13} /> {t('explorer.saveAs')}</Button>}
             {canDeleteAnalysis && <Button $size="sm" $variant="ghost" onClick={() => void removeAnalysis()} style={{ color: colors.red.main }}><Trash2 size={13} /> {t('common.delete')}</Button>}
-            {user?.is_superuser && currentAnalysis && <Button $size="sm" $variant="ghost" data-publish="analysis" onClick={() => setPublishing('analysis')} title={t('explorer.publish.hint')}><ListPlus size={13} /> {t('explorer.publish.button')}</Button>}
+            {developer && currentAnalysis && <Button $size="sm" $variant="ghost" data-publish="analysis" onClick={() => setPublishing('analysis')} title={t('explorer.publish.hint')}><ListPlus size={13} /> {t('explorer.publish.button')}</Button>}
             <Button $size="sm" $variant="ghost" onClick={() => void exportFile('xlsx')} disabled={def.rows.length === 0 && def.measures.length === 0} title={t('explorer.exportExcel')}><FileDown size={13} /> Excel</Button>
             <Button $size="sm" $variant="ghost" onClick={() => void exportFile('pdf')} disabled={def.rows.length === 0 && def.measures.length === 0} title={t('explorer.exportPdf')}><FileDown size={13} /> PDF</Button>
           </HeaderActions>
@@ -398,7 +401,7 @@ export default function ExplorerPage({ initial }: { initial?: { app: string; mod
             <Button $size="sm" $variant="ghost" onClick={() => setSaveModal({ kind: 'dashboards', asNew: false })} disabled={dashDef.tiles.length === 0}><Save size={13} /> {t('common.save')}</Button>
             {currentDashboard && <Button $size="sm" $variant="ghost" onClick={() => setSaveModal({ kind: 'dashboards', asNew: true })}><Copy size={13} /> {t('explorer.saveAs')}</Button>}
             {canDeleteDashboard && <Button $size="sm" $variant="ghost" onClick={() => void removeDashboard()} style={{ color: colors.red.main }}><Trash2 size={13} /> {t('common.delete')}</Button>}
-            {user?.is_superuser && currentDashboard && <Button $size="sm" $variant="ghost" data-publish="dashboard" onClick={() => setPublishing('dashboard')} title={t('explorer.publish.hint')}><ListPlus size={13} /> {t('explorer.publish.button')}</Button>}
+            {developer && currentDashboard && <Button $size="sm" $variant="ghost" data-publish="dashboard" onClick={() => setPublishing('dashboard')} title={t('explorer.publish.hint')}><ListPlus size={13} /> {t('explorer.publish.button')}</Button>}
             {currentDashboard && <Button $size="sm" $variant="ghost" onClick={() => void exportFile('xlsx')} title={t('explorer.exportExcel')}><FileDown size={13} /> Excel</Button>}
             {currentDashboard && <Button $size="sm" $variant="ghost" onClick={() => void exportFile('pdf')} title={t('explorer.exportPdf')}><FileDown size={13} /> PDF</Button>}
           </HeaderActions>
@@ -421,8 +424,8 @@ export default function ExplorerPage({ initial }: { initial?: { app: string; mod
       ) : null}</>}>
       <HeaderSlotProvider value={headerSlot}>
       {modeBar}
-      {defOpen && model.warnings.length > 0 && user?.is_superuser && <Banner $tone="warning" style={{ marginBottom: 8 }}>{model.warnings.join(' · ')}</Banner>}
-      {defOpen && user?.is_superuser && (model.undocumented ?? 0) > 0 && (
+      {defOpen && model.warnings.length > 0 && developer && <Banner $tone="warning" style={{ marginBottom: 8 }}>{model.warnings.join(' · ')}</Banner>}
+      {defOpen && developer && (model.undocumented ?? 0) > 0 && (
         <Banner $tone="info" style={{ marginBottom: 8, display: 'flex', alignItems: 'center', gap: 8 }}>
           <span style={{ flex: 1 }}>{t('explorer.undocumented', { n: model.undocumented })}</span>
           <Button $size="sm" $variant="ghost" disabled={dictBusy} onClick={() => void createDictionary()}>{dictBusy ? <SpinnerRing size={12} thickness={2} /> : <BookOpen size={13} />} {t('explorer.createDictionary')}</Button>

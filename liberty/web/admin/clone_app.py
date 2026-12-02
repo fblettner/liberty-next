@@ -6,7 +6,7 @@ from pathlib import Path
 from typing import Any
 
 from fastapi import HTTPException, Request, status
-from liberty.web.admin._base import Superuser, _snapshot_all_config, router
+from liberty.web.admin._base import Developer, _snapshot_all_config, router
 from liberty.web.admin.builders import _dictionary_path
 from pydantic import BaseModel
 
@@ -48,7 +48,7 @@ class DeleteAppBody(BaseModel):
 
 
 @router.post("/config/delete-app", summary="Delete app")
-async def delete_app_endpoint(body: DeleteAppBody, request: Request, _: Superuser) -> dict[str, Any]:
+async def delete_app_endpoint(body: DeleteAppBody, request: Request, _: Developer) -> dict[str, Any]:
     """Remove a whole app namespace across the 4 config files. Surgical text-edit on
     each file — fast even on big dictionary.toml (preserves comments + formatting in
     every section that isn't being deleted). Atomic: validates the rewritten text via
@@ -74,7 +74,7 @@ async def delete_app_endpoint(body: DeleteAppBody, request: Request, _: Superuse
 
 
 @router.post("/config/clone-app", summary="Clone app")
-async def clone_app_endpoint(body: CloneAppBody, request: Request, _: Superuser) -> dict[str, Any]:
+async def clone_app_endpoint(body: CloneAppBody, request: Request, _: Developer) -> dict[str, Any]:
     """Clone a whole app namespace across :file:`connectors.toml`, :file:`dictionary.toml`,
     :file:`menus.toml`, and :file:`screens.toml`. Atomic: validates every rewritten doc
     against its Pydantic schema before writing; if any fails, nothing changes on disk.

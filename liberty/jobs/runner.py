@@ -143,6 +143,20 @@ class JobRunner:
         # child run inherits its parent's DEBUG flag + per-fire params. Cleared
         # in execute_run's finally block (same shape as ``_active_runs``).
         self._effective_overrides: dict[str, dict[str, Any]] = {}
+        # ``refusal(job) -> str | None``: why the job may not run — its steps that reach the server await a
+        # superuser's approval (liberty.jobs.approval; set by the wiring). Asked before every run is created, so every
+        # way of starting one — by hand, a menu, the assistant, call_job, an install job, a schedule — is held.
+        self.refusal: Callable[[Job], str | None] | None = None
+
+    def check_approved(self, job: Job) -> None:
+        """Raise :class:`~liberty.jobs.approval.JobNotApproved` when *job* may not run."""
+        if self.refusal is None:
+            return
+        reason = self.refusal(job)
+        if reason:
+            from liberty.jobs.approval import JobNotApproved
+
+            raise JobNotApproved(job.id, reason)
 
     def add_executor(self, step_type: StepType, executor: StepExecutor) -> None:
         """Register an executor AFTER construction. Used by the wiring layer for
@@ -172,7 +186,11 @@ class JobRunner:
         ``run = await create_run(...); asyncio.create_task(execute_run(..., run))``.
         Same UNIQUE-constraint dedup as :meth:`run` — a duplicate scheduled fire
         returns the existing in-flight row instead of starting a parallel one.
+
+        Raises :class:`~liberty.jobs.approval.JobNotApproved` (nothing created) when the job awaits a superuser's
+        approval.
         """
+        self.check_approved(job)
         return await self._open_or_resume(job, trigger)
 
     async def execute_run(

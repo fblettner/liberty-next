@@ -21,8 +21,10 @@ import asyncio
 import importlib
 import inspect
 import os
+import types
+import typing
 from pathlib import Path
-from typing import TYPE_CHECKING, Any, Callable, Iterable
+from typing import TYPE_CHECKING, Any, Callable, Container, Iterable, Mapping
 
 from liberty.coercion import CoercionError, annotation_name, coerce_kwargs
 
@@ -82,6 +84,62 @@ def _declared_names(given: dict[str, Any], target: Callable[..., Any]) -> dict[s
     return out
 
 
+#: The names the framework hands a function ITSELF, whoever runs it (a page, a screen's action, a job step, an
+#: endpoint served by a function, the assistant): the registry, the run, the settings, the change packages, the
+#: installation, the files received (``/api/plugins/upload``), the application's state. Never a caller's value — even
+#: where this run does not hand it (``uploads`` outside an upload): a caller who could send ``uploads`` would name any
+#: file of the server as one he sent.
+FRAMEWORK_NAMES = frozenset({"connectors", "ctx", "settings", "changesets", "instance", "uploads", "app_state"})
+
+_PLAIN = (str, int, float, bool)
+_PLAIN_NAMES = frozenset({"str", "int", "float", "bool"})
+
+
+def _plain(annotation: Any) -> bool:
+    """*annotation* says a plain value: ``str`` / ``int`` / ``float`` / ``bool``, alone or with ``None`` (as a type or
+    as the text an annotation stays when it cannot be evaluated)."""
+    if annotation is inspect.Parameter.empty:
+        return False
+    if isinstance(annotation, str):
+        text = annotation.replace(" ", "")
+        if text.startswith("Optional[") and text.endswith("]"):
+            text = text[len("Optional["):-1]
+        parts = [p for p in text.split("|") if p != "None"]
+        return bool(parts) and all(p in _PLAIN_NAMES for p in parts)
+    if typing.get_origin(annotation) in (typing.Union, types.UnionType):
+        args = [a for a in typing.get_args(annotation) if a is not type(None)]
+        return bool(args) and all(a in _PLAIN for a in args)
+    return annotation in _PLAIN
+
+
+def _parameters(target: Callable[..., Any]) -> Mapping[str, inspect.Parameter] | None:
+    """The function's parameters, annotations evaluated when they can be (else as their text); None for a builtin."""
+    for evaluated in (True, False):
+        try:
+            return inspect.signature(target, eval_str=evaluated).parameters
+        except NameError:          # an annotation naming what only type checkers import: read as text
+            continue
+        except (TypeError, ValueError):  # pragma: no cover — builtins
+            return None
+    return None  # pragma: no cover
+
+
+def _own_argument(param: inspect.Parameter | None, value: Any) -> bool:
+    """A parameter that shares a framework name but is the function's own plain argument — nomajde's ``instance:
+    str`` (an instance of JD Edwards): annotated as a plain value, where the framework would hand an object (or
+    nothing). The framework hands it nothing; the caller's value is coerced as any other."""
+    return param is not None and _plain(param.annotation) and not isinstance(value, _PLAIN)
+
+
+def reserved_names(target: Callable[..., Any], injections: Iterable[tuple[str, Any]] = ()) -> set[str]:
+    """The names a caller may not give *target*: :data:`FRAMEWORK_NAMES` and this run's *injections* (``connector``
+    for an endpoint served by a function), less the parameters that are the function's own plain arguments."""
+    params = _parameters(target) or {}
+    handed: dict[str, Any] = {name: None for name in FRAMEWORK_NAMES}
+    handed.update(dict(injections))
+    return {name for name, value in handed.items() if not _own_argument(params.get(name), value)}
+
+
 def build_kwargs(
     target: Callable[..., Any],
     op_kwargs: dict[str, Any],
@@ -91,32 +149,59 @@ def build_kwargs(
     """Coerce *op_kwargs* against the callable's parameter annotations, then layer the framework
     *injections* on top — each ``(name, value)`` is added only when the callable declares that
     parameter (or swallows ``**kwargs``), and never when *value* is ``None`` (don't inject a stub
-    over a param the callable expected to be real). Operator-provided op_kwargs win over an
-    injection of the same name (``setdefault``), which is what lets a test pass its own registry.
+    over a param the callable expected to be real).
+
+    What the framework hands is the framework's: a value given under one of :func:`reserved_names` (any case) is
+    refused — :class:`PluginInvocationError`, a 400 on the web — whether this run hands that name or not. A caller
+    never replaces the registry, the run or the files received (``uploads``: the paths the server wrote).
 
     Coercion matters because every value round-trips through TOML / the UI as a string — a callable
     annotated ``apps_id: int`` would otherwise receive ``"1"`` and crash deep inside the driver.
     """
+    injections = list(injections)
+    reserved = {n.casefold() for n in reserved_names(target, injections)}
+    given = _declared_names(dict(op_kwargs), target)
+    refused = sorted(k for k in given if str(k).casefold() in reserved)
+    if refused:
+        raise PluginInvocationError(
+            f"{', '.join(refused)}: handed to the function by the server, never given by the caller"
+        )
     try:
-        kwargs: dict[str, Any] = coerce_kwargs(_declared_names(dict(op_kwargs), target), target)
+        kwargs: dict[str, Any] = coerce_kwargs(given, target)
     except CoercionError as exc:
         raise PluginInvocationError(
             f"op_kwargs[{exc.key!r}]={exc.value!r} cannot be coerced to "
             f"{annotation_name(exc.annotation)}: {exc.cause}"
         ) from exc
 
-    try:
-        sig = inspect.signature(target, eval_str=True)
-    except (TypeError, ValueError, NameError):  # pragma: no cover — builtins / undefined names
+    params = _parameters(target)
+    if params is None:  # pragma: no cover — builtins
         return kwargs
-    params = sig.parameters
     accepts_kwargs = any(p.kind is inspect.Parameter.VAR_KEYWORD for p in params.values())
     for name, value in injections:
-        if value is None:
+        if value is None or _own_argument(params.get(name), value):
             continue
         if accepts_kwargs or name in params:
-            kwargs.setdefault(name, following_pool(value) if name == "connectors" else value)
+            kwargs[name] = following_pool(value) if name == "connectors" else value
     return kwargs
+
+
+def connector_arguments(target: Callable[..., Any], given: Mapping[str, Any], known: Container[str]) -> list[str]:
+    """The connectors a caller points *target* at, other than its own: the value given to a parameter that names a
+    connector — called ``connector`` / ``…_connector``, or whose default is a connector of *known* — when it is not
+    that default. What :func:`liberty.web.plugins.run_plugin_callable` asks the caller may use: the function's
+    permission covers its own connector, not every connector of the installation."""
+    params = _parameters(target) or {}
+    out: list[str] = []
+    for key, value in _declared_names(dict(given), target).items():
+        param = params.get(key)
+        if param is None or not isinstance(value, str) or not value.strip():
+            continue
+        default = param.default if isinstance(param.default, str) else None
+        names_one = key == "connector" or key.endswith("_connector") or (default is not None and default in known)
+        if names_one and value.strip() != (default or "").strip():
+            out.append(value.strip())
+    return out
 
 
 class _PoolFollowing:
