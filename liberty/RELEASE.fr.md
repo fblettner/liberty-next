@@ -2,6 +2,8 @@
 
 ## 7.0.106 — non publiée
 
+- Une table dans la fenêtre d'un enregistrement montre ce que dit sa lecture à côté de ses lignes (le `message_field`
+  d'un point d'accès : « aucune ligne conservée pour cette exécution »), comme un écran au-dessus de sa grille.
 - **La page d'un écran pour certaines lignes seulement.** `row_click_route_when` (le concepteur d'écran, sous *Route de
   page* : *The page only when*, les formulaires générés étant en anglais) : la page s'ouvre pour une ligne où les règles tiennent ; toute autre ligne ouvre l'enregistrement
   de l'écran — un événement qui nomme sa facture l'ouvre, un autre qui n'en nomme aucune son détail. Les lignes d'une

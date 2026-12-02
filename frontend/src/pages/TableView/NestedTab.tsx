@@ -415,6 +415,9 @@ export function NestedTableView({
   const light = compact && !!effNestedScreen?.read_only && result.rows.length <= COMPACT_ROWS
   const height = compact ? (light ? 44 + Math.max(1, result.rows.length) * 35 : 440) : undefined
   return (
+    <>
+    {/* what the read says beside its rows (an endpoint's message: "no line kept for this run"), as a screen shows it */}
+    {result.note && <Banner $tone="info" data-result-note>{result.note}</Banner>}
     <TableWrap style={height ? { height, flex: 'none' } : undefined} data-nested-compact={light ? '' : undefined}>
       <ResultTable
         key={`nested-${app}-${tab.screen}`}
@@ -432,5 +435,6 @@ export function NestedTableView({
         onSaved={() => setRefreshTick((n) => n + 1)}
       />
     </TableWrap>
+    </>
   )
 }

@@ -2,6 +2,8 @@
 
 ## 7.0.106 — unreleased
 
+- A table inside a record's window shows what its read says beside its rows (an endpoint's `message_field`: "no line
+  kept for this run"), as a screen does above its grid.
 - **A screen's page for some rows only.** `row_click_route_when` (the screen designer, under *Page route*: *The page only when*):
   the page opens for a row where the rules hold; any other row opens the screen's own record — an event naming its
   invoice opens it, one naming none its detail. A dashboard list's lines may each lead to their own place:
