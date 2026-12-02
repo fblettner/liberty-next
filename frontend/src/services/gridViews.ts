@@ -68,6 +68,18 @@ export interface SharedGridView {
   sort?: { id: string; desc?: boolean }[]
   grouping?: string[]
   pageSize?: number
+  /** Its name in the reader's language (the picker, the switch); `name` stays its identity. */
+  label?: string
+  /** The read's parameters it sets when picked — handed to the grid's owner as `extra.params`. */
+  params?: Record<string, string>
+}
+
+/** The parameters a view sets that differ from those in hand (a blank value and an absent one are the same): what
+ *  must be read again when the view is picked. Empty when nothing changes. */
+export function paramsToSet(current: Record<string, string>, set: Record<string, string> | undefined | null): Record<string, string> {
+  const out: Record<string, string> = {}
+  for (const [k, v] of Object.entries(set ?? {})) if ((current[k] ?? '') !== (v ?? '')) out[k] = v ?? ''
+  return out
 }
 
 /** Resolve a column name to its actual id, case-insensitively (Postgres folds identifiers). */
@@ -102,6 +114,7 @@ export function sharedToGridView(sv: SharedGridView, allColumnIds: string[]): Gr
   if (sv.sort?.length) out.sorting = sv.sort.map((s) => ({ id: resolveCol(s.id, byLower), desc: !!s.desc }))
   if (sv.grouping?.length) out.grouping = sv.grouping.map((g) => resolveCol(g, byLower))
   if (typeof sv.pageSize === 'number') out.pageSize = sv.pageSize
+  if (sv.params && Object.keys(sv.params).length) out.extra = { params: { ...sv.params } }
   return out
 }
 

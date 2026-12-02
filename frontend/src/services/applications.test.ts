@@ -1,5 +1,8 @@
 import { describe, expect, it } from 'vitest'
-import { partLines, runState } from './applications'
+import {
+  applicationPath, availableLines, coverTone, figureLines, mainAction, partLines, pictureUrl, runState, stateTone, stepPicture,
+  type AppLine,
+} from './applications'
 
 describe('applications added or removed', () => {
   it('says the parts in a fixed order, the jobs last, the empty ones left out', () => {
@@ -13,5 +16,41 @@ describe('applications added or removed', () => {
     expect(runState({ run: { state: 'FAILED', error_message: 'demo cannot be removed' }, logs: '' }))
       .toEqual({ state: 'failed', summary: null, error: 'demo cannot be removed' })
     expect(runState({}).state).toBe('running')
+  })
+})
+
+describe("an application's card and page", () => {
+  const line = (app: string, label: string): AppLine => ({
+    app, label, optional: true, removed: false, covered: true, parts: { files: {}, jobs: [], pools: [], shared: [], dependents: [] },
+    state: 'ready', catalog: null, figures: {},
+  })
+  it('says the figures in a fixed order, the empty ones left out, as many as asked', () => {
+    const f = { jobs: 3, screens: 12, roles: 0, connectors: 1, pages: 2, odd: 5 }
+    expect(figureLines(f)).toEqual([{ key: 'screens', n: 12 }, { key: 'pages', n: 2 }, { key: 'jobs', n: 3 }, { key: 'connectors', n: 1 }])
+    expect(figureLines(f, 2)).toEqual([{ key: 'screens', n: 12 }, { key: 'pages', n: 2 }])
+    expect(figureLines(undefined)).toEqual([])
+  })
+  it('gives each state its tag colour and its main action', () => {
+    expect([stateTone('installed'), stateTone('ready'), stateTone('unlicensed')]).toEqual(['blue', 'green', 'orange'])
+    expect([mainAction('installed'), mainAction('ready'), mainAction('unlicensed')]).toEqual(['open', 'install', 'ask'])
+  })
+  it('draws the same cover for the same application', () => {
+    expect(coverTone('nomafile')).toBe(coverTone('nomafile'))
+    expect(['blue', 'purple', 'green', 'orange', 'yellow']).toContain(coverTone('x'))
+    expect(new Set(['nomafile', 'nomademo', 'nomasx1', 'nomaubl', 'nomajde', 'nomahub'].map(coverTone)).size).toBeGreaterThan(1)
+  })
+  it('lists the available applications by name', () => {
+    expect(availableLines({ installed: [line('i', 'I')], addable: [line('z', 'Zeta'), line('a', 'Alpha')], shipment: true }).map((l) => l.app)).toEqual(['a', 'z'])
+    expect(availableLines(null)).toEqual([])
+  })
+  it('names the routes, the parts encoded', () => {
+    expect(pictureUrl('nomafile', 'a b.png')).toBe('/admin/applications/nomafile/catalog/pictures/a%20b.png')
+    expect(applicationPath('nomademo')).toBe('/liberty/applications/nomademo')
+  })
+  it('steps through the pictures round the ends', () => {
+    expect(stepPicture(0, 4, -1)).toBe(3)
+    expect(stepPicture(3, 4, 1)).toBe(0)
+    expect(stepPicture(1, 4, 1)).toBe(2)
+    expect(stepPicture(0, 0, 1)).toBe(0)
   })
 })

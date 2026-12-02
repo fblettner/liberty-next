@@ -565,3 +565,66 @@ def test_a_card_offers_only_the_buttons_the_reader_may_run(tmp_path) -> None:
     follow = {"type": "chain", "steps": [{"type": "call_plugin", "callable": "m:start"},
                                          {"type": "follow", "callable": "m:state", "cancel_callable": "m:stop"}]}
     assert action_permissions(follow) == {"plugin:m:start", "plugin:m:state", "plugin:m:stop"}
+
+def test_the_bar_carries_the_dashboards_own_buttons(tmp_path) -> None:
+    """A dashboard's ``actions`` (a "Recompute" in its bar) travel with it in the reader's language, only those he may
+    run; a dashboard without any carries none."""
+    db_url = f"sqlite+aiosqlite:///{tmp_path / 'app.db'}"
+    (tmp_path / "connectors.toml").write_text(_connectors_toml(db_url))
+    (tmp_path / "charts.toml").write_text(_charts_toml())
+    (tmp_path / "dashboards.toml").write_text(textwrap.dedent(
+        """
+        [dashboards.app1.ops]
+        label = "Ops"
+
+          [[dashboards.app1.ops.actions]]
+          id = "recompute"
+          type = "chain"
+          label = "Recompute"
+          l = { fr = "Recalculer" }
+            [[dashboards.app1.ops.actions.steps]]
+            id = "count"
+            type = "call_plugin"
+            callable = "mod:recompute"
+            bind_result = true
+            [[dashboards.app1.ops.actions.steps]]
+            id = "said"
+            type = "notify"
+            message = "Counted at {count.first_row.at}."
+            message_l = { fr = "Compté à {count.first_row.at}." }
+
+          [[dashboards.app1.ops.widgets]]
+          type = "stat"
+          label = "Users"
+          connector = "app1"
+          query = "users_get"
+          value_column = "id"
+
+        [dashboards.app1.plain]
+        label = "Plain"
+
+          [[dashboards.app1.plain.widgets]]
+          type = "stat"
+          label = "Users"
+          connector = "app1"
+          query = "users_get"
+          value_column = "id"
+        """
+    ))
+    _seed(db_url)
+    settings = Settings(
+        app=AppSettings(static_dir=""),
+        connectors=ConnectorSettings(config_path=Path(tmp_path / "connectors.toml")),
+        charts=ChartSettings(config_path=Path(tmp_path / "charts.toml")),
+        dashboards=DashboardSettings(config_path=Path(tmp_path / "dashboards.toml")),
+        auth=AuthSettings(backend="db", jwt_secret=JWT_SECRET, pool="default"),
+        ai=AISettings(enabled=False),
+    )
+    with TestClient(create_app(settings)) as client:
+        h = _h(client, "admin")
+        assert client.get("/api/dashboards/app1.ops", headers=h).json()["actions"][0]["label"] == "Recompute"
+        fr = client.get("/api/dashboards/app1.ops", headers={**h, "X-Liberty-Lang": "fr"}).json()["actions"]
+        assert fr[0]["label"] == "Recalculer" and "l" not in fr[0] and fr[0]["steps"][1]["message"] == "Compté à {count.first_row.at}."
+        assert "actions" not in client.get("/api/dashboards/app1.plain", headers=h).json()
+        # the reader without the function's permission is not offered its button
+        assert "actions" not in client.get("/api/dashboards/app1.ops", headers=_h(client, "user")).json()

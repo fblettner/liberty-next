@@ -4,7 +4,7 @@
 // options query don't refetch). Picking a value lifts state into DashboardView, which
 // passes the filter values down to every widget; widgets refetch with the resolved
 // column bound as a URL param when their query has a matching `dd` column.
-import { useEffect, useMemo, useState } from 'react'
+import { useEffect, useMemo, useState, type ReactNode } from 'react'
 import styled from '@emotion/styled'
 import { useTranslation } from 'react-i18next'
 import { api, ApiError } from '../../api/client'
@@ -83,9 +83,11 @@ export interface FilterBarProps {
   live?: { seconds: number; on: boolean; onChange: (on: boolean) => void }
   /** Export what the page shows (the same filters and period), as a file. */
   onExport?: (format: 'xlsx' | 'pdf') => void
+  /** The dashboard's own buttons (its `actions`), before the exports. */
+  actions?: ReactNode
 }
 
-export function FilterBar({ filters, values, onChange, period, updatedAt, onRefresh, onExport, live }: FilterBarProps) {
+export function FilterBar({ filters, values, onChange, period, updatedAt, onRefresh, onExport, live, actions }: FilterBarProps) {
   const { t } = useTranslation()
   // One options-map per filter. Each filter loads its own options once; the cache above keeps
   // the same `(connector, query)` pair from refetching across filters / dashboards.
@@ -142,8 +144,9 @@ export function FilterBar({ filters, values, onChange, period, updatedAt, onRefr
           </Cell>
         )
       })}
-      {(onRefresh || onExport) && (
+      {(onRefresh || onExport || actions) && (
         <Cell style={{ minWidth: 0, marginLeft: 'auto', display: 'flex', alignItems: 'center', gap: 8 }}>
+          {actions}
           {onExport && <Button $size="sm" $variant="ghost" onClick={() => onExport('xlsx')} title={t('dashboard.exportExcel')}><FileDown size={13} /> Excel</Button>}
           {onExport && <Button $size="sm" $variant="ghost" onClick={() => onExport('pdf')} title={t('dashboard.exportPdf')}><FileDown size={13} /> PDF</Button>}
           {live && <Checkbox checked={live.on} onChange={live.onChange} label={t('table.live', { n: live.seconds })} />}

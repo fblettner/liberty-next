@@ -29,6 +29,7 @@ import { useBranding } from '../branding/BrandingContext'
 import { appLabelOf, findMenuLabelWithApp } from '../services/menuLabels'
 import { libertyIcon, libertyLabel } from '../services/libertyMenu'
 import { iconFor } from './SidebarMenu'
+import { TAB_SWITCH } from '../services/opener'
 
 const Bar = styled.div`
   display: flex; align-items: stretch; gap: 4px; padding: 8px 16px 0; flex-shrink: 0;
@@ -166,7 +167,7 @@ export default function TabStrip() {
     )
   }
 
-  const goTo = (tab: Tab) => { setActive(tab.id); navigate(tabPath(tab)) }
+  const goTo = (tab: Tab) => { setActive(tab.id); navigate(tabPath(tab), { state: TAB_SWITCH }) }
   const onClose = async (e: MouseEvent, tab: Tab) => {
     e.stopPropagation()
     // a page that holds unsaved edits is not closed without a word
@@ -176,7 +177,7 @@ export default function TabStrip() {
       const i = tabs.findIndex((x) => x.id === tab.id)
       const next = remaining[Math.min(i, remaining.length - 1)] ?? null
       close(tab.id)
-      navigate(next ? tabPath(next) : '/')
+      navigate(next ? tabPath(next) : '/', { state: TAB_SWITCH })
     } else {
       close(tab.id)
     }

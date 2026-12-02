@@ -493,6 +493,14 @@ class Dashboard(BaseModel):
         default=None, ge=5, le=3600,
         description="Read every widget again every N seconds while the dashboard is on screen (a live switch in the bar turns it off). Blank: on demand.",
     )
+    actions: list[Action] = Field(
+        default_factory=list,
+        description=(
+            "Buttons in the dashboard's bar that act on the whole dashboard (\"Recompute\": a plugin function that has the "
+            "source count its figures again): the screens' actions — a confirmation, a plugin function, a message, a job "
+            "followed in a window — run with no row; ``visible_when`` is not used. Every card is read again after."
+        ),
+    )
     # Upgrade-safety flag — see Screen.override for the full story. Default False.
     override: bool = Field(
         default=False,

@@ -21,6 +21,7 @@ import { api, ApiError, environmentOf, saveBlob } from '../../api/client'
 import { fileNameOf, fillTextTemplate, fillUrlTemplate, safeUrl } from '../../services/urlTemplate'
 import type { Action, Condition, ParamBind, PromptField, SharedAction } from '../../types/screens'
 import { follow, type FollowState } from '../../services/follow'
+import { askAssistant, askQuestion } from '../../services/askAssistant'
 
 export type Row = Record<string, unknown>
 
@@ -85,6 +86,8 @@ export interface ActionRunnerDeps {
   /** Hands a file to the user (a `download` step); the browser's own save when absent. */
   saveFile?: (blob: Blob, name: string) => void
   navigate?: (to: string, connector: string, params: Record<string, string>, screen?: string | null, inline?: boolean, record?: boolean) => void
+  /** Hands an ``ask_assistant`` step's filled question to the chat — services/askAssistant when unset (injected by the tests). */
+  askAssistant?: (question: string, send: boolean) => void
   /** Opens an ``open_url`` action's URL — ``window.open`` when unset (injected by the tests). */
   openUrl?: (url: string, newTab: boolean) => void
   /** Shows a ``notify`` step marked ``panel``: its text read in a dialog (Markdown); a passing message when absent. */
@@ -660,6 +663,15 @@ async function runOneAction(
           else if (line) { result.warnings.push(`${title}: ${line}`); result.tone = strongerTone(result.tone, st === 'cancelled' || Number(state.failed ?? 0) > 0 ? 'warn' : 'ok') }
         }
         break
+      }
+      case 'ask_assistant': {
+        // The chat drawer opens on the question, filled from the row like a message (services/askAssistant). The
+        // user's attention moves to the chat: the chain ends here, as after a navigate — nothing failed.
+        const question = askQuestion(a.question, (name) => messageSource(name, ctx, formCtx, deps.defaultConnector))
+        if (!question) throw new Error(`ask_assistant '${a.id}': the question is empty`)
+        if (deps.askAssistant) deps.askAssistant(question, a.send !== false)
+        else askAssistant(question, { send: a.send !== false })
+        return { abort: true }
       }
       case 'confirm': {
         if (deps.confirm) {

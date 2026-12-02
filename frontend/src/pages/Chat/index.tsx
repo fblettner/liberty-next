@@ -10,6 +10,7 @@ import {
   currentConversationId, deleteConversation, deleteNote, forApi, listConversations, listNotes, loadHistory, loadModel, newConversationId, overflow,
   pickStarterGroups, saveConversation, saveHistory, saveModel, saveNote, setCurrentConversationId, trimHistory,
 } from '../../services/aiChat'
+import { askPlan, subscribeAsk, takeAsk, type AskRequest } from '../../services/askAssistant'
 import { useWorkspace } from '../../workspace/WorkspaceContext'
 import { Button, Banner, FileInput, SearchSelect, SpinnerRing, Mono, Tag } from '../../common'
 import { Markdown } from '../../common/Markdown'
@@ -247,6 +248,7 @@ export default function Chat({ onClose }: { onClose?: () => void }) {
   const { t } = useTranslation()
   const { focusApp: currentApp } = useWorkspace()
   const [available, setAvailable] = useState<boolean | null>(null)
+  const [toolsRead, setToolsRead] = useState(false)          // /ai/tools answered (or refused): a question asked may go
   const [defaultModel, setDefaultModel] = useState('')
   const [models, setModels] = useState<AiModel[]>([])
   const [starters, setStarters] = useState<Record<string, string[]>>({})
@@ -313,6 +315,16 @@ export default function Chat({ onClose }: { onClose?: () => void }) {
         hideSensitiveRef.current = r.hide_sensitive !== false
       })
       .catch((e) => setError(e instanceof ApiError ? e.message : String(e)))
+      .finally(() => setToolsRead(true))
+  }, [])
+
+  // A question handed from elsewhere (a screen's `ask_assistant` action, a page's `sdk.askAssistant` —
+  // services/askAssistant): taken when the drawer opens on it, or as it comes while the chat is open.
+  const [asked, setAsked] = useState<AskRequest | null>(null)
+  useEffect(() => {
+    const pick = () => { const r = takeAsk(); if (r) setAsked(r) }
+    pick()
+    return subscribeAsk(pick)
   }, [])
 
   useEffect(() => {
@@ -591,6 +603,19 @@ export default function Chat({ onClose }: { onClose?: () => void }) {
     setHeading(null)
     setError(null)
   }
+
+  // The question asked goes in a NEW conversation (the one under way stays in the history), with the page's
+  // context as any question; sent at once unless the asker said otherwise — or left in the input while an
+  // answer is still coming, or when the assistant cannot answer (askPlan). Once the model list is known.
+  useEffect(() => {
+    if (!asked || !toolsRead) return
+    setAsked(null)
+    const plan = askPlan(asked, { busy, available: available === true, hasConversation: historyRef.current.length > 0 })
+    if (plan.fresh) { reset(); setPanel(false) }
+    if (plan.send) void runTurn(asked.question, true)
+    else setInput(asked.question)
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- reset / runTurn are this render's; a question is taken once
+  }, [asked, toolsRead])
 
   const pickModel = (id: string) => { setPickedModel(id); saveModel(id === defaultModel ? null : id) }
 

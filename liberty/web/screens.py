@@ -324,12 +324,14 @@ def in_language(overrides: Any, language: str | None) -> str | None:
 
 # where an action carries the actions it runs: their labels are said too (a confirm inside a chain)
 _NESTED_ACTIONS = ("steps", "then_steps", "else_steps", "actions")
+#: what an action asking the assistant needs: the chat's own permission
+ASK_PERMISSION = "ai:chat"
 
 
 def localize_actions(actions: Any, language: str | None) -> Any:
     """Each action's ``label`` in *language* when its ``l`` names it (a row-menu entry, a toolbar
-    or tab button, a step of a chain), a confirmation's / notification's ``message`` from its ``message_l``; the
-    tables themselves stay out of what the browser gets."""
+    or tab button, a step of a chain), a confirmation's / notification's ``message`` from its ``message_l``, a question
+    to the assistant from its ``question_l``; the tables themselves stay out of what the browser gets."""
     if not isinstance(actions, list):
         return actions
     out: list[Any] = []
@@ -342,7 +344,8 @@ def localize_actions(actions: Any, language: str | None) -> Any:
         if said:
             a["label"] = said
         # a confirmation's and a notification's text, the confirm button's caption
-        for table, field in (("message_l", "message"), ("confirm_l", "confirm_label"), ("title_l", "title"), ("cancel_message_l", "cancel_message")):
+        for table, field in (("message_l", "message"), ("confirm_l", "confirm_label"), ("title_l", "title"), ("cancel_message_l", "cancel_message"),
+                             ("question_l", "question")):
             said = in_language(a.pop(table, None), language)
             if said:
                 a[field] = said
@@ -367,19 +370,36 @@ def action_permissions(action: Any) -> set[str]:
         needed |= {f"plugin:{action[k]}" for k in ("callable", "cancel_callable") if action.get(k)}
     elif kind == "call_api" and action.get("connector") and action.get("endpoint"):
         needed.add(f"api:{action['connector']}:{action['endpoint']}")
+    elif kind == "ask_assistant":                # the chat it opens: who may not chat would be refused there
+        needed.add(ASK_PERMISSION)
     for key in ("steps", "then_steps", "else_steps"):
         for step in action.get(key) or []:
             needed |= action_permissions(step)
     return needed
 
 
-def offered_actions(actions: Any, principal: Principal | None) -> Any:
+def assistant_offered(state: Any) -> bool:
+    """Whether the installation's assistant can be asked: on (``[ai] enabled``) and able to call the model (an API
+    key) — else an action asking it (``ask_assistant``) is not offered."""
+    ai = getattr(state, "ai", None)
+    return ai is not None and bool(getattr(ai, "available", False))
+
+
+def offered_actions(actions: Any, principal: Principal | None, *, assistant: bool = True) -> Any:
     """The actions a user is OFFERED (a screen's buttons, its row menu): those he may run. One that calls a function
     or an endpoint he has no permission for would only answer a refusal — it is left out, as a menu leaves out a
-    screen he cannot read."""
-    if principal is None or not isinstance(actions, list):
+    screen he cannot read. *assistant* false (the assistant is off, :func:`assistant_offered`): one that asks it is
+    left out too, whoever the user."""
+    if not isinstance(actions, list) or (principal is None and assistant):
         return actions
-    return [a for a in actions if all(principal.has_permission(p) for p in action_permissions(a))]
+    out = []
+    for a in actions:
+        needed = action_permissions(a)
+        if not assistant and ASK_PERMISSION in needed:
+            continue
+        if principal is None or all(principal.has_permission(p) for p in needed):
+            out.append(a)
+    return out
 
 
 def _label_for(screen: Screen, *, language: str | None) -> str:
@@ -495,6 +515,7 @@ def _list_view(screen: Screen, *, app: str, language: str | None) -> dict[str, A
 
 def _full_view(
     screen: Screen, *, app: str, language: str | None, dictionary: DictionaryFile, principal: Principal | None = None,
+    assistant: bool = True,
 ) -> dict[str, Any]:
     """The full screen descriptor — ``GET /api/screens/{app}/{id}``. Includes the dialog/actions/row_menu
     body so the frontend can render the form. ``model_dump(mode='json')`` drops Pydantic's defaults that
@@ -539,7 +560,7 @@ def _full_view(
             ), language)
     for offered in ("actions", "row_menu", "selection_actions"):             # what the user picks himself: only what he may run
         if offered in body:
-            body[offered] = offered_actions(body[offered], principal)
+            body[offered] = offered_actions(body[offered], principal, assistant=assistant)
     if screen.top_bar:
         # what a parameter shown at the top takes from the dictionary entry of its name: its label and its list or
         # yes / no box, in the reader's language (a filter column there has them already, as a column)
@@ -558,6 +579,11 @@ def _full_view(
             body["param_hints"] = hints
     for own in ("l", "description_l"):                  # the browser gets the label and the heading already said
         body.pop(own, None)
+    # a shared view keeps its name (what a user's last view and the default are known by) and is shown by its label,
+    # said in the reader's language
+    for view in body.get("views") or []:
+        if isinstance(view, dict):
+            view["label"] = in_language(view.pop("l", None), language) or view.get("name")
     if "dialog" in body:
         # Phase 2 — build a case-insensitive lookup of the screen's column hints once; the
         # dialog field resolver uses it to merge per-column display metadata onto each field
@@ -576,6 +602,10 @@ def _full_view(
         body["dialog"] = _resolve_dialog_prompts(
             body.get("dialog"), connector=dict_scope, language=language, dictionary=dictionary,
         )
+        tabs = (body.get("dialog") or {}).get("tabs")
+        if isinstance(tabs, list):                      # a form tab's buttons: also only what the user may run
+            body["dialog"]["tabs"] = [{**t, "actions": offered_actions(t["actions"], principal, assistant=assistant)}
+                                      if isinstance(t, dict) and isinstance(t.get("actions"), list) else t for t in tabs]
     # Merge order matters: ``body`` is the raw model dump (the raw ``screen.key_columns``
     # list is empty when keys are declared via per-column ``key = true`` instead of the flat
     # field, same goes for the raw ``screen.connector`` vs the effective one). ``_list_view``
@@ -693,6 +723,7 @@ async def get_screen(
         language=language,
         dictionary=connectors.dictionary,
         principal=principal,
+        assistant=assistant_offered(request.app.state),
     )
     return await with_application(body, screen, app=app, request=request, principal=principal, connectors=connectors, language=language)
 

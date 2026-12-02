@@ -325,6 +325,14 @@ export type Action =
       rule: string
       param_binds?: ParamBind[]
     })
+  | (ActionCommon & {
+      /** Ask the assistant about the row: the chat drawer opens and `question` (filled like a message: `{RULE}`,
+       *  `{INPUT.x}`, `#POOL#`) is sent in a new conversation — or left in its input when `send` is false. Ends the
+       *  chain (services/askAssistant.ts). Offered only to who may chat, when the assistant is on. */
+      type: 'ask_assistant'
+      question: string
+      send?: boolean
+    })
   | (ActionCommon & { type: 'refresh' })
   | (ActionCommon & {
       /** Follow a long job an earlier step started: a window reads its state from `callable` every `every_ms` until it
@@ -651,6 +659,8 @@ export interface ScreenDetail extends ScreenListItem {
    *  sort, grouping and page size, offered to ALL users from the grid's view picker. One may
    *  be the default. Users layer their own per-user views on top (stored server-side). */
   views?: ScreenView[]
+  /** The shared views offered as a switch above the grid, one click each (Events / By invoice). */
+  views_switch?: boolean
 }
 
 /** One sort directive within a shared grid view. */
@@ -673,6 +683,10 @@ export interface ScreenView {
   group_by?: string[]
   /** Rows per page. Null/undefined = the screen / grid default. */
   page_size?: number | null
+  /** The view's name in the reader's language (said by the server); `name` stays its identity. */
+  label?: string
+  /** The read's parameters this view sets when picked (how the list is read: whole invoices, one line per event). */
+  params?: Record<string, string>
 }
 
 /** One grouping dimension of a screen's summary (aggregate) view. */

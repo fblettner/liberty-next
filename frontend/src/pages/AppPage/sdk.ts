@@ -43,6 +43,7 @@ import { appPageOf, callableRef } from '../../tabs/pageTabs'
 import { useBranding } from '../../branding/BrandingContext'
 import { can } from '../../services/permissions'
 import { pageFacts, setPageContext } from '../../services/aiContext'
+import { askAssistant } from '../../services/askAssistant'
 
 // 2: `Grid` (the shared grid) · 3: a row of the grid opens (`detail`) · 4: `useAssistantContext` · 5: `Diagram`
 // 8: `Record` (a screen's record form, opened from the page)
@@ -52,7 +53,8 @@ import { pageFacts, setPageContext } from '../../services/aiContext'
 //     `ui.DropZone` / `ui.pickFiles` / `ui.FileViewer` · `fileKind` / `sizeText`
 // 21: `rights(screen)` (the user's rights in the application, as one of its screens' `rights_from` answers them)
 // 22: `Kpi` takes `small` (a compact figure card: a strip at its natural height, as a dashboard's `compact` stat)
-export const PAGE_SDK_VERSION = 22
+// 23: `askAssistant(question, { send })` (the chat drawer opened on a question, as a screen's `ask_assistant` action)
+export const PAGE_SDK_VERSION = 23
 
 /** The values a page's link carries (``/app/<app>/<page>?doc=9012``), one per tab: what ``sdk.useParams`` reads. */
 export const PageParamsContext = createContext<Record<string, string>>({})
@@ -220,6 +222,11 @@ export interface PageSdk {
    *  each question while this page is the one on screen; the chat shows it as a chip the user can drop. The
    *  application's starters for the page are `[ai.<app>.screens.<page>]` in ai.toml. Since version 4. */
   useAssistantContext: (title: string, facts?: Record<string, string | number | boolean | null | undefined>) => void
+  /** Ask the assistant: the chat drawer opens and `question` is sent in a new conversation (the one under way stays in
+   *  the chat's history), with what the page told it (`useAssistantContext`) — `{ send: false }` puts it in the chat's
+   *  input instead, for the user to complete. False when the question is blank. Show the button only to who may chat:
+   *  `useCan()('ai:chat')`; the chat says so when the assistant is off. Since version 23. */
+  askAssistant: (question: string, opts?: { send?: boolean }) => boolean
 }
 
 /** What `callKept` answers: the function's answer and when it was computed. */
@@ -356,5 +363,6 @@ export function buildSdk(app: string, page: string): PageSdk {
         setPageContext({ path: pathname, app, kind: 'page', title, connector: app, query: page, screen: page, facts: JSON.parse(said) as [string, string][] })
       }, [onScreen, pathname, title, said])
     },
+    askAssistant: (question, opts) => askAssistant(question, opts),
   }
 }

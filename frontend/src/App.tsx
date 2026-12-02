@@ -122,6 +122,8 @@ export default function App() {
         <Route path="developer" element={<TabRoute kind="page" />} />
         {/* the Liberty Next workspace's pages (superuser): the configuration editors, deployment, documentation */}
         <Route path="liberty/:page" element={<TabRoute kind="page" />} />
+        {/* an application's page, opened from Liberty → Overview (pages/Settings/Applications/ApplicationPage) */}
+        <Route path="liberty/applications/:app" element={<TabRoute kind="page" />} />
         {/* nomaflow feature area — Jobs / Schedule / Runs open as `page` tabs (TabHost renders them);
             the Job editor too (one tab per job edited). Package / Changes / Integrity moved to Liberty Next. */}
         <Route path="nomaflow" element={<TabRoute kind="page" />} />

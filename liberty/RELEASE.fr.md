@@ -1,6 +1,65 @@
 # Liberty Next — Notes de version
 
-## 7.0.107 — non publiée
+## 7.0.107 — 2026-12-02
+
+- **Retour sur toute page ouverte depuis une autre.** Une page atteinte depuis une carte de tableau de bord, une ligne,
+  un lien ou un bouton affiche *Retour* (il y ramène et ferme l'onglet ouvert), plus seulement celles dont la source
+  disait d'où elle venait ; une page ouverte depuis le menu, la barre d'onglets ou une adresse saisie n'en a pas
+  (services/opener.ts). Les cartes des applications installées de la Vue d'ensemble ont un lien *À propos* à côté de
+  *Studio* (la page de l'application, qui tient maintenant sur un écran) ; les boutons d'une petite carte restent
+  petits, une bande de cartes compactes garde sa hauteur ; dans une lecture, *Demander à l'assistant* porte la marque
+  de l'assistant.
+
+- **Liberty → Vue d'ensemble : les applications disponibles, chacune avec sa page.** Sous les applications installées,
+  une carte par application de la livraison non installée ici — son image, son nom, *Prête à installer* ou *Hors de
+  votre licence*, une ligne sur ce à quoi elle sert et sa taille (*12 écrans · 3 tâches*) ; un clic ouvre sa page
+  (`/liberty/applications/<app>`, Retour ramène à la Vue d'ensemble) : ses images (← →), ce qu'elle fait, ce qu'elle
+  apporte, ce qu'il lui faut (la version de Liberty et la licence vérifiées), ce que fait son installation, ses chiffres —
+  écrans, pages, entrées de menu, tableaux de bord, modèles de l'Explorateur, tâches, rôles prédéfinis, procédures de
+  l'assistant — comptés depuis la livraison, jamais saisis. *Installer* lance l'ajout qu'avait la Vue d'ensemble (ce
+  qu'elle apporte demandé d'abord, la tâche suivie dans sa fenêtre) ; hors de la licence, un *Demander à Nomana*
+  inactif. Une application installée a la même page (le « … » de sa carte → *À propos de l'application*) : *L'ouvrir*
+  (le Studio) et *Retirer…*, le même retrait ; celle de Liberty (nomaflow) ne se retire pas, et le dit. Une application
+  dit ce qu'elle est dans `plugins/<app>/catalog/catalog.toml` (accroche, description, points, besoins, le Liberty qu'il
+  lui faut, images avec leur légende ; les autres langues sous `l.<langue>`, comme `environment.toml`), ses images à
+  côté — `liberty.app_catalog` ; une application sans catalogue s'affiche quand même, avec une couverture dessinée aux
+  couleurs du thème. `GET /admin/applications` donne à chaque ligne son `state`, son `catalog` (accroche, couverture)
+  et ses `figures` ; `GET /admin/applications/{app}/catalog` la page, dans la langue de la requête ; `GET
+  /admin/applications/{app}/catalog/pictures/{file}` une image que le catalogue liste — png, jpg, webp, de son dossier
+  seulement (superutilisateur). La page des notes de version s'ouvre de là sur celles des applications.
+
+- **Les boutons propres d'un tableau de bord, dans sa barre.** Un tableau de bord peut porter des `actions`
+  (`[[dashboards.<app>.<id>.actions]]`) : les actions des écrans — une confirmation, une fonction d'extension, un
+  message, une tâche suivie dans sa fenêtre — placées avant les exports et exécutées sans ligne (un *Recalculer* qui
+  fait recompter ses chiffres à la source) ; chaque carte est relue ensuite. Seuls les boutons que le lecteur peut
+  exécuter lui sont envoyés, dans sa langue ; modifiés dans l'éditeur du tableau de bord (*Boutons de sa barre*).
+
+- **Les vues d'un écran comme façons de lire la liste.** Une vue partagée peut fixer des paramètres de la lecture de
+  l'écran (`params = { WHOLE_INVOICES = "true" }` à côté de son regroupement, de ses colonnes et de son tri) : la
+  choisir relit la liste avec eux — seulement quand une valeur change — et un paramètre fixé par une vue n'est plus
+  proposé en saisie. Une vue est nommée par langue (`l`, son nom restant son identité). Un écran peut proposer ses vues
+  en boutons à gauche de la barre de la grille, un clic chacune (`views_switch = true`, *Vues* du concepteur d'écran ;
+  le menu Vues reste) — *Événements / Par facture*, *Étapes / À plat*.
+
+- **Demander à l'assistant à propos d'une ligne.** Une action d'écran peut interroger l'assistant
+  (`type = "ask_assistant"`) : une entrée du menu de ligne comme *Demander à l'assistant* ouvre la conversation et
+  envoie une question remplie à partir de la ligne comme un message (`question = "Aide-moi à comprendre cette erreur :
+  règle {RULE}, message {MESSAGE}, document {DOC} {DCT}"`, `{INPUT.x}`, la réponse d'une étape précédente, `#POOL#` ;
+  par langue dans `question_l`), dans une nouvelle conversation — celle en cours reste dans l'historique — avec le
+  contexte de la page comme toute question ; `send = false` la place dans la zone de saisie pour que l'utilisateur la
+  complète. La chaîne s'arrête là. Proposée seulement à qui peut converser (`ai:chat`) sur une installation dont
+  l'assistant est actif (et a sa clé) — barre d'outils, menu de ligne, plusieurs lignes, boutons d'un onglet de
+  formulaire (désormais filtrés aussi selon les permissions, comme la barre d'outils) et carte de tableau de bord ;
+  l'exécution d'une action d'écran par l'assistant lui-même (`screen_action`, MCP) la passe, comme réservée au
+  navigateur. Pages des applications : `sdk.askAssistant(question, { send })` (contrat des pages, version 23). Une
+  exécution nomaflow en échec propose *Demander à l'assistant* à côté de son état, et chaque étape en échec un petit
+  bouton à elle : la conversation s'ouvre sur la raison de l'échec de cette étape (sinon de l'exécution), avec la
+  tâche, l'exécution, son démarrage, son environnement et la ligne parlante de l'erreur — pour qui peut converser.
+
+- **La réponse la plus grosse d'un point d'accès d'API.** Un point d'accès peut dire la plus grosse réponse qu'il
+  accepte (`max_answer_mb`, *Réponse la plus grosse (Mo)* dans l'éditeur du connecteur API, à côté de son délai) :
+  au-delà, l'appel échoue en disant sa taille (`ApiResult.too_large`), sans garder le corps — pour une réponse
+  transmise entière, comme un fichier qu'une page affiche dans la réponse. Vide : sans limite, comme avant.
 
 - Une case à cocher d'un formulaire ou de la saisie d'une action affiche *Oui* / *Non* à côté, plus *activé* /
   *désactivé* (qui se lisait mal sur une question comme *Dire seulement ce qui serait fait*).

@@ -1,8 +1,10 @@
 // Release notes — the bundled changelog (GET /admin/release-notes → { version, en, fr }), read one version
 // at a time: the versions in a panel on the left, the picked version beside it with each of its entries as a
 // card titled by the sentence the entry opens on. A search finds an entry by its words across every version.
-// The language follows the UI (FR falls back to EN). The parsing is in services/releaseNotes.ts, tested.
+// The language follows the UI (FR falls back to EN). The parsing is in services/releaseNotes.ts, tested. Opened with
+// `state: { component: 'apps' }` (an application's page), it shows that component's notes first.
 import { useEffect, useMemo, useState } from 'react'
+import { useLocation } from 'react-router-dom'
 import { useTranslation } from 'react-i18next'
 import styled from '@emotion/styled'
 import { Search, Tag as TagIcon, X } from 'lucide-react'
@@ -64,12 +66,14 @@ export default function ReleaseNotes() {
   const [picked, setPicked] = useState<string | null>(null)
   const [q, setQ] = useState('')
   const [err, setErr] = useState<string | null>(null)
+  const location = useLocation()
+  const [wanted] = useState(() => (location.state as { component?: string } | null)?.component ?? null)
 
   useEffect(() => {
     api.get<{ components: Comp[] }>('/admin/release-notes')
-      .then((r) => setComps(r.components))
+      .then((r) => { setComps(r.components); const i = r.components.findIndex((c) => c.component === wanted); if (i >= 0) setCi(i) })
       .catch((e) => { setErr(e instanceof Error ? e.message : String(e)); setComps([]) })
-  }, [])
+  }, [wanted])
 
   const comp = comps?.[ci]
   const md = useMemo(() => {

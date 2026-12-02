@@ -1,7 +1,8 @@
 // Liberty Next's overview — for whoever arrives: how an application is built (the path, step by step, with
 // what this installation already holds of each step and the way in), the applications with what is loose in
 // each, and how to start. Every step opens where the work is done; an application opens in the Studio. An application
-// is removed from its card's "…", one of the delivery not installed here is added below them (OverviewApps.tsx).
+// is removed from its card's "…" (OverviewApps.tsx), which also opens its page; the applications of the delivery not
+// installed here are cards below them, each opening its page (Applications/: what it brings, Install).
 import { lazy, Suspense, useEffect, useState, type ReactNode } from 'react'
 import { useLocation, useNavigate } from 'react-router-dom'
 import { useTranslation } from 'react-i18next'
@@ -11,7 +12,9 @@ import {
 } from 'lucide-react'
 import { Banner, Button, Centered } from '../../common'
 import { api, ApiError } from '../../api/client'
-import { AppMore, NotInstalled, useApplications } from './OverviewApps'
+import { AppMore, useApplications, useAppsChanged } from './OverviewApps'
+import { AvailableApps } from './Applications/AvailableApps'
+import { applicationPath, availableLines } from '../../services/applications'
 import { colors, fontSize, fonts, radius, media } from '../../theme'
 import { useTabs } from '../../tabs/TabsContext'
 
@@ -54,7 +57,8 @@ const App = styled.button`
   border-radius: ${radius.lg}; border: 1px solid ${colors.border}; background: var(--bg-modal); transition: border-color 0.15s, transform 0.15s;
   &:hover { border-color: ${colors.blue.border}; transform: translateY(-1px); }
   & .name { display: flex; align-items: center; gap: 8px; font-size: ${fontSize.md}; font-weight: 600; color: ${colors.text.primary}; font-family: ${fonts.mono}; }
-  & .name span { margin-left: auto; display: inline-flex; align-items: center; gap: 4px; font-family: ${fonts.sans}; font-weight: 400; font-size: ${fontSize.sm}; color: ${colors.blue.main}; }
+  & .name .links { margin-left: auto; display: inline-flex; align-items: center; gap: 12px; }
+  & .name .links span { display: inline-flex; align-items: center; gap: 4px; font-family: ${fonts.sans}; font-weight: 400; font-size: ${fontSize.sm}; color: ${colors.blue.main}; }
   & .figures { display: grid; grid-template-columns: repeat(4, 1fr); gap: 6px; }
   & .fig { display: flex; flex-direction: column; }
   & .fig b { font-size: ${fontSize.lg}; font-weight: 600; color: ${colors.text.primary}; font-variant-numeric: tabular-nums; }
@@ -79,7 +83,9 @@ export default function LibertyOverview() {
   const loadOverview = () => { api.get<Overview>('/admin/studio/overview').then(setData).catch((e) => setError(e instanceof ApiError ? e.message : String(e))) }
   useEffect(loadOverview, [])
   const applications = useApplications()
-  const afterJob = () => { loadOverview(); applications.reload() }
+  useAppsChanged(loadOverview)            // an application added or removed (here or from its page)
+  const drill = { state: { from: location.pathname, fromTabId: activeId } }
+  const openApp = (app: string) => navigate(applicationPath(app), drill)
   if (error) return <Banner $tone="error">{error}</Banner>
   if (!data) return <Centered />
   const c = data.counts
@@ -98,7 +104,7 @@ export default function LibertyOverview() {
       <Row>
         <Button $variant="primary" onClick={() => navigate('/liberty/studio')}><Workflow size={15} /> {t('overview.openStudio')}</Button>
         <Button $variant="ghost" data-overview-new-app
-          onClick={() => navigate('/liberty/new-application', { state: { from: location.pathname, fromTabId: activeId } })}><Plus size={15} /> {t('overview.newApplication')}</Button>
+          onClick={() => navigate('/liberty/new-application', drill)}><Plus size={15} /> {t('overview.newApplication')}</Button>
         <Button $variant="ghost" onClick={() => setAssistant(true)}><Wand2 size={15} /> {t('overview.newScreen')}</Button>
         <span style={{ flex: 1 }} />
         <State type="button" $tone={data.integrity.errors ? 'red' : issues ? 'orange' : 'green'} onClick={() => navigate('/liberty/integrity')}>
@@ -120,7 +126,11 @@ export default function LibertyOverview() {
           return (
             <div key={a.app} style={{ position: 'relative', display: 'flex' }}>
             <App type="button" style={{ flex: 1 }} onClick={() => navigate(`/liberty/studio?app=${encodeURIComponent(a.app)}`)}>
-              <div className="name">{a.app}<span>{t('overview.inStudio')} <ArrowRight size={13} /></span></div>
+              {/* a click on the card opens the Studio; "About" opens the application's page (a link inside the card's button) */}
+              <div className="name">{a.app}<span className="links">
+                <span role="link" tabIndex={0} data-app-about-link={a.app} onClick={(e) => { e.stopPropagation(); openApp(a.app) }}
+                  onKeyDown={(e) => { if (e.key === 'Enter') { e.stopPropagation(); e.preventDefault(); openApp(a.app) } }}>{t('overview.about')}</span>
+                <span>{t('overview.inStudio')} <ArrowRight size={13} /></span></span></div>
               <div className="figures">
                 <span className="fig"><b>{a.screens}</b><i>{t('studio.screens')}</i></span>
                 <span className="fig"><b>{a.menu}</b><i>{t('overview.menuEntries')}</i></span>
@@ -131,22 +141,21 @@ export default function LibertyOverview() {
                 ? <span className="loose"><AlertTriangle size={14} /> {[a.unreached ? t('studio.unreachedCount', { n: a.unreached }) : '', a.missing ? t('overview.missing', { n: a.missing }) : ''].filter(Boolean).join(' · ')}</span>
                 : <span className="fine"><ShieldCheck size={14} /> {t('overview.appFine')}</span>}
             </App>
-            {/* removing an application: what it takes, asked first (a superuser's; the framework's own never) */}
-            {applications.data?.installed.some((x) => x.app === a.app) && (
-              <AppMore app={a.app} line={applications.data.installed.find((x) => x.app === a.app)}
-                onStudio={() => navigate(`/liberty/studio?app=${encodeURIComponent(a.app)}`)} onDone={afterJob} />
-            )}
+            {/* its page; removing it: what it takes, asked first (a superuser's; the framework's own never) */}
+            <AppMore app={a.app} line={applications.data?.installed.find((x) => x.app === a.app)} onAbout={() => openApp(a.app)}
+              onStudio={() => navigate(`/liberty/studio?app=${encodeURIComponent(a.app)}`)} />
             </div>
           )
         })}
         {data.apps.length === 0 && <Lead>{t('studio.noApp')}</Lead>}
       </Apps>
-      {/* the applications delivered but not here; no delivery on record (a development checkout): said, nothing to add */}
+      {/* the applications delivered but not here (ready to install, or not in the licence): each opens its page; none, no
+          section — no delivery on record (a development checkout): said, nothing to add */}
       {applications.data && (applications.data.addable.length > 0 || !applications.data.shipment) && (
         <>
-          <Title>{t('overview.notInstalled')}<small>{t('overview.notInstalledHint')}</small></Title>
+          <Title>{t('appStore.available')}<small>{t('appStore.availableHint')}</small></Title>
           {applications.data.shipment
-            ? <Apps><NotInstalled lines={applications.data.addable} onDone={afterJob} /></Apps>
+            ? <AvailableApps lines={availableLines(applications.data)} onOpen={openApp} />
             : <Lead data-app-no-delivery>{t('overview.noDelivery')}</Lead>}
         </>
       )}

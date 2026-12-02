@@ -655,3 +655,45 @@ def test_a_confirmation_and_a_notification_are_said_in_the_readers_language() ->
     assert fr["label"] == "Arrêter" and [s["message"] for s in fr["steps"]] == ["Arrêter {NAME} ?", "Arrêté."] and fr["steps"][0]["confirm_label"] == "Arrêter"
     en = localize_actions(chain, "es")[0]                                   # a language without a text: the record's own
     assert [s["message"] for s in en["steps"]] == ["Stop {NAME}?", "Stopped."] and "message_l" not in en["steps"][0]
+
+
+_ASKING = """
+[screens.app1.users]
+label = "Users"
+read_query = "users_get"
+row_menu = [
+  { id = "roles", type = "navigate", label = "Display Roles", screen = "things" },
+  { id = "why", type = "ask_assistant", label = "Ask", l = { fr = "Demander" }, question = "Why is {USR_ID} locked?", question_l = { fr = "Pourquoi {USR_ID} est-il bloqué ?" } },
+]
+[screens.app1.users.dialog]
+title = "User"
+tabs = [
+  { id = "general", label = "General", fields = [ { name = "USR_ID" } ], actions = [ { id = "help", type = "ask_assistant", question = "Explain {USR_ID}", send = false } ] },
+]
+
+[screens.app1.things]
+label = "Things"
+connector = "external"
+read_query = "things_get"
+"""
+
+
+def test_an_action_asking_the_assistant_is_offered_only_when_the_assistant_is_on(app, tmp_path) -> None:
+    from types import SimpleNamespace
+
+    with TestClient(app) as client:
+        h = _h(client, "admin")
+        (tmp_path / "screens.toml").write_text(_ASKING)
+        assert client.post("/admin/reload", headers=h).status_code == 200
+        kept = getattr(app.state, "ai", None)
+        try:
+            app.state.ai = None                                                  # [ai] enabled = false: nobody is offered it
+            full = client.get("/api/screens/app1/users", headers=h).json()
+            assert [a["id"] for a in full["row_menu"]] == ["roles"] and full["dialog"]["tabs"][0]["actions"] == []
+            app.state.ai = SimpleNamespace(available=True)                       # on, with its key: offered, in the reader's language
+            full = client.get("/api/screens/app1/users", headers={**h, "X-Liberty-Lang": "fr"}).json()
+            ask = full["row_menu"][1]
+            assert (ask["label"], ask["question"]) == ("Demander", "Pourquoi {USR_ID} est-il bloqué ?") and "question_l" not in ask
+            assert full["dialog"]["tabs"][0]["actions"][0]["send"] is False
+        finally:
+            app.state.ai = kept

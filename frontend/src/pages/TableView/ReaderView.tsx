@@ -6,6 +6,7 @@
 // Built on the shared NavList / NavPanel / Chips / Section; the shaping is services/reader.ts (tested). What a coded
 // value says and its colour come from the column's own rule (enum, lookup with a tone column, yes / no), as in the grid.
 import { Fragment, useMemo, useState } from 'react'
+import { Sparkles } from 'lucide-react'
 import styled from '@emotion/styled'
 import { useTranslation } from 'react-i18next'
 import { Banner, Button, Chip, Chips, Facts, NavList, NavPanel, NavSplit, Section, Tag, type ChipTone, type NavGroup } from '../../common'
@@ -67,7 +68,8 @@ export function ReaderView({ rows, columns, screen, connector, rowMenu, onAction
     const offered = offeredOn(rowMenu.filter((a) => a.id !== reader.on_pick), r)
     if (!offered.length) return null
     return offered.map((a) => {
-      const Icon = a.icon ? iconFor(a.icon) : undefined
+      // asking the assistant shows its mark (the chat's sparkles) when the action names no icon of its own
+      const Icon = a.icon ? iconFor(a.icon) : a.type === 'ask_assistant' ? Sparkles : undefined
       return (
         <Button key={a.id} type="button" $size="sm" $variant="ghost" onClick={() => onAction(a, r)} data-row-action={a.id}>
           {Icon && <Icon size={13} />}{a.label || a.id}

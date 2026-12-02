@@ -64,6 +64,8 @@ export type Endpoint = {
   writable?: boolean
   /** Seconds this endpoint's call may take, in place of the connector's timeout (blank: the connector's). */
   timeout?: number | null
+  /** The largest answer this endpoint takes, in MB: a larger one fails the call (blank: no limit). */
+  max_answer_mb?: number | null
   /** Set by "Create from…": what the endpoint was built from, for "Refresh from the server". */
   source?: { generator: string; candidate: string; options?: Record<string, unknown> } | null
   response_field?: string | null
@@ -1413,6 +1415,13 @@ export function EndpointEditor({ value, onChange, sourceLabel, onRefresh, onModi
         <label title={t('settings.api.endpoint.timeoutHint')}>{t('settings.api.endpoint.timeout')}</label>
         <Input type="number" min={1} step="any" value={value.timeout ?? ''} placeholder={t('settings.api.endpoint.timeoutConnector')} data-endpoint-timeout
           onChange={(e) => { const n = Number(e.target.value); set({ timeout: e.target.value && Number.isFinite(n) && n > 0 ? n : undefined }) }} />
+      </FieldRow>
+      {/* an answer handed on whole (a file a page shows) is refused beyond this size */}
+      <FieldRow>
+        <label title={t('settings.api.endpoint.maxAnswerHint')}>{t('settings.api.endpoint.maxAnswer')}</label>
+        <Input type="number" min={0} step="any" value={value.max_answer_mb ?? ''} placeholder={t('settings.api.endpoint.maxAnswerNone')} data-endpoint-max-answer
+          title={t('settings.api.endpoint.maxAnswerHint')}
+          onChange={(e) => { const n = Number(e.target.value); set({ max_answer_mb: e.target.value && Number.isFinite(n) && n > 0 ? n : undefined }) }} />
       </FieldRow>
       </Part>
       <Part $on={stage === 'answer'}>

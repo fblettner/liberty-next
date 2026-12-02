@@ -1253,6 +1253,8 @@ export function ResultTable({
       sort: v.sort?.map((s) => ({ id: s.column, desc: s.desc })),
       grouping: v.group_by,
       pageSize: v.page_size ?? undefined,
+      label: v.label,
+      params: v.params,
     })), screen?.app_view, t('table.appView')),
     [screen?.views, screen?.app_view, t],
   )
@@ -1299,6 +1301,7 @@ export function ResultTable({
         // screen (an ad-hoc query run).
         tableId={embedded ? undefined : (tableIdOverride ?? (screen ? `screen:${screen.app}:${screen.id}` : `sql:${connector}:${query}`))}
         sharedViews={embedded ? undefined : sharedViews}
+        viewsSwitch={!embedded && !!screen?.views_switch}
         initialPageSize={screen?.page_size ?? undefined}
         renderDetail={effectiveRenderDetail}
         renderRows={rowsView && screen?.rows ? (rows) => (

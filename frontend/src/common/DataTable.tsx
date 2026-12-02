@@ -50,6 +50,7 @@ import { colors, radius, fontSize, fonts, shadow, media } from '../theme'
 import { ColumnFilterControl, type FilterMeta } from './DataTableFilter'
 import { SearchSelect } from './SearchSelect'
 import { QuietChromeContext } from './quietChrome'
+import { Segmented, Segment } from './Segmented'
 import {
   listGridViews, saveGridView, deleteGridView, sharedToGridView,
   loadLastView, saveLastView,
@@ -80,6 +81,9 @@ export interface DataTableProps<T extends object> {
    *  the user's own. One may be the default (applied on open unless the device remembers a
    *  last-opened view). */
   sharedViews?: SharedGridView[]
+  /** The shared views offered as a switch at the left of the toolbar, one click each (a screen's `views_switch`):
+   *  for views that are ways of reading the list (Events / By invoice). The Views menu stays. */
+  viewsSwitch?: boolean
   /** Extra controls rendered at the left of the toolbar (e.g. an Edit toggle). */
   toolbar?: React.ReactNode
   /** Controls rendered immediately to the right of the search box (e.g. a Run button). */
@@ -535,7 +539,7 @@ const colHeaderText = (col: { id: string; columnDef: { header?: unknown } }): st
 
 // ── component ───────────────────────────────────────────────────────────────
 export function DataTable<T extends object>({
-  columns, data, tableId, sharedViews, toolbar, toolbarAfterSearch, toolbarRight, toolbarEnd, noExport, exportFilename = 'export', initialPageSize: initialPageSizeProp, initialColumnVisibility, initialGrouping, rowClassName, onRowClick, onRowContextMenu, rowMenuButton, rowQuickActions, onPasteRows, renderDetail, renderRows, chromeless, getSubRows, onRowExpand, subRowCount, serverPaging, onSort, viewExtra, onViewExtra,
+  columns, data, tableId, sharedViews, viewsSwitch, toolbar, toolbarAfterSearch, toolbarRight, toolbarEnd, noExport, exportFilename = 'export', initialPageSize: initialPageSizeProp, initialColumnVisibility, initialGrouping, rowClassName, onRowClick, onRowContextMenu, rowMenuButton, rowQuickActions, onPasteRows, renderDetail, renderRows, chromeless, getSubRows, onRowExpand, subRowCount, serverPaging, onSort, viewExtra, onViewExtra,
 }: DataTableProps<T>) {
   const { t } = useTranslation()
   // Phone-width window: the rows read as cards (the Table's media rule); what follows it here is the
@@ -1177,6 +1181,14 @@ export function DataTable<T extends object>({
     <Wrap>
       {!chromeless && (
       <ToolbarRow>
+        {viewsSwitch && sharedList.length > 1 && (
+          <Segmented role="group" aria-label={t('table.views')} data-views-switch style={{ alignSelf: 'center' }}>
+            {sharedList.map((s) => (
+              <Segment key={s.name} on={activeView?.scope === 'shared' && activeView.name === s.name}
+                onClick={() => selectView({ scope: 'shared', name: s.name })}>{s.label || s.name}</Segment>
+            ))}
+          </Segmented>
+        )}
         {toolbar}
         <SearchBox>
           <Search size={13} />
@@ -1192,7 +1204,7 @@ export function DataTable<T extends object>({
           {(tableId || sharedList.length > 0) && (
             <MenuWrap ref={viewRef}>
               <CtrlBtn $active={!!activeView} onClick={() => setViewOpen((v) => !v)} title={t('table.views')}>
-                <LayoutGrid size={13} /> {compact ? null : activeView ? activeView.name : t('table.views')}
+                <LayoutGrid size={13} /> {compact ? null : activeView ? ((activeView.scope === 'shared' ? sharedList.find((v) => v.name === activeView.name)?.label : undefined) || activeView.name) : t('table.views')}
               </CtrlBtn>
               <MenuPortal open={viewOpen} anchorRef={viewRef} onClose={() => setViewOpen(false)} minWidth={240}>
                 <MenuHead>
@@ -1230,7 +1242,7 @@ export function DataTable<T extends object>({
                   return (
                     <ColRow key={`s:${s.name}`} onClick={() => { selectView({ scope: 'shared', name: s.name }); setViewOpen(false) }} style={{ cursor: 'pointer' }}>
                       <CheckBox $on={on}>{on && <Check size={9} />}</CheckBox>
-                      <ColLabel>{s.name}{s.default ? ` · ${t('table.viewDefaultTag')}` : ''}</ColLabel>
+                      <ColLabel>{s.label || s.name}{s.default ? ` · ${t('table.viewDefaultTag')}` : ''}</ColLabel>
                     </ColRow>
                   )
                 })}

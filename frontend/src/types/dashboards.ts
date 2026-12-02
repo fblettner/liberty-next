@@ -253,6 +253,8 @@ export interface Dashboard {
   widgets: DashboardWidget[]
   /** every widget read again every N seconds while on screen (a live switch in the bar) */
   refresh_seconds?: number | null
+  /** the dashboard's own buttons, in its bar ("Recompute"): run with no row, every card read again after */
+  actions?: Action[]
 }
 
 export interface DashboardsResponse { dashboards: Dashboard[] }

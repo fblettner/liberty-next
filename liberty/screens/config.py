@@ -631,6 +631,37 @@ class NotifyAction(_ActionBase):
     message_l: dict[str, str] = Field(default_factory=dict, title="Translations", description="The text per language.", json_schema_extra={"x_group": "Translations", "x_key_enum_ref": "SUPPORTED_LANGUAGES"})
 
 
+class AskAssistantAction(_ActionBase):
+    """Ask the assistant about the row: the chat drawer opens and the question — a template filled from the firing
+    context like a message's (``{RULE}``, ``{INPUT.x}``, ``{step.first_row.col}``, ``#POOL#``) — is sent in a new
+    conversation, with the page's context as any question. ``send = false`` puts it in the chat's input instead, for
+    the user to complete. Offered only to a user who may chat (``ai:chat``) on an installation whose assistant is on.
+
+    Only a browser does it: it ends the chain there (the user's attention moves to the chat), and the server's run of
+    the action (the assistant's ``screen_action``, MCP) skips it."""
+
+    type: Literal["ask_assistant"] = "ask_assistant"
+    question: str = Field(
+        description=(
+            "The question, filled from the row: ``Help me understand this error: rule {RULE}, message {MESSAGE}, "
+            "document {DOC} {DCT}``. ``{NAME}`` takes a column of the row, a field of the form, a prompt's value "
+            "(``{INPUT.x}``) or an earlier step's answer; ``#POOL#`` and the other built-ins too."
+        ),
+    )
+    question_l: dict[str, str] = Field(default_factory=dict, title="Translations", description="The question per language.", json_schema_extra={"x_group": "Translations", "x_key_enum_ref": "SUPPORTED_LANGUAGES"})
+    send: bool = Field(
+        default=True,
+        description="Send the question at once. Off: put it in the chat's input for the user to complete and send.",
+    )
+
+    @field_validator("question")
+    @classmethod
+    def _some_question(cls, v: str) -> str:
+        if not v.strip():
+            raise ValueError("ask_assistant: the question is empty")
+        return v
+
+
 class SendNotificationAction(_ActionBase):
     """Fire a notification rule from a screen (``notifications.toml``, a rule whose trigger is
     ``kind = "action"``): the rule owns the channels and the recipients, the action supplies the
@@ -800,7 +831,7 @@ class ReturnAction(_ActionBase):
 Action = Annotated[
     Union[
         RunQueryAction, CallApiAction, CallPluginAction, CallActionAction, NavigateAction, OpenUrlAction, DownloadAction, SetFieldAction,
-        ConfirmAction, NotifyAction, SendNotificationAction, RefreshAction, FollowAction,
+        ConfirmAction, NotifyAction, SendNotificationAction, RefreshAction, FollowAction, AskAssistantAction,
         ChainAction, IfAction, LoopAction, ReturnAction,
     ],
     Field(discriminator="type"),
@@ -1233,6 +1264,16 @@ class ScreenView(BaseModel):
         default=None,
         description="Rows per page for this view. Blank = the screen / grid default.",
     )
+    l: dict[str, str] = Field(default_factory=dict, title="Translations", description="The view's name per language (the view picker, the views switch).", json_schema_extra={"x_group": "Translations", "x_key_enum_ref": "SUPPORTED_LANGUAGES"})
+    params: dict[str, str] = Field(
+        default_factory=dict,
+        description=(
+            "Parameters of the read query or endpoint this view sets when it is picked — how the list is READ, not only "
+            "shown: ``WHOLE_INVOICES = \"true\"`` (every event of the invoices found), ``LOG_VIEW = \"flat\"`` (one line "
+            "per event). The list is read again when a value changes; a parameter a view sets is not offered as an input. "
+            "A blank value clears it. Empty: the view only changes how the rows are shown."
+        ),
+    )
 
 
 class ScreenValueDiff(BaseModel):
@@ -1533,6 +1574,14 @@ class Screen(BaseModel):
             "columns, sort, grouping and page size, available to ALL users from the grid's view "
             "picker. Mark one ``default`` to set the layout the grid opens with. Users layer their "
             "own per-user views on top (saved to the database, not here)."
+        ),
+    )
+    views_switch: bool = Field(
+        default=False,
+        json_schema_extra={"x_group": "Views"},
+        description=(
+            "Offer the shared views as a switch above the grid, one click each (Events / By invoice, Steps / Flat), "
+            "besides the Views menu — for a screen whose views are ways of reading the list."
         ),
     )
     view_from: str | None = Field(

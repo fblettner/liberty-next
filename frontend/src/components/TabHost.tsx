@@ -5,7 +5,7 @@
 // when the current route is the index landing or a framework page (Settings / nomaflow) — those
 // render through <Outlet/> instead — but the tabs underneath stay mounted.
 import { lazy, Suspense, useEffect, useState, type LazyExoticComponent, type ComponentType } from 'react'
-import { appPageOf, cutoverAppOf, explorerModelOf, jobEditorOf, screensPageOf } from '../tabs/pageTabs'
+import { appPageOf, applicationPageOf, cutoverAppOf, explorerModelOf, jobEditorOf, screensPageOf } from '../tabs/pageTabs'
 import { libertyPageOf } from '../services/libertyMenu'
 import i18n from 'i18next'
 import { Centered, ErrorBoundary } from '../common'
@@ -38,6 +38,7 @@ const AppPage = lazy(() => import('../pages/AppPage'))
 const JobEditor = lazy(() => import('../pages/Nomaflow/JobEditor'))
 const CutoverPage = lazy(() => import('../pages/Cutover'))
 const ScreenTabsPage = lazy(() => import('../pages/ScreenTabs'))
+const ApplicationPage = lazy(() => import('../pages/Settings/Applications/ApplicationPage'))
 
 // A ``screen`` tab opens a designed screen by id (``/screen/<app>/<id>``). We resolve the screen
 // from the workspace catalog to get its connector + read query, then drive the TableView with the
@@ -100,6 +101,8 @@ export default function TabHost({ hidden }: { hidden: boolean }) {
                   if (tabbed) return <ScreenTabsPage app={tabbed.app} entry={tabbed.entry} />
                   const editedJob = jobEditorOf(tab.target)              // the job editor: '' = a new job
                   if (editedJob !== null) return <JobEditor jobId={editedJob} />
+                  const application = applicationPageOf(tab.target)      // an application's page (Liberty → Overview)
+                  if (application) return <ApplicationPage app={application} />
                   const liberty = libertyPageOf(tab.target)
                   if (liberty) return <LibertyPage page={liberty} />
                   const P = PAGE_COMPONENTS[tab.target]; return P ? <P /> : <Centered />

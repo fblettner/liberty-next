@@ -113,6 +113,28 @@ describe('open_url', () => {
   })
 })
 
+describe('ask_assistant', () => {
+  it('hands the question filled from the row to the chat and ends the chain there', async () => {
+    const { runChain } = await import('./actionRunner')
+    const asked: [string, boolean][] = []
+    const deps = { defaultConnector: 'nomaubl', askAssistant: (q: string, send: boolean) => { asked.push([q, send]) } }
+    const row = { RULE: 'BR-CO-15', MESSAGE: 'VAT total wrong', DOC: 9012, DCT: 'RI' }
+    const out = await runChain([
+      { id: 'why', type: 'ask_assistant', question: 'Help me understand this error: rule {RULE}, message {MESSAGE}, document {DOC} {DCT}' },
+      { id: 'after', type: 'refresh' },
+    ] as never, {}, row, deps as never)
+    expect(asked).toEqual([['Help me understand this error: rule BR-CO-15, message VAT total wrong, document 9012 RI', true]])
+    expect(out.ok).toBe(true)
+    expect(out.cancelled).toBe(false)
+    expect(out.refresh).toBe(false)                         // the step after it did not run
+    await runChain([{ id: 'draft', type: 'ask_assistant', question: 'About {DOC}: ', send: false } as never], {}, row, deps as never)
+    expect(asked[1]).toEqual(['About 9012:', false])
+    const empty = await runChain([{ id: 'none', type: 'ask_assistant', question: '{MISSING}' } as never], {}, row, deps as never)
+    expect(empty.ok).toBe(false)
+    expect(asked).toHaveLength(2)
+  })
+})
+
 describe('confirm names the environment', () => {
   it('fills the message: the call_action\'s input, #POOL# = the environment the screen runs on', async () => {
     const { runChain } = await import('./actionRunner')

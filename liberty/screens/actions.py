@@ -22,7 +22,9 @@ What a server cannot do is said, not faked:
   is missing refuses the run before anything is done;
 * ``notify`` — its message is returned; ``refresh`` means nothing here;
 * ``navigate`` / ``open_url`` — the screen would open something: noted, and a ``navigate`` ends
-  the chain where the browser would leave the page.
+  the chain where the browser would leave the page;
+* ``ask_assistant`` — the screen would open the chat on its question: noted, and the chain ends
+  there as in the browser (whoever runs it here — the assistant, an MCP client — is the one asking).
 """
 
 from __future__ import annotations
@@ -38,7 +40,7 @@ Row = dict[str, Any]
 _PLACEHOLDER = re.compile(r"\{([A-Za-z0-9_.$@#]+)\}|#([A-Z][A-Z0-9_.]*)#")
 _PROMPTABLE = ("run_query", "call_api", "call_plugin", "navigate", "chain", "call_action")
 # the steps that only move the browser: an action made of nothing else has nothing to run here
-_BROWSER_ONLY = ("navigate", "open_url", "download", "refresh", "set_field", "return", "notify", "confirm", "follow")
+_BROWSER_ONLY = ("navigate", "open_url", "download", "refresh", "set_field", "return", "notify", "confirm", "follow", "ask_assistant")
 
 
 class ActionInputError(ScreenWriteError):
@@ -274,6 +276,8 @@ def outline(actions: Any, state: Any, _seen: tuple[str, ...] = ()) -> dict[str, 
             browser.append(f"download {a.filename}")
         elif a.type in ("navigate", "open_url"):
             browser.append(f"{a.type} {getattr(a, 'to', None) or getattr(a, 'screen', None) or getattr(a, 'url', '')}".strip())
+        elif a.type == "ask_assistant":
+            browser.append(f"ask_assistant {a.question}")
         for child in _children(a):
             walk(child, seen)
 
@@ -451,6 +455,11 @@ async def _run_one(a: Any, chain: Row, form: Mapping[str, Any], deps: ChainDeps,
             result.skipped.append(f"{label}: the screen would hand over the file {fill_text(a.filename, chain, form, deps)}")
         elif a.type == "open_url":
             result.skipped.append(f"{label}: the screen would open {fill_text(a.url, chain, form, deps)}")
+        elif a.type == "ask_assistant":
+            # only a browser opens the chat; it ends the chain there, so does this run (nothing after it is done)
+            result.skipped.append(f"{label}: only in the browser — the screen would ask the assistant: "
+                                  f"{fill_text(a.question, chain, deps.display if deps.display is not None else form, deps)}")
+            return True
         elif a.type == "navigate":
             where = a.screen or a.to or ""
             if deps.navigates:

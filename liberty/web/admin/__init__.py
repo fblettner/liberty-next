@@ -318,7 +318,7 @@ from liberty.web.admin.clone_app import (
     clone_app_endpoint,
     delete_app_endpoint,
 )
-from liberty.web.admin.applications import list_applications
+from liberty.web.admin.applications import application_catalog, application_picture, list_applications
 from liberty.web.admin.new_application import NewApplicationBody, new_application
 from liberty.web.admin.databases import backup_database, drop_database, get_databases
 from liberty.web.admin.environments import delete_environment, get_environments, list_environments, put_environment

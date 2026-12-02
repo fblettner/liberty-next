@@ -85,6 +85,9 @@ class ApiResult:
     # the response's headers (names lower-cased): what a server says beside its body — a file's name, a PDF's layout
     # (NomaUBL's X-Pdf-Regions); for the server's own code, not in :meth:`to_dict`
     headers: dict[str, str] = field(default_factory=dict)
+    # the answer was larger than the endpoint's ``max_answer_mb``: refused (``success`` False, ``error`` says its size),
+    # its body not kept
+    too_large: bool = False
 
     def to_dict(self) -> dict[str, Any]:
         return {
@@ -842,6 +845,15 @@ class APIConnector:
                 duration_ms=duration_ms,
             )
         duration_ms = (time.perf_counter() - started) * 1000.0
+
+        if endpoint.max_answer_mb and len(resp.content) > endpoint.max_answer_mb * 1024 * 1024:
+            return ApiResult(
+                connector=self.name, endpoint=endpoint_name, success=False, status_code=resp.status_code,
+                url=str(resp.request.url), duration_ms=duration_ms, too_large=True,
+                headers={k.lower(): v for k, v in resp.headers.items()},
+                error=f"the answer is {len(resp.content) / (1024 * 1024):.1f} MB, more than the {endpoint.max_answer_mb:g} MB "
+                      f"this endpoint takes (its max_answer_mb)",
+            )
 
         content_type = (resp.headers.get("content-type") or "").split(";", 1)[0].strip().lower()
         if is_file_type(content_type):

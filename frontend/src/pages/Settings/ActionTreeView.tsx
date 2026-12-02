@@ -24,7 +24,7 @@ import styled from '@emotion/styled'
 import { useTranslation } from 'react-i18next'
 import {
   Boxes, ChevronDown, ChevronRight, CornerDownLeft, Edit3, Download, ExternalLink, FileText, GitBranch, LayoutList, Layers,
-  Bell, Link2, Plus, Repeat, Trash2, Zap,
+  Bell, Link2, Plus, Repeat, Sparkles, Trash2, Zap,
 } from 'lucide-react'
 import {
   Button, CallableSelect, Field, Row, SchemaForm, SearchSelect, Stack, useModals,
@@ -128,6 +128,7 @@ function variantIcon(type: ActionType): ReactNode {
     case 'navigate': return <CornerDownLeft size={13} />
     case 'open_url': return <ExternalLink size={13} />
     case 'download': return <Download size={13} />
+    case 'ask_assistant': return <Sparkles size={13} />
     case 'if': return <GitBranch size={13} />
     case 'loop': return <Repeat size={13} />
     case 'chain': return <LayoutList size={13} />
@@ -167,6 +168,7 @@ function summarize(a: Row): string {
     return `↪ ${a.ref ?? '?'}${bindHint}`
   }
   if (t === 'download') return `⇩ ${a.filename ?? '?'}`
+  if (t === 'ask_assistant') return `✦ ${a.question ?? ''}${a.send === false ? ' · to complete' : ''}`
   if (t === 'open_url') return `↗ ${a.url ?? '?'}${a.new_tab === false ? ' · this page' : ''}`
   if (t === 'navigate') {
     const conn = a.connector ? String(a.connector) : '<screen connector>'

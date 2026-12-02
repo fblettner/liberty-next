@@ -20,6 +20,7 @@ from __future__ import annotations
 
 from liberty.screens.config import (
     Action,
+    AskAssistantAction,
     CallApiAction,
     CallActionAction,
     CallPluginAction,
@@ -51,6 +52,7 @@ from liberty.screens.config import (
 
 __all__ = [
     "Action",
+    "AskAssistantAction",
     "CallApiAction",
     "CallActionAction",
     "CallPluginAction",

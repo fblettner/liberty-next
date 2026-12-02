@@ -37,7 +37,7 @@ from liberty.dashboards import BarsWidget, PivotWidget, ChartWidget, Dashboard, 
 from liberty.dashboards.report import PeriodPick, dashboard_sections, resolve_column
 from liberty.screens import ScreensFile
 from liberty.web.deps import get_connectors, get_screens, request_language
-from liberty.web.screens import localize_actions, offered_actions
+from liberty.web.screens import assistant_offered, localize_actions, offered_actions
 
 _log = logging.getLogger(__name__)
 
@@ -240,7 +240,8 @@ def _resolve_filters(dashboard: Dashboard, principal: Principal, language: str |
     return out
 
 
-def _resolve_dashboard(dashboard: Dashboard, charts: ChartsFile, principal: Principal, language: str | None = None) -> dict[str, Any] | None:
+def _resolve_dashboard(dashboard: Dashboard, charts: ChartsFile, principal: Principal, language: str | None = None, *,
+                       assistant: bool = True) -> dict[str, Any] | None:
     """Build the wire shape for one dashboard — resolves chart references, applies the
     per-widget permission gate, drops what the caller can't see. Returns ``None`` when the
     dashboard is explicitly **denied** (``!dashboard:<id>`` — the first-class RBAC overlay, so
@@ -272,7 +273,7 @@ def _resolve_dashboard(dashboard: Dashboard, charts: ChartsFile, principal: Prin
             continue
         for key in ("actions", "row_actions"):            # a card's / a line's buttons: those the reader may run, in his language
             if wd.get(key):
-                wd[key] = localize_actions(offered_actions(wd[key], principal), language)
+                wd[key] = localize_actions(offered_actions(wd[key], principal, assistant=assistant), language)
         resolved.append(_localize(wd, w.l, language))
     head = _localize({"label": dashboard.label, "description": dashboard.description or ""}, dashboard.l, language)
     out: dict[str, Any] = {"id": dashboard.qualified_id, "label": head["label"], "widgets": resolved}
@@ -285,6 +286,11 @@ def _resolve_dashboard(dashboard: Dashboard, charts: ChartsFile, principal: Prin
         out["period"] = dashboard.period.model_dump(mode="json", exclude_none=True)
     if dashboard.refresh_seconds:
         out["refresh_seconds"] = dashboard.refresh_seconds
+    if dashboard.actions:              # the bar's buttons: those the reader may run, in his language
+        bar = localize_actions(offered_actions([a.model_dump(mode="json", exclude_none=True) for a in dashboard.actions], principal,
+                                               assistant=assistant), language)
+        if bar:
+            out["actions"] = bar
     return out
 
 
@@ -298,7 +304,8 @@ async def list_dashboards(request: Request, principal: CurrentPrincipal, dashboa
     widgets the caller can populate (each widget gates on the underlying connector +
     query's permission). A dashboard with zero readable widgets is dropped entirely."""
     language = request_language(request)
-    out = [r for _, _, d in dashboards.iter_dashboards() if (r := _resolve_dashboard(d, charts, principal, language)) is not None]
+    ask = assistant_offered(request.app.state)
+    out = [r for _, _, d in dashboards.iter_dashboards() if (r := _resolve_dashboard(d, charts, principal, language, assistant=ask)) is not None]
     return {"dashboards": out}
 
 
@@ -320,7 +327,8 @@ async def get_dashboard(
     chosen value rebinds each applicable widget's query."""
     # ``dashboard_id`` is the qualified ``<scope>.<id>`` (e.g. ``nomasx1.overview``).
     d = dashboards.find(dashboard_id)
-    resolved = _resolve_dashboard(d, charts, principal, request_language(request)) if d is not None else None
+    resolved = _resolve_dashboard(d, charts, principal, request_language(request),
+                                  assistant=assistant_offered(request.app.state)) if d is not None else None
     if resolved is None:
         # Unknown id OR explicitly denied — same 404 either way (don't leak existence to a
         # caller who's been denied the dashboard).

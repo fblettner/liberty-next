@@ -83,6 +83,9 @@ liberty/                  the framework (≈44k lines, 85 test files, 1280+ test
                           applications it serves (a part follows its application; an application another one reads stays loaded, not offered); usage.py = the daily usage report to the licence
                           tool (environment / version / enabled accounts, NomaUBL's shape; `[license] usage_url`)
   theme.py                theme.toml + GET /api/theme (operator branding)
+  app_catalog.py          an application's catalogue (`plugins/<app>/catalog/catalog.toml` + its pictures): the Overview's
+                          Available applications and an application's page (`/liberty/applications/<app>`), figures counted
+                          from the delivery; routes in web/admin/applications.py
   cutover/                cutover plans (the go-live of an upgrade or a project): engine.py (pure — the window's timeline and
                           critical path, a run's projection / what may start), templates.py (the applications' `plugins/<app>/cutover/*.toml`,
                           a migration section = objects × steps), store.py (ly2_cutover_plan / _task / _run / _run_task / _event on the auth

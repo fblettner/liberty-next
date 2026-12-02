@@ -25,6 +25,8 @@ import TabStrip from './TabStrip'
 import BackButton from './BackButton'
 import TabHost from './TabHost'
 import AiDrawer from './AiDrawer'
+import { subscribeAsk } from '../services/askAssistant'
+import { SHELL } from '../services/opener'
 import { FollowWindow } from '../common/FollowWindow'
 
 const THEME_KEY = 'liberty.theme'
@@ -192,6 +194,9 @@ export default function Layout() {
   // removed /chat full-page route + the sidebar entry). Toggled by the Sparkles button
   // in the utility bar below.
   const [aiOpen, setAiOpen] = useState(false)
+  // A question handed to the assistant (a screen's `ask_assistant` action, a page's `sdk.askAssistant`): the drawer
+  // opens, its chat takes the question (services/askAssistant).
+  useEffect(() => subscribeAsk(() => setAiOpen(true)), [])
   // Phone-width window: the navigation is a drawer opened from the top row, where the pill sits too.
   // compact: a phone — the pill in its own row; narrow: a tablet — the pill stays where it is, in its
   // short form (one language toggle, no label on the assistant), so the tabs keep some room
@@ -253,7 +258,7 @@ export default function Layout() {
   const closeEvery = async () => {
     const n = dirtyTabs(tabs.map((x) => x.id)).length
     if (n > 0 && !(await leaveUnsaved(t('tabs.unsavedCloseAll', { count: n })))) return
-    closeAll(); navigate('/')
+    closeAll(); navigate('/', { state: SHELL })
   }
   const switchLang = async (l: string) => {
     // a language switch draws every open page again: unsaved edits would be gone
@@ -341,7 +346,7 @@ export default function Layout() {
           )}
           {explorerModels && explorerModels.length > 0 && (
             <>
-              <UtilBtn type="button" title={t('explorer.title')} onClick={() => navigate('/explorer')} $active={pathname === '/explorer'}><Compass size={14} /></UtilBtn>
+              <UtilBtn type="button" title={t('explorer.title')} onClick={() => navigate('/explorer', { state: SHELL })} $active={pathname === '/explorer'}><Compass size={14} /></UtilBtn>
               <Sep />
             </>
           )}

@@ -10,13 +10,17 @@ import { Fragment, useCallback, useEffect, useLayoutEffect, useRef, useState } f
 import { useLocation, useNavigate, useParams } from 'react-router-dom'
 import styled from '@emotion/styled'
 import { useTranslation } from 'react-i18next'
-import { ArrowLeft, Download, Pause, Play, RefreshCw, ScrollText, Workflow } from 'lucide-react'
+import { ArrowLeft, Download, Pause, Play, RefreshCw, ScrollText, Sparkles, Workflow } from 'lucide-react'
 import { api, ApiError } from '../../api/client'
+import { useAuth } from '../../auth/AuthContext'
 import { PageLayout, Button, Banner, Centered, Card, Tag, Mono } from '../../common'
 import { colors, fontSize, fonts, radius } from '../../theme'
-import type { RunDetailResponse, RunState } from './types'
+import type { RunDetailResponse, RunState, StepRunInfo } from './types'
 import { STATE_TONE, downloadRunFile, downloadRunInput } from './util'
 import { skippedOnPurpose } from '../../services/runSteps'
+import { can } from '../../services/permissions'
+import { askAssistant } from '../../services/askAssistant'
+import { failedStep, runQuestion, stepFailed } from '../../services/runQuestion'
 
 const POLL_MS = 2000
 const ACTIVE: RunState[] = ['RUNNING', 'QUEUED']
@@ -183,6 +187,14 @@ export default function RunDetail({ runId: runIdProp }: { runId?: string } = {})
     URL.revokeObjectURL(url)
   }, [data?.logs, runId])
 
+  // "Ask the assistant" about a failure: on a failed run (about its failed step, else the run) and on each failed
+  // step — offered to who may chat; the chat drawer opens on the question (services/runQuestion, askAssistant).
+  const { user } = useAuth()
+  const mayAsk = can(user, 'ai:chat')
+  const ask = (step: StepRunInfo | null) => {
+    if (data) askAssistant(runQuestion(data.run, step, (key, values) => t(key, values)))
+  }
+
   return (
     <PageLayout
       icon={<Workflow size={18} />}
@@ -209,6 +221,13 @@ export default function RunDetail({ runId: runIdProp }: { runId?: string } = {})
             <SectionTitle>
               {t('nomaflow.run.summary')}
               <Tag $tone={STATE_TONE[data.run.state]}>{t(`jobrun.state.${data.run.state}`, { defaultValue: data.run.state })}</Tag>
+              {mayAsk && data.run.state === 'FAILED' && (
+                <LogControls>
+                  <Button $variant="ghost" $size="sm" data-run-ask onClick={() => ask(failedStep(data.steps))}>
+                    <Sparkles size={14} /> {t('nomaflow.run.ask')}
+                  </Button>
+                </LogControls>
+              )}
             </SectionTitle>
             <SummaryGrid>
               <Field>
@@ -323,7 +342,16 @@ export default function RunDetail({ runId: runIdProp }: { runId?: string } = {})
                     <StepCell>{s.attempt}</StepCell>
                     <StepCell>{skipped
                       ? <Tag $tone="neutral" data-step-skipped>{t('nomaflow.run.skipped')}</Tag>
-                      : <Tag $tone={STATE_TONE[s.state]}>{t(`jobrun.state.${s.state}`, { defaultValue: s.state })}</Tag>}</StepCell>
+                      : <Tag $tone={STATE_TONE[s.state]}>{t(`jobrun.state.${s.state}`, { defaultValue: s.state })}</Tag>}
+                      {mayAsk && stepFailed(s) && (
+                        <>
+                          {' '}
+                          <ChildRunLink data-step-ask onClick={() => ask(s)} title={t('nomaflow.run.askStepTitle')} aria-label={t('nomaflow.run.askStepTitle')}>
+                            <Sparkles size={12} />
+                          </ChildRunLink>
+                        </>
+                      )}
+                    </StepCell>
                     {/* Errors are long (psycopg messages, stack traces) so the cell starts
                         truncated and clicks toggle a wrapped scroll-block. Empty errors aren't
                         clickable — there's nothing to expand. */}

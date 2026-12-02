@@ -808,3 +808,25 @@ async def test_a_file_answered_is_kept_as_bytes() -> None:
     assert j.content is None and j.json == {"ok": True} and "content_type" not in j.to_dict()
     assert [is_file_type(t) for t in ("application/pdf", "image/png", "application/octet-stream", "application/json",
                                       "application/problem+json", "application/xml", "text/html", "")] == [True, True, True, False, False, False, False, False]
+
+
+async def test_an_answer_larger_than_the_endpoint_takes_is_refused() -> None:
+    """``max_answer_mb``: an answer beyond it fails the call, its size said, its body not kept; within it, or with no
+    limit, the answer is as usual."""
+    big = b"%PDF" + b"x" * (3 * 1024 * 1024)
+
+    def handler(request: httpx.Request) -> httpx.Response:
+        return httpx.Response(200, content=big, headers={"content-type": "application/pdf"})
+
+    cfg = ApiConnectorConfig(type="api", base_url="https://x.test", endpoints=[
+        EndpointDef(name="capped", path="/pdf", max_answer_mb=2), EndpointDef(name="roomy", path="/pdf", max_answer_mb=4),
+        EndpointDef(name="free", path="/pdf")])
+    conn = _connector(cfg, handler)
+    r = await conn.call("capped")
+    assert not r.success and r.too_large and r.content is None and r.status_code == 200
+    assert "3.0 MB" in (r.error or "") and "2 MB" in (r.error or "")
+    for name in ("roomy", "free"):
+        ok = await conn.call(name)
+        assert ok.success and not ok.too_large and ok.content == big
+    with pytest.raises(ValueError):
+        EndpointDef(name="x", max_answer_mb=0)

@@ -30,6 +30,7 @@ import { PivotWidget } from '../DashboardView/PivotWidget'
 import type { DashboardWidget, ChartWidgetWire, KpiWidgetWire, TableWidgetWire, TextWidgetWire, LinksWidgetWire, LinkWire, JobsWidgetWire } from '../../types/dashboards'
 import type { SavedChartSpec } from '../../types/charts'
 import { WidgetEditorModal } from './WidgetEditorModal'
+import CardActions from './CardActions'
 import { dropSide, dropped, resized, stepped } from '../../services/dashLayout'
 import { colors, fontSize, fonts, radius } from '../../theme'
 import { useDirtyGuard } from '../../tabs/dirtyGuard'
@@ -190,6 +191,8 @@ export function DashboardEditorModal({
   const [keep, setKeep] = useState(initial.override === true)
   // read every widget again every N seconds while on screen (a live switch in the bar turns it off)
   const [refreshSeconds, setRefreshSeconds] = useState<string>(initial.refresh_seconds != null ? String(initial.refresh_seconds) : '')
+  // the dashboard's own buttons, in its bar ("Recompute"): the screens' actions, run with no row
+  const [barActions, setBarActions] = useState<Raw[]>(Array.isArray(initial.actions) ? (initial.actions as Raw[]) : [])
   // Normalise on load: restore the `type` the parsed-config endpoint dropped (see widgetType), so
   // the canvas renders live previews and saved widgets keep their discriminator.
   const [widgets, setWidgets] = useState<Raw[]>(Array.isArray(initial.widgets) ? (initial.widgets as Raw[]).map((w) => ({ ...w, type: widgetType(w) })) : [])
@@ -310,6 +313,7 @@ export function DashboardEditorModal({
     if (keep) rec.override = true
     const every = parseInt(refreshSeconds, 10)
     if (Number.isFinite(every) && every >= 5) rec.refresh_seconds = Math.min(3600, every)
+    if (barActions.length) rec.actions = barActions
     // a filter row left without its id or its label used to vanish at save: said instead, so it is finished or removed
     if (filters.some((f) => !(sstr(f.id) && sstr(f.label)))) return setError(t('settings.dash.errFilter'))
     // `connector` (the owning scope) is the dict path key — the builder places the record under
@@ -342,7 +346,7 @@ export function DashboardEditorModal({
 
   // Unsaved-changes guard (Save / Discard / Keep editing) — snapshot the editable state on first
   // render, compare on close. Same dialog the screen visual builder uses.
-  const draftKey = JSON.stringify({ label, description, texts, keep, refreshSeconds, widgets, filters, period })
+  const draftKey = JSON.stringify({ label, description, texts, keep, refreshSeconds, barActions, widgets, filters, period })
   const initialKey = useRef<string | null>(null)
   if (initialKey.current === null) initialKey.current = draftKey
   const dirty = draftKey !== initialKey.current
@@ -399,6 +403,10 @@ export function DashboardEditorModal({
             { key: 'description', label: t('settings.dash.description'), base: description },
           ]} />
           <div data-dash-keep><Checkbox checked={keep} onChange={setKeep} label={t('settings.dash.keepOnUpgrade')} /></div>
+          <div data-dash-bar-actions>
+            <CardActions label={t('settings.dash.barActions')} hint={t('settings.dash.barActionsHint')} actions={barActions} onChange={setBarActions}
+              connector={scope} columns={[]} />
+          </div>
 
           <AddBar>
             <span style={{ fontSize: fontSize.sm, color: colors.text.muted, fontWeight: 600 }}>{t('settings.dash.addWidget')}:</span>

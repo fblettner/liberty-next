@@ -498,6 +498,7 @@ LABELS.update({
         "disable_add": ("No new record", "Existing records may be changed, none may be added."),
         "initial_group_by": ("Grouped by", "The columns the grid is grouped by when it opens."),
         "views": ("Saved layouts", "Layouts of the grid offered to every user: columns shown, order, grouping."),
+        "views_switch": ("Layouts as a switch", "The saved layouts offered as buttons above the grid, one click each."),
         "summary": ("Summary view", "A view that counts the rows per group and opens a group on demand."),
         "value_diff": ("Before / after view", "Show, for a row holding a recorded change, each value before and after."),
         "treeview": ("Tree view", "Show the rows as a tree, each under its parent."),
@@ -623,6 +624,7 @@ LABELS_FR.update({
         "disable_add": ("Pas de nouvel enregistrement", "Les enregistrements existants peuvent être modifiés, aucun ne peut être ajouté."),
         "initial_group_by": ("Regroupé par", "Les colonnes selon lesquelles la grille est regroupée à l’ouverture."),
         "views": ("Vues enregistrées", "Des vues de la grille proposées à tous les utilisateurs : colonnes affichées, ordre, regroupement."),
+        "views_switch": ("Vues en boutons", "Les vues enregistrées proposées en boutons au-dessus de la grille, un clic chacune."),
         "summary": ("Vue Résumé", "Une vue qui compte les lignes par groupe et ouvre un groupe à la demande."),
         "value_diff": ("Vue avant / après", "Afficher, pour une ligne qui porte un changement enregistré, chaque valeur avant et après."),
         "treeview": ("Vue Arbre", "Afficher les lignes en arbre, chacune sous son parent."),
@@ -811,6 +813,8 @@ LABELS.update({
         "sort": ("Sorted by", "The columns the rows are sorted by, in order."),
         "group_by": ("Grouped by", "The columns the rows are grouped by, in order."),
         "page_size": ("Rows per page", "How many rows a page shows in this layout; blank uses the screen's."),
+        "l": _TRANSLATIONS,
+        "params": ("Parameters it sets", "How the list is read with this layout: the read's parameters it sets, read again on a change."),
     },
     "ScreenViewSort": {
         "column": ("Column", "The column to sort by."),
@@ -882,6 +886,8 @@ LABELS_FR.update({
         "sort": ("Trié par", "Les colonnes de tri des lignes, dans l’ordre."),
         "group_by": ("Regroupé par", "Les colonnes de regroupement des lignes, dans l’ordre."),
         "page_size": ("Lignes par page", "Combien de lignes une page affiche dans cette vue ; vide, comme l’écran."),
+        "l": _TRANSLATIONS_FR,
+        "params": ("Paramètres qu’elle fixe", "Comment la liste est lue dans cette vue : les paramètres de lecture fixés, relue à chaque changement."),
     },
     "ScreenViewSort": {
         "column": ("Colonne", "La colonne de tri."),
@@ -1107,6 +1113,12 @@ LABELS.update({
         "panel": ("Read in a panel", "A dialog with the text laid out, for a long answer: what a dry run would do."),
         "message_l": ("Message translations", "The message in the other languages."),
     },
+    "AskAssistantAction": {
+        "type": _STEP_TYPE,
+        "question": ("Question", "What the assistant is asked; a column of the row is written in braces: {NAME}."),
+        "question_l": ("Question translations", "The question in the other languages."),
+        "send": ("Send at once", "Off: the question waits in the chat for the user to complete and send it."),
+    },
     "SendNotificationAction": {
         "type": _STEP_TYPE,
         "rule": ("Notification rule", "The rule that says who is told and what the message is."),
@@ -1285,6 +1297,12 @@ LABELS_FR.update({
         "tone": ("Affiché comme", "Information, succès, avertissement ou erreur."),
         "panel": ("Lu dans un panneau", "Une fenêtre avec le texte mis en page, pour une réponse longue : ce que ferait un essai à blanc."),
         "message_l": ("Traductions du message", "Le message dans les autres langues."),
+    },
+    "AskAssistantAction": {
+        "type": _STEP_TYPE_FR,
+        "question": ("Question", "Ce qui est demandé à l’assistant ; une colonne de la ligne s’écrit entre accolades : {NAME}."),
+        "question_l": ("Traductions de la question", "La question dans les autres langues."),
+        "send": ("Envoyer aussitôt", "Désactivé : la question attend dans la conversation que l’utilisateur la complète et l’envoie."),
     },
     "SendNotificationAction": {
         "type": _STEP_TYPE_FR,

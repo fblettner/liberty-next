@@ -79,6 +79,7 @@ import {
 } from 'lucide-react'
 import { colors, fontSize, fonts, radius } from '../theme'
 import type { AppMenuTree, MenuNode } from '../types/menus'
+import { SHELL } from '../services/opener'
 
 type OnAction = (action: NonNullable<MenuNode['action']>) => void
 
@@ -283,10 +284,10 @@ function Node({ node, openIds, app, onAction }: { node: MenuNode; openIds: Set<s
   // matches the path alone, and several entries may share one page
   if (to?.includes('?')) {
     const on = sameRoute(`${location.pathname}${location.search}`, to)
-    return <FixedLeaf to={to} title={node.label} className={on ? 'active' : undefined} aria-current={on ? 'page' : undefined}>{inner}</FixedLeaf>
+    return <FixedLeaf to={to} state={SHELL} title={node.label} className={on ? 'active' : undefined} aria-current={on ? 'page' : undefined}>{inner}</FixedLeaf>
   }
   return to ? (
-    <Leaf to={to} end title={node.label}>{inner}</Leaf>
+    <Leaf to={to} state={SHELL} end title={node.label}>{inner}</Leaf>
   ) : (
     <DeadLeaf title={node.label}>{inner}</DeadLeaf>
   )

@@ -12,6 +12,8 @@ type Row = Record<string, unknown>
 // validation red on first paint.
 export const ACTION_TYPES = [
   'run_query', 'call_api', 'call_plugin', 'call_action', 'navigate', 'open_url', 'download', 'set_field', 'confirm', 'notify', 'send_notification', 'refresh', 'follow',
+  // the chat opened on a question built from the row (only in the browser: it ends the chain)
+  'ask_assistant',
   // Slice 4d step variants (Phase 6) — workflow control flow.
   'chain', 'if', 'loop', 'return',
 ] as const
@@ -30,6 +32,7 @@ export const ACTION_DEF_NAME: Record<ActionType, string> = {
   notify: 'NotifyAction',
   refresh: 'RefreshAction',
   follow: 'FollowAction',
+  ask_assistant: 'AskAssistantAction',
   chain: 'ChainAction',
   if: 'IfAction',
   loop: 'LoopAction',
@@ -49,6 +52,7 @@ export function blankActionOfType(t: ActionType, id: string): Row {
   if (t === 'notify') { base.message = ''; base.tone = 'info' }
   if (t === 'send_notification') base.rule = ''
   if (t === 'follow') base.callable = ''
+  if (t === 'ask_assistant') base.question = ''
   if (t === 'chain') base.steps = []
   if (t === 'if') {
     base.condition = { source: '', operator: 'truthy' }
@@ -78,6 +82,7 @@ export const ACTION_OVERRIDE_KEYS: Record<ActionType, ReadonlyArray<string>> = {
   notify: [],
   refresh: [],
   follow: ['param_binds'],    // its state function's arguments: the ParamBindList, as a function call's
+  ask_assistant: [],          // question / send / question_l: the generated form (question_l in "In the other languages")
   chain: ['steps'],
   if: ['condition', 'then_steps', 'else_steps'],
   loop: ['source', 'steps'],   // ``source`` → custom autocomplete (Theme B) in ActionTreeView;

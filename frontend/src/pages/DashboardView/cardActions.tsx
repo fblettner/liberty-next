@@ -89,3 +89,25 @@ export function CardFoot({ actions, row, card, extra }: { actions: Action[]; row
     </div>
   )
 }
+
+/** the dashboard's own buttons, in its bar (`actions` of the dashboard: "Recompute"): run with no row, the jobs they
+ *  run in the background, what the last one said — every card read again after (the `reload` of `useCardActions`) */
+export function BarActions({ actions, card }: { actions: Action[]; card: ReturnType<typeof useCardActions> }) {
+  const { t } = useTranslation()
+  const running = card.jobs.filter((j) => !j.open && !ended(j.state))
+  if (!actions.length) return null
+  return (
+    <span style={{ display: 'inline-flex', flexWrap: 'wrap', gap: 6, alignItems: 'center' }} data-dash-actions>
+      {actions.map((a) => (
+        <Button key={a.id} $size="sm" $variant="ghost" disabled={!!card.busy} onClick={() => void card.run(a, {})} data-dash-action={a.id}>
+          {card.busy === `${a.id}:` ? t('common.working') : labelOf(a, {})}</Button>))}
+      {running.map((j) => {
+        const p = progressOf(j.state)
+        return <Chip key={j.id} type="button" onClick={() => showJob(j.id, true)} title={t('dashboard.jobOpen')} data-card-job>
+          <i />{j.title}{p !== null ? ` · ${Math.round(p * 100)} %` : ''}</Chip>
+      })}
+      {card.said && <SaidLine $tone={card.said.tone} as="span">{card.said.text}</SaidLine>}
+      {card.promptDialog}
+    </span>
+  )
+}

@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { explorerModelOf, isPageTabPath, appPageOf, appPageTitle, callableRef, cutoverAppOf, jobEditorOf, pageTabTarget } from './pageTabs'
+import { applicationPageOf, explorerModelOf, isPageTabPath, appPageOf, appPageTitle, callableRef, cutoverAppOf, jobEditorOf, pageTabTarget } from './pageTabs'
 
 describe('pageTabs', () => {
   it('recognises the fixed page paths and an Explorer model link', () => {
@@ -72,5 +72,15 @@ describe('a page opened on values', () => {
       { app: 'nomaubl', page: 'invoice', params: { doc: '9012', dct: 'II', kco: '00040' } })
     expect(appPageTitle('/app/nomaubl/invoice?doc=9012&dct=II&kco=00040')).toBe('9012 · II · 00040')
     expect(appPageTitle('/app/nomaubl/invoice')).toBeNull()
+  })
+})
+
+describe("an application's page on the Overview", () => {
+  it('is a page tab at /liberty/applications/<app>', () => {
+    expect(applicationPageOf('/liberty/applications/nomafile')).toBe('nomafile')
+    expect(isPageTabPath('/liberty/applications/nomafile')).toBe(true)
+    expect(applicationPageOf('/liberty/applications')).toBeNull()
+    expect(applicationPageOf('/liberty/applications/Bad-Name')).toBeNull()
+    expect(applicationPageOf('/liberty/applications/a/b')).toBeNull()
   })
 })

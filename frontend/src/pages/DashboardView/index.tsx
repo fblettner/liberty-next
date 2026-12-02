@@ -5,7 +5,7 @@
 // Permission: each widget's fetch hits `/api/sql/<c>/<q>`, which gates on
 // `sql:<c>:<q>`. The backend already pruned widgets the caller can't see, so any widget
 // the operator sees here is expected to succeed; transient errors surface inline per-widget.
-import { useEffect, useState } from 'react'
+import { useCallback, useEffect, useState } from 'react'
 import styled from '@emotion/styled'
 import { useTranslation } from 'react-i18next'
 import { LayoutDashboard } from 'lucide-react'
@@ -28,6 +28,7 @@ import { PivotWidget } from './PivotWidget'
 import { BarsWidget } from './BarsWidget'
 import { TextWidget } from './TextWidget'
 import { LinksWidget } from './LinksWidget'
+import { BarActions, useCardActions } from './cardActions'
 import { colors, fontSize, radius } from '../../theme'
 
 // CSS-grid layout: 12 cols on desktop, collapse to 6 on tablet, 1 on mobile so dashboards stay
@@ -85,6 +86,9 @@ export default function DashboardView({ dashboardId }: { dashboardId: string }) 
     return () => window.clearInterval(h)
   }, [every, live])
   const [updatedAt, setUpdatedAt] = useState<number | null>(null)
+  // the dashboard's own buttons (its `actions`, in the bar): run with no row, every card read again after
+  const readAll = useCallback(() => setRefreshKey((k) => k + 1), [])
+  const bar = useCardActions(dashboardId.split('.')[0], `dash:${dashboardId}`, readAll)
   const [exportError, setExportError] = useState<string | null>(null)
 
   useEffect(() => {
@@ -164,6 +168,7 @@ export default function DashboardView({ dashboardId }: { dashboardId: string }) 
           onRefresh={() => setRefreshKey((k) => k + 1)}
           live={every ? { seconds: every, on: live, onChange: setLive } : undefined}
           onExport={(f) => void exportFile(f)}
+          actions={dashboard.actions?.length ? <BarActions actions={dashboard.actions} card={bar} /> : undefined}
         />
         {exportError && <Banner $tone="error">{exportError}</Banner>}
         {dashboard.widgets.length === 0 ? (

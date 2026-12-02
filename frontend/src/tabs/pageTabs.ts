@@ -35,6 +35,15 @@ export function cutoverAppOf(pathname: string): string | null {
   return m ? m[1] : null
 }
 
+/** An application's page on Liberty → Overview: ``/liberty/applications/<app>`` (one tab per application). */
+export const APPLICATION_PATH = /^\/liberty\/applications\/([a-z0-9][a-z0-9_]*)$/
+
+/** The application of an application's page path, else null. */
+export function applicationPageOf(pathname: string): string | null {
+  const m = APPLICATION_PATH.exec(pathname)
+  return m ? m[1] : null
+}
+
 /** A page of several screens as tabs: ``/screens/<app>/<entry>`` (a menu entry naming its ``screens``). */
 export const SCREENS_PATH = /^\/screens\/([a-z0-9][a-z0-9_]*)\/([A-Za-z0-9_.-]+)$/
 
@@ -56,7 +65,7 @@ export function jobEditorOf(pathname: string): string | null {
 }
 
 export function isPageTabPath(pathname: string): boolean {
-  return (PAGE_TAB_PATHS as readonly string[]).includes(pathname) || EXPLORER_MODEL_PATH.test(pathname) || APP_PAGE_PATH.test(pathname) || CUTOVER_PATH.test(pathname) || SCREENS_PATH.test(pathname) || JOB_EDITOR_PATH.test(pathname) || libertyPageOf(pathname) !== null
+  return (PAGE_TAB_PATHS as readonly string[]).includes(pathname) || EXPLORER_MODEL_PATH.test(pathname) || APP_PAGE_PATH.test(pathname) || CUTOVER_PATH.test(pathname) || SCREENS_PATH.test(pathname) || JOB_EDITOR_PATH.test(pathname) || APPLICATION_PATH.test(pathname) || libertyPageOf(pathname) !== null
 }
 
 /** The ``{app, page, params}`` of an application's page — its path, or a tab's target with the values its link

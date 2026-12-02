@@ -32,6 +32,7 @@ import { FacetBar } from './FacetBar'
 import { SideList } from './SideList'
 import { TopParam, TopSegments, asSegments } from './TopParam'
 import { appRowCap, withAppColumns } from '../../services/appView'
+import { paramsToSet } from '../../services/gridViews'
 // ChartView pulls in Recharts (~75 kB gz) — split into its own chunk so the table view's
 // initial load stays tight. The chunk only fetches when the operator toggles to Chart mode.
 // an application's page opened in place over the screen (lazy: the pages' contract only when one is opened)
@@ -322,7 +323,17 @@ export default function TableView({ connector, query, screenApp, screenId, embed
     () => ({ choices: choicesOf(filters, params, periodNames, { params: (meta?.params ?? []).map((p) => p.name), basis: periodBasis }) }),
     [filters, params, periodNames, meta, periodBasis],
   )
+  // a shared view that sets the read's parameters (``ScreenView.params``: whole invoices, one line per event): the list
+  // is read again with them — only when a value changes, so the view the grid opens on does not read it twice
+  const paramsRef = useRef(params)
+  useEffect(() => { paramsRef.current = params }, [params])
   const onViewExtra = useCallback((extra: Record<string, unknown>) => {
+    const set = paramsToSet(paramsRef.current, extra.params as Record<string, string> | undefined)
+    if (Object.keys(set).length) {
+      paramsRef.current = { ...paramsRef.current, ...set }
+      setParams((cur) => ({ ...cur, ...set }))
+      setPeriodPicked((n) => n + 1)
+    }
     const kept = extra.choices as ScreenChoices | undefined
     if (!kept) return
     setFilters((f) => applyChoices(kept, f, {}, periodNames, { replace: true }).filters)
@@ -361,19 +372,24 @@ export default function TableView({ connector, query, screenApp, screenId, embed
     else if (screen?.summary) setView('summary')
   }, [screen])
 
+  // the parameters a shared view sets: the view says them, they are not offered as inputs
+  const viewSet = useMemo(
+    () => new Set((screen?.views ?? []).flatMap((v) => Object.keys(v.params ?? {})).map((n) => n.toLowerCase())),
+    [screen],
+  )
   const paramNames = useMemo(() => {
     if (!meta) return [] as string[]
     const seen = new Set<string>()
     const out: string[] = []
     for (const n of [...meta.bind_params, ...meta.params.map((p) => p.name)]) {
       // filter columns get their own panel, the top's parameters their own line, the page's own values none
-      if (!seen.has(n) && !filterBindNames.has(n) && !pinned.has(n.toLowerCase()) && !topNames.some((x) => x.toLowerCase() === n.toLowerCase())) {
+      if (!seen.has(n) && !filterBindNames.has(n) && !pinned.has(n.toLowerCase()) && !viewSet.has(n.toLowerCase()) && !topNames.some((x) => x.toLowerCase() === n.toLowerCase())) {
         seen.add(n)
         out.push(n)
       }
     }
     return out
-  }, [meta, filterBindNames, topNames, pinned])
+  }, [meta, filterBindNames, topNames, pinned, viewSet])
 
   // Live row count while the streaming SELECT is in flight — surfaced on the Run button so
   // the operator sees "Running… 1,200 rows" instead of an undifferentiated spinner. Reset to

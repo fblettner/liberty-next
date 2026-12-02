@@ -33,7 +33,9 @@ const Tile = styled.button<{ $click: boolean; $edge?: string; $small?: boolean; 
   & .f { margin-top: 10px; cursor: default; }
   /* with buttons under it, the line under the figure keeps to two lines (in full on hover) */
   ${(p) => (p.$foot ? '& .h { display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; }' : '')}
-  ${(p) => (p.$small ? `padding: 10px 14px; gap: 0; & .v { font-size: 17px; margin-top: 2px; } & .h { margin-top: 2px; font-size: ${fontSize.micro}; line-height: 1.35; }` : '')}
+  ${(p) => (p.$small ? `padding: 10px 14px; gap: 0; & .v { font-size: 17px; margin-top: 2px; } & .h { margin-top: 2px; font-size: ${fontSize.micro}; line-height: 1.35; }
+    /* a small card's buttons stay small too: the strip keeps its height (a row takes its tallest card's) */
+    & .f { margin-top: 6px; } & .f button { height: 22px; padding: 0 8px; font-size: ${fontSize.micro}; }` : '')}
 `
 
 export interface FigureTileProps {

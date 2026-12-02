@@ -1,6 +1,61 @@
 # Liberty Next — Release notes
 
-## 7.0.107 — unreleased
+## 7.0.107 — 2026-12-02
+
+- **Back on every page opened from another one.** A page reached from a dashboard card, a row, a link or a button
+  shows *Back* (it returns there and closes the tab it opened), not only those whose source said where it came from;
+  a page opened from the menu, the tab strip or a typed address shows none (services/opener.ts). The Overview's
+  installed cards have an *About* link beside *Studio* (the application's page, which now holds on one screen); a
+  small card's buttons stay small, so a strip of compact cards keeps its height; in a reader, *Ask the assistant*
+  shows the assistant's mark.
+
+- **Liberty → Overview: the available applications, each with its page.** Under the installed applications, a card per
+  application of the delivery not installed here — its picture, its name, *Ready to install* or *Not in your licence*,
+  one line of what it is for and its size (*12 screens · 3 jobs*); a click opens its page (`/liberty/applications/<app>`,
+  Back returns to the Overview): its pictures (← →), what it does, what it brings, what it needs (the Liberty version
+  and the licence checked), what installing it does, its figures — screens, pages, menu entries, dashboards, Explorer
+  models, jobs, predefined roles, assistant procedures — counted from the delivery, never typed. *Install* runs the add
+  flow the Overview had (what it brings asked first, the job followed in its window); not in the licence, a disabled
+  *Ask Nomana*. An installed application has the same page (its card's "…" → *About the application*): *Open it* (the
+  Studio) and *Remove…*, the same remove flow; Liberty's own (nomaflow) is not removed, and says so. An application
+  says what it is in `plugins/<app>/catalog/catalog.toml` (pitch, description, points, needs, the Liberty it needs,
+  pictures with their caption; other languages under `l.<lang>`, as `environment.toml` does), its pictures beside it —
+  `liberty.app_catalog`; one without a catalogue still shows, with a cover drawn from the theme. `GET
+  /admin/applications` gives each line its `state`, `catalog` (pitch, cover) and `figures`; `GET
+  /admin/applications/{app}/catalog` the page, in the request's language; `GET
+  /admin/applications/{app}/catalog/pictures/{file}` a picture the catalogue lists — png, jpg, webp, from its folder
+  only (superuser). The release notes page opens on the applications' notes from there.
+
+- **A dashboard's own buttons, in its bar.** A dashboard may carry `actions` (`[[dashboards.<app>.<id>.actions]]`):
+  the screens' actions — a confirmation, a plugin function, a message, a job followed in its window — drawn before
+  the exports and run with no row (a *Recompute* that has the source count its figures again); every card is read
+  again after. Only the buttons the reader may run are sent, in his language; edited in the dashboard editor (*Buttons
+  in its bar*).
+
+- **A screen's views as ways of reading the list.** A shared view may set parameters of the screen's read
+  (`params = { WHOLE_INVOICES = "true" }` beside its grouping, columns and sort): picking it reads the list again with
+  them — only when a value changes — and a parameter a view sets is no longer offered as an input. A view is named per
+  language (`l`, the name staying its identity). A screen may offer its views as a switch at the left of the grid's
+  toolbar, one click each (`views_switch = true`, the screen designer's *Views*; the Views menu stays) — *Events / By
+  invoice*, *Steps / Flat*.
+
+- **Ask the assistant about a row.** A screen's action may ask the assistant (`type = "ask_assistant"`): a row-menu
+  entry such as *Ask the assistant* opens the chat and sends a question filled from the row like a message
+  (`question = "Help me understand this error: rule {RULE}, message {MESSAGE}, document {DOC} {DCT}"`, `{INPUT.x}`,
+  an earlier step's answer, `#POOL#`; per language in `question_l`), in a new conversation — the one under way stays
+  in the chat's history — with the page's context as any question; `send = false` puts it in the chat's input for the
+  user to complete. It ends the chain there. Offered only to who may chat (`ai:chat`) on an installation whose
+  assistant is on (and has its key) — on a toolbar, a row menu, several rows, a form tab's buttons (now also pruned by
+  permission, as the toolbar was) and a dashboard card; the assistant's own run of a screen action (`screen_action`,
+  MCP) skips it as for the browser only. Application pages: `sdk.askAssistant(question, { send })` (page contract
+  version 23). A nomaflow run that failed offers *Ask the assistant* beside its state, and each failed step a small
+  button of its own: the chat opens on why that step (else the run) failed, with the job, the run, its start, its
+  environment and the error's telling line — to who may chat.
+
+- **An API endpoint's largest answer.** An endpoint may say the largest answer it takes (`max_answer_mb`, the API
+  connector editor's *Largest answer (MB)* beside its timeout): a larger one fails the call, its size said
+  (`ApiResult.too_large`), its body not kept — for an answer handed on whole, such as a file a page shows inside the
+  reply. Blank: no limit, as before.
 
 - A tick box in a record form or an action's prompt says *Yes* / *No* beside it, not *enabled* / *disabled* (which read
   wrong on a question such as *Only say what it would do*).
