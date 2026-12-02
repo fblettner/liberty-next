@@ -6,19 +6,24 @@ import { useNavigate } from 'react-router-dom'
 import { resolveColumnName, toNumber } from '../../services/chartData'
 import { change } from '../../services/pageChart'
 import { previousPeriod } from '../../services/period'
-import { useMemo } from 'react'
+import { useCallback, useMemo, useState } from 'react'
 import type { QueryResult } from '../../types/connectors'
 import { fillTemplate, formatValue, openPath } from '../../services/widgets'
 import type { StatWidgetWire } from '../../types/dashboards'
 import { Card, Empty, Sub, Title } from './cardParts'
 import { useWidgetResult, type WidgetCommon } from './useWidgetResult'
+import { CardFoot, useCardActions } from './cardActions'
 
 
 export function StatWidget({ widget, ...common }: { widget: StatWidgetWire } & WidgetCommon) {
   const { t, i18n } = useTranslation()
   const navigate = useNavigate()
   const lang = i18n.language || 'en'
-  const { result, error } = useWidgetResult(widget.connector, widget.query, common)
+  // read again after one of its actions (and when a job it started ends): past the cache
+  const [bump, setBump] = useState(0)
+  const reload = useCallback(() => setBump((b) => b + 1), [])
+  const { result, error } = useWidgetResult(widget.connector, widget.query, { ...common, refreshKey: (common.refreshKey ?? 0) * 1000 + bump })
+  const card = useCardActions(widget.connector, `stat:${widget.connector}:${widget.query}`, reload)
   // the same figure over the period before (``compare_previous``, a dashboard period that is not "all dates")
   const prevSelection = useMemo(() => (widget.compare_previous && common.period && common.selection?.range.dateFrom
     ? { range: previousPeriod(common.selection.range), basis: common.selection.basis } : undefined), [widget.compare_previous, common.period, common.selection])
@@ -45,7 +50,8 @@ export function StatWidget({ widget, ...common }: { widget: StatWidgetWire } & W
       change={ch ? { text: changeText, feel: ch.good === null ? 'flat' : ch.good ? 'good' : 'bad',
         after: t('dashboard.kpi.previous', { value: formatValue(before, widget.format, widget.unit, lang) }) } : undefined}
       value={formatValue(row[resolveColumnName(result, widget.value_column)], widget.format, widget.unit, lang) || '∅'}
-      hint={widget.sub ? fillTemplate(widget.sub, row, result, lang) : widget.description} />
+      hint={widget.sub ? fillTemplate(widget.sub, row, result, lang) : widget.description}
+      foot={widget.actions?.length ? <CardFoot actions={widget.actions} row={row} card={card} /> : undefined} />
   )
 }
 export { Title as StatTitle }

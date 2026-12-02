@@ -340,7 +340,7 @@ def localize_actions(actions: Any, language: str | None) -> Any:
         if said:
             a["label"] = said
         # a confirmation's and a notification's text, the confirm button's caption
-        for table, field in (("message_l", "message"), ("confirm_l", "confirm_label")):
+        for table, field in (("message_l", "message"), ("confirm_l", "confirm_label"), ("title_l", "title"), ("cancel_message_l", "cancel_message")):
             said = in_language(a.pop(table, None), language)
             if said:
                 a[field] = said

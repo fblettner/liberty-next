@@ -28,10 +28,13 @@ export interface PickCard {
 const Wrap = styled.div`display: flex; flex-direction: column; gap: 8px; min-width: 0;`
 const Cards = styled.div<{ $min?: string; $max?: string }>`display: grid; grid-template-columns: repeat(auto-fill, minmax(${(p) => p.$min ?? '260px'}, 1fr)); gap: 8px;
   ${(p) => (p.$max ? `max-height: ${p.$max}; overflow: auto;` : '')}`
-const Card = styled.button<{ $on: boolean }>`display: flex; flex-direction: column; gap: 3px; text-align: left; padding: 9px 11px; cursor: pointer; border-radius: ${radius.md};
+// *$calm*: a card with its own tick box (TickCards) says it is ticked by the box — its frame only a shade apart, as the
+// screens' checklist field (a role's pages); a card picked alone (PickCards) has nothing else to say it: blue
+const Card = styled.button<{ $on: boolean; $calm?: boolean }>`display: flex; flex-direction: column; gap: 3px; text-align: left; padding: 9px 11px; cursor: pointer; border-radius: ${radius.md};
   font-family: ${fonts.sans}; color: ${colors.text.primary}; min-width: 0;
-  border: 1px solid ${(p) => (p.$on ? colors.blue.main : colors.border)}; background: ${(p) => (p.$on ? colors.blue.bg : 'transparent')};
-  &:hover:not(:disabled) { border-color: ${(p) => (p.$on ? colors.blue.main : colors.blue.border)}; }
+  border: 1px solid ${(p) => (!p.$on ? colors.border : p.$calm ? colors.blue.border : colors.blue.main)};
+  background: ${(p) => (!p.$on ? 'transparent' : p.$calm ? 'var(--hover-subtle)' : colors.blue.bg)};
+  &:hover:not(:disabled) { border-color: ${(p) => (p.$on && !p.$calm ? colors.blue.main : colors.blue.border)}; }
   &:disabled { opacity: 0.5; cursor: not-allowed; }
   & .n { display: flex; align-items: center; gap: 8px; font-size: ${fontSize.sm}; font-weight: 600; min-width: 0; } & .n.m { font-family: ${fonts.mono}; }
   & .n .icon { display: inline-flex; color: ${colors.blue.main}; flex-shrink: 0; }
@@ -90,7 +93,7 @@ export function TickCards({ items, values, onChange, min, maxHeight, empty }: {
       </Head>
       <Cards $min={min} $max={maxHeight}>
         {items.map((x) => (
-          <Card key={x.id} type="button" $on={on.has(x.id)} disabled={x.disabled} onClick={() => flip(x.id)} data-tick={x.id} aria-pressed={on.has(x.id)}>
+          <Card key={x.id} type="button" $on={on.has(x.id)} $calm disabled={x.disabled} onClick={() => flip(x.id)} data-tick={x.id} aria-pressed={on.has(x.id)}>
             <span className={`n${x.mono ? ' m' : ''}`}>
               {/* the box says it at a glance; the whole card ticks it */}
               <span style={{ pointerEvents: 'none', display: 'inline-flex' }}><Checkbox checked={on.has(x.id)} onChange={() => undefined} tabIndex={-1} /></span>

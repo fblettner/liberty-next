@@ -128,3 +128,15 @@ async def test_invoke_callable_full_path() -> None:
         f"{__name__}:_fake_target", {"apps_id": "9"}, injections=[("connectors", "REG")],
     )
     assert res.extras == {"apps_id": 9, "got_reg": True}
+
+
+def test_a_value_under_another_case_reaches_its_parameter() -> None:
+    """The action editor writes a bind's name in capitals (``WHICH``): it still reaches ``which``; a parameter given under
+    its own name wins, and a name the function does not declare goes to its ``**kwargs`` as it is."""
+    from liberty.plugins.invoke import build_kwargs
+
+    def fn(*, which: str = "", count: int = 0, **rest: object) -> None: ...
+
+    assert build_kwargs(fn, {"WHICH": "failed", "Count": "3"}, injections=[]) == {"which": "failed", "count": 3}
+    assert build_kwargs(fn, {"which": "own", "WHICH": "other"}, injections=[]) == {"which": "own", "WHICH": "other"}
+    assert build_kwargs(fn, {"LIBERTY_LANG": "fr"}, injections=[]) == {"LIBERTY_LANG": "fr"}

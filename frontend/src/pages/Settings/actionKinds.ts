@@ -11,7 +11,7 @@ type Row = Record<string, unknown>
 // minimum-viable shape when the operator switches types so SchemaForm doesn't render a sea of
 // validation red on first paint.
 export const ACTION_TYPES = [
-  'run_query', 'call_api', 'call_plugin', 'call_action', 'navigate', 'open_url', 'download', 'set_field', 'confirm', 'notify', 'send_notification', 'refresh',
+  'run_query', 'call_api', 'call_plugin', 'call_action', 'navigate', 'open_url', 'download', 'set_field', 'confirm', 'notify', 'send_notification', 'refresh', 'follow',
   // Slice 4d step variants (Phase 6) — workflow control flow.
   'chain', 'if', 'loop', 'return',
 ] as const
@@ -29,6 +29,7 @@ export const ACTION_DEF_NAME: Record<ActionType, string> = {
   confirm: 'ConfirmAction',
   notify: 'NotifyAction',
   refresh: 'RefreshAction',
+  follow: 'FollowAction',
   chain: 'ChainAction',
   if: 'IfAction',
   loop: 'LoopAction',
@@ -47,6 +48,7 @@ export function blankActionOfType(t: ActionType, id: string): Row {
   if (t === 'confirm') base.message = ''
   if (t === 'notify') { base.message = ''; base.tone = 'info' }
   if (t === 'send_notification') base.rule = ''
+  if (t === 'follow') base.callable = ''
   if (t === 'chain') base.steps = []
   if (t === 'if') {
     base.condition = { source: '', operator: 'truthy' }
@@ -75,6 +77,7 @@ export const ACTION_OVERRIDE_KEYS: Record<ActionType, ReadonlyArray<string>> = {
   confirm: [],
   notify: [],
   refresh: [],
+  follow: ['param_binds'],    // its state function's arguments: the ParamBindList, as a function call's
   chain: ['steps'],
   if: ['condition', 'then_steps', 'else_steps'],
   loop: ['source', 'steps'],   // ``source`` → custom autocomplete (Theme B) in ActionTreeView;

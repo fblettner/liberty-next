@@ -62,6 +62,24 @@ def resolve_callable(ref: str) -> Callable[..., Any]:
         ) from exc
 
 
+def _declared_names(given: dict[str, Any], target: Callable[..., Any]) -> dict[str, Any]:
+    """A value given under another case than the parameter it is for (``WHICH`` for ``which``: the action editor writes
+    a bind's name in capitals) reaches that parameter — only when that exact name is not declared and the parameter is
+    not given already."""
+    try:
+        params = inspect.signature(target).parameters
+    except (TypeError, ValueError):  # pragma: no cover — builtins
+        return given
+    by_fold = {n.casefold(): n for n, p in params.items() if p.kind in (inspect.Parameter.POSITIONAL_OR_KEYWORD, inspect.Parameter.KEYWORD_ONLY)}
+    out: dict[str, Any] = {}
+    for key, value in given.items():
+        name = key if key in params else by_fold.get(key.casefold(), key)
+        if name != key and name in given:
+            name = key                       # the parameter is given under its own name: that one wins
+        out.setdefault(name, value)
+    return out
+
+
 def build_kwargs(
     target: Callable[..., Any],
     op_kwargs: dict[str, Any],
@@ -78,7 +96,7 @@ def build_kwargs(
     annotated ``apps_id: int`` would otherwise receive ``"1"`` and crash deep inside the driver.
     """
     try:
-        kwargs: dict[str, Any] = coerce_kwargs(dict(op_kwargs), target)
+        kwargs: dict[str, Any] = coerce_kwargs(_declared_names(dict(op_kwargs), target), target)
     except CoercionError as exc:
         raise PluginInvocationError(
             f"op_kwargs[{exc.key!r}]={exc.value!r} cannot be coerced to "

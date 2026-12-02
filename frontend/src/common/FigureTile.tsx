@@ -15,7 +15,7 @@ export function figureTone(tone: string | null | undefined): string | undefined 
   return tone ? TONES[tone] ?? tone : undefined
 }
 
-const Tile = styled.button<{ $click: boolean; $edge?: string; $small?: boolean }>`
+const Tile = styled.button<{ $click: boolean; $edge?: string; $small?: boolean; $foot?: boolean }>`
   text-align: left; padding: 14px 16px; border-radius: ${radius.lg}; border: 1px solid ${colors.border};
   border-left: 3px solid ${(p) => p.$edge ?? colors.border}; background: var(--bg-modal); font-family: ${fonts.sans};
   color: ${colors.text.primary}; cursor: ${(p) => (p.$click ? 'pointer' : 'default')}; min-width: 0; width: 100%; height: 100%;
@@ -29,6 +29,10 @@ const Tile = styled.button<{ $click: boolean; $edge?: string; $small?: boolean }
   & .c { font-size: ${fontSize.sm}; margin-top: 2px; display: flex; gap: 6px; align-items: baseline; color: ${colors.text.muted}; flex-wrap: wrap; }
   & .good { color: ${colors.green.main}; font-weight: 600; } & .bad { color: ${colors.red.main}; font-weight: 600; } & .flat { color: ${colors.text.muted}; font-weight: 600; }
   & .h { font-size: ${fontSize.sm}; color: ${colors.text.muted}; margin-top: 4px; line-height: 1.4; }
+  & > * { flex-shrink: 0; }                     /* a card short of room never squeezes its figure to a sliver */
+  & .f { margin-top: 10px; cursor: default; }
+  /* with buttons under it, the line under the figure keeps to two lines (in full on hover) */
+  ${(p) => (p.$foot ? '& .h { display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; }' : '')}
   ${(p) => (p.$small ? `padding: 10px 14px; gap: 0; & .v { font-size: 17px; margin-top: 2px; } & .h { margin-top: 2px; font-size: ${fontSize.micro}; line-height: 1.35; }` : '')}
 `
 
@@ -46,15 +50,20 @@ export interface FigureTileProps {
   title?: string
   /** a small card (a row of health tiles): a smaller figure and line, at its natural height */
   small?: boolean
+  /** what the card does (a dashboard card's buttons): under the figure, outside what a click on the card opens */
+  foot?: ReactNode
 }
 
-export function FigureTile({ label, value, change, hint, tone, onClick, title, small }: FigureTileProps) {
+export function FigureTile({ label, value, change, hint, tone, onClick, title, small, foot }: FigureTileProps) {
+  // with buttons in its foot the card is no button itself (a button holds no button): a div that a click still opens
   return (
-    <Tile type="button" $click={!!onClick} $edge={figureTone(tone)} $small={small} onClick={onClick} title={title} tabIndex={onClick ? 0 : -1} data-figure>
+    <Tile as={foot ? 'div' : undefined} type={foot ? undefined : 'button'} role={foot && onClick ? 'button' : undefined} $click={!!onClick} $edge={figureTone(tone)} $small={small} $foot={!!foot}
+      onClick={onClick} onKeyDown={foot && onClick ? (e: { key: string }) => { if (e.key === 'Enter') onClick() } : undefined} title={title} tabIndex={onClick ? 0 : -1} data-figure>
       {label != null && label !== '' && <div className="l">{label}</div>}
       <div className="v">{value}</div>
       {change && <div className="c"><span className={change.feel}>{change.text}</span>{change.after != null && <span>{change.after}</span>}</div>}
-      {hint != null && hint !== '' && <div className="h">{hint}</div>}
+      {hint != null && hint !== '' && <div className="h" title={foot && typeof hint === 'string' ? hint : undefined}>{hint}</div>}
+      {foot && <div className="f" onClick={(e) => e.stopPropagation()}>{foot}</div>}
     </Tile>
   )
 }

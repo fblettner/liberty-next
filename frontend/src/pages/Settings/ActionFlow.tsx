@@ -7,7 +7,7 @@ import { useEffect, useMemo, useState, type ReactNode } from 'react'
 import { useTranslation } from 'react-i18next'
 import styled from '@emotion/styled'
 import {
-  Bell, Boxes, CornerDownLeft, Database, Download, ExternalLink, FileText, Flag, GitBranch, Globe, LayoutList, Link2, MessageSquare,
+  Activity, Bell, Boxes, CornerDownLeft, Database, Download, ExternalLink, FileText, Flag, GitBranch, Globe, LayoutList, Link2, MessageSquare,
   PenLine, Play, Plus, RefreshCw, Repeat, Trash2,
 } from 'lucide-react'
 import { colors, fontSize, fonts, radius, shadow } from '../../theme'
@@ -37,6 +37,7 @@ const LOOK: Record<string, { tone: Tone; icon: ReactNode }> = {
   open_url: { tone: 'purple', icon: <ExternalLink size={15} /> },
   download: { tone: 'purple', icon: <Download size={15} /> },
   refresh: { tone: 'blue', icon: <RefreshCw size={15} /> },
+  follow: { tone: 'blue', icon: <Activity size={15} /> },
 }
 /** The kinds a "+" offers, in the order a service is usually built — what only a screen does (navigate, confirm…) is left out. */
 const OFFERED: ActionType[] = ['run_query', 'call_api', 'call_plugin', 'call_action', 'if', 'loop', 'notify', 'send_notification', 'return']

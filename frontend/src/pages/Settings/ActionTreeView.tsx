@@ -1257,7 +1257,7 @@ export default function ActionTreeView({
             source field is the same chain-context autocomplete the Condition / LoopAction
             source fields use. ``param_binds`` is stripped from the variant SchemaForm via
             ACTION_OVERRIDE_KEYS so this is the single editing surface for binds. */}
-        {(sType === 'run_query' || sType === 'call_api' || sType === 'call_plugin' || sType === 'call_action' || sType === 'navigate' || sType === 'send_notification') && (
+        {(sType === 'run_query' || sType === 'call_api' || sType === 'call_plugin' || sType === 'call_action' || sType === 'navigate' || sType === 'send_notification' || sType === 'follow') && (
           <Stack gap={6}>
             <SubHead>{t(sType === 'send_notification' ? 'settings.screens.action.notifyValues' : 'settings.screens.paramBinds.heading')}</SubHead>
             <Sub>{t(sType === 'send_notification' ? 'settings.screens.action.notifyValuesHint' : 'settings.screens.paramBinds.hint')}</Sub>

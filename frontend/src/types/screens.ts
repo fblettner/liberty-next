@@ -326,6 +326,18 @@ export type Action =
       param_binds?: ParamBind[]
     })
   | (ActionCommon & { type: 'refresh' })
+  | (ActionCommon & {
+      /** Follow a long job an earlier step started: a window reads its state from `callable` every `every_ms` until it
+       *  ends (`state`, `total`, `processed`, `succeeded`, `failed`, `summary`, `error`); Cancel calls `cancel_callable`
+       *  after `cancel_message`; Run in background closes the window, the page keeps following it. */
+      type: 'follow'
+      callable: string
+      param_binds?: ParamBind[]
+      cancel_callable?: string | null
+      cancel_message?: string | null
+      title?: string | null
+      every_ms?: number
+    })
   | (ActionCommon & PromptableAction & {
       /** One button → N inner steps run sequentially with a shared chain context. Each
        *  `run_query` / `call_api` with `bind_result` lands its rows under its `id` so later

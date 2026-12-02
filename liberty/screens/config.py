@@ -633,6 +633,30 @@ class SendNotificationAction(_ActionBase):
     param_binds: list[ParamBind] = Field(default_factory=list, description="Extra values for the rule's placeholders.")
 
 
+class FollowAction(_ActionBase):
+    """Follow a long job an earlier step started (a resend of every failed invoice, an upgrade): a window shows its
+    progress — a bar, what is processed, succeeded, failed, a line saying where it is — read again every few seconds
+    from a plugin function, until it ends. **Cancel** (when ``cancel_callable`` is set, after a confirmation) asks the
+    job to stop; **Run in background** closes the window and the job goes on — the page keeps following it (a
+    dashboard card shows it, a click opens the window again).
+
+    ``callable`` answers the job's state as a dict: ``state`` (``queued`` · ``running`` · ``succeeded`` · ``failed`` ·
+    ``cancelled``), and as it can ``total``, ``processed``, ``succeeded``, ``failed``, ``summary`` (a line),
+    ``error``. Its arguments come from ``param_binds`` — the job's id from the step that started it
+    (``source = "start.first_row.job_id"``). The last state lands under this step's id (``<id>.first_row``)."""
+
+    type: Literal["follow"] = "follow"
+    callable: str = Field(description="The plugin function answering the job's state (``module:function``).", json_schema_extra={"x_enum_ref": "PLUGIN_CALLABLES"})
+    param_binds: list[ParamBind] = Field(default_factory=list, description="Its arguments — the job's id from the step that started it.")
+    cancel_callable: str | None = Field(default=None, description="The plugin function that asks the job to stop (same arguments); no Cancel button without it.",
+                                        json_schema_extra={"x_enum_ref": "PLUGIN_CALLABLES"})
+    cancel_message: str | None = Field(default=None, description="The question asked before cancelling (\"Stop this resend? What is done stays done.\").")
+    cancel_message_l: dict[str, str] = Field(default_factory=dict, title="Translations", description="The question per language.", json_schema_extra={"x_group": "Translations", "x_key_enum_ref": "SUPPORTED_LANGUAGES"})
+    title: str | None = Field(default=None, description="The window's title (default: the action's label).")
+    title_l: dict[str, str] = Field(default_factory=dict, title="Title translations", description="The title per language.", json_schema_extra={"x_group": "Translations", "x_key_enum_ref": "SUPPORTED_LANGUAGES"})
+    every_ms: int = Field(default=1500, ge=500, le=60000, description="How often the state is read again (milliseconds).")
+
+
 class RefreshAction(_ActionBase):
     """Re-run the screen's read query so the table picks up changes. Common closer for an
     on_save chain that wrote to several tables."""
@@ -767,7 +791,7 @@ class ReturnAction(_ActionBase):
 Action = Annotated[
     Union[
         RunQueryAction, CallApiAction, CallPluginAction, CallActionAction, NavigateAction, OpenUrlAction, DownloadAction, SetFieldAction,
-        ConfirmAction, NotifyAction, SendNotificationAction, RefreshAction,
+        ConfirmAction, NotifyAction, SendNotificationAction, RefreshAction, FollowAction,
         ChainAction, IfAction, LoopAction, ReturnAction,
     ],
     Field(discriminator="type"),

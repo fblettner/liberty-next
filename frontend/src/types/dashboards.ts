@@ -3,6 +3,7 @@
 // The backend resolves chart-widget references server-side, so every chart widget on the wire
 // carries an inline `connector` + `query` + `spec` — the frontend doesn't need a second fetch
 // per chart reference. `chart_id` is echoed back for the (future) "open the saved chart" affordance.
+import type { Action } from './screens'
 import type { Aggregation, SavedChartSpec } from './charts'
 
 export interface ChartWidgetWire {
@@ -85,6 +86,8 @@ export interface StatWidgetWire {
   tone?: string
   /** a route a click opens; `{COLUMN}` filled from the first row, the dashboard's filters and period added */
   open?: string
+  /** buttons under the figure acting on what it counts — the screens' actions, the card's row as their context */
+  actions?: Action[]
 }
 
 /** A decision / ranked list: one row per query row with a title, a subtitle, a figure, a count,
@@ -112,6 +115,8 @@ export interface ListWidgetWire {
   /** the sum of the figures (or counts) shown in the heading, coloured by `total_tone` when not zero */
   total?: boolean
   total_tone?: string
+  /** buttons on each line (Stop a process) — the screens' actions, the line's row as their context */
+  row_actions?: Action[]
 }
 
 /** A ranked list with a proportion bar per row. */

@@ -20,6 +20,7 @@
 import { api, ApiError, environmentOf, saveBlob } from '../../api/client'
 import { fileNameOf, fillTextTemplate, fillUrlTemplate, safeUrl } from '../../services/urlTemplate'
 import type { Action, Condition, ParamBind, PromptField, SharedAction } from '../../types/screens'
+import { follow, type FollowState } from '../../services/follow'
 
 export type Row = Record<string, unknown>
 
@@ -79,6 +80,8 @@ export interface ActionRunnerDeps {
   /** `inline`: the action's own choice; undefined = follow the app's `drill_inline` default. */
   /** What the chain starts with beside ``INPUT`` — the ticked rows of an action on several rows (``SELECTION``). */
   context?: Row
+  /** Who starts a `follow` step's job (a dashboard card's key): the card shows the job while it runs in the background. */
+  followKey?: string
   /** Hands a file to the user (a `download` step); the browser's own save when absent. */
   saveFile?: (blob: Blob, name: string) => void
   navigate?: (to: string, connector: string, params: Record<string, string>, screen?: string | null, inline?: boolean, record?: boolean) => void
@@ -633,6 +636,29 @@ async function runOneAction(
       }
       case 'refresh': {
         result.refresh = true
+        break
+      }
+      case 'follow': {
+        // A long job an earlier step started: its window reads the state function again every few seconds until the job
+        // ends (services/follow, common/FollowWindow). Run in background lets the chain go on at once, the job still
+        // followed. The last state lands under the step's id; a job that failed is said, not thrown.
+        const bound = resolveBinds(a.param_binds, ctx, formCtx)
+        const call = async (callable: string): Promise<FollowState> => {
+          const resp = await api.post<{ extras?: Row; first_row?: Row; rows?: Row[] }>('/api/plugins/run', { callable, params: bound })
+          return (resp?.extras ?? resp?.first_row ?? resp?.rows?.[0] ?? {}) as FollowState
+        }
+        const title = fillTextTemplate(a.title || a.label || a.id, (name) => messageSource(name, ctx, formCtx, deps.defaultConnector))
+        const cancelWith = a.cancel_callable
+        const last = await follow({ key: deps.followKey ?? a.id, title, poll: () => call(a.callable), everyMs: a.every_ms,
+          cancel: cancelWith ? async () => { await call(cancelWith) } : undefined, cancelMessage: a.cancel_message })
+        const state: Row = last === 'background' ? { state: 'running' } : (last as Row)
+        ctx[a.id] = { rows: [state], first_row: state, success: last === 'background' || !['failed', 'error'].includes(String(state.state ?? '').toLowerCase()) }
+        if (last !== 'background') {
+          const st = String(state.state ?? '').toLowerCase()
+          const line = [state.summary, state.error].filter(Boolean).join(' — ')
+          if (st === 'failed' || st === 'error') { result.warnings.push(`${title}: ${line || st}`); result.tone = strongerTone(result.tone, 'error') }
+          else if (line) { result.warnings.push(`${title}: ${line}`); result.tone = strongerTone(result.tone, st === 'cancelled' || Number(state.failed ?? 0) > 0 ? 'warn' : 'ok') }
+        }
         break
       }
       case 'confirm': {

@@ -25,6 +25,7 @@ import TabStrip from './TabStrip'
 import BackButton from './BackButton'
 import TabHost from './TabHost'
 import AiDrawer from './AiDrawer'
+import { FollowWindow } from '../common/FollowWindow'
 
 const THEME_KEY = 'liberty.theme'
 
@@ -371,6 +372,8 @@ export default function Layout() {
 
   return (
     <Shell>
+      {/* the long jobs an action follows (a bulk resend): their window, wherever they were started */}
+      <FollowWindow />
       <Sidebar drawerOpen={drawerOpen} onDrawerClose={() => setDrawerOpen(false)} />
       <MainArea>
         {compact && (

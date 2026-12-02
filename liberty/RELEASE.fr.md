@@ -2,6 +2,20 @@
 
 ## 7.0.106 — non publiée
 
+- **Une carte de tableau de bord agit sur ce qu'elle compte.** Une carte chiffre prend des `actions` et une liste des
+  `row_actions` : les actions des écrans (une confirmation, une fonction de plugin, une notification…) en boutons sous
+  le chiffre ou sur chaque ligne, exécutées avec la ligne de la carte comme contexte — `{COUNT}` dans un libellé
+  (« Tout renvoyer ({COUNT}) »), `source = "PID"` dans un paramètre, `visible_when` sur cette ligne ; la carte est relue
+  ensuite. Une nouvelle étape d'action, **`follow`**, suit une tâche longue lancée par une étape précédente : une
+  fenêtre avec une barre, ce qui est traité / réussi / en échec et la ligne que dit sa fonction d'état, relue toutes
+  les quelques secondes jusqu'à la fin de la tâche ; **Annuler** (avec `cancel_callable`, après confirmation) lui
+  demande de s'arrêter ; **Continuer en arrière-plan** ferme la fenêtre — la tâche reste suivie, sa carte la montre et
+  rouvre la fenêtre, et une notification dit quand elle se termine. Utilisable depuis toute action (la barre d'outils
+  ou le menu de ligne d'un écran aussi).
+- L'argument d'une fonction de plugin donné sous une autre casse lui parvient (`WHICH` pour `which` : l'éditeur
+  d'actions écrit le nom d'un paramètre en majuscules), quand ce nom exact n'est pas déclaré.
+- Les cartes à cocher (`TickCards` : les statuts d'une tâche, ses contrôles…) se lisent aussi calmement que les pages
+  d'un rôle : une carte cochée le dit par sa case, son cadre n'est plus qu'une nuance plus clair au lieu d'être rempli de bleu.
 - **Un jeton pour un autre système qui appelle `/api`.** Un utilisateur qui détient la nouvelle permission
   `token:api` (Accès → un rôle → API, première ligne) crée, dans l'onglet Jetons d'accès de son profil, un jeton *pour
   un autre système* — une interface, un script, le serveur d'un partenaire — envoyé en `Authorization: Bearer …`

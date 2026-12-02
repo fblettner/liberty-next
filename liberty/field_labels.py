@@ -623,6 +623,17 @@ LABELS.update({
     "RefreshAction": {
         "type": _STEP_TYPE,
     },
+    "FollowAction": {
+        "type": _STEP_TYPE,
+        "callable": ("State function", "The function that says where the job stands; read again until it ends."),
+        "param_binds": ("Values passed", "Its arguments: the job's id, from the step that started it."),
+        "cancel_callable": ("Stop function", "The function that asks the job to stop; no Cancel button without it."),
+        "cancel_message": ("Question before stopping", "Asked before the job is stopped."),
+        "cancel_message_l": ("Question translations", "The question in the other languages."),
+        "title": ("Window title", "The title of the progress window (blank: the action's label)."),
+        "title_l": ("Title translations", "The title in the other languages."),
+        "every_ms": ("Read every (ms)", "How often the job's state is read again."),
+    },
     "ChainAction": {
         "type": _STEP_TYPE,
         "steps": ("Steps", "The steps, run one after the other."),

@@ -54,6 +54,7 @@ from typing import Annotated, Any, Literal, Union
 from pydantic import BaseModel, ConfigDict, Field, model_validator
 
 from liberty.charts.config import Aggregation, ChartSpec
+from liberty.screens.config import Action
 
 
 # A widget is one cell-block on the dashboard grid. Two kinds today; the discriminator is
@@ -223,6 +224,15 @@ class StatWidget(WidgetBase):
             "and period are added as the screen's own."
         ),
     )
+    actions: list[Action] = Field(
+        default_factory=list,
+        description=(
+            "Buttons under the figure that act on what it counts (\"Resend all {COUNT}\"): the screens' actions — a "
+            "confirmation, a plugin function, a job followed in a window (``follow``) — run with the card's row as their "
+            "context (``{COLUMN}`` in a label, ``source = \"COUNT\"``); ``visible_when`` on that row. The card is read "
+            "again after."
+        ),
+    )
 
 
 class ListWidget(WidgetBase):
@@ -249,6 +259,13 @@ class ListWidget(WidgetBase):
         description=(
             "What a click on a line opens: a route of the application (``/screen/<app>/<screen>?KCO={KCO}``) — the "
             "rows behind it. ``{COLUMN}`` placeholders are filled from its row; the dashboard's filters are added."
+        ),
+    )
+    row_actions: list[Action] = Field(
+        default_factory=list,
+        description=(
+            "Buttons on each line (Stop a running process): the screens' actions, run with the line's row as their "
+            "context; ``visible_when`` on that row. The list is read again after."
         ),
     )
 

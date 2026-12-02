@@ -474,3 +474,84 @@ def test_jobs_widget_is_for_superusers(app) -> None:
         assert jobs["tags"] == ["main"] and jobs["max_rows"] == 5 and jobs["label"] == "Jobs"
         user = next(d for d in client.get("/api/dashboards", headers=_h(client, "user")).json()["dashboards"] if d["id"] == "app1.runs_panel")
         assert [w["type"] for w in user["widgets"]] == ["chart"]
+
+
+def test_a_card_and_a_list_line_carry_actions_in_the_readers_language(tmp_path) -> None:
+    """A stat card's ``actions`` and a list's ``row_actions`` (the screens' actions — a confirmation, a plugin function,
+    a job followed in a window) travel with the widget, their texts in X-Liberty-Lang, their ``l`` tables left out."""
+    db_url = f"sqlite+aiosqlite:///{tmp_path / 'app.db'}"
+    (tmp_path / "connectors.toml").write_text(_connectors_toml(db_url))
+    (tmp_path / "charts.toml").write_text(_charts_toml())
+    (tmp_path / "dashboards.toml").write_text(textwrap.dedent(
+        """
+        [dashboards.app1.ops]
+        label = "Ops"
+
+          [[dashboards.app1.ops.widgets]]
+          type = "stat"
+          label = "Failed"
+          connector = "app1"
+          query = "users_get"
+          value_column = "id"
+            [[dashboards.app1.ops.widgets.actions]]
+            id = "resend"
+            type = "chain"
+            label = "Resend all {id}"
+            l = { fr = "Tout renvoyer ({id})" }
+              [[dashboards.app1.ops.widgets.actions.steps]]
+              id = "ask"
+              type = "confirm"
+              message = "Resend?"
+              message_l = { fr = "Renvoyer ?" }
+              [[dashboards.app1.ops.widgets.actions.steps]]
+              id = "start"
+              type = "call_plugin"
+              callable = "mod:start"
+              bind_result = true
+              [[dashboards.app1.ops.widgets.actions.steps]]
+              id = "watch"
+              type = "follow"
+              callable = "mod:state"
+              title = "Resending"
+              title_l = { fr = "Renvoi" }
+              cancel_callable = "mod:cancel"
+              cancel_message = "Stop?"
+              cancel_message_l = { fr = "Arrêter ?" }
+              param_binds = [{ param = "job", source = "start.first_row.job_id" }]
+
+          [[dashboards.app1.ops.widgets]]
+          type = "list"
+          label = "Processes"
+          connector = "app1"
+          query = "users_get"
+          title_column = "id"
+            [[dashboards.app1.ops.widgets.row_actions]]
+            id = "stop"
+            type = "call_plugin"
+            label = "Stop"
+            l = { fr = "Arrêter" }
+            callable = "mod:stop"
+            param_binds = [{ param = "pid", source = "id" }]
+        """
+    ))
+    _seed(db_url)
+    settings = Settings(
+        app=AppSettings(static_dir=""),
+        connectors=ConnectorSettings(config_path=Path(tmp_path / "connectors.toml")),
+        charts=ChartSettings(config_path=Path(tmp_path / "charts.toml")),
+        dashboards=DashboardSettings(config_path=Path(tmp_path / "dashboards.toml")),
+        auth=AuthSettings(backend="db", jwt_secret=JWT_SECRET, pool="default"),
+        ai=AISettings(enabled=False),
+    )
+    with TestClient(create_app(settings)) as client:
+        h = _h(client, "admin")
+        en = client.get("/api/dashboards/app1.ops", headers=h).json()["widgets"]
+        assert en[0]["actions"][0]["label"] == "Resend all {id}" and en[1]["row_actions"][0]["label"] == "Stop"
+        fr = client.get("/api/dashboards/app1.ops", headers={**h, "X-Liberty-Lang": "fr"}).json()["widgets"]
+        resend = fr[0]["actions"][0]
+        assert resend["label"] == "Tout renvoyer ({id})" and "l" not in resend
+        ask, start, watch = resend["steps"]
+        assert ask["message"] == "Renvoyer ?" and start["type"] == "call_plugin"
+        assert watch["type"] == "follow" and watch["title"] == "Renvoi" and watch["cancel_message"] == "Arrêter ?" and watch["every_ms"] == 1500
+        assert "title_l" not in watch and "cancel_message_l" not in watch
+        assert fr[1]["row_actions"][0]["label"] == "Arrêter"

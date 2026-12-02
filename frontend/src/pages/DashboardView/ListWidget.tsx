@@ -11,6 +11,9 @@ import { useNavigate } from 'react-router-dom'
 import type { ListWidgetWire } from '../../types/dashboards'
 import { Card, Dot, Empty, Line, Main, Muted, Num, Pill, Scroll, Sub, Title } from './cardParts'
 import { useWidgetResult, type WidgetCommon } from './useWidgetResult'
+import { CardFoot, labelOf, offered, useCardActions } from './cardActions'
+import { Button } from '../../common/Button'
+import { useCallback, useState } from 'react'
 
 // the size of a work queue, in the card's heading
 const Total = styled.div<{ $tone?: string }>`font-family: ${fonts.sans}; font-size: 28px; font-weight: 600; line-height: 1.1; font-variant-numeric: tabular-nums;
@@ -20,7 +23,11 @@ export function ListWidget({ widget, ...common }: { widget: ListWidgetWire } & W
   const { t, i18n } = useTranslation()
   const navigate = useNavigate()
   const lang = i18n.language || 'en'
-  const { result, error } = useWidgetResult(widget.connector, widget.query, common)
+  const [bump, setBump] = useState(0)
+  const reload = useCallback(() => setBump((b) => b + 1), [])
+  const { result, error } = useWidgetResult(widget.connector, widget.query, { ...common, refreshKey: (common.refreshKey ?? 0) * 1000 + bump })
+  const card = useCardActions(widget.connector, `list:${widget.connector}:${widget.query}`, reload)
+  const rowActions = widget.row_actions ?? []
   const col = (name?: string) => (result && name ? resolveColumnName(result, name) : null)
   const titleC = col(widget.title_column), subC = col(widget.subtitle_column), valueC = col(widget.value_column)
   const countC = col(widget.count_column), toneC = col(widget.tone_column), tagC = col(widget.tag_column)
@@ -60,6 +67,14 @@ export function ListWidget({ widget, ...common }: { widget: ListWidgetWire } & W
                     </div>
                     {subC && r[subC] != null && <Muted>{String(r[subC])}</Muted>}
                   </Main>
+                  {rowActions.some((a) => offered(a, r)) && (
+                    // a line's own buttons (Stop a process): beside it, never opening it
+                    <div style={{ display: 'flex', gap: 6, flex: 'none' }} onClick={(e) => e.stopPropagation()}>
+                      {rowActions.filter((a) => offered(a, r)).map((a) => (
+                        <Button key={a.id} $size="sm" $variant="ghost" disabled={!!card.busy} onClick={() => void card.run(a, r, String(i))} data-row-action={a.id}>
+                          {card.busy === `${a.id}:${i}` ? t('common.working') : labelOf(a, r)}</Button>))}
+                    </div>
+                  )}
                   {(valueC || countC) && (
                     <Num>
                       {valueC && <div className="v">{formatValue(r[valueC], widget.format, widget.unit, lang)}</div>}
@@ -71,6 +86,7 @@ export function ListWidget({ widget, ...common }: { widget: ListWidgetWire } & W
             })}
           </Scroll>
         )}
+      {rowActions.length > 0 && <CardFoot actions={[]} row={{}} card={card} />}
     </Card>
   )
 }

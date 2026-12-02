@@ -38,7 +38,7 @@ Row = dict[str, Any]
 _PLACEHOLDER = re.compile(r"\{([A-Za-z0-9_.$@#]+)\}|#([A-Z][A-Z0-9_.]*)#")
 _PROMPTABLE = ("run_query", "call_api", "call_plugin", "navigate", "chain", "call_action")
 # the steps that only move the browser: an action made of nothing else has nothing to run here
-_BROWSER_ONLY = ("navigate", "open_url", "download", "refresh", "set_field", "return", "notify", "confirm")
+_BROWSER_ONLY = ("navigate", "open_url", "download", "refresh", "set_field", "return", "notify", "confirm", "follow")
 
 
 class ActionInputError(ScreenWriteError):

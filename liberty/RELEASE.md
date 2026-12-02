@@ -2,6 +2,18 @@
 
 ## 7.0.106 — unreleased
 
+- **A dashboard card acts on what it counts.** A stat card takes `actions` and a list takes `row_actions`: the
+  screens' actions (a confirmation, a plugin function, a notification…) as buttons under the figure or on each line,
+  run with the card's row as their context — `{COUNT}` in a label ("Resend all {COUNT}"), `source = "PID"` in a bind,
+  `visible_when` on that row; the card is read again after. A new action step, **`follow`**, follows a long job an
+  earlier step started: a window with a bar, what is processed / succeeded / failed and the line its state function
+  says, read again every few seconds until the job ends; **Cancel** (with `cancel_callable`, after a confirmation)
+  asks it to stop; **Run in background** closes the window — the job is still followed, its card shows it and opens
+  the window again, and a toast says when it ends. Usable from any action (a screen's toolbar or row menu too).
+- A plugin function's argument given under another case reaches it (`WHICH` for `which`: the action editor writes a
+  bind's name in capitals), when that exact name is not declared.
+- The tick cards (`TickCards`: a job's statuses, its checks…) read as calmly as a role's pages: a ticked card says it
+  by its box, its frame only a shade apart instead of filled with blue.
 - **A token for another system calling `/api`.** A user holding the new permission `token:api` (Access → a role →
   API, first line) creates, in their profile's Access tokens tab, a token *for another system* — an interface, a
   script, a partner's server — sent as `Authorization: Bearer …` (`POST /auth/tokens` with `use = api`; the longest is
