@@ -1,6 +1,7 @@
 // Liberty Next's overview — for whoever arrives: how an application is built (the path, step by step, with
 // what this installation already holds of each step and the way in), the applications with what is loose in
-// each, and how to start. Every step opens where the work is done; an application opens in the Studio.
+// each, and how to start. Every step opens where the work is done; an application opens in the Studio. An application
+// is removed from its card's "…", one of the delivery not installed here is added below them (OverviewApps.tsx).
 import { lazy, Suspense, useEffect, useState, type ReactNode } from 'react'
 import { useNavigate } from 'react-router-dom'
 import { useTranslation } from 'react-i18next'
@@ -10,6 +11,7 @@ import {
 } from 'lucide-react'
 import { Banner, Button, Centered } from '../../common'
 import { api, ApiError } from '../../api/client'
+import { AppMore, NotInstalled, useApplications } from './OverviewApps'
 import { colors, fontSize, fonts, radius, media } from '../../theme'
 
 const ScreenAssistantModal = lazy(() => import('../ScreenAssistant'))
@@ -71,9 +73,10 @@ export default function LibertyOverview() {
   const [data, setData] = useState<Overview | null>(null)
   const [error, setError] = useState<string | null>(null)
   const [assistant, setAssistant] = useState(false)
-  useEffect(() => {
-    api.get<Overview>('/admin/studio/overview').then(setData).catch((e) => setError(e instanceof ApiError ? e.message : String(e)))
-  }, [])
+  const loadOverview = () => { api.get<Overview>('/admin/studio/overview').then(setData).catch((e) => setError(e instanceof ApiError ? e.message : String(e))) }
+  useEffect(loadOverview, [])
+  const applications = useApplications()
+  const afterJob = () => { loadOverview(); applications.reload() }
   if (error) return <Banner $tone="error">{error}</Banner>
   if (!data) return <Centered />
   const c = data.counts
@@ -110,7 +113,8 @@ export default function LibertyOverview() {
         {data.apps.map((a) => {
           const loose = a.unreached + a.missing
           return (
-            <App key={a.app} type="button" onClick={() => navigate(`/liberty/studio?app=${encodeURIComponent(a.app)}`)}>
+            <div key={a.app} style={{ position: 'relative', display: 'flex' }}>
+            <App type="button" style={{ flex: 1 }} onClick={() => navigate(`/liberty/studio?app=${encodeURIComponent(a.app)}`)}>
               <div className="name">{a.app}<span>{t('overview.inStudio')} <ArrowRight size={13} /></span></div>
               <div className="figures">
                 <span className="fig"><b>{a.screens}</b><i>{t('studio.screens')}</i></span>
@@ -122,10 +126,22 @@ export default function LibertyOverview() {
                 ? <span className="loose"><AlertTriangle size={14} /> {[a.unreached ? t('studio.unreachedCount', { n: a.unreached }) : '', a.missing ? t('overview.missing', { n: a.missing }) : ''].filter(Boolean).join(' · ')}</span>
                 : <span className="fine"><ShieldCheck size={14} /> {t('overview.appFine')}</span>}
             </App>
+            {/* removing an application: what it takes, asked first (a superuser's; the framework's own never) */}
+            {applications.data?.installed.some((x) => x.app === a.app) && (
+              <AppMore app={a.app} line={applications.data.installed.find((x) => x.app === a.app)}
+                onStudio={() => navigate(`/liberty/studio?app=${encodeURIComponent(a.app)}`)} onDone={afterJob} />
+            )}
+            </div>
           )
         })}
         {data.apps.length === 0 && <Lead>{t('studio.noApp')}</Lead>}
       </Apps>
+      {!!applications.data?.addable.length && (
+        <>
+          <Title>{t('overview.notInstalled')}<small>{t('overview.notInstalledHint')}</small></Title>
+          <Apps><NotInstalled lines={applications.data.addable} onDone={afterJob} /></Apps>
+        </>
+      )}
 
       <Title>{t('overview.path')}<small>{t('overview.pathHint')}</small></Title>
       <Path>

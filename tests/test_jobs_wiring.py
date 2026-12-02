@@ -374,7 +374,7 @@ async def test_runner_cancel_for_unknown_run_returns_false(connectors) -> None:
 
 def _own(ids):
     """The jobs of the test's own file: the framework's built-in jobs (on every installation) left out."""
-    from liberty.jobs.builtin import DATABASES_JOB_ID, USAGE_JOB_ID
+    from liberty.jobs.builtin import APP_ADD_JOB_ID, APP_REMOVE_JOB_ID, DATABASES_JOB_ID, USAGE_JOB_ID
 
-    builtin = {DATABASES_JOB_ID, USAGE_JOB_ID}
+    builtin = {DATABASES_JOB_ID, USAGE_JOB_ID, APP_ADD_JOB_ID, APP_REMOVE_JOB_ID}
     return [i for i in ids if i not in builtin]

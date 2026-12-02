@@ -22,10 +22,12 @@ import importlib
 import inspect
 import os
 from pathlib import Path
-from typing import Any, Callable, Iterable
+from typing import TYPE_CHECKING, Any, Callable, Iterable
 
 from liberty.coercion import CoercionError, annotation_name, coerce_kwargs
-from liberty.jobs.steps.base import StepResult
+
+if TYPE_CHECKING:     # imported where it is used: liberty.jobs (whose python step imports this module) loads after it
+    from liberty.jobs.steps.base import StepResult
 
 
 class PluginInvocationError(Exception):
@@ -171,6 +173,8 @@ def normalise_result(raw: Any) -> StepResult:
     ``None`` → empty, ``int`` → ``rows_affected``, ``dict`` → ``extras``, ``StepResult`` → verbatim.
     A ``bool`` (which would silently become ``rows_affected=1``) and any other type raise
     :class:`PluginInvocationError` so a typo doesn't land as a misleading success."""
+    from liberty.jobs.steps.base import StepResult
+
     if raw is None:
         return StepResult()
     if isinstance(raw, StepResult):

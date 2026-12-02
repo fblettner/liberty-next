@@ -9,7 +9,7 @@
 import { Suspense, lazy, useEffect, useMemo, useRef, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import styled from '@emotion/styled'
-import { ArrowRight, Database, Eye, GitMerge, Globe, Play, Plus, Repeat, RotateCcw, Save, Search, Shuffle, Table2, Trash2, Undo2, Wand2, X } from 'lucide-react'
+import { ArrowRight, Columns3, Database, Eye, GitMerge, Globe, Play, Plus, Repeat, RotateCcw, Save, Search, Shuffle, Table2, Trash2, Undo2, Wand2, X } from 'lucide-react'
 import { api, ApiError } from '../../api/client'
 import {
   Banner, Button, Card, Centered, Checkbox, FieldLabel, HeaderActions, Hint, Input, LocalizedTexts, ParamInput, PlaceholderPicker, SearchSelect, SearchSelectMulti, Textarea, useModals,
@@ -31,7 +31,7 @@ import { useWorkspace } from '../../workspace/WorkspaceContext'
 // Monaco is heavy: the editor of "for each row of" is loaded when an API source asks for it
 const SqlEditor = lazy(() => import('../../common/SqlEditor').then((m) => ({ default: m.SqlEditor })))
 
-type Node = 'source' | `join:${number}` | 'transform' | 'target'
+type Node = 'source' | `join:${number}` | 'columns' | 'transform' | 'target'
 interface Preview {
   sql: string; binds?: Record<string, unknown>; source_columns: string[]; columns: string[]; rows: Record<string, unknown>[]; target_exists: boolean; calls?: number
   load?: Load; since?: string | null
@@ -54,7 +54,7 @@ const Canvas = styled.div`${dotted} flex-shrink: 0; border: 1px solid ${colors.b
 const Body = styled.div`flex: 1; min-height: 0; overflow-y: auto; display: flex; flex-direction: column; gap: 12px; padding-right: 2px;`
 const Stack = styled.div`display: flex; flex-direction: column; gap: 10px;`
 const Box = styled.button<{ $on: boolean; $tone: 'blue' | 'purple' | 'green' }>`
-  min-width: 170px; max-width: 240px; padding: 10px 12px; border-radius: ${radius.lg}; text-align: left; cursor: pointer; font-family: ${fonts.sans};
+  width: 210px; flex: none; padding: 10px 12px;   /* every box of the train the same size: a long name ends in … */ border-radius: ${radius.lg}; text-align: left; cursor: pointer; font-family: ${fonts.sans};
   border: 1.5px solid ${(p) => (p.$on ? colors[p.$tone].main : colors[p.$tone].border)}; background: ${(p) => (p.$on ? colors[p.$tone].bg : colors.bg.input)};
   box-shadow: ${(p) => (p.$on ? `0 0 0 3px ${colors[p.$tone].bg}` : 'none')};
   & .h { display: flex; align-items: center; gap: 6px; font-size: ${fontSize.micro}; text-transform: uppercase; letter-spacing: 0.06em; color: ${(p) => colors[p.$tone].main}; font-weight: 700; }
@@ -362,9 +362,6 @@ export default function Interfaces() {
       </Part>
       {kind === 'table' && (
         <Part>
-          <ColumnsRead pool={x.source.pool} app={x.app} columns={x.source.columns}
-            tables={[{ alias: 't', table: x.source.table ?? '' }, ...(x.source.joins ?? []).filter((j) => j.alias && j.table).map((j) => ({ alias: j.alias, table: j.table }))]}
-            onChange={(columns) => setSource({ columns })} />
           <div><Button $size="sm" $variant="ghost" onClick={() => { const joins: JoinDef[] = [...(x.source.joins ?? []), { table: '', alias: `j${(x.source.joins ?? []).length + 1}`, type: 'inner', on: [''] }]; set({ ...x, source: { ...x.source, joins } }); setNode(`join:${joins.length - 1}`) }}>
             <GitMerge size={13} /> {t('interfaces.addJoin')}</Button></div>
         </Part>
@@ -378,6 +375,13 @@ export default function Interfaces() {
       </Part>
     </Stack>
   )
+  // the COLUMNS step (a table source): the table's columns and those read, in two lists
+  const readTables = x ? [{ alias: 't', table: x.source.table ?? '' }, ...(x.source.joins ?? []).filter((j) => j.alias && j.table).map((j) => ({ alias: j.alias, table: j.table }))] : []
+  const columnsPanel = x && kind === 'table' && (
+    <ColumnsRead pool={x.source.pool} app={x.app} columns={x.source.columns} tables={readTables} onChange={(columns) => setSource({ columns })} />
+  )
+  const plainRead = (x?.source.columns ?? []).filter((c) => /^\s*(?:[A-Za-z_][\w$#]*\.)?[A-Za-z_][\w$#]*\s*$/.test(c)).length
+  const exprRead = (x?.source.columns ?? []).length - plainRead
   const joinPanel = (i: number) => {
     const j = x?.source.joins?.[i]
     if (!x || !j) return null
@@ -522,7 +526,8 @@ export default function Interfaces() {
                     <div className="m">{each.pool}</div>
                   </Box>
                 )}
-                <Box $on={node === 'source'} $tone="blue" onClick={() => setNode('source')} data-iface-node="source">
+                <Box $on={node === 'source'} $tone="blue" onClick={() => setNode('source')} data-iface-node="source"
+                  title={kind === 'api' ? `${x.source.connector ?? ''} · ${x.source.endpoint ?? ''}` : `${x.source.pool} · ${kind === 'query' ? t('interfaces.kindQuery') : x.source.table ?? ''}${x.source.filter ? ` · ${x.source.filter}` : ''}`}>
                   {kind === 'api' ? (
                     <>
                       <div className="h"><Globe size={12} /> {t('interfaces.sourceApi')}</div>
@@ -538,7 +543,7 @@ export default function Interfaces() {
                   )}
                 </Box>
                 {(kind === 'table' ? x.source.joins ?? [] : []).map((j, i) => (
-                  <Box key={i} $on={node === `join:${i}`} $tone="blue" onClick={() => setNode(`join:${i}`)} data-iface-node={`join:${i}`}>
+                  <Box key={i} $on={node === `join:${i}`} $tone="blue" onClick={() => setNode(`join:${i}`)} data-iface-node={`join:${i}`} title={`${j.table} ${j.alias} · ${j.on.join(' AND ')}`}>
                     <div className="h"><GitMerge size={12} /> {t(j.type === 'left' ? 'interfaces.left' : 'interfaces.inner')}</div>
                     <div className="t">{j.table || '—'} <span style={{ color: colors.text.muted, fontWeight: 400 }}>{j.alias}</span></div>
                     <div className="m">{j.on.join(' AND ')}</div>
@@ -546,13 +551,24 @@ export default function Interfaces() {
                 ))}
               </Stack>
               <Arrow><ArrowRight size={20} /></Arrow>
+              {kind === 'table' && (
+                <>
+                  <Box $on={node === 'columns'} $tone="blue" onClick={() => setNode('columns')} data-iface-node="columns">
+                    <div className="h"><Columns3 size={12} /> {t('interfaces.columnsBox')}</div>
+                    <div className="t">{plainRead ? t('interfaces.columnsN', { count: plainRead }) : t('interfaces.columnsAll')}</div>
+                    <div className="m">{exprRead ? t('interfaces.exprN', { count: exprRead }) : '\u00a0'}</div>
+                  </Box>
+                  <Arrow><ArrowRight size={20} /></Arrow>
+                </>
+              )}
               <Box $on={node === 'transform'} $tone="purple" onClick={() => setNode('transform')} data-iface-node="transform">
                 <div className="h"><Shuffle size={12} /> {t('interfaces.transform')}</div>
                 <div className="t">{mapping.length ? t('interfaces.columnsCount', { count: mapping.length }) : t('interfaces.copy')}</div>
                 <div className="m">{mapping.filter((m) => m.rule && m.rule !== 'none').length ? t('interfaces.rulesCount', { count: mapping.filter((m) => m.rule && m.rule !== 'none').length }) : ''}</div>
               </Box>
               <Arrow><ArrowRight size={20} /></Arrow>
-              <Box $on={node === 'target'} $tone="green" onClick={() => setNode('target')} data-iface-node="target">
+              <Box $on={node === 'target'} $tone="green" onClick={() => setNode('target')} data-iface-node="target"
+                title={`${x.target.pool} · ${x.target.table} · ${t(`interfaces.modes.${x.target.mode ?? 'append'}`)}${missing !== 'keep' && x.target.mode === 'merge' ? ` · ${t(`interfaces.missingShort.${missing}`)}` : ''}`}>
                 <div className="h"><Table2 size={12} /> {t('interfaces.target')}</div>
                 <div className="t">{x.target.table || '—'}</div>
                 <div className="m">{x.target.pool} · {t(`interfaces.modes.${x.target.mode ?? 'append'}`)}{missing !== 'keep' && x.target.mode === 'merge' ? ` · ${t(`interfaces.missingShort.${missing}`)}` : ''}</div>
@@ -561,6 +577,7 @@ export default function Interfaces() {
             <Body>
             {node === 'source' && sourcePanel}
             {node.startsWith('join:') && joinPanel(Number(node.slice(5)))}
+            {node === 'columns' && (columnsPanel || sourcePanel)}
             {node === 'transform' && transformPanel}
             {node === 'target' && targetPanel}
             {problems.length > 0 && <Banner $tone="warning">{problems.map((p) => t(p)).join(' · ')}</Banner>}

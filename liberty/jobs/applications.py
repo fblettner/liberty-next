@@ -1,0 +1,455 @@
+"""The framework's jobs that add an application to the installation or remove it
+(``liberty-app-add`` / ``liberty-app-remove``, :mod:`liberty.jobs.builtin`).
+
+Remove takes every entity of the application out of the live configuration (:func:`liberty.applications.application_parts`:
+its menu, screens, models, dictionary scope, connectors, the pools nothing else uses, its roles, interfaces, jobs),
+each file snapshotted first, records ``removed`` in ``applications.local.toml`` — so the next upgrade does not bring it
+back — and reloads. Its DATA stays: the database and its tables are not touched, and the run's log says where they are.
+The users' roles are left as they are; the permissions that named the application are listed.
+
+Add takes the application's entities from the last shipment (``<config>/.bundled/``, what ``liberty-apps install``
+recorded — no wheel needed), writes the ones the live files lack, records ``added``, reloads, checks that its
+databases answer, then runs its install jobs (its jobs tagged ``install``: those with an ``install_step`` in that
+order, then the others in the file's order), one after the other — a failure stops there and is said.
+
+Both are a superuser's (:data:`liberty.auth.principal.SUPERUSER_ONLY`): they change the configuration.
+"""
+
+from __future__ import annotations
+
+import asyncio
+import logging
+import re
+import tomllib
+from pathlib import Path
+from types import SimpleNamespace
+from typing import Any, Callable
+
+import tomli_w
+import tomlkit
+
+from liberty.applications import (
+    FRAMEWORK_APPS,
+    PART_FILES,
+    application_parts,
+    connector_pools,
+    dir_docs,
+    jobs_of,
+    load_docs,
+    names_application,
+    present_applications,
+    read_choices,
+    record_choice,
+    shipped_declaration,
+)
+from liberty.config_merge import BUNDLED_DIR, drop_entity, flatten, get_path, set_path, _menu_items
+from liberty.jobs.steps.base import StepFailed
+
+_log = logging.getLogger(__name__)
+
+#: The files kept on tomlkit (small, hand-edited, comments kept — CLAUDE.md); the others go through tomllib + tomli_w.
+_TOMLKIT_FILES = frozenset({"connectors.toml", "jobs.toml"})
+
+
+# ── where things are ──────────────────────────────────────────────────────────────────────────
+def config_dir(settings: Any) -> Path:
+    return Path(settings.connectors.config_path).parent
+
+
+def live_paths(settings: Any) -> dict[str, Path]:
+    """``{filename: the live file}`` of every file an application has entities in, as *settings* places them."""
+    connectors = Path(settings.connectors.config_path)
+    dictionary = getattr(settings.connectors, "dictionary_path", None)
+    where = {
+        "connectors.toml": connectors,
+        "dictionary.toml": Path(dictionary) if dictionary else connectors.with_name("dictionary.toml"),
+    }
+    for filename, section, attr in (
+        ("screens.toml", "screens", "config_path"), ("menus.toml", "menus", "config_path"),
+        ("charts.toml", "charts", "config_path"), ("dashboards.toml", "dashboards", "config_path"),
+        ("explorer.toml", "explorer", "config_path"), ("ai.toml", "ai", "config_path"),
+        ("roles.toml", "auth", "roles_path"), ("interfaces.toml", "interfaces", "config_path"),
+        ("notifications.toml", "notify", "config_path"),
+    ):
+        p = getattr(getattr(settings, section, None), attr, None)
+        where[filename] = Path(p) if p else connectors.with_name(filename)
+    return where
+
+
+def jobs_path(settings: Any) -> Path:
+    return Path(settings.jobs.config_path)
+
+
+def shipped_jobs_path(settings: Any) -> Path:
+    """The last shipment's copy of the jobs file: ``<config>/.bundled/plugins/<plugin>/jobs.toml``."""
+    jp = jobs_path(settings)
+    return config_dir(settings) / BUNDLED_DIR / "plugins" / jp.parent.name / jp.name
+
+
+def framework_pools(settings: Any) -> set[str]:
+    """The pools the framework itself runs on — never taken with an application."""
+    out = {"default"}
+    for section in ("auth", "jobs", "notify", "changesets"):
+        pool = getattr(getattr(settings, section, None), "pool", None)
+        if pool:
+            out.add(str(pool))
+    return out
+
+
+def _edited(filename: str, path: Path, change: Callable[[Any], Any]) -> str:
+    """The text of *path* once *change* has changed its parsed document — through tomlkit (comments kept) for the
+    small hand-edited files, tomllib + tomli_w for the others (CLAUDE.md). A valid file tomlkit stumbles on (sub-tables
+    out of order) goes the second way, its comments dropped. The text is re-read: it always parses."""
+    text = path.read_text(encoding="utf-8") if path.is_file() else ""
+    out: str | None = None
+    if filename in _TOMLKIT_FILES:
+        try:
+            doc = tomlkit.parse(text) if text.strip() else tomlkit.document()
+            change(doc)
+            out = tomlkit.dumps(doc)
+        except Exception as exc:  # noqa: BLE001 — tomlkit's own limits; the plain way below is always right
+            _log.info("%s: written without its comments (%s)", path.name, exc)
+            out = None
+    if out is None:
+        doc = tomllib.loads(text) if text.strip() else {}
+        change(doc)
+        out = tomli_w.dumps(doc, multiline_strings=True)
+    tomllib.loads(out)
+    return out
+
+
+def _versions(settings: Any, app_state: Any) -> Any:
+    store = getattr(app_state, "config_versions", None)
+    if store is not None:
+        return store
+    try:
+        from liberty.versioning import ConfigVersionStore
+
+        return ConfigVersionStore(config_dir(settings))
+    except Exception:  # noqa: BLE001 — never fail a change over versioning
+        return None
+
+
+def _write(path: Path, text: str, *, versions: Any, who: str | None, comment: str) -> None:
+    """Snapshot *path* (the configuration history), then write *text*."""
+    if versions is not None:
+        try:
+            versions.snapshot(path, source="manual", who=who, comment=comment)
+        except Exception:  # noqa: BLE001 — never fail a change over versioning
+            _log.warning("config snapshot failed for %s", path, exc_info=True)
+    path.parent.mkdir(parents=True, exist_ok=True)
+    path.write_text(text, encoding="utf-8")
+
+
+def _who(ctx: Any) -> str | None:
+    return getattr(getattr(ctx, "trigger", None), "triggered_by", None) or None
+
+
+def _hidden_url(url: Any) -> str:
+    """A pool's address without its password."""
+    return re.sub(r"(//[^:/@]+):[^@]*@", r"\1:***@", str(url or ""))
+
+
+async def _reload(app_state: Any, run: Any) -> None:
+    if app_state is None:
+        _log.warning("applications run=%s the configuration is written; reload it (Liberty Next → Reload) to apply it", run)
+        return
+    from liberty.runtime import rebuild_runtime
+
+    # rebuild_runtime works on ``app.state``; the executor hands the state itself
+    await rebuild_runtime(SimpleNamespace(state=app_state))
+    _log.info("applications run=%s configuration reloaded", run)
+
+
+# ── the choices offered (the jobs' ``application`` parameter) ─────────────────────────────────
+def removable_applications(settings: Any) -> list[str]:
+    """The applications the live configuration holds (the framework's own left out)."""
+    try:
+        return sorted(present_applications(load_docs(live_paths(settings), strict=False)) - FRAMEWORK_APPS)
+    except OSError:
+        return []
+
+
+def addable_applications(settings: Any) -> list[str]:
+    """The applications of the last shipment the installation does not hold: the vendor's optional ones and those
+    removed here."""
+    cdir = config_dir(settings)
+    bundled = cdir / BUNDLED_DIR
+    shipped = present_applications(dir_docs(bundled if bundled.is_dir() else cdir, strict=False))
+    wanted = {a for a, d in shipped_declaration(cdir).items() if d.get("optional") is True}
+    wanted |= {a for a, c in read_choices(cdir).items() if c.get("state") == "removed"}
+    return sorted((wanted & shipped) - set(removable_applications(settings)) - FRAMEWORK_APPS)
+
+
+# ── remove ────────────────────────────────────────────────────────────────────────────────────
+async def remove_application(application: str, *, settings: Any, ctx: Any = None, app_state: Any = None) -> dict[str, Any]:
+    """Take *application* out of the live configuration; its data stays. See the module's docstring."""
+    app = (application or "").strip()
+    run = getattr(ctx, "run_id", None)
+    who = _who(ctx)
+    paths = live_paths(settings)
+    docs = load_docs(paths)
+    jp = jobs_path(settings)
+    jobs_doc = load_docs({"jobs.toml": jp})["jobs.toml"]
+    if not app:
+        raise StepFailed("name the application to remove")
+    if app in FRAMEWORK_APPS:
+        raise StepFailed(f"{app!r} is the framework's own: it cannot be removed")
+    if app not in present_applications(docs) and not jobs_of(jobs_doc, app):
+        raise StepFailed(f"{app!r} is not an application of this installation (present: {', '.join(removable_applications(settings)) or 'none'})")
+    parts = application_parts(docs, app, jobs=jobs_doc, keep_pools=framework_pools(settings))
+    if parts.dependents:
+        shown = "; ".join(parts.dependents[:15]) + (f"; … {len(parts.dependents) - 15} more" if len(parts.dependents) > 15 else "")
+        raise StepFailed(f"{app} cannot be removed: another application uses it — {shown}. Nothing was changed.")
+
+    # where its data is: the databases of its connectors — said before anything changes
+    conn = docs.get("connectors.toml") or {}
+    pools = conn.get("pools") or {}
+    data_pools = sorted({p for f, keys in parts.entities.items() if f == "connectors.toml"
+                         for kind, name in keys if kind == "connector"
+                         for p in connector_pools(conn.get("connectors", {}).get(name) or {})})
+    data_kept = [f"pool {p}: {_hidden_url((pools.get(p) or {}).get('url')) or '(not in connectors.toml)'}" for p in data_pools]
+
+    versions = _versions(settings, app_state)
+    comment = f"before removing the application {app}"
+    removed: dict[str, int] = {}
+    for filename in PART_FILES:
+        keys = parts.keys(filename)
+        if not keys:
+            continue
+        def drop(doc: Any, keys: set = keys, filename: str = filename) -> None:
+            for kind, name in sorted(keys, key=lambda k: k[0] == "menu_app"):     # a menu's entries before the menu
+                drop_entity(doc, kind, name, filename)
+
+        _write(paths[filename], _edited(filename, paths[filename], drop), versions=versions, who=who, comment=comment)
+        removed[filename] = len(keys)
+        _log.info("applications run=%s %s: %d entit(y/ies) of %s removed", run, filename, len(keys), app)
+    if parts.jobs:
+        gone = set(parts.jobs)
+
+        def drop_jobs(doc: Any) -> None:
+            kept = [j for j in doc.get("jobs") or [] if str(j.get("id")) not in gone]
+            if isinstance(doc, tomlkit.TOMLDocument):
+                aot = tomlkit.aot()
+                for j in kept:
+                    aot.append(j)
+                doc["jobs"] = aot
+            else:
+                doc["jobs"] = kept
+
+        _write(jp, _edited("jobs.toml", jp, drop_jobs), versions=versions, who=who, comment=comment)
+        removed["jobs.toml"] = len(parts.jobs)
+        _log.info("applications run=%s jobs removed: %s", run, ", ".join(parts.jobs))
+    record_choice(config_dir(settings), app, "removed", who=who)
+    _log.info("applications run=%s %s recorded as removed: the next upgrade does not bring it back "
+              "(Jobs → liberty-app-add adds it again)", run, app)
+    for s in parts.shared:
+        _log.info("applications run=%s left in place (shared): %s", run, s)
+    if settings.connectors.pools_path:
+        _log.info("applications run=%s %s is not changed: a pool it defines stays there", run, settings.connectors.pools_path)
+
+    roles = await _roles_naming(app_state, app, parts)
+    for r in roles:
+        _log.warning("applications run=%s the role %s still names %s: %s — left as it is (Access → Roles)", run, r["role"], app, ", ".join(r["permissions"]))
+
+    await _reload(app_state, run)
+    for line in data_kept:
+        _log.info("applications run=%s DATA KEPT — %s: the database of %s and its tables are not touched", run, line, app)
+    if not data_kept:
+        _log.info("applications run=%s DATA KEPT — %s had no database of its own in connectors.toml", run, app)
+    return {"application": app, "removed": removed, "pools_removed": parts.pools, "data_kept": data_kept,
+            "shared": parts.shared, "roles_naming_it": roles}
+
+
+async def _roles_naming(app_state: Any, app: str, parts: Any) -> list[dict[str, Any]]:
+    """The roles of the auth store whose permissions name *app* (its menu, queries, models, pages, jobs) — read
+    only: the users' roles are the installation's."""
+    backend = getattr(app_state, "auth_backend", None)
+    if backend is None:
+        return []
+    conns = {n for f, keys in parts.entities.items() if f == "connectors.toml" for k, n in keys if k == "connector"}
+    jobs = set(parts.jobs)
+    try:
+        roles = await backend.list_roles()
+    except Exception as exc:  # noqa: BLE001 — a report, never a reason to fail
+        _log.warning("roles not read: %s", exc)
+        return []
+    out = []
+    for name, perms, *_ in roles:
+        hits = [p for p in perms or [] if names_application(p.lstrip("!"), app, conns)
+                or (p.lstrip("!").startswith("job:") and p.lstrip("!")[4:] in jobs)]
+        if hits:
+            out.append({"role": name, "permissions": hits})
+    return out
+
+
+# ── add ───────────────────────────────────────────────────────────────────────────────────────
+async def add_application(application: str, *, settings: Any, ctx: Any = None, app_state: Any = None) -> dict[str, Any]:
+    """Bring *application* back from the last shipment, then run its install jobs. See the module's docstring."""
+    app = (application or "").strip()
+    run = getattr(ctx, "run_id", None)
+    who = _who(ctx)
+    cdir = config_dir(settings)
+    bundled = cdir / BUNDLED_DIR
+    if not app:
+        raise StepFailed("name the application to add")
+    if app in FRAMEWORK_APPS:
+        raise StepFailed(f"{app!r} is the framework's own, not an application to add")
+    if not bundled.is_dir():
+        raise StepFailed(f"no shipment on record ({bundled} is missing): install the applications' bundle first "
+                         "(liberty-apps install), then run this job")
+    ship_docs = dir_docs(bundled)
+    ship_jobs = load_docs({"jobs.toml": shipped_jobs_path(settings)})["jobs.toml"]
+    parts = application_parts(ship_docs, app, jobs=ship_jobs, keep_pools=framework_pools(settings))
+    if not parts.count:
+        raise StepFailed(f"{app!r} is not in the last shipment ({bundled}): nothing to add")
+
+    paths = live_paths(settings)
+    versions = _versions(settings, app_state)
+    comment = f"before adding the application {app}"
+    added: dict[str, int] = {}
+    kept: list[str] = []
+    for filename in PART_FILES:
+        keys = parts.keys(filename)
+        if not keys:
+            continue
+        shipped = flatten(ship_docs[filename] or {}, filename)
+        found: dict[str, list[str]] = {"added": [], "kept": []}
+
+        def add(doc: Any, keys: set = keys, filename: str = filename, shipped: dict = shipped, found: dict = found) -> None:
+            found["added"].clear()
+            found["kept"].clear()
+            for (kind, name), value in shipped.items():                       # the shipment's order
+                if (kind, name) not in keys:
+                    continue
+                if kind.startswith("menu_item/"):
+                    _, _, menu = kind.partition("/")
+                    items = ((doc.get("menus") or {}).get(menu) or {}).get("items") or []
+                    here = any(isinstance(it, dict) and str(it.get("id")) == name for it in items)
+                else:
+                    here = get_path(doc, kind, name, filename) is not None
+                if here:
+                    found["kept"].append(f"{filename} — {kind}: {name}")
+                    continue
+                if kind.startswith("menu_item/"):
+                    _menu_items(doc, kind, name, value)
+                else:
+                    set_path(doc, kind, name, value, filename)
+                found["added"].append(name)
+
+        text = _edited(filename, paths[filename], add)
+        kept += found["kept"]
+        n = len(found["added"])
+        if n:
+            _write(paths[filename], text, versions=versions, who=who, comment=comment)
+            added[filename] = n
+            _log.info("applications run=%s %s: %d entit(y/ies) of %s added", run, filename, n, app)
+    if parts.jobs:
+        jp = jobs_path(settings)
+        have = {str(j.get("id")) for j in (load_docs({"jobs.toml": jp})["jobs.toml"] or {}).get("jobs") or []}
+        new = [j for j in (ship_jobs or {}).get("jobs") or [] if str(j.get("id")) in set(parts.jobs) - have]
+        if new:
+            def add_jobs(doc: Any) -> None:
+                if isinstance(doc, tomlkit.TOMLDocument):
+                    if "jobs" not in doc:
+                        doc["jobs"] = tomlkit.aot()
+                    for j in new:
+                        table = tomlkit.item(j)
+                        table.trivia.indent = "\n"      # a blank line before each job, as the file writes them
+                        doc["jobs"].append(table)
+                else:
+                    doc["jobs"] = [*(doc.get("jobs") or []), *new]
+
+            _write(jp, _edited("jobs.toml", jp, add_jobs), versions=versions, who=who, comment=comment)
+            added["jobs.toml"] = len(new)
+            _log.info("applications run=%s jobs added: %s", run, ", ".join(str(j["id"]) for j in new))
+        kept += [f"jobs — job: {j}" for j in parts.jobs if j in have]
+    for k in kept:
+        _log.info("applications run=%s already here, kept as it is: %s", run, k)
+    for p in parts.pools:
+        if "connectors.toml" in added:
+            _log.info("applications run=%s pool %s: check its address and password in Liberty Next → Pools "
+                      "(the shipment carries no password)", run, p)
+    record_choice(cdir, app, "added", who=who)
+    _log.info("applications run=%s %s recorded as added: the upgrades keep it up to date", run, app)
+    await _reload(app_state, run)
+
+    ran = await _check_and_install(app, parts, settings=settings, ctx=ctx, app_state=app_state)
+    return {"application": app, "added": added, "kept": kept, "install_jobs": ran}
+
+
+async def _probe(pools: Any, name: str, timeout: float = 15.0) -> str | None:
+    """None when the pool *name* answers, else why not."""
+    from sqlalchemy import text
+
+    from liberty.connectors.db import ping_sql
+
+    async def _go() -> None:
+        async with pools.engine(name).connect() as c:
+            await c.execute(text(ping_sql(pools.dialect(name))))
+
+    try:
+        await asyncio.wait_for(_go(), timeout)
+        return None
+    except asyncio.TimeoutError:
+        return f"no answer after {timeout:g} s"
+    except Exception as exc:  # noqa: BLE001 — said to the operator as the driver says it
+        lines = [ln.strip() for ln in str(exc).splitlines() if ln.strip() and not ln.strip().startswith("(Background on this error")]
+        return (" ".join(lines) or type(exc).__name__)[:400]
+
+
+async def _check_and_install(app: str, parts: Any, *, settings: Any, ctx: Any, app_state: Any) -> list[str]:
+    """Its databases answer, then its install jobs, one after the other. Returns the jobs run."""
+    run = getattr(ctx, "run_id", None)
+    connectors = getattr(app_state, "connectors", None)
+    comps = getattr(app_state, "jobs", None)
+    if connectors is None or comps is None:
+        _log.warning("applications run=%s run the install jobs of %s by hand (the job runs without the server's runtime)", run, app)
+        return []
+    live = load_docs({"connectors.toml": live_paths(settings)["connectors.toml"]})["connectors.toml"] or {}
+    mine = {n for f, keys in parts.entities.items() if f == "connectors.toml" for k, n in keys if k == "connector"}
+    needed = sorted({p for n in mine for p in connector_pools((live.get("connectors") or {}).get(n) or {})})
+    install = install_jobs(comps.registry.jobs(), app)
+    for pool in needed:
+        if not connectors.pools.has(pool):
+            continue
+        problem = await _probe(connectors.pools, pool)
+        if problem is not None:
+            url = _hidden_url(((live.get("pools") or {}).get(pool) or {}).get("url"))
+            raise StepFailed(
+                f"the configuration of {app} is in place, but its database does not answer — pool {pool} ({url or 'no address'}): "
+                f"{problem}. Create the database and its login on that server, check the pool's address and password in "
+                f"Liberty Next → Pools, then run this job again (it adds nothing twice) to run the install jobs"
+                + (f" ({', '.join(j.id for j in install)})" if install else "") + ".")
+        _log.info("applications run=%s pool %s answers", run, pool)
+    if not install:
+        _log.info("applications run=%s %s has no install job", run, app)
+        return []
+    _log.info("applications run=%s install jobs of %s: %s", run, app, ", ".join(j.id for j in install))
+    from liberty.jobs.models import RunState
+    from liberty.jobs.triggers import ManualTrigger
+
+    done: list[str] = []
+    chain = [*getattr(ctx, "parent_chain", []), (getattr(ctx, "job_id", "liberty-app-add"), run)]
+    for job in install:
+        trigger = ManualTrigger(triggered_by=f"call_job:{getattr(ctx, 'job_id', 'liberty-app-add')}@{run}")
+        child = await comps.runner.create_run(job, trigger)
+        _log.info("applications run=%s → %s (run %s)", run, job.id, child.id)
+        child = await comps.runner.execute_run(job, trigger, child, parent_chain=chain)
+        if child.state != RunState.SUCCEEDED.value:
+            rest = [j.id for j in install if j.id not in done and j.id != job.id]
+            raise StepFailed(f"the install job {job.id} of {app} ended {child.state} (run {child.id}): "
+                             f"{child.error_message or 'no message'}"
+                             + (f" — not run: {', '.join(rest)}" if rest else "")
+                             + ". The configuration is in place; run this job again once it is fixed.")
+        done.append(job.id)
+        _log.info("applications run=%s %s succeeded", run, job.id)
+    return done
+
+
+def install_jobs(jobs: Any, app: str) -> list[Any]:
+    """The install jobs of *app*: its own jobs (``applications = ["<app>"]``) tagged ``install`` — those with an
+    ``install_step`` first, in that order, then the others in the file's order."""
+    mine = [j for j in jobs if list(j.applications) == [app] and "install" in j.tags]
+    stepped = sorted((j for j in mine if j.install_step is not None), key=lambda j: j.install_step)
+    return [*stepped, *(j for j in mine if j.install_step is None)]

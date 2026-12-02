@@ -16,6 +16,11 @@ from contextvars import ContextVar
 from dataclasses import dataclass, field
 
 
+#: Permissions no role gives — not ``*``, not ``job:*``, not a menu grant: only a superuser holds them. The framework's
+#: jobs that change the configuration (an application added or removed: liberty.jobs.applications).
+SUPERUSER_ONLY = frozenset({"job:liberty-app-add", "job:liberty-app-remove"})
+
+
 def _segment_match(pattern: str, value: str) -> bool:
     """Colon-segment glob: ``*`` matches one segment; a trailing ``*`` matches
     the rest (``"sql:*"`` covers ``"sql:liberty:read"``)."""
@@ -98,12 +103,14 @@ class Principal:
 
     def has_permission(self, permission: str) -> bool:
         """RBAC check with allow/deny semantics. Superuser bypasses everything. Otherwise an
-        explicit deny (``"!sql:nomasx1:*"``) wins; else any allow pattern (``"*"`` = everything,
+        explicit deny (``"!sql:nomasx1:*"``) wins — and :data:`SUPERUSER_ONLY` is never granted; else any allow pattern (``"*"`` = everything,
         or a colon-segment glob) grants it; else what a menu grant implies (``menu:<app>:<id>``,
         ``edit:<app>:<id>``); else default-deny. The allow-only model is the special
         case where there are no ``"!"`` rules — so existing roles behave exactly as before."""
         if self.is_superuser:
             return True
+        if permission in SUPERUSER_ONLY:
+            return False
         if self.is_denied(permission):
             return False
         if any(_segment_match(p, permission) for p in self.permissions if not p.startswith("!")):

@@ -21,10 +21,11 @@
   upgrades*), like the screens.
 - **Interfaces: the application first, a search, the columns ticked.** The page lists the interfaces of one application
   (picked as in the Studio) with a *Find an interface…* box, each line saying source → target and how it writes; a new
-  interface is made in the application listed. A table source's *Columns read* is the table's list of columns read from
-  the database, each with its label in the dictionary (on a JD Edwards connector: the column minus its prefix,
-  `ABALPH` → *Alpha Name*), ticked — All / None per table, a joined table's under it, a search, and *An expression*
-  for the rare `t.ABAN8 AS PARTY`; nothing ticked = every column. `GET /admin/interfaces/columns` gives each column's
+  interface is made in the application listed. A table source's columns are a step of their own in the flow (SOURCE →
+  **COLUMNS** → TRANSFORM → TARGET): two lists, the table's columns not read and those read, read from the database
+  with their label in the dictionary (on a JD Edwards connector: the column minus its prefix, `ABALPH` → *Alpha
+  Name*); a click moves one across, All / None per table, a joined table's under its own heading, a search, and *An
+  expression* for the rare `t.ABAN8 AS PARTY`; none read = every column. `GET /admin/interfaces/columns` gives each column's
   `label` (`app` = the interface's application).
 - **An interface's source may be an API endpoint.** Its kind *An API endpoint* (Liberty Next → Build → Interfaces) reads
   an endpoint that gives rows (`rows_field`, its `row_map` applied, as a screen reads it) with the parameters set in the
@@ -524,6 +525,22 @@
   one of them finds the rows holding it. Set in the column's Display settings.
 - **A filter on the rows of an endpoint** takes several values on an *equals* (`a,b`: one of them — what a counted
   group ticks), and compares each value of a column holding several.
+- **An application added or removed from Liberty → Overview** — each application's card has *Remove the application…* (its
+  "…"), and the applications delivered but not installed here (optional, or removed) are listed below with *Add*; the
+  page says first what goes or comes, where the data stays and what uses it (`GET /admin/applications`), then starts
+  the framework's job and follows it in the shared follow window — no nomaflow needed. The two jobs are the framework's
+  (listed under Framework on the Jobs page), a superuser's only (no role gives them,
+  `job:*` included): *Add an application* (`liberty-app-add`) takes it from the last delivery (`<config>/.bundled/`,
+  no wheel needed), writes what the configuration lacks, reloads, checks its database answers, then runs its install
+  jobs one after the other; *Remove an application* (`liberty-app-remove`) takes its menu, screens, models,
+  dictionary, connectors, the pools nothing else uses, roles and jobs out — each file kept in its history first —,
+  keeps its data (the log says where) and lists the users' roles that still name it. Refused for an application
+  another one uses (the log says which). The choice is recorded in `applications.local.toml`.
+- **The applications' installer honours it**: an application the delivery declares optional (`applications.toml`)
+  is left out of an installation that does not have it, one removed here is not brought back — configuration and
+  jobs alike; an installation that has it keeps its upgrades.
+- Fix: `import liberty.plugins.invoke` (an application's code, a test) loads on its own in a fresh process — it was
+  a circular import with `liberty.jobs`, hidden by the order the server loads things in.
 
 ## 7.0.105 — 2026-11-29
 

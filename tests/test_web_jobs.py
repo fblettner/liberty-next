@@ -1558,7 +1558,7 @@ def test_saving_or_resuming_a_schedule_without_a_required_parameter_is_refused(e
 
 def _own(ids):
     """The jobs of the test's own file: the framework's built-in jobs (on every installation) left out."""
-    from liberty.jobs.builtin import DATABASES_JOB_ID, USAGE_JOB_ID
+    from liberty.jobs.builtin import APP_ADD_JOB_ID, APP_REMOVE_JOB_ID, DATABASES_JOB_ID, USAGE_JOB_ID
 
-    builtin = {DATABASES_JOB_ID, USAGE_JOB_ID}
+    builtin = {DATABASES_JOB_ID, USAGE_JOB_ID, APP_ADD_JOB_ID, APP_REMOVE_JOB_ID}
     return [i for i in ids if i not in builtin]

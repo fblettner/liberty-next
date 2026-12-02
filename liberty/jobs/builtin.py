@@ -9,7 +9,9 @@ built-in can be paused or changed, not removed (deleted from the file, it is bac
 Today: ``liberty-usage-report``, the daily licence usage report (:mod:`liberty.licensing.usage`)
 — only on an installation that has a licence key and an address to report to; and
 ``liberty-databases-snapshot``, the daily line of each PostgreSQL database the Databases page reads its growth from
-(:mod:`liberty.databases`) — on every installation.
+(:mod:`liberty.databases`) — on every installation; ``liberty-app-add`` / ``liberty-app-remove``, an application
+added from the last shipment (its install jobs run) or removed from the configuration (its data kept) —
+:mod:`liberty.jobs.applications`, a superuser's only (:data:`liberty.auth.principal.SUPERUSER_ONLY`).
 """
 
 from __future__ import annotations
@@ -20,6 +22,8 @@ from liberty.jobs.schema import Job
 
 USAGE_JOB_ID = "liberty-usage-report"
 DATABASES_JOB_ID = "liberty-databases-snapshot"
+APP_ADD_JOB_ID = "liberty-app-add"
+APP_REMOVE_JOB_ID = "liberty-app-remove"
 
 
 def builtin_jobs(settings: Any) -> list[Job]:
@@ -51,6 +55,36 @@ def builtin_jobs(settings: Any) -> list[Job]:
         "tags": ["databases", "monitoring"],
         "timeout_seconds": 600,
         "steps": [{"type": "python", "name": "snapshot", "callable": "liberty.databases:j_snapshot"}],
+    }))
+    jobs.append(Job.model_validate({
+        "id": APP_ADD_JOB_ID,
+        "label": "Add an application", "l": {"fr": "Ajouter une application"}, "category": "maintenance",
+        "description": (
+            "Adds an application of the last delivery (an optional one, or one removed here) to this installation: its "
+            "menu, screens, models, dictionary, connector and pool, roles and jobs are written into the configuration "
+            "(each file kept in its history first), the configuration is reloaded, its database is checked, then its "
+            "install jobs run one after the other. The database itself must exist. The next upgrades keep it up to date."
+        ),
+        "tags": ["applications", "maintenance"],
+        "timeout_seconds": 3600,
+        "steps": [{"type": "python", "name": "add", "callable": "liberty.jobs.applications:add_application"}],
+        "user_params": [{"name": "application", "label": "Application", "l": {"fr": "Application"}, "step": "add",
+                         "required": True, "choices_from": "applications:addable"}],
+    }))
+    jobs.append(Job.model_validate({
+        "id": APP_REMOVE_JOB_ID,
+        "label": "Remove an application", "l": {"fr": "Retirer une application"}, "category": "maintenance",
+        "description": (
+            "Removes an application from this installation's configuration: its menu, screens, models, dictionary, "
+            "connector, the pools nothing else uses, roles and jobs (each file kept in its history first), then reloads. "
+            "Its data stays: the database and its tables are not touched, the run's log says where they are. The next "
+            "upgrades do not bring it back. Refused for an application another one uses (the log says which)."
+        ),
+        "tags": ["applications", "maintenance"],
+        "timeout_seconds": 600,
+        "steps": [{"type": "python", "name": "remove", "callable": "liberty.jobs.applications:remove_application"}],
+        "user_params": [{"name": "application", "label": "Application", "l": {"fr": "Application"}, "step": "remove",
+                         "required": True, "choices_from": "applications:removable"}],
     }))
     return jobs
 

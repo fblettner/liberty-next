@@ -24,11 +24,12 @@
   écrans.
 - **Interfaces : l'application d'abord, une recherche, les colonnes cochées.** La page liste les interfaces d'une
   application (choisie comme dans le Studio) avec une case *Trouver une interface…*, chaque ligne disant source → cible
-  et comment elle écrit ; une nouvelle interface est créée dans l'application listée. Les *Colonnes lues* d'une table
-  source sont la liste de ses colonnes lue dans la base, chacune avec son libellé du dictionnaire (sur un connecteur JD
-  Edwards : la colonne sans son préfixe, `ABALPH` → *Alpha Name*), cochées — Toutes / Aucune par table, celles d'une
-  table jointe sous elle, une recherche, et *Une expression* pour le rare `t.ABAN8 AS PARTY` ; rien de coché = toutes
-  les colonnes. `GET /admin/interfaces/columns` donne le `label` de chaque colonne (`app` = l'application de l'interface).
+  et comment elle écrit ; une nouvelle interface est créée dans l'application listée. Les colonnes d'une table source
+  sont une étape à part dans le flux (SOURCE → **COLONNES** → TRANSFORMATION → CIBLE) : deux listes, les colonnes de la
+  table non lues et celles lues, lues dans la base avec leur libellé du dictionnaire (sur un connecteur JD Edwards : la
+  colonne sans son préfixe, `ABALPH` → *Alpha Name*) ; un clic en fait passer une de l'autre côté, Toutes / Aucune par
+  table, celles d'une table jointe sous son propre titre, une recherche, et *Une expression* pour le rare
+  `t.ABAN8 AS PARTY` ; aucune lue = toutes les colonnes. `GET /admin/interfaces/columns` donne le `label` de chaque colonne (`app` = l'application de l'interface).
 - **La source d'une interface peut être un point d'accès d'API.** Son type *Un point d'accès d'API* (Liberty Next →
   Construire → Interfaces) lit un point d'accès qui donne des lignes (`rows_field`, son `row_map` appliqué, comme un écran
   le lit) avec les paramètres saisis dans le studio — `{{TODAY}}` / `{{TODAY-7}}` dans une valeur est le jour de
@@ -587,6 +588,23 @@
   Se règle dans l'affichage de la colonne.
 - **Un filtre sur les lignes d'un point d'accès** prend plusieurs valeurs sur un *égal à* (`a,b` : l'une d'elles — ce
   que coche un groupe compté), et compare chaque valeur d'une colonne qui en contient plusieurs.
+- **Une application ajoutée ou retirée depuis Liberty → Vue d'ensemble** — la carte de chaque application a *Retirer
+  l'application…* (son « … »), et les applications livrées mais non installées ici (facultatives, ou retirées) sont
+  listées dessous avec *Ajouter* ; la page dit d'abord ce qui part ou arrive, où restent les données et ce qui s'en sert
+  (`GET /admin/applications`), puis lance la tâche du framework et la suit dans la fenêtre de suivi partagée — sans
+  nomaflow. Les deux tâches sont celles du framework (listées sous Framework dans la page des tâches), réservées au
+  superutilisateur (aucun rôle ne les donne, `job:*` compris) : *Ajouter une application* (`liberty-app-add`) la prend dans la dernière
+  livraison (`<config>/.bundled/`, sans wheel), écrit ce qui manque à la configuration, recharge, vérifie que sa base
+  répond, puis lance ses tâches d'installation l'une après l'autre ; *Retirer une application* (`liberty-app-remove`)
+  retire son menu, ses écrans, ses modèles, son dictionnaire, ses connecteurs, les pools que rien d'autre n'utilise,
+  ses rôles et ses tâches — chaque fichier gardé d'abord dans son historique —, garde ses données (le journal dit où)
+  et liste les rôles des utilisateurs qui la nomment encore. Refusée pour une application qu'une autre utilise (le
+  journal dit laquelle). Le choix est noté dans `applications.local.toml`.
+- **L'installateur des applications le respecte** : une application que la livraison déclare facultative
+  (`applications.toml`) n'est pas ajoutée à une installation qui ne l'a pas, une application retirée ici n'est pas
+  remise — configuration et tâches ; une installation qui l'a garde ses mises à jour.
+- Correction : `import liberty.plugins.invoke` (le code d'une application, un test) se charge seul dans un processus
+  neuf — c'était une importation circulaire avec `liberty.jobs`, masquée par l'ordre de chargement du serveur.
 
 ## 7.0.105 — 2026-11-29
 

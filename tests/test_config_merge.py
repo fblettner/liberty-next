@@ -15,6 +15,7 @@ from liberty.config_merge import (
     flatten,
     merge_config_dir,
     merge_file,
+    merge_jobs,
     resolve_path,
 )
 
@@ -647,3 +648,63 @@ _APPS_WHEEL = {
 _DEMO_PREV = {
     "screens.toml": '[screens.demo.sales]\nlabel = "Sales"\nread_query = "q"\n[screens.main.users]\nlabel = "Users"\nread_query = "q"\n',
 }
+
+
+def test_a_fresh_install_leaves_an_optional_application_out(tmp_path: Path) -> None:
+    wheel, live = tmp_path / "wheel", tmp_path / "live"
+    _write(wheel, {**_APPS_WHEEL, "applications.local.toml": '[applications.demo]\nstate = "added"\n'})   # never a shipment's
+    rep = merge_config_dir(wheel, live, version="1")
+    assert rep.skipped_applications == ["demo"] and "application demo not installed here" in rep.format_plan()
+    assert set(tomllib.loads((live / "screens.toml").read_text())["screens"]) == {"main"}
+    assert set(tomllib.loads((live / "menus.toml").read_text())["menus"]) == {"main"}
+    conn = tomllib.loads((live / "connectors.toml").read_text())
+    assert set(conn["connectors"]) == {"main"} and set(conn["pools"]) == {"main"}
+    assert not tomllib.loads((live / "dictionary.toml").read_text()).get("connectors")
+    assert not (live / "applications.local.toml").exists()
+    # the shipment is on record whole: the add job reads the application from it
+    assert "demo" in tomllib.loads((live / BUNDLED_DIR / "screens.toml").read_text())["screens"]
+    assert (live / "applications.toml").read_text() == _APPS_WHEEL["applications.toml"]
+
+
+def test_an_optional_application_already_installed_or_added_keeps_its_upgrades(tmp_path: Path) -> None:
+    for choice in ("", '[applications.demo]\nstate = "added"\n'):
+        wheel, live = tmp_path / f"w{len(choice)}", tmp_path / f"l{len(choice)}"
+        _write(wheel, _APPS_WHEEL)
+        _write(live, {**_DEMO_PREV, f"{BUNDLED_DIR}/screens.toml": _DEMO_PREV["screens.toml"], "applications.local.toml": choice})
+        rep = merge_config_dir(wheel, live, version="2")
+        assert rep.skipped_applications == []
+        demo = tomllib.loads((live / "screens.toml").read_text())["screens"]["demo"]
+        assert demo["sales"]["label"] == "Sales v2" and "new" in demo
+
+
+def test_a_removed_application_is_not_brought_back(tmp_path: Path) -> None:
+    """Removed here (liberty-app-remove): the shipment's entities of the application are neither added nor reported as
+    withdrawn; one the operator kept by hand stays as it is; the vendor's declaration is refreshed whatever its copy."""
+    wheel, live = tmp_path / "wheel", tmp_path / "live"
+    _write(wheel, {**_APPS_WHEEL, "applications.toml": '[applications.demo]\noptional = false\n'})
+    _write(live, {
+        "screens.toml": '[screens.main.users]\nlabel = "Users"\nread_query = "q"\n[screens.demo.mine]\nlabel = "Kept"\nread_query = "q"\n',
+        f"{BUNDLED_DIR}/screens.toml": _DEMO_PREV["screens.toml"],
+        "applications.local.toml": '[applications.demo]\nstate = "removed"\n',
+        "applications.toml": "# an old copy\n",
+    })
+    rep = merge_config_dir(wheel, live, version="3")
+    assert rep.skipped_applications == ["demo"]
+    screens = tomllib.loads((live / "screens.toml").read_text())["screens"]
+    assert screens["demo"] == {"mine": {"label": "Kept", "read_query": "q"}} and set(screens) == {"demo", "main"}
+    srep = next(f for f in rep.files if f.file == "screens.toml")
+    assert srep.added == [] and srep.removed == [] and srep.kept_withdrawn == [] and srep.kept_custom == [] and srep.skipped == 2
+    assert "applications.toml" in rep.refreshed_files and (live / "applications.toml").read_text() == '[applications.demo]\noptional = false\n'
+    assert "removed" in (live / "applications.local.toml").read_text()
+
+
+def test_the_jobs_of_an_application_not_taken() -> None:
+    wheel = {"jobs": [_job("demo-load", ["a"], applications=["demo"]), _job("main-run", ["a"], applications=["main"]),
+                      _job("both", ["a"], applications=["demo", "main"])]}
+    merged, rep = merge_jobs(wheel, None, None, skip_apps=["demo"])
+    assert [j["id"] for j in merged["jobs"]] == ["main-run", "both"] and rep.skipped == 1
+    live = {"jobs": [_job("demo-load", ["old"], applications=["demo"]), _job("main-run", ["a"], applications=["main"])]}
+    merged, rep = merge_jobs(wheel, live, {"jobs": [_job("demo-load", ["old"], applications=["demo"])]}, skip_apps=["demo"])
+    got = {j["id"]: j for j in merged["jobs"]}
+    assert [s["name"] for s in got["demo-load"]["steps"]] == ["old"]          # as it is: neither refreshed nor withdrawn
+    assert rep.kept_custom == [] and rep.removed == [] and rep.refreshed == []

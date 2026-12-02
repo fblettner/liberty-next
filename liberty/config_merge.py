@@ -35,6 +35,10 @@ Files that aren't entity-shaped (``theme.toml`` — the operator's branding — 
 under ``presets/`` or the reference tarball) are added when absent, refreshed when identical to
 the previous shipment, kept otherwise.
 
+An application the installation does not take — declared ``optional`` in the shipment's ``applications.toml`` and
+neither added nor installed, or removed here (``applications.local.toml``) — is left out whole: its entities are
+neither added, refreshed nor withdrawn (:mod:`liberty.applications`, :func:`skipped_parts`).
+
 Everything goes through ``tomllib`` + ``tomli_w`` (never ``tomlkit`` — see CLAUDE.md on the
 nested-table cliff); comments in the live files are dropped, as every builder save already
 does. Liberty Next → Deploy → Package (:mod:`liberty.web.package_import`) shares the entity
@@ -208,6 +212,35 @@ def delete_path(data: dict[str, Any], kind: str, name: str, filename: str) -> No
         node.pop(leaf, None)
 
 
+def drop_entity(data: dict[str, Any], kind: str, name: str, filename: str) -> None:
+    """Remove one entity — a menu entry too — and the scope tables it leaves empty (``[screens.<app>]``, a
+    dictionary scope); the top-level sections stay."""
+    if kind.startswith("menu_item/"):
+        _menu_items(data, kind, name, None)
+        _, _, app = kind.partition("/")
+        app_menu = (data.get("menus") or {}).get(app)
+        if isinstance(app_menu, dict) and not app_menu.get("items") and set(app_menu) <= {"items"}:
+            data["menus"].pop(app, None)
+        return
+    delete_path(data, kind, name, filename)
+    parents, _ = resolve_path(kind, name, filename)
+    for depth in range(len(parents), 1, -1):        # the deepest first, never the top-level section
+        node: Any = data
+        for p in parents[:depth - 1]:
+            node = node.get(p) if isinstance(node, dict) else None
+        leaf = parents[depth - 1]
+        if isinstance(node, dict) and isinstance(node.get(leaf), dict) and not node[leaf]:
+            node.pop(leaf)
+
+
+def without_entities(data: dict[str, Any], keys: Any, filename: str) -> dict[str, Any]:
+    """A copy of *data* without the entities *keys* (``(kind, name)`` pairs)."""
+    out = json.loads(json.dumps(data, default=str))
+    for kind, name in sorted(keys, key=lambda k: k[0] == "menu_app"):   # a menu's entries before the menu itself
+        drop_entity(out, kind, name, filename)
+    return out
+
+
 def is_overridden(entity: Any) -> bool:
     """``override = true`` — the customer's fork, never touched by a vendor refresh."""
     return isinstance(entity, dict) and entity.get("override") is True
@@ -291,6 +324,7 @@ class FileMergeReport:
     had_snapshot: bool = False
     reordered: list[str] = field(default_factory=list)          # menus whose entries took the shipment's order
     notes: list[str] = field(default_factory=list)
+    skipped: int = 0                                            # entities of an application not installed: left out
 
     @property
     def changed(self) -> bool:
@@ -318,11 +352,22 @@ def _label(kind: str, name: str) -> str:
 
 def merge_file(
     filename: str, wheel: dict[str, Any], live: dict[str, Any] | None, bundled_prev: dict[str, Any] | None,
-    *, force_vendor: bool = False,
+    *, force_vendor: bool = False, skip: Any = (),
 ) -> tuple[dict[str, Any], FileMergeReport]:
     """Merge *wheel* (the new shipment) into *live* (the operator's file) knowing *bundled_prev*
-    (the previous shipment, or None). Returns ``(merged_doc, report)``; nothing is written."""
+    (the previous shipment, or None). Returns ``(merged_doc, report)``; nothing is written.
+
+    *skip*: the ``(kind, name)`` keys of the applications this installation does not take
+    (:func:`liberty.applications.skipped_applications`) — neither added, refreshed nor withdrawn; a live
+    one stays as it is."""
     rep = FileMergeReport(file=filename, had_snapshot=bundled_prev is not None)
+    skip = set(skip)
+    if skip:
+        w_skip = skip & set(flatten(wheel, filename))
+        rep.skipped = len(w_skip)
+        wheel = without_entities(wheel, w_skip, filename)
+        if bundled_prev is not None:
+            bundled_prev = without_entities(bundled_prev, skip & set(flatten(bundled_prev, filename)), filename)
     if live is None:  # nothing to merge into: the wheel's file as is
         merged = json.loads(json.dumps(wheel, default=str))
         for (kind, name) in flatten(wheel, filename):
@@ -381,7 +426,7 @@ def merge_file(
             rep.kept_modified.append(label)
 
     for (kind, name), l_val in l_ents.items():
-        if (kind, name) in w_ents:
+        if (kind, name) in w_ents or (kind, name) in skip:
             continue
         label = _label(kind, name)
         if secret and kind == "pool":
@@ -470,7 +515,7 @@ def _merge_job(wheel: dict[str, Any], live: dict[str, Any], prev: dict[str, Any]
 
 def merge_jobs(
     wheel: dict[str, Any], live: dict[str, Any] | None, bundled_prev: dict[str, Any] | None,
-    *, filename: str = "jobs.toml", force_vendor: bool = False,
+    *, filename: str = "jobs.toml", force_vendor: bool = False, skip_apps: Any = (),
 ) -> tuple[dict[str, Any], FileMergeReport]:
     """Merge a shipped ``jobs.toml`` into the live one. Per job (keyed by ``id``):
 
@@ -485,10 +530,23 @@ def merge_jobs(
       operator's own and kept.
 
     ``[meta]`` (retention / missed-run policies) is the operator's: the live one wins. The jobs
-    come out in the wheel's order, the operator's own after them."""
+    come out in the wheel's order, the operator's own after them.
+
+    *skip_apps*: the applications this installation does not take — their jobs (``applications =
+    ["<app>"]``) are neither added, refreshed nor withdrawn; a live one stays as it is."""
     rep = FileMergeReport(file=filename, had_snapshot=bundled_prev is not None)
     from liberty.jobs.schema import with_schedules      # every side in the shape of the moment (see JOB_OPERATOR_FIELDS)
 
+    skip_ids: set[str] = set()
+    for app in skip_apps or ():
+        for doc in (wheel, live, bundled_prev):
+            skip_ids |= {str(j["id"]) for j in (doc or {}).get("jobs") or []
+                         if isinstance(j, dict) and j.get("id") and [str(a) for a in j.get("applications") or []] == [app]}
+    if skip_ids:
+        rep.skipped = sum(1 for j in wheel.get("jobs") or [] if isinstance(j, dict) and j.get("id") in skip_ids)
+        wheel = {**wheel, "jobs": [j for j in wheel.get("jobs") or [] if not (isinstance(j, dict) and j.get("id") in skip_ids)]}
+        if bundled_prev is not None:
+            bundled_prev = {**bundled_prev, "jobs": [j for j in bundled_prev.get("jobs") or [] if not (isinstance(j, dict) and j.get("id") in skip_ids)]}
     wheel = {**wheel, "jobs": [with_schedules(j) for j in wheel.get("jobs") or []]}
     w_jobs = [j for j in wheel.get("jobs") or [] if isinstance(j, dict) and j.get("id")]
     if live is None:
@@ -529,7 +587,9 @@ def merge_jobs(
             continue
         label = _label("job", jid)
         pv = p_by.get(jid)
-        if pv is None:
+        if jid in skip_ids:                                     # an application not taken here: as it is
+            out_jobs.append(lv)
+        elif pv is None:
             out_jobs.append(lv)
             rep.kept_custom.append(label)
         elif lv.get("override") is not True and _job_vendor_part(lv) == _job_vendor_part(pv):
@@ -546,13 +606,15 @@ def merge_jobs(
 
 
 def merge_jobs_file(wheel_path: Path, live_doc: dict[str, Any] | None, dst: Path, snapshot: Path,
-                    *, force_vendor: bool = False, dry_run: bool = False) -> FileMergeReport:
+                    *, force_vendor: bool = False, dry_run: bool = False, skip_apps: Any = ()) -> FileMergeReport:
     """File-level :func:`merge_jobs` for the apps installer: *live_doc* is the operator's jobs file
     read BEFORE the plugin package was replaced, *snapshot* the previous shipment's copy (under
     ``<config>/.bundled/``). Writes the merged file to *dst* and records the shipment in
-    *snapshot* (unless *dry_run*)."""
+    *snapshot* (unless *dry_run*). *skip_apps*: the applications not taken (the config merge's
+    :attr:`MergeReport.skipped_applications`)."""
     wheel = _load_toml(wheel_path) or {}
-    merged, rep = merge_jobs(wheel, live_doc, _load_toml(snapshot), filename=str(dst.name), force_vendor=force_vendor)
+    merged, rep = merge_jobs(wheel, live_doc, _load_toml(snapshot), filename=str(dst.name), force_vendor=force_vendor,
+                             skip_apps=skip_apps)
     if not dry_run:
         dst.parent.mkdir(parents=True, exist_ok=True)
         dst.write_text(tomli_w.dumps(merged, multiline_strings=True), encoding="utf-8")
@@ -659,6 +721,7 @@ class MergeReport:
     dry_run: bool = False
     snapshot_dir: str | None = None
     errors: list[str] = field(default_factory=list)
+    skipped_applications: list[str] = field(default_factory=list)   # optional and not added, or removed here
 
     @property
     def needs_review(self) -> list[str]:
@@ -672,7 +735,7 @@ class MergeReport:
             "dry_run": self.dry_run, "snapshot_dir": self.snapshot_dir, "errors": list(self.errors),
             "files": [f.to_dict() for f in self.files], "copied": list(self.copied),
             "refreshed_files": list(self.refreshed_files), "preserved": list(self.preserved),
-            "needs_review": self.needs_review,
+            "needs_review": self.needs_review, "skipped_applications": list(self.skipped_applications),
         }
 
     def format_plan(self) -> str:
@@ -700,6 +763,9 @@ class MergeReport:
             lines.append(f"  = {x} (kept — differs from the shipment)")
         for e in self.errors:
             lines.append(f"  ✗ {e}")
+        for a in self.skipped_applications:
+            lines.append(f"  · application {a} not installed here (optional, or removed): its configuration is left out"
+                         " — Jobs → liberty-app-add installs it")
         if self.needs_review:
             lines += ["", f"  {len(self.needs_review)} entit(y/ies) changed locally without `override = true` were kept.",
                       "  Review them in Settings; set `override` to keep them for good, or re-run with --force-config to take the vendor's."]
@@ -713,22 +779,66 @@ def _load_toml(p: Path) -> dict[str, Any] | None:
     return tomllib.loads(text) if text.strip() else {}
 
 
+def skipped_parts(wheel_dir: Path, live_dir: Path, skip_apps: Any = None) -> tuple[list[str], dict[str, set[EntityKey]]]:
+    """The applications an install of *wheel_dir* into *live_dir* leaves out (*skip_apps*, else what
+    :func:`liberty.applications.skipped_applications` says from the shipment's ``applications.toml`` and the
+    installation's ``applications.local.toml``) and their entity keys per file — found in the shipment, the
+    live files and the previous shipment alike."""
+    from liberty.applications import (
+        application_parts, dir_docs, present_applications, read_choices, read_declaration, skipped_applications,
+    )
+
+    declaration, choices = read_declaration(wheel_dir), read_choices(live_dir)
+    if skip_apps is None and not choices and not any(d.get("optional") is True for d in declaration.values()):
+        return [], {}                                       # nothing optional, nothing chosen: every file read once, as before
+    if skip_apps is not None and not skip_apps:
+        return [], {}
+    wheel_docs, live_docs, prev_docs = (dir_docs(d, strict=False) for d in (wheel_dir, live_dir, live_dir / BUNDLED_DIR))
+    apps = set(skip_apps) if skip_apps is not None else skipped_applications(declaration, choices, present_applications(live_docs))
+    keys: dict[str, set[EntityKey]] = {}
+    for app in apps:
+        for docs in (wheel_docs, live_docs, prev_docs):
+            for f, ks in application_parts(docs, app).entities.items():
+                keys.setdefault(f, set()).update(ks)
+    return sorted(apps), keys
+
+
 def merge_config_dir(
     wheel_dir: Path, live_dir: Path, *, force_vendor: bool = False, dry_run: bool = False,
-    version: str | None = None,
+    version: str | None = None, skip_apps: Any = None,
 ) -> MergeReport:
     """Merge every file the wheel ships (*wheel_dir*) into the operator's config dir (*live_dir*),
-    then record the shipment under ``live_dir/.bundled/`` (unless *dry_run*). Never deletes a file."""
+    then record the shipment under ``live_dir/.bundled/`` (unless *dry_run*). Never deletes a file.
+
+    The applications the installation does not take (:func:`skipped_parts`: removed here, or optional and
+    not added) are left out of every file; ``applications.toml`` (the vendor's declaration) is the
+    shipment's, refreshed whatever the live copy holds; ``applications.local.toml`` (the installation's
+    choice) is never shipped nor touched."""
+    from liberty.applications import CHOICE_FILE, VENDOR_FILE
+
     report = MergeReport(dry_run=dry_run)
     bundled = live_dir / BUNDLED_DIR
     staged: list[tuple[Path, Path]] = []  # (wheel file, live target) to snapshot after writing
+    report.skipped_applications, skip_keys = skipped_parts(wheel_dir, live_dir, skip_apps)
 
     for src in sorted(p for p in wheel_dir.rglob("*") if p.is_file()):
         rel = src.relative_to(wheel_dir)
         if rel.parts[0] in ("__pycache__", ".DS_Store") or src.name == ".DS_Store":
             continue
+        if len(rel.parts) == 1 and rel.name == CHOICE_FILE:   # the installation's own, never a shipment's
+            continue
         dst = live_dir / rel
         prev = bundled / rel
+        if len(rel.parts) == 1 and rel.name == VENDOR_FILE:   # the vendor's declaration: always the shipment's
+            if not dst.exists():
+                report.copied.append(str(rel))
+            elif not _same_bytes(src, dst):
+                report.refreshed_files.append(str(rel))
+            if not dry_run and not _same_bytes(src, dst):
+                dst.parent.mkdir(parents=True, exist_ok=True)
+                shutil.copy2(src, dst)
+            staged.append((src, dst))
+            continue
         if len(rel.parts) == 1 and rel.name in MERGEABLE:
             try:
                 wheel_doc = _load_toml(src) or {}
@@ -737,7 +847,8 @@ def merge_config_dir(
             except tomllib.TOMLDecodeError as exc:
                 report.errors.append(f"{rel}: not valid TOML, skipped — {exc}")
                 continue
-            merged, frep = merge_file(rel.name, wheel_doc, live_doc, prev_doc, force_vendor=force_vendor)
+            merged, frep = merge_file(rel.name, wheel_doc, live_doc, prev_doc, force_vendor=force_vendor,
+                                      skip=skip_keys.get(rel.name, ()))
             report.files.append(frep)
             if not dry_run and (frep.changed or live_doc is None):
                 dst.parent.mkdir(parents=True, exist_ok=True)

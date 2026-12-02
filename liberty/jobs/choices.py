@@ -3,7 +3,8 @@ models (``choices_from = "explorer_models:<app>"``), the rows of a read query
 (``"query:<connector>/<query>:<value column>:<label column>"``) or the test suites
 (``"test_suites"`` / ``"test_suites:<connector>"``) the databases (``"pools"`` — every pool of the
 installation — / ``"pools:<connector>"`` — the databases a connector runs on, its main one first) or the connectors
-(``"connectors"`` / ``"connectors:sql"`` / ``"connectors:api"``). Shared by the job pages (the
+(``"connectors"`` / ``"connectors:sql"`` / ``"connectors:api"``) or the applications (``"applications:addable"`` — of the
+last shipment, not here — / ``"applications:removable"`` — those here: :mod:`liberty.jobs.applications`). Shared by the job pages (the
 dropdowns / checkboxes) and the fan-out of a ``for_each`` job, where "all" means every choice."""
 
 from __future__ import annotations
@@ -100,6 +101,21 @@ async def param_choices(p: UserParam, *, connectors: Any, explorer: Any = None, 
                     conn = connectors.get(name)
                     if not arg or str(getattr(getattr(conn, "config", None), "type", "") or "") == arg:
                         choices.append({"value": name, "label": name})
+            except Exception as exc:  # noqa: BLE001 — a choice list never breaks the page
+                _log.warning("nomaflow job choices %s: %s", p.choices_from, exc)
+        elif kind == "applications":
+            # the applications that can be added (of the last shipment, not here) or removed (those here)
+            try:
+                from liberty.applications import label_of, shipped_declaration
+                from liberty.jobs.applications import addable_applications, config_dir, removable_applications
+
+                settings = getattr(connectors, "settings", None)
+                if settings is not None:
+                    names = addable_applications(settings) if arg == "addable" else removable_applications(settings)
+                    declared = shipped_declaration(config_dir(settings))
+                    for n in names:
+                        label = label_of(n, declared)
+                        choices.append({"value": n, "label": label if label == n else f"{label} ({n})"})
             except Exception as exc:  # noqa: BLE001 — a choice list never breaks the page
                 _log.warning("nomaflow job choices %s: %s", p.choices_from, exc)
         elif kind == "query":
