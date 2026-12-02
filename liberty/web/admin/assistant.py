@@ -51,12 +51,14 @@ class ScaffoldTable(BaseModel):
     put_sql: str | None = None
     post_sql: str | None = None
     delete_sql: str | None = None
+    structure: dict[str, Any] | None = None     # the table's columns when the application owns it (TableDef.structure)
 
 
 class ScaffoldMenuItem(BaseModel):
     app: str                                    # menu app (often == screen app)
     id: str
     label: str
+    l: dict[str, str] = {}                      # the label per language
     icon: str | None = None
     parent: str | None = None                   # id of an existing item to nest under (None = top level)
     target: str                                 # the screen id
@@ -70,21 +72,25 @@ class ScaffoldBody(BaseModel):
                                                 # points at it); no new connector table/queries are written
     dictionary_scope: str | None = None         # None / "shared" → top-level entries; else connectors.<scope>.entries
     dictionary: list[dict[str, Any]] = []       # each entry: {id, label?, format?, justify?, size?, rules?, ...}
+    enums: dict[str, dict[str, Any]] = {}       # lists of values the entries name (ENUM rule), same scope as the entries
+    lookups: dict[str, dict[str, Any]] = {}     # lists read from a table (LOOKUP rule), same scope as the entries
     endpoints: list[dict[str, Any]] = []        # on an API connector: the endpoints the screen reads and saves through
     # an endpoint of that name is already on the connector: refuse (409), keep it as it is (the screen
     # uses it), or replace it with the one sent
     existing_endpoints: Literal["refuse", "keep", "replace"] = "refuse"
                                                 # (built by a connector's generator), added to it
-    screen: dict[str, Any]                      # a parsed Screen dict (id, label, queries, columns[], dialog{tabs[]})
+    screen: dict[str, Any] | None = None        # a parsed Screen dict (id, label, queries, columns[], dialog{tabs[]});
+                                                # None: the table and its dictionary only (a table read by a list)
     menu: ScaffoldMenuItem | None = None
 
 
 @router.post("/assistant/scaffold", summary="Scaffold a screen end-to-end")
 async def assistant_scaffold(body: ScaffoldBody, request: Request, principal: Superuser) -> dict[str, Any]:
-    """Create a connector table (+ its CRUD queries), optional dictionary entries, a screen + dialog,
+    """Create a connector table (+ its CRUD queries, its structure when the application owns it), optional
+    dictionary entries (with the lists of values / lists from a table they name), a screen + dialog (optional),
     and an optional menu item — in one validated, reload-applied pass. Used by the Screen Creation
-    Assistant. 404 if the target connector is unknown; 409 on a name collision; 422 if any merged
-    file fails validation (in which case NOTHING is written)."""
+    Assistant and Liberty → New application. 404 if the target connector is unknown; 409 on a name collision;
+    422 if any merged file fails validation (in which case NOTHING is written)."""
     settings = request.app.state.settings
 
     # ── connectors.toml: append the new table to the target connector ───────────────────────
@@ -104,6 +110,8 @@ async def assistant_scaffold(body: ScaffoldBody, request: Request, principal: Su
         table_entry: dict[str, Any] = {"name": body.table.name}
         if body.table.label:
             table_entry["label"] = body.table.label
+        if body.table.structure:
+            table_entry["structure"] = body.table.structure
         table_entry["get"] = {"sql": body.table.get_sql}
         slots.append("get")
         for slot, sql in (("put", body.table.put_sql), ("post", body.table.post_sql), ("delete", body.table.delete_sql)):
@@ -131,12 +139,16 @@ async def assistant_scaffold(body: ScaffoldBody, request: Request, principal: Su
     dfile = load_dictionary(_dictionary_path(settings))
     ddict = dfile.model_dump(exclude_defaults=True)
     created_dd: list[str] = []
-    if body.dictionary:
+    writes_dictionary = bool(body.dictionary or body.enums or body.lookups)
+    if writes_dictionary:
         if body.dictionary_scope and body.dictionary_scope != "shared":
             section = ddict.setdefault("connectors", {}).setdefault(body.dictionary_scope, {})
-            entries = section.setdefault("entries", {})
         else:
-            entries = ddict.setdefault("entries", {})
+            section = ddict
+        entries = section.setdefault("entries", {})
+        for kind, given in (("enums", body.enums), ("lookups", body.lookups)):
+            if given:
+                section.setdefault(kind, {}).update(given)
         for e in body.dictionary:
             eid = str(e.get("id") or "").strip()
             if not eid:
@@ -147,13 +159,15 @@ async def assistant_scaffold(body: ScaffoldBody, request: Request, principal: Su
     # ── screens.toml: add the screen under its app ──────────────────────────────────────────
     sfile = load_screens(Path(settings.screens.config_path))
     screens = {app: {sid: _dump_screen(s) for sid, s in scr.items()} for app, scr in sfile.screens.items()}
-    sid = str(body.screen.get("id") or "").strip()
-    if not sid:
-        raise HTTPException(status.HTTP_422_UNPROCESSABLE_CONTENT, detail="screen.id is required")
-    app_screens = screens.setdefault(body.app, {})
-    if sid in app_screens:
-        raise HTTPException(status.HTTP_409_CONFLICT, detail=f"screen {body.app}.{sid} already exists")
-    app_screens[sid] = body.screen
+    sid = ""
+    if body.screen is not None:
+        sid = str(body.screen.get("id") or "").strip()
+        if not sid:
+            raise HTTPException(status.HTTP_422_UNPROCESSABLE_CONTENT, detail="screen.id is required")
+        app_screens = screens.setdefault(body.app, {})
+        if sid in app_screens:
+            raise HTTPException(status.HTTP_409_CONFLICT, detail=f"screen {body.app}.{sid} already exists")
+        app_screens[sid] = body.screen
 
     # ── menus.toml: append the menu item ────────────────────────────────────────────────────
     mfile = load_menus(Path(settings.menus.config_path))
@@ -170,6 +184,8 @@ async def assistant_scaffold(body: ScaffoldBody, request: Request, principal: Su
             item["icon"] = body.menu.icon
         if body.menu.parent:
             item["parent"] = body.menu.parent
+        if body.menu.l:
+            item["l"] = dict(body.menu.l)
         items.append(item)
 
     # ── validate EVERYTHING before writing anything (no partial scaffolds) ───────────────────
@@ -185,9 +201,10 @@ async def assistant_scaffold(body: ScaffoldBody, request: Request, principal: Su
     _snapshot_all_config(request)
     if body.table is not None or body.endpoints:
         await put_connectors_parsed(ConnectorsParsedBody(connectors=conns), request, principal)
-    if body.dictionary:
+    if writes_dictionary:
         await put_dictionary_parsed(DictionaryBody(dictionary=ddict), request, principal)
-    await put_screens_parsed(ScreensBody(screens=screens), request, principal)
+    if body.screen is not None:
+        await put_screens_parsed(ScreensBody(screens=screens), request, principal)
     if body.menu is not None:
         await put_menus_parsed(MenusBody(menus=menus), request, principal)
     reload_result = await reload_connectors(request, principal)
@@ -199,7 +216,7 @@ async def assistant_scaffold(body: ScaffoldBody, request: Request, principal: Su
             "queries": [f"{body.table.name}_{s}" for s in slots] if body.table is not None else [],
             "endpoints": [str(e.get("name")) for e in body.endpoints],
             "dictionary_entries": created_dd,
-            "screen": f"{body.app}.{sid}",
+            "screen": f"{body.app}.{sid}" if sid else None,
             "menu_item": body.menu.id if body.menu is not None else None,
         },
         "reload": reload_result,

@@ -15,6 +15,7 @@ const editor = (C: Entry['C']): Entry => ({ C, reload: true })
 const PAGES: Record<LibertyPage, Entry> = {
   overview: { C: lazy(() => import('../Settings/LibertyOverview')) },
   studio: { C: lazy(() => import('../Settings/StudioHome')) },
+  'new-application': { C: lazy(() => import('../Settings/NewApplication')) },
   interfaces: { C: lazy(() => import('./Interfaces')) },
   screens: editor(lazy(() => import('../Settings/ScreensBuilder'))),
   connectors: editor(lazy(() => import('../Settings/ConnectorsBuilder'))),

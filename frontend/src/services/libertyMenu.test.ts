@@ -30,6 +30,7 @@ describe('libertyMenu', () => {
   })
   it('reads a page from a path', () => {
     expect(libertyPageOf('/liberty/screens')).toBe('screens')
+    expect(libertyPageOf('/liberty/new-application')).toBe('new-application')
     expect(libertyPageOf('/liberty/nope')).toBeNull()
     expect(libertyPageOf('/liberty/screens/x')).toBeNull()
   })

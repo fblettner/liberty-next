@@ -20,7 +20,7 @@ class TableBody(BaseModel):
 
 
 class ReadTableBody(BaseModel):
-    connector: str
+    connector: str = ""              # empty: the table is read on *pool* itself (a pool no connector uses yet)
     name: str
     schema_: str | None = Field(default=None, alias="schema")
     pool: str | None = None
@@ -89,10 +89,22 @@ async def apply_table(body: TableBody, request: Request, principal: Superuser) -
 
 @router.post("/config/tables/read", summary="Read a table's structure")
 async def read_table(body: ReadTableBody, request: Request, _: Superuser) -> dict[str, Any]:
-    """An existing table of the connector's database as a declaration: ``{table, schema?, columns, indexes}``."""
+    """An existing table of the connector's database as a declaration: ``{table, schema?, columns, indexes}``. Without a
+    connector, the table of *pool* (an application being made, its connector not there yet)."""
     from liberty.connectors import ddl
 
-    return await _run(ddl.structure_from_database, _engine(request, body.connector, body.pool), body.name, body.schema_)
+    schema = body.schema_
+    if body.connector:
+        engine = _engine(request, body.connector, body.pool)
+    else:
+        from liberty.connectors.introspect import resolve_schema_token
+
+        pools = request.app.state.connectors.pools
+        if not body.pool or not pools.has(body.pool):
+            raise HTTPException(status.HTTP_404_NOT_FOUND, detail=f"no pool {body.pool!r}")
+        engine = pools.engine(body.pool)
+        schema = resolve_schema_token(schema, pools.schemas(body.pool)) if schema else None   # a #SCHEMA.<KEY># of the pool
+    return await _run(ddl.structure_from_database, engine, body.name, schema)
 
 
 @router.post("/config/tables/load", summary="Load a file into a table")

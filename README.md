@@ -50,7 +50,7 @@ the query it runs.
 | **Screens** | Grids that stream large results, record forms with tabs and nested tables, cascading filters, row and toolbar actions, bulk edit, Excel import and export, summary, tree and chart views, saved views, record locks. |
 | **Dictionary and menus** | One dictionary of data items — labels in every language, formats, lists of values, rules — shared by every screen. A menu per application, a start page per role. |
 | **Dashboards and Data Explorer** | KPIs, charts and tables with a period compared with the one before. Explore a model without SQL: rows, measures, filters, pivots, charts, drill to the detail, calculated fields, saved analyses, Excel and PDF. |
-| **Interfaces** | A small ETL drawn as a flow: a source table with its joins (or a query) read from one database, each column transformed by a rule or copied, written to a table of another — added, replaced, merged on keys, or created anew. Previewed before it runs; a job runs it on a schedule. |
+| **Interfaces** | A small ETL drawn as a flow: a source table with its joins (through a database link if need be), a query or an API endpoint, each column transformed by a rule or copied, written to a table of another database — added, replaced, merged on keys, or created anew. Every row or only the rows changed since the last run (a delta); on a merge, the rows gone from the source kept, deleted or flagged. Previewed before it runs; a job runs it on a schedule. |
 | **Jobs** | Steps that run a query, copy a table between databases, run an interface, load a spreadsheet, call an API, sync from LDAP, run Python, render a report and send it. Schedules, retries, alerts, missed-run detection, a history with logs and files. |
 | **Services and tests** | Chain queries, endpoints and conditions into a service, run it, expose it as an API endpoint. Write non-regression tests as a flow of calls, record a reference run, compare. |
 | **Notifications** | Rules on screen, job and action events, delivered to the inbox, by e-mail or through a connector. |
@@ -64,6 +64,10 @@ The **Studio** shows one application as a whole — its menu, its screens, the d
 services each one uses, and what nothing uses — and opens every editor in place.
 
 ![The Studio: an application's map](https://raw.githubusercontent.com/fblettner/liberty-next/main/docs/images/studio.png)
+
+**New application** builds one from nothing on a single page: its name, where its data lives (a new
+database, a pool that exists, another database), its tables (typed, from a file's header or read
+from the database), a screen and a menu entry per table — then each step runs and is shown.
 
 Eight steps, each with its own page in the Liberty Next menu:
 
@@ -171,7 +175,9 @@ AES-256-GCM key behind every `ENC:` value).
 
 The framework is this repository. Applications are configuration plus optional Python, and
 ship as a wheel that is merged into the live configuration per entity: new entities are
-added, untouched ones refreshed, the operator's own changes kept.
+added, untouched ones refreshed, the operator's own changes kept. Liberty → Overview removes an
+application (its data stays) or adds one of the delivery back; an upgrade honours the choice, and an
+application the delivery declares optional is installed only when asked.
 
 Nomana-IT's applications — **nomasx1** (JD Edwards security, segregation of duties and
 licence auditing), **nomajde** (JD Edwards administration) and **nomaflow** (the ETL and

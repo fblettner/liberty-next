@@ -168,6 +168,53 @@ async def create_database(body: CreateDatabaseBody, request: Request, _: Superus
     return {"steps": done["steps"], "pool": pool}
 
 
+class CreatePoolDatabaseBody(BaseModel):
+    admin_pool: str
+    readonly: str | None = None
+    readonly_password: str | None = None
+
+
+def _server_of(url: Any) -> tuple[str, int]:
+    """Where a PostgreSQL URL points: its host (lower case) and port (5432 when not said)."""
+    return (str(url.host or "").lower(), int(url.port or 5432))
+
+
+@router.post("/config/pools/{pool}/create-database", summary="Create the database of a pool")
+async def create_pool_database(pool: str, body: CreatePoolDatabaseBody, request: Request, _: Superuser) -> dict[str, Any]:
+    """Create the database a saved pool names — its account and password as the pool holds them (an ``ENC:`` password
+    decrypted with the master key), on the PostgreSQL server of *admin_pool*, which must be the pool's own server. What
+    exists is kept (:func:`~liberty.connectors.provision.create_postgres_database` drops nothing): an existing database
+    is said and left as it is. Returns ``{steps}``. The configuration is not changed."""
+    from liberty.connectors.provision import ProvisionError, create_postgres_database
+
+    pools = request.app.state.connectors.pools
+    for name in (pool, body.admin_pool):
+        if not pools.has(name):
+            raise HTTPException(status.HTTP_404_NOT_FOUND, detail=f"no pool {name!r}")
+    if pool == body.admin_pool:
+        raise HTTPException(status.HTTP_422_UNPROCESSABLE_CONTENT, detail=f"{pool} is the admin pool itself: its database exists")
+    try:
+        target, admin = pools.resolved_url(pool), pools.resolved_url(body.admin_pool)
+    except Exception as exc:  # noqa: BLE001 — an empty or unreadable URL, said as it is
+        raise HTTPException(status.HTTP_422_UNPROCESSABLE_CONTENT, detail=str(exc)) from exc
+    if target.get_backend_name() != "postgresql":
+        raise HTTPException(status.HTTP_422_UNPROCESSABLE_CONTENT, detail=f"pool {pool!r} is not PostgreSQL: its database is created by its own administrator")
+    if _server_of(target) != _server_of(admin):
+        raise HTTPException(status.HTTP_422_UNPROCESSABLE_CONTENT,
+                            detail=f"pool {pool!r} is on {target.host}:{target.port or 5432}, the admin pool {body.admin_pool!r} on {admin.host}:{admin.port or 5432}")
+    if not target.database or not target.username:
+        raise HTTPException(status.HTTP_422_UNPROCESSABLE_CONTENT, detail=f"pool {pool!r}: its URL names no database or no account")
+    try:
+        done = await create_postgres_database(pools.engine(body.admin_pool), database=target.database, owner=target.username,
+                                              password=target.password or "", readonly=body.readonly or None,
+                                              readonly_password=body.readonly_password or None)
+    except ProvisionError as exc:
+        raise HTTPException(status.HTTP_422_UNPROCESSABLE_CONTENT, detail=str(exc)) from exc
+    except Exception as exc:  # noqa: BLE001 — the server's own words (a missing CREATEDB right, an unreachable host)
+        raise HTTPException(status.HTTP_422_UNPROCESSABLE_CONTENT, detail=str(getattr(exc, "orig", exc)).splitlines()[0][:400]) from exc
+    return {"steps": done["steps"]}
+
+
 # Password-shaped fields on each config kind that must be encrypted before they land on disk
 # (the UI fetches the ENC: value, edits whatever, sends back; the user typing a new plaintext
 # password is the case that matters). ``encrypt`` is idempotent so re-encrypting an already

@@ -12,7 +12,7 @@ export const isLibertyApp = (app: string | null | undefined): boolean => app ===
 
 /** The pages served at `/liberty/<page>`, in menu order. */
 export const LIBERTY_PAGES = [
-  'overview', 'studio', 'interfaces',
+  'overview', 'studio', 'new-application', 'interfaces',
   'connectors', 'dictionary',
   'screens', 'menus',
   'actions', 'tests', 'notifications', 'ai',
@@ -66,6 +66,8 @@ export function libertyMenu(t: T): AppMenuTree {
       { id: 'build', label: t('liberty.build'), icon: 'wrench', items: [
         // the Studio: an application as a whole, edited in place — and the assistant that starts a screen
         page('studio', t('studio.title'), 'workflow'),
+        // a whole application made in one page: its database, its tables, its screens, its menu, its roles
+        page('new-application', t('newApp.title'), 'plus'),
         // the small ETL: a source read, transformed, written to a target (a nomaflow job runs them on a schedule)
         page('interfaces', t('interfaces.title'), 'layers'),
         { id: 'assistant', label: t('nav.assistant'), action: 'assistant', icon: 'wand' },

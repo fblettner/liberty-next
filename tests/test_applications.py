@@ -551,3 +551,20 @@ async def test_an_application_the_licence_does_not_cover_is_said(tmp_path: Path)
     assert await listed(LicenseResult(mode="full", apps=["demo"])) == {"main": True, "demo": True}
     assert await listed(LicenseResult(mode="full")) == {"main": True, "demo": True}            # no apps claim: all
     assert await listed(LicenseResult(mode="restricted", apps=["demo"])) == {"main": True, "demo": False}
+
+
+def test_a_common_word_is_not_a_reference_to_an_application_of_that_name() -> None:
+    """An application named with a common word (``test``): an endpoint parameter's ``example = "test"``, a path of
+    another server ending in ``/test``, a word in a query — none is a use; ``connector = "test"``, ``test.module:fn``,
+    ``sql:test:*`` and ``/app/test/page`` are."""
+    from liberty.applications import names_application
+
+    assert names_application({"params": [{"name": "app", "example": "test"}]}, "test", ()) is None
+    assert names_application({"path": "/api/daily-digest/{{NAME}}/test", "sql": "SELECT 'test' FROM t"}, "test", ()) is None
+    assert names_application({"value": "test"}, "test", ()) is None
+    assert names_application({"lookup_connector": "test"}, "test", ()) == "test"
+    assert names_application({"targets": ["a", "test"]}, "test", ()) == "test"
+    assert names_application({"callable": "test.lib:j_go"}, "test", ()) == "test.lib:j_go"
+    assert names_application({"permissions": ["sql:test:*"]}, "test", ()) == "sql:test:*"
+    assert names_application({"target": "/app/test/setup"}, "test", ()) == "/app/test/setup"
+    assert names_application({"link": "/screen/test/orders?x=1"}, "test", ()) == "/screen/test/orders?x=1"

@@ -3,16 +3,17 @@
 // each, and how to start. Every step opens where the work is done; an application opens in the Studio. An application
 // is removed from its card's "…", one of the delivery not installed here is added below them (OverviewApps.tsx).
 import { lazy, Suspense, useEffect, useState, type ReactNode } from 'react'
-import { useNavigate } from 'react-router-dom'
+import { useLocation, useNavigate } from 'react-router-dom'
 import { useTranslation } from 'react-i18next'
 import styled from '@emotion/styled'
 import {
-  AlertTriangle, ArrowRight, BarChart3, BookOpen, Database, FlaskConical, Folder, LayoutGrid, Package, ShieldAlert, ShieldCheck, Users, Wand2, Workflow,
+  AlertTriangle, ArrowRight, BarChart3, BookOpen, Database, FlaskConical, Folder, LayoutGrid, Package, Plus, ShieldAlert, ShieldCheck, Users, Wand2, Workflow,
 } from 'lucide-react'
 import { Banner, Button, Centered } from '../../common'
 import { api, ApiError } from '../../api/client'
 import { AppMore, NotInstalled, useApplications } from './OverviewApps'
 import { colors, fontSize, fonts, radius, media } from '../../theme'
+import { useTabs } from '../../tabs/TabsContext'
 
 const ScreenAssistantModal = lazy(() => import('../ScreenAssistant'))
 
@@ -70,6 +71,8 @@ const State = styled.button<{ $tone: 'green' | 'orange' | 'red' }>`
 export default function LibertyOverview() {
   const { t } = useTranslation()
   const navigate = useNavigate()
+  const location = useLocation()
+  const { activeId } = useTabs()
   const [data, setData] = useState<Overview | null>(null)
   const [error, setError] = useState<string | null>(null)
   const [assistant, setAssistant] = useState(false)
@@ -94,6 +97,8 @@ export default function LibertyOverview() {
       <Lead>{t('overview.lead')}</Lead>
       <Row>
         <Button $variant="primary" onClick={() => navigate('/liberty/studio')}><Workflow size={15} /> {t('overview.openStudio')}</Button>
+        <Button $variant="ghost" data-overview-new-app
+          onClick={() => navigate('/liberty/new-application', { state: { from: location.pathname, fromTabId: activeId } })}><Plus size={15} /> {t('overview.newApplication')}</Button>
         <Button $variant="ghost" onClick={() => setAssistant(true)}><Wand2 size={15} /> {t('overview.newScreen')}</Button>
         <span style={{ flex: 1 }} />
         <State type="button" $tone={data.integrity.errors ? 'red' : issues ? 'orange' : 'green'} onClick={() => navigate('/liberty/integrity')}>

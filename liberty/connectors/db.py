@@ -200,6 +200,12 @@ class PoolRegistry:
             _log.warning("pool %r: %s — connecting with the configured value as-is", name, err)
         return url.set(password=pw)
 
+    def resolved_url(self, name: str) -> Any:
+        """Pool *name*'s URL as a connection uses it: its account, its server, its database, its password decrypted
+        (an ``ENC:`` value through the master key). For a route that must act with the pool's own account (create the
+        database the pool names). Raises :class:`UnknownPoolError` for a pool not defined."""
+        return self._resolved_url(name, self._config(name))
+
     def oracle_connect_params(self, name: str) -> dict[str, str]:
         """Plain oracledb connect kwargs (``user`` / ``password`` / ``dsn``) for pool *name*,
         derived from its resolved (decrypted) URL. For code that must open a **synchronous**

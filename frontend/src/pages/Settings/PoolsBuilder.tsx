@@ -21,6 +21,7 @@ import { validateId } from '../../services/idValidator'
 import { poolFigures } from '../../services/poolUrl'
 import { FindUsagesModal, type FindUsagesTarget } from './FindUsagesModal'
 import NewDatabaseModal from './NewDatabaseModal'
+import PoolDatabaseModal from './PoolDatabaseModal'
 import { postgresPools } from '../../services/newDatabase'
 import { colors, fontSize, fonts } from '../../theme'
 import { BuilderShell as Shell } from '../../common/builderShell'
@@ -49,6 +50,7 @@ export default function PoolsBuilder() {
   const [busy, setBusy] = useState(false)
   const [stage, setStage] = useState<PoolStage>('database')
   const [newDatabase, setNewDatabase] = useState(false)
+  const [poolDatabase, setPoolDatabase] = useState<string | null>(null)   // a saved pool whose database is created
 
   const load = () => {
     setError(null); setStatus(null)
@@ -155,6 +157,11 @@ export default function PoolsBuilder() {
   if (!pools || !schema) return <Centered />
   const names = Object.keys(pools).sort((a, b) => a.localeCompare(b))
   const pool = sel ? pools[sel] : undefined
+  // "Create its database": a PostgreSQL pool as it is saved (the server reads its account and password from the file)
+  const saved: Pools = JSON.parse(original || '{}')
+  const savedPostgres = postgresPools(saved)
+  const canCreateIts = !!sel && savedPostgres.includes(sel)
+  const unsavedSel = !!sel && JSON.stringify(saved[sel]) !== JSON.stringify(pools[sel])
 
 
 
@@ -195,6 +202,12 @@ export default function PoolsBuilder() {
         {sel && pool ? (
           <NavPanel icon={<Database size={14} />} title={<PoolName>{sel}</PoolName>} badge={
             <PoolActions>
+              {canCreateIts && (
+                <Button $variant="ghost" $size="sm" onClick={() => setPoolDatabase(sel)} disabled={busy || unsavedSel}
+                  title={unsavedSel ? t('settings.pools.poolDatabase.saveFirst') : t('settings.pools.poolDatabase.hint')} data-pool-database-open>
+                  <Database size={13} /> {t('settings.pools.poolDatabase.button')}
+                </Button>
+              )}
               <Button $variant="ghost" $size="sm" onClick={() => setUsagesTarget({ kind: 'pool', name: sel, label: `pool ${sel}` })} disabled={busy}>
                 <GitBranch size={13} /> {t('findUsages.button')}
               </Button>
@@ -216,6 +229,10 @@ export default function PoolsBuilder() {
         )}
       </NavSplit>
       {usagesTarget && <FindUsagesModal target={usagesTarget} onClose={() => setUsagesTarget(null)} />}
+      {poolDatabase && (
+        <PoolDatabaseModal pool={poolDatabase} url={String(saved[poolDatabase]?.url ?? '')} adminPools={savedPostgres.filter((p) => p !== poolDatabase)}
+          onClose={() => setPoolDatabase(null)} />
+      )}
     </Shell>
     </FrameworkEnumsContext.Provider>
   )

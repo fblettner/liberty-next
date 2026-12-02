@@ -80,7 +80,8 @@ export function NewDatabaseModal({ adminPools, existing, onCreated, onClose }: {
                   <Field label={t('settings.pools.newDatabase.password')}><Input value={readerPassword} onChange={(e) => setReaderPassword(e.target.value)} /></Field>
                 </>
               )}
-              {database && problem && <Banner $tone="warning">{t(problem)}</Banner>}
+              {/* a pool of that name exists: its own "Create its database…" makes the database it names */}
+              {database && problem && <Banner $tone="warning">{t(problem === 'settings.pools.newDatabase.taken' ? 'settings.pools.newDatabase.takenUseIts' : problem)}</Banner>}
             </>
           )}
           {error && <Banner $tone="error">{error}</Banner>}

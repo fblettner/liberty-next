@@ -134,6 +134,8 @@ from liberty.web.admin.sql_test import (
     test_sql,
 )
 from liberty.web.admin.builders import (
+    CreatePoolDatabaseBody,
+    create_pool_database,
     ConnectorsParsedBody,
     DictionaryBody,
     MenusBody,
@@ -317,6 +319,7 @@ from liberty.web.admin.clone_app import (
     delete_app_endpoint,
 )
 from liberty.web.admin.applications import list_applications
+from liberty.web.admin.new_application import NewApplicationBody, new_application
 from liberty.web.admin.databases import backup_database, drop_database, get_databases
 from liberty.web.admin.environments import delete_environment, get_environments, list_environments, put_environment
 from liberty.web.admin.tables import apply_table, load_table_file, owned_tables_route, plan_table, read_table

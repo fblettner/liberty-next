@@ -1,6 +1,6 @@
 # Liberty Next — Notes de version
 
-## 7.0.106 — non publiée
+## 7.0.106 — 2026-12-02
 
 - **Une interface copie une table en complet ou en delta, et retire ce que la source a supprimé.** *Lignes lues*
   (Liberty Next → Construire → Interfaces) : *Toutes les lignes* comme avant, ou *Les lignes modifiées* — seulement les
@@ -610,6 +610,25 @@
   remise — configuration et tâches ; une installation qui l'a garde ses mises à jour.
 - Correction : `import liberty.plugins.invoke` (le code d'une application, un test) se charge seul dans un processus
   neuf — c'était une importation circulaire avec `liberty.jobs`, masquée par l'ordre de chargement du serveur.
+- Liberty → Nouvelle application (Construire, et un bouton sur la Vue d'ensemble) : une page qui crée une application à
+  partir de rien, en six étapes — son nom dans chaque langue ; où vivent ses données (une nouvelle base PostgreSQL créée
+  sur le serveur d'un pool d'administration, un pool existant — sa base créée si elle manque —, ou une autre base, un
+  nouveau pool avec son Tester la connexion) ; ses tables, saisies, issues de l'en-tête d'un fichier (les types devinés
+  sur quelques lignes, les lignes chargées si coché) ou lues dans la base, chaque colonne avec son libellé dans chaque
+  langue, son type et sa taille, clé, obligatoire et sa liste (une autre table, ou des valeurs fixes) ; un écran par table
+  (une grille et son formulaire) ; son menu, en dossiers et dans l'ordre donné (qui peut l'ouvrir reste à
+  l'Accès : un rôle peut ouvrir plusieurs applications). Créer montre chaque étape pendant qu'elle s'exécute et s'arrête sur un échec en disant ce qui a été fait
+  (rien n'est défait) ; puis *Ouvrir dans le Studio*. Nouvelles routes : `POST /admin/applications/new` (le pool, le
+  connecteur et le menu, chaque fichier gardé dans l'historique, puis un rechargement) et
+  `POST /admin/config/pools/{pool}/create-database` ; l'assistant de création prend la structure d'une table, des listes
+  de valeurs / d'une table et une table sans écran ; une table peut être lue sur un pool seul. L'assistant d'écran
+  construit sa demande avec le même code (`services/scaffold.ts`).
+- Correction : Pools — un pool PostgreSQL enregistré a *Créer sa base…* : la base et le compte que nomme son URL, avec son
+  propre mot de passe, créés sur le serveur d'un pool d'administration (*Nouvelle base…* refusait un nom déjà pris par un
+  pool, et le dit maintenant).
+- Correction : un choix à boutons (`Segmented`, `sdk.ui.Segmented`) a par défaut la hauteur d'un champ (32 px), aligné
+  sur la saisie, la liste ou le bouton à côté (Explorateur de données, pages des applications) ; la barre de l'Explorateur
+  est à 32 px partout.
 
 ## 7.0.105 — 2026-11-29
 

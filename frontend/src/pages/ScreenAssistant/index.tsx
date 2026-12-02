@@ -1,6 +1,7 @@
 // Screen Creation Assistant — a guided "train" (in a MODAL) that turns picked tables into a live
 // screen + dialog + menu in one pass. It REUSES the Query Wizard's pieces (TablePicker, generateSql,
-// the join types) and the CRUD generator (buildCrudSql), runs the JDE dictionary scan when the source
+// the join types) and the CRUD generator (buildCrudSql, through services/scaffold.ts — shared with Liberty → New
+// application), runs the JDE dictionary scan when the source
 // is JDE, then POSTs one payload to /admin/assistant/scaffold which writes connectors/dictionary/
 // screens/menus and reloads. Superuser-only (the sidebar gates entry; the endpoint re-checks).
 import { Fragment, useCallback, useEffect, useMemo, useState } from 'react'
@@ -16,7 +17,7 @@ import {
   TablePicker, generateSql, suggestAlias, JOIN_TYPES,
   type PickedTable, type JoinTable, type JoinType, type JoinCond,
 } from '../../common/SqlWizardModal'
-import { buildCrudSql } from '../../common/sqlBuild'
+import { scaffoldMenu, scaffoldScreen, scaffoldTable } from '../../services/scaffold'
 
 /** JDE audit data items → the write-time token (see liberty.connectors.sql `_resolve_query_tokens`). */
 const AUDIT_TOKENS: Record<string, string> = { UPMJ: '{{JDEDATE}}', UPMT: '{{JDETIME}}', USER: '{{LOGIN}}', MUSE: '{{LOGIN}}', PID: '{{PID}}', JOBN: '{{JOBN}}' }
@@ -600,25 +601,19 @@ export default function ScreenAssistant({ onClose }: { onClose: () => void }) {
       const tok = AUDIT_TOKENS[item]
       if (tok) tokens[n] = tok
     }
-    const crud = (kind: 'put' | 'post' | 'delete') =>
-      buildCrudSql({ crud: kind, schema: base.schema, table: base.name, selectCols: assignedBase, keyCols: keyBase, tokens }) || undefined
     const kept = (ddItems ?? []).filter((d) => d.keep && !d.exists)
     // The dialog is OPTIONAL — a screen with no populated tab is a read-only grid (no dialog block,
-    // no CRUD queries). Build the tabs once and only attach a ``dialog`` when there's something in it.
-    const dialogTabs = tabs.filter((tb) => tb.cols.length).map((tb) => ({ id: tb.id, label: tb.label, type: 'form', fields: tb.cols.map((id) => ({ name: colName(id) })) }))
-    const hasDialog = dialogTabs.length > 0
-    const dialogBlock = hasDialog ? { dialog: { title: screenLabel || tableName, tabs: dialogTabs } } : {}
+    // no CRUD queries). The payload is built by services/scaffold.ts, shared with Liberty → New application.
+    const formTabs = tabs.map((tb) => ({ id: tb.id, label: tb.label, fields: tb.cols.map(colName) }))
     // Two modes: a brand-new table (generate get/put/post/delete + dictionary) or an EXISTING
     // connector query reused as the read source (no new query, no dictionary scan, read-only screen).
+    const label = screenLabel || tableName
     const payload = {
       connector, app: appKey,
-      table: sourceQuery ? null : {
-        name: slug(tableName), label: screenLabel || undefined,
-        get_sql: readSql,
-        put_sql: keyBase.length ? crud('put') : undefined,
-        post_sql: assignedBase.length ? crud('post') : undefined,
-        delete_sql: keyBase.length ? crud('delete') : undefined,
-      },
+      table: sourceQuery ? null : scaffoldTable({
+        name: slug(tableName), label: screenLabel || undefined, schema: base.schema, table: base.name,
+        readSql, columns: assignedBase, keys: keyBase, tokens,
+      }),
       dictionary_scope: appKey,
       dictionary: sourceQuery ? [] : kept.map((d) => ({
         id: d.dd_id, label: d.label || undefined, format: d.format || undefined,
@@ -626,26 +621,14 @@ export default function ScreenAssistant({ onClose }: { onClose: () => void }) {
         ...(d.rules ? { rules: d.rules } : {}), ...(d.rules_values ? { rules_values: d.rules_values } : {}),
         ...(d.lookup_params.trim() ? { lookup_params: parseParams(d.lookup_params) } : {}),
       })),
-      screen: sourceQuery ? {
-        id: screenId, label: screenLabel || tableName, connector,
-        read_query: sourceQuery, read_only: true, auto_load: true,
-        columns: screenColumns,
-        ...(gridView ? { views: [gridView] } : {}),
-        ...dialogBlock,
-      } : {
-        id: screenId, label: screenLabel || tableName, connector,
-        read_query: `${slug(tableName)}_get`, auto_load: true,
-        ...(hasDialog ? {} : { read_only: true }),
-        ...(assignedBase.length ? { insert_query: `${slug(tableName)}_post` } : {}),
-        ...(keyBase.length ? { update_query: `${slug(tableName)}_put`, delete_query: `${slug(tableName)}_delete` } : {}),
-        columns: screenColumns,
-        ...(gridView ? { views: [gridView] } : {}),
-        ...dialogBlock,
-      },
-      menu: createMenu ? {
-        app: appKey, id: screenId, label: menuLabel || screenLabel || tableName,
-        icon: menuIcon || undefined, parent: menuParent || undefined, target: screenId, connector,
-      } : null,
+      screen: scaffoldScreen({
+        id: screenId, label, connector,
+        source: sourceQuery ? { query: sourceQuery } : { table: slug(tableName), insert: assignedBase.length > 0, update: keyBase.length > 0 },
+        columns: screenColumns, view: gridView, tabs: formTabs, dialogTitle: label,
+      }),
+      menu: createMenu ? scaffoldMenu({
+        app: appKey, id: screenId, label: menuLabel || label, icon: menuIcon, parent: menuParent, target: screenId, connector,
+      }) : null,
     }
     try {
       const r = await api.post<{ created: { screen: string } }>('/admin/assistant/scaffold', payload)

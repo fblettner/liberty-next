@@ -6,13 +6,13 @@ import { colors, fontSize, fonts, radius } from '../theme'
 
 export type SegmentTone = 'blue' | 'green' | 'red' | 'orange' | 'purple' | 'neutral'
 
-/** the choices' frame; *small*: icon-sized segments (a tree's per-line state); *tall*: an input's height (34 px), for a
- *  bar where it stands beside fields — a period, a list — so their labels and edges line up */
+/** the choices' frame — by default a field's height (32 px: an input, a dropdown, a button), so it lines up with what
+ *  stands beside it; *small*: icon-sized segments (a tree's per-line state); *tall*: 34 px, the filter bars' fields */
 export const Segmented = styled.div<{ small?: boolean; tall?: boolean }>`
   display: inline-flex; flex-shrink: 0; align-self: flex-start; border: 1px solid ${colors.border}; overflow: hidden;
   border-radius: ${(p) => (p.small ? radius.sm : radius.md)}; background: ${(p) => (p.small ? colors.bg.card : 'transparent')};
-  ${(p) => (p.tall ? 'height: 34px; box-sizing: border-box;' : '')}
-  & > button { ${(p) => (p.small ? 'width: 26px; height: 22px; padding: 0; justify-content: center;' : p.tall ? 'height: 100%; padding: 0 12px;' : '')} }
+  ${(p) => (p.small ? '' : `height: ${p.tall ? 34 : 32}px; box-sizing: border-box;`)}
+  & > button { ${(p) => (p.small ? 'width: 26px; height: 22px; padding: 0; justify-content: center;' : `height: 100%; padding: 0 ${p.tall ? 12 : 10}px;`)} }
 `
 const Btn = styled.button<{ $on?: boolean; $tone?: SegmentTone }>`
   display: inline-flex; align-items: center; gap: 5px; padding: 5px 10px; border: 0; cursor: pointer; white-space: nowrap;

@@ -32,6 +32,8 @@ An upgrade (:func:`liberty.config_merge.merge_config_dir`) leaves out the applic
 
 from __future__ import annotations
 
+import re
+
 import tomllib
 from dataclasses import dataclass, field
 from datetime import datetime, timezone
@@ -126,32 +128,55 @@ def connector_pools(cfg: Mapping[str, Any]) -> set[str]:
     return out
 
 
-#: Keys whose text is prose (a description naming a path) or a licence gate, never a reference.
-_NOT_REFERENCES = frozenset({"applications", "description", "label", "l", "help", "title", "comment", "description_l"})
+#: Keys whose text is prose (a description naming a path), a sample value or a licence gate, never a reference.
+_NOT_REFERENCES = frozenset({"applications", "description", "label", "l", "help", "title", "comment", "description_l",
+                             "example", "examples", "placeholder", "hint"})
+
+#: Keys whose value IS a name of something (a connector, an application, a pool): there, a value equal to the
+#: application's name is a reference. Anywhere else, a word equal to it is just a word (``example = "test"``).
+_NAME_KEYS = frozenset({"app", "application", "targets", "server", "pool", "pools", "connectors", "scope", "dictionary_scope"})
 
 
 def _strings(node: Any, skip_keys: frozenset[str] = _NOT_REFERENCES) -> Iterator[str]:
     """Every text value of *node* that may reference something (keys, prose and licence gates left aside)."""
+    for _key, value in _keyed_strings(node, None, skip_keys):
+        yield value
+
+
+def _keyed_strings(node: Any, key: str | None, skip_keys: frozenset[str] = _NOT_REFERENCES) -> Iterator[tuple[str | None, str]]:
+    """``(key, text)`` of every text value of *node*: the key it sits under (a list's items take their list's key)."""
     if isinstance(node, str):
-        yield node
+        yield key, node
     elif isinstance(node, dict):
         for k, v in node.items():
             if k not in skip_keys:
-                yield from _strings(v, skip_keys)
+                yield from _keyed_strings(v, str(k), skip_keys)
     elif isinstance(node, (list, tuple)):
         for v in node:
-            yield from _strings(v, skip_keys)
+            yield from _keyed_strings(v, key, skip_keys)
+
+
+def _route_of(name: str) -> re.Pattern[str]:
+    """Liberty's own routes that carry an application or a connector (frontend/src/App.tsx, /api/…): its pages, its screens,
+    its Explorer models, its cutover plans, its queries and endpoints."""
+    n = re.escape(name)
+    return re.compile(rf"(?:^|/)(?:app|explorer|cutover|sql|http|pages|plugins|screen|screens)/{n}(?:[/?#]|$)")
 
 
 def names_application(node: Any, app: str, names: Collection[str]) -> str | None:
-    """The first text of *node* that names *app* or one of *names*: the name itself, a ``<name>.module:function``
-    / ``<name>:…`` reference, a permission ``…:<name>:…`` or a route ``…/<name>/…``. None when none does."""
+    """The first text of *node* that names *app* or one of *names* (its connectors): the name itself under a key that
+    holds names (``connector``, ``lookup_connector``, ``app``, ``targets``…), a ``<name>.module:function`` /
+    ``<name>:function`` reference, a permission ``…:<name>:…``, or one of Liberty's routes ``/app/<name>/…`` (see
+    :func:`_route_of`). A word equal to the name elsewhere (an example value, a path of another server) is not one."""
     wanted = {app, *names}
-    for s in _strings(node):
-        if s in wanted:
+    routes = {n: _route_of(n) for n in wanted}
+    for key, s in _keyed_strings(node, None):
+        named = key is not None and (key in _NAME_KEYS or key.endswith("connector"))
+        if s in wanted and named:
             return s
         for n in wanted:
-            if s.startswith((f"{n}.", f"{n}:")) or f":{n}:" in s or s.endswith(f":{n}") or f"/{n}/" in s or s.endswith(f"/{n}"):
+            if (re.match(rf"^{re.escape(n)}(?:\.[\w.]+)?:\w", s) or f":{n}:" in s or (s.endswith(f":{n}") and ":" in s[: -len(n) - 1] + ":")
+                    or routes[n].search(s)):
                 return s
     return None
 

@@ -359,6 +359,7 @@ export default function ExplorerPage({ initial }: { initial?: { app: string; mod
   const canDeleteAnalysis = !!currentAnalysis && (currentAnalysis.owner === user?.username || !!user?.is_superuser)
   const canDeleteDashboard = !!currentDashboard && (currentDashboard.owner === user?.username || !!user?.is_superuser)
 
+  // the bar's controls are a field's height (32 px): the views' switch, Find, the saved list, Definition, Edit layout
   const modeBar = (
     <ModeBar>
       <Segmented>
@@ -366,7 +367,7 @@ export default function ExplorerPage({ initial }: { initial?: { app: string; mod
         <Segment on={mode === 'dashboards'} onClick={() => setMode('dashboards')} icon={<LayoutDashboard size={13} />}>{t('explorer.dashboards')} ({dashboards.length})</Segment>
       </Segmented>
       {/* an object is saved under one model: this finds it wherever it is */}
-      <Button $size="sm" $variant="ghost" data-find-saved onClick={() => setFinding(true)} title={t('explorer.find.hint')}><Search size={13} /> {t('explorer.find.button')}</Button>
+      <Button $variant="ghost" data-find-saved onClick={() => setFinding(true)} title={t('explorer.find.hint')}><Search size={13} /> {t('explorer.find.button')}</Button>
       {mode === 'analyses' ? (
         <>
           <div style={{ width: 300 }}>
@@ -374,7 +375,7 @@ export default function ExplorerPage({ initial }: { initial?: { app: string; mod
               onChange={(v) => loadAnalysis(analyses.find((a) => a.id === v) ?? null)} />
           </div>
           {/* on this bar, which never moves: lit while the definition shows, like "Edit layout" on a dashboard */}
-          <Button $size="sm" $variant={defOpen ? 'primary' : 'ghost'} data-definition-toggle onClick={() => setDefOpen((v) => !v)} title={t(defOpen ? 'explorer.enlargeHint' : 'explorer.definitionHint')}>
+          <Button $variant={defOpen ? 'primary' : 'ghost'} data-definition-toggle onClick={() => setDefOpen((v) => !v)} title={t(defOpen ? 'explorer.enlargeHint' : 'explorer.definitionHint')}>
             <SlidersHorizontal size={13} /> {t('explorer.definition')}
           </Button>
           <HeaderActions>
@@ -392,7 +393,7 @@ export default function ExplorerPage({ initial }: { initial?: { app: string; mod
             <SearchSelect sort value={currentDashboard?.id ?? ''} options={savedOptions(dashboards, t('explorer.mine'))} anyLabel={t('explorer.newDashboard')} placeholder={t('explorer.pickDashboard')}
               onChange={(v) => loadDashboard(dashboards.find((d) => d.id === v) ?? null)} />
           </div>
-          <Button $size="sm" $variant={dashEditing ? 'primary' : 'ghost'} onClick={() => setDashEditing((v) => !v)}><Pencil size={13} /> {t('explorer.editLayout')}</Button>
+          <Button $variant={dashEditing ? 'primary' : 'ghost'} onClick={() => setDashEditing((v) => !v)}><Pencil size={13} /> {t('explorer.editLayout')}</Button>
           <HeaderActions>
             <Button $size="sm" $variant="ghost" onClick={() => setSaveModal({ kind: 'dashboards', asNew: false })} disabled={dashDef.tiles.length === 0}><Save size={13} /> {t('common.save')}</Button>
             {currentDashboard && <Button $size="sm" $variant="ghost" onClick={() => setSaveModal({ kind: 'dashboards', asNew: true })}><Copy size={13} /> {t('explorer.saveAs')}</Button>}

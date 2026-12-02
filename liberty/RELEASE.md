@@ -1,6 +1,6 @@
 # Liberty Next — Release notes
 
-## 7.0.106 — unreleased
+## 7.0.106 — 2026-12-02
 
 - **An interface copies a table in full or in delta, and removes what the source deleted.** *Rows read* (Liberty Next →
   Build → Interfaces): *Every row* as before, or *The rows changed* — only the rows changed since the last successful
@@ -545,6 +545,22 @@
   jobs alike; an installation that has it keeps its upgrades.
 - Fix: `import liberty.plugins.invoke` (an application's code, a test) loads on its own in a fresh process — it was
   a circular import with `liberty.jobs`, hidden by the order the server loads things in.
+- Liberty → New application (Build, and a button on the Overview): one page that makes an application from nothing,
+  in six stages — its name in each language; where its data lives (a new PostgreSQL database created on the server of
+  an admin pool, a pool that exists — its database created when missing —, or another database, a new pool with its Test
+  connection); its tables, typed, started from a file's header (the types guessed from a few rows, the rows loaded when
+  ticked) or read from the database, each column with its label in each language, its type and size, key, required and
+  its list (another table, or fixed values); a screen per table (a grid and its record form); its menu, in folders and in
+  the order given (who may open it stays Access's: a role may open several applications). Create shows each step as it runs and stops on a failure,
+  saying what was done (nothing is undone); then *Open in the Studio*. New routes: `POST /admin/applications/new` (the
+  pool, the connector and the menu, each file kept in the history, then a reload) and
+  `POST /admin/config/pools/{pool}/create-database`; the scaffold takes a table's structure, lists of values / from a
+  table and a table without a screen; a table may be read on a pool alone. The Screen Assistant builds its payload with
+  the same code (`services/scaffold.ts`).
+- Fix: Pools — a saved PostgreSQL pool has *Create its database…*: the database and account its URL names, with its own
+  password, created on the server of an admin pool (*New database…* refused a name a pool already had, and now says so).
+- Fix: a switch of choices (`Segmented`, `sdk.ui.Segmented`) is a field's height (32 px) by default, so it lines up with
+  the input, list or button beside it (Data Explorer, an application's pages); the Data Explorer's bar is 32 px throughout.
 
 ## 7.0.105 — 2026-11-29
 
