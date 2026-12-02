@@ -2,6 +2,15 @@
 
 ## 7.0.107 — non publiée
 
+- **Les autres langues se saisissent partout de la même façon.** Les formulaires générés (écrans, actions,
+  dictionnaire, menus, Explorateur) n'ont plus d'onglet *Traductions* fait de listes langue / texte : les textes d'un
+  enregistrement dans les autres langues forment un seul bloc *Dans les autres langues* sous les textes eux-mêmes,
+  dans leur onglet — toutes les langues listées, le texte de la langue de la configuration en grisé dans un champ
+  vide — comme le faisaient déjà les éditeurs de menus, de tâches, d'interfaces et de tableaux de bord. Avec plusieurs
+  autres langues le bloc est replié au départ, son titre disant combien de textes sont renseignés (*3 sur 8
+  renseignés*) ; avec une seule il reste ouvert. Rien ne
+  change dans les fichiers (`l`, `description_l`, `message_l`… comme avant).
+
 - **La cloche liste les notifications propres de chaque application à côté de celles de Liberty.** Une seule liste, la
   plus récente en tête : les notifications de Liberty et celles qu'une application garde elle-même (la boîte de
   NomaUBL), chaque ligne marquée de qui elle vient, avec la première ligne de son message, ses repères (la facture
@@ -63,6 +72,20 @@
   est *Tout relire maintenant* (comme le disent ses aides), le résumé d'un écran *un résumé*, le planificateur *n'est pas
   actif* ; un enregistrement de configuration refusé nomme ses champs dans la langue de l'utilisateur
   (`X-Liberty-Lang`).
+
+- **Un connecteur API peut agir au nom de l'utilisateur connecté sur chaque appel.** Nouveau réglage du connecteur
+  *Tout appel au nom de l'utilisateur* (`acting_user_all`, connecteur API → Authentification → Utilisateur
+  représenté, à côté de l'en-tête) : avec un en-tête d'utilisateur représenté, chaque point d'accès nomme l'utilisateur
+  connecté — le serveur applique partout ses droits — et plus seulement ceux marqués *utilisateur représenté*. Un
+  point d'accès peut dire non (`acting_user = false`, sa case décochée) : il reste au compte du connecteur (un compte
+  tenu à jour par une tâche). Un appel fait pour personne — une tâche planifiée, une vérification du serveur — ne
+  porte pas d'en-tête : le compte du connecteur agit. `APIConnector.account_name(username, attributes)` donne le compte
+  d'un utilisateur Liberty sur le serveur selon la règle de l'en-tête (l'attribut, sinon son nom Liberty), pour le code
+  d'une application.
+  Une tâche lancée à la main (*Exécuter*) agit au nom de celui qui l'a lancée, comme avant ; une tâche planifiée, au nom
+  du compte du connecteur.
+- Un paramètre de tâche qui choisit parmi les bases (`choices_from = "pools:<connecteur>"`) liste aussi les
+  environnements d'un connecteur API : son propre pool, puis celui de chaque cible.
 
 ## 7.0.106 — 2026-12-02
 

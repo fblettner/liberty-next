@@ -1189,7 +1189,7 @@ class EndpointDef(BaseModel):
     query_params: dict[str, str] = Field(default_factory=dict, json_schema_extra={"x_group": "Headers"}, description="Query-string parameters. Values support ``{{placeholders}}``.")
     skip_blank_query: bool = Field(default=False, json_schema_extra={"x_group": "Headers"}, description="A query-string parameter whose value comes out blank is left out of the call (``?instance=`` is not sent) — for a server whose optional filters must be absent, not empty.")
     body: str | None = Field(default=None, description="Request body template with ``{{placeholders}}``. For multipart: ``name=value`` (text) or ``name=@path;filename=X;contentType=Y`` (file).")
-    acting_user: bool = Field(default=False, json_schema_extra={"x_group": "Advanced"}, description="Name the signed-in user to the server on this call, in the connector's acting-user header (``acting_user_header``): the server then works for him (his inbox, his rights), the connector still signing in with its own account. Nobody signed in (a job): no header, the connector's account acts.")
+    acting_user: bool | None = Field(default=None, json_schema_extra={"x_group": "Advanced"}, description="Name the signed-in user to the server on this call, in the connector's acting-user header (``acting_user_header``): the server then works for him (his inbox, his rights), the connector still signing in with its own account. Blank: as the connector says (``acting_user_all``); ``false``: never on this endpoint — a call that must stay the connector's own (an account kept in step by a job). Nobody signed in (a job): no header, the connector's account acts.")
     timeout: float | None = Field(default=None, json_schema_extra={"x_group": "Advanced"}, description="Seconds this endpoint's call may take, in place of the connector's timeout — for a call the server answers only when its work is done (a processing run). Empty: the connector's.")
     content_type: str = Field(default="application/json", description="Content-Type of the request body.")
     callable: str | None = Field(default=None, description="``module:function`` of an application's plugin that SERVES this endpoint instead of an HTTP call — for what one call cannot do (several calls in one session: find a row, check it, change it). The function receives the endpoint's parameters as keyword arguments — or, when ``body`` is set, the JSON object the body gives once its ``{{placeholders}}`` are filled — plus ``connectors`` / ``connector`` / ``settings`` when it names them, and returns the answer as an object; an exception is the endpoint's failure. Everything after the call is the endpoint's as usual (rows, error and warning fields, response map, \"changes data\"). Only a function discovered under ``plugins/`` (``j_*``) can be named. ``method`` and ``path`` are then unused.")
@@ -1432,6 +1432,13 @@ class ApiConnectorConfig(BaseModel):
     acting_user_uppercase: bool = Field(default=False, description="Write the user's name in upper case.", json_schema_extra={"x_group": "Acting user"})
     acting_user_ttl: int = Field(
         default=300, ge=30, le=3600, description="How long (seconds) a token is valid (NomaUBL refuses more than 600). A new one is signed when needed.",
+        json_schema_extra={"x_group": "Acting user"},
+    )
+    acting_user_all: bool = Field(
+        default=False,
+        description="Name the signed-in user on EVERY call of this connector, not only on the endpoints marked \"acting user\": the server "
+                    "applies that user's rights everywhere. An endpoint set to ``acting_user = false`` stays the connector's own. A call "
+                    "made for nobody — a scheduled job, a server-side check — carries no header: the connector's account acts.",
         json_schema_extra={"x_group": "Acting user"},
     )
     default_headers: dict[str, str] = Field(default_factory=dict, json_schema_extra={"x_group": "Transport"}, description="Headers sent on every request from this connector.")

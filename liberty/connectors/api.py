@@ -598,11 +598,18 @@ class APIConnector:
         principal = current_principal.get()
         if principal is None:
             return None
+        return self.account_name(principal.username, principal.attributes)
+
+    def account_name(self, username: str, attributes: Any = None) -> str | None:
+        """A Liberty user's account on the server, as the acting-user header names him: the user attribute
+        ``acting_user_attribute`` names (set in Access), else his Liberty user name; upper-cased when asked.
+        ``None`` for a blank name. The same rule for whoever asks — the acting user of a call, or a job keeping the
+        server's accounts in step with Liberty's users."""
         attribute = (self.config.acting_user_attribute or "").strip()
-        raw = (principal.attributes or {}).get(attribute) if attribute else None
+        raw = (attributes or {}).get(attribute) if attribute and isinstance(attributes, dict) else None
         if isinstance(raw, (list, tuple)):
             raw = raw[0] if raw else None
-        name = str(raw or "").strip() or principal.username.strip()
+        name = str(raw or "").strip() or str(username or "").strip()
         if not name:
             return None
         return name.upper() if self.config.acting_user_uppercase else name
@@ -611,6 +618,12 @@ class APIConnector:
         """The signed-in user's name on the server (:meth:`_acting_name`) — what an application's code asks to read
         that user's own settings there (his rights: :mod:`liberty.screens.app_hooks`)."""
         return self._acting_name()
+
+    def acts_for_user(self, endpoint: EndpointDef) -> bool:
+        """Whether a call of *endpoint* names the signed-in user (the acting-user header): the endpoint's own
+        ``acting_user`` when it says yes or no, else the connector's ``acting_user_all``. Who is named — nobody
+        for a job — is :meth:`acting_user_token`'s answer."""
+        return endpoint.acting_user if endpoint.acting_user is not None else self.config.acting_user_all
 
     def acting_user_token(self) -> str | None:
         """The token of the acting-user header for the signed-in user — kept until shortly before
@@ -782,7 +795,7 @@ class APIConnector:
 
         headers: dict[str, str] = {k: substitute(v, merged) for k, v in self.config.default_headers.items()}
         headers.update(self._auth_headers(token))
-        if endpoint.acting_user and self.config.acting_user_header:
+        if self.acts_for_user(endpoint) and self.config.acting_user_header:
             try:
                 acting = self.acting_user_token()
             except ApiAuthError as exc:                         # cannot say who: nothing is sent

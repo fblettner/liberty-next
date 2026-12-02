@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { fromFlat, localizedCount, localizedValue, otherLanguages, prunedLocalized, textsBack, textsOf, toFlat, withLocalized } from './localized'
+import { fromFlat, localizedCount, localizedValue, otherLanguages, prunedLocalized, textsBack, textsOf, toFlat, translationPairs, withLocalized } from './localized'
 
 describe('a text in several languages', () => {
   it('offers every language but the one the configuration is written in', () => {
@@ -56,5 +56,31 @@ describe('texts kept flat, the screens\' way', () => {
     expect(textsOf(undefined)).toBeUndefined()
     expect(textsBack({ fr: { label: 'Ventes', description: '' } })).toEqual({ l: { fr: 'Ventes' }, description_l: undefined })
     expect(textsBack(undefined)).toEqual({ l: undefined, description_l: undefined })
+  })
+})
+
+describe('a generated form\'s per-language fields, paired with their texts', () => {
+  const S = { type: 'string' }
+  const MAP = { type: 'object', additionalProperties: { type: 'string' } }
+  it('pairs x_l with x, and l with the label (else the title)', () => {
+    expect(translationPairs({ label: S, l: MAP, message: S, message_l: MAP, confirm: S, confirm_l: MAP })).toEqual([
+      { key: 'l', fields: ['label'], nested: false },
+      { key: 'message_l', fields: ['message'], nested: false },
+      { key: 'confirm_l', fields: ['confirm'], nested: false },
+    ])
+    expect(translationPairs({ title: S, l: MAP })).toEqual([{ key: 'l', fields: ['title'], nested: false }])
+    expect(translationPairs({ prompt_title: S, prompt_l: MAP, confirm_label: S, confirm_l: MAP })).toEqual([
+      { key: 'prompt_l', fields: ['prompt_title'], nested: false },
+      { key: 'confirm_l', fields: ['confirm_label'], nested: false },
+    ])
+  })
+  it('an l holding several texts per language pairs with the texts the form has', () => {
+    const NESTED = { type: 'object', additionalProperties: { type: 'object', additionalProperties: true } }
+    expect(translationPairs({ label: S, description: S, l: NESTED })).toEqual([{ key: 'l', fields: ['label', 'description'], nested: true }])
+  })
+  it('leaves alone a map with no text to translate, or not language → text', () => {
+    expect(translationPairs({ l: MAP })).toEqual([])
+    expect(translationPairs({ help_l: MAP })).toEqual([])
+    expect(translationPairs({ label: S, params: MAP, l: { type: 'object', additionalProperties: { type: 'integer' } } })).toEqual([])
   })
 })

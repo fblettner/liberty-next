@@ -1364,6 +1364,18 @@ LABELS_FR.update({
     },
 })
 
+# ── API connectors (their editor is drawn by hand: the words of a field the catalogue holds) ──────────────────
+LABELS.update({
+    "ApiConnectorConfig": {
+        "acting_user_all": ("Every call as the signed-in user", "Name the signed-in user on every endpoint, not only those marked; a job stays the connector's."),
+    },
+})
+LABELS_FR.update({
+    "ApiConnectorConfig": {
+        "acting_user_all": ("Tout appel au nom de l’utilisateur", "Nommer l’utilisateur connecté sur chaque point d’accès, pas seulement ceux marqués ; une tâche reste le connecteur."),
+    },
+})
+
 
 # ── applying the catalogue ───────────────────────────────────────────────────────────────────
 
@@ -1455,6 +1467,21 @@ def apply_labels(schema: dict[str, Any], root: type[BaseModel], language: str | 
 _NOTATION = re.compile(r"``|`|\[\w+(\.\w+)*\]|\$\{|#[A-Z_.]+#|\bF\d{4,5}\b")
 
 
+#: Models whose editor is drawn by hand (its words in the locales), with a few fields named here all the same —
+#: the words a refused save or a generated hint uses (:func:`title_of`). Checked for the fields they name only.
+_NAMED_ONLY = ("liberty.connectors.config:ApiConnectorConfig",)
+
+
+def _named_only() -> list[type[BaseModel]]:
+    import importlib
+
+    out: list[type[BaseModel]] = []
+    for ref in _NAMED_ONLY:
+        module, _, name = ref.partition(":")
+        out.append(getattr(importlib.import_module(module), name))
+    return out
+
+
 def problems_in(roots: list[type[BaseModel]]) -> list[str]:
     """What the catalogue lacks or says badly for the forms built from *roots* — one line each.
     Empty when every field has a label and one short sentence in plain words."""
@@ -1462,8 +1489,12 @@ def problems_in(roots: list[type[BaseModel]]) -> list[str]:
     models: dict[str, type[BaseModel]] = {}
     for root in roots:
         _models_of(root, models)
-    for cls_name, model in models.items():
-        for field in model.model_fields:
+    # a model whose editor is drawn by hand: only the fields it names are checked, as words a message may use
+    named = {cls.__name__: cls for cls in _named_only() if cls.__name__ not in models}
+    checked = [(cls_name, model, list(model.model_fields)) for cls_name, model in models.items()]
+    checked += [(cls_name, model, [f for f in LABELS.get(cls_name, {}) if f in model.model_fields]) for cls_name, model in named.items()]
+    for cls_name, model, fields_of in checked:
+        for field in fields_of:
             owner = _owner_of(model, field)
             if owner is None:
                 found.append(f"{cls_name}.{field}: no entry in liberty/field_labels.py")
@@ -1492,7 +1523,7 @@ def problems_in(roots: list[type[BaseModel]]) -> list[str]:
                 found.append(f"{cls_name}.{field} (fr): no English entry beside it")
     # an entry nothing uses is a field that was renamed or removed
     for cls_name, fields in LABELS.items():
-        model = models.get(cls_name)
+        model = models.get(cls_name) or named.get(cls_name)
         owners = [m for m in models.values() if any(c.__name__ == cls_name for c in m.__mro__)]
         if model is None and not owners:
             found.append(f"{cls_name}: no such model in the forms")

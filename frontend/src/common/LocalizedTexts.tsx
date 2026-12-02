@@ -4,14 +4,18 @@
 //
 // The languages offered are the interface's own, plus any the record already carries — so a
 // translation written by hand in a language the interface does not have is still shown and kept.
+//
+// One other language: the block is open. Several: it starts folded, its heading saying how many texts are
+// given ("3 of 8 given"); a click opens it.
 import { useEffect, useState } from 'react'
+import { ChevronDown, ChevronRight } from 'lucide-react'
 import { useTranslation } from 'react-i18next'
 import styled from '@emotion/styled'
 import { api } from '../api/client'
 import { languages } from '../i18n'
 import { Input, Textarea } from './Input'
 import { colors, fontSize, fonts, radius } from '../theme'
-import { localizedValue, otherLanguages, prunedLocalized, withLocalized, type Localized } from '../services/localized'
+import { localizedCount, localizedValue, otherLanguages, prunedLocalized, withLocalized, type Localized } from '../services/localized'
 
 export type LocalizedField = {
   /** The record's field (`label`, `description`, `sub`…). */
@@ -26,8 +30,10 @@ export type LocalizedField = {
 const Box = styled.div`
   border: 1px dashed ${colors.border}; border-radius: ${radius.md}; padding: 8px 10px; margin-top: 4px;
 `
-const Head = styled.div`
-  display: flex; align-items: baseline; gap: 8px; margin-bottom: 6px;
+const Head = styled.button`
+  display: flex; align-items: center; gap: 8px; margin-bottom: 6px; width: 100%; padding: 0; border: none; background: none; text-align: left;
+  &:disabled { cursor: default; } &:not(:disabled) { cursor: pointer; } &:not(:disabled):hover { color: ${colors.text.primary}; }
+  &[data-folded="true"] { margin-bottom: 0; }
   font-family: ${fonts.sans}; font-size: ${fontSize.micro}; font-weight: 600; letter-spacing: 0.05em; text-transform: uppercase; color: ${colors.text.muted};
   & .hint { font-weight: 400; letter-spacing: 0; text-transform: none; }
 `
@@ -72,11 +78,19 @@ export function LocalizedTexts({ value, onChange, fields }: {
 }) {
   const { t, i18n } = useTranslation()
   const offered = useOtherLanguages(Object.keys(value ?? {}))
+  const [picked, setPicked] = useState<boolean | null>(null)
   if (!offered.length || !fields.length) return null
+  const foldable = offered.length > 1
+  const open = !foldable || (picked ?? false)
+  const given = localizedCount(value, fields.map((f) => f.key))
   return (
     <Box>
-      <Head>{t('common.otherLanguages')} <span className="hint">{t('common.otherLanguagesHint')}</span></Head>
-      {offered.map((lang) => (
+      <Head type="button" disabled={!foldable} data-folded={!open} onClick={() => setPicked(!open)}>
+        {foldable && (open ? <ChevronDown size={13} /> : <ChevronRight size={13} />)}
+        {t('common.otherLanguages')}
+        <span className="hint">{open ? t('common.otherLanguagesHint') : t('common.otherLanguagesGiven', { n: given, total: offered.length * fields.length })}</span>
+      </Head>
+      {open && offered.map((lang) => (
         <Line key={lang}>
           <span className="lang">{languageName(lang, i18n.language)}</span>
           <Fields>

@@ -41,6 +41,7 @@ import { EndpointBody, EndpointCard, EndpointHead, FieldRow, Hint, SectionHead }
 import ApiEnvironmentsTab from './ApiEnvironmentsTab'
 import { useServerPools } from './serverPools'
 import type { ApiTarget, SqlPools } from '../../services/apiTargets'
+import { actingValue, endpointActs } from '../../services/actingUser'
 
 // ── shape of a parsed [connectors.<name>] dict for type=api ────────────────────────────────
 //
@@ -86,8 +87,8 @@ export type Endpoint = {
   filter_op_suffix?: string | null
   filter_ops?: Record<string, string> | null
   skip_blank_query?: boolean
-  /** The call names the signed-in user in the connector's acting-user header. */
-  acting_user?: boolean
+  /** The call names the signed-in user in the connector's acting-user header: yes / no, or (absent) as the connector says. */
+  acting_user?: boolean | null
   callable?: string | null
   action?: string | null
   error_fields?: string[] | null
@@ -144,6 +145,8 @@ export type ApiConnector = {
   acting_user_claim?: string
   acting_user_uppercase?: boolean
   acting_user_ttl?: number                                  // seconds
+  /** Every call names the signed-in user, not only the endpoints marked (an endpoint may say no). */
+  acting_user_all?: boolean
   endpoints?: Endpoint[]
   /** Ways to create an endpoint from what the server describes — the Endpoints tab's "Create from…". */
   generators?: EndpointGeneratorDef[]
@@ -692,6 +695,14 @@ function AuthTab({
         </div>
       </FieldRowTop>
       {!!value.acting_user_header && (<>
+        <FieldRowTop>
+          <label>{t('settings.api.auth.actingAll')}</label>
+          <div>
+            <SearchSelect value={value.acting_user_all ? 'all' : 'marked'} onChange={(v) => patch({ acting_user_all: v === 'all' ? true : undefined })} data-acting-all
+              options={[{ value: 'marked', label: t('settings.api.auth.actingMarked') }, { value: 'all', label: t('settings.api.auth.actingEvery') }]} />
+            <Hint>{t('settings.api.auth.actingAllHint')}</Hint>
+          </div>
+        </FieldRowTop>
         {!pooled && (
           <FieldRowTop>
             <label>{t('settings.api.auth.actingKey')}</label>
@@ -739,6 +750,7 @@ function EndpointsTab({
   const { t } = useTranslation()
   const modals = useModals()
   const endpoints = useMemo(() => value.endpoints ?? [], [value.endpoints])
+  const actingAll = !!value.acting_user_header && value.acting_user_all === true
   const setEndpoints = (next: Endpoint[]) => patch({ endpoints: next.length ? next : undefined })
   // Collapsed by default — large lists are easier to scan when only headers show. The operator
   // clicks a card to expand it; adding a new endpoint expands that one (see `addEndpoint`).
@@ -1009,6 +1021,7 @@ function EndpointsTab({
                   onModify={ep.source ? () => setModifying(i) : undefined}
                   onTry={() => tryEndpoint(ep)}
                   refreshing={checking}
+                  actingAll={actingAll}
                 />
               </EndpointBody>
             )}
@@ -1031,6 +1044,7 @@ function EndpointsTab({
               onModify={ep.source ? () => setModifying(wideIdx) : undefined}
               onTry={() => tryEndpoint(ep)}
               refreshing={checking}
+              actingAll={actingAll}
             />
           </EditorModalShell>
         )
@@ -1159,9 +1173,11 @@ const StageCard = styled.button<{ $tone: 'blue' | 'purple' | 'orange' | 'green';
   & .item { font-size: ${fontSize.micro}; color: ${colors.text.muted}; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 `
 
-export function EndpointEditor({ value, onChange, sourceLabel, onRefresh, onModify, onTry, refreshing }: {
+export function EndpointEditor({ value, onChange, sourceLabel, onRefresh, onModify, onTry, refreshing, actingAll = false }: {
   value: Endpoint
   onChange: (v: Endpoint) => void
+  /** The connector names the signed-in user on every call (``acting_user_all``, with a header): the box then says "no" for this one. */
+  actingAll?: boolean
   /** A generated endpoint: what it was created from, and the refresh from the server. */
   sourceLabel?: string
   onRefresh?: () => void
@@ -1387,9 +1403,9 @@ export function EndpointEditor({ value, onChange, sourceLabel, onRefresh, onModi
       <FieldRow>
         <span />
         <Checkbox
-          checked={value.acting_user === true}
-          onChange={(v: boolean) => set({ acting_user: v ? true : undefined })}
-          label={t('settings.api.endpoint.actingUser')}
+          checked={endpointActs(value.acting_user, actingAll)}
+          onChange={(v: boolean) => set({ acting_user: actingValue(v, actingAll) })}
+          label={t(actingAll ? 'settings.api.endpoint.actingUserAll' : 'settings.api.endpoint.actingUser')}
         />
       </FieldRow>
       {/* a call the server answers only when its work is done (a processing run) may wait longer than the connector's */}

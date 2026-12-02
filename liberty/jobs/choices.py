@@ -87,8 +87,14 @@ async def param_choices(p: UserParam, *, connectors: Any, explorer: Any = None, 
             try:
                 if arg:
                     conn = connectors.get(arg)
-                    main = str(getattr(conn, "pool_name", "") or "")
-                    names = [main, *sorted(p for p in (getattr(conn, "allowed_pools", None) or ()) if p != main)]
+                    cfg = getattr(conn, "config", None)
+                    if str(getattr(cfg, "type", "") or "") == "api":
+                        # an API connector with a server per environment: its own pool, then each target's
+                        main = str(getattr(cfg, "pool", "") or "")
+                        names = [main, *sorted(str(p) for p in (getattr(cfg, "targets", None) or {}) if p != main)]
+                    else:
+                        main = str(getattr(conn, "pool_name", "") or "")
+                        names = [main, *sorted(p for p in (getattr(conn, "allowed_pools", None) or ()) if p != main)]
                 else:
                     names = sorted(connectors.pools.names())
                 choices.extend({"value": n, "label": n} for n in names if n)

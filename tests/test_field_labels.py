@@ -131,3 +131,12 @@ def test_the_route_answers_in_the_language_asked(env) -> None:  # noqa: F811 —
     assert en["pool"]["properties"]["verify_ssl"]["title"] == "Check the server's certificate"
     assert fr["screens"]["$defs"]["ColumnHint"]["properties"]["multiple"]["title"] == "Plusieurs codes"
     assert fr["actions"]["$defs"]["SharedAction"]["properties"]["steps"]["title"] == "Étapes"
+
+
+def test_a_hand_drawn_editor_may_name_a_few_fields() -> None:
+    # the API connector's editor is drawn by hand: the catalogue names only the fields a message needs, checked all the same
+    from liberty.connectors.config import ApiConnectorConfig
+
+    assert title_of(ApiConnectorConfig, "acting_user_all") == "Every call as the signed-in user"
+    assert title_of(ApiConnectorConfig, "acting_user_all", "fr") == "Tout appel au nom de l’utilisateur"
+    assert not [p for p in problems_in(FORM_ROOTS) if p.startswith("ApiConnectorConfig")]

@@ -89,3 +89,39 @@ export function textsBack(next: Localized | null | undefined): { l: Record<strin
   const flat = toFlat(next, ['label', 'description'])
   return { l: flat.label, description_l: flat.description }
 }
+
+/** A schema property as far as the pairing below needs it (common/SchemaForm's JsonSchema, already
+ *  resolved: `$ref` / optional branch taken). */
+export interface TextProp { type?: string | string[]; additionalProperties?: unknown; x_key_enum_ref?: string }
+
+/** One per-language field of a generated form and the text it translates: `message_l` → `message`
+ *  (else `message_title` / `message_label`: `prompt_l` → `prompt_title`),
+ *  `l` → the record's label (or title, name…). *nested* = an `l` holding several texts per language
+ *  (`l.fr = { label, description }`), *fields* = the texts it holds. */
+export interface TranslationPair { key: string; fields: string[]; nested: boolean }
+
+const L_TEXT = ['label', 'title', 'name', 'text', 'message']
+const NESTED_TEXTS = ['label', 'title', 'name', 'description', 'help', 'sub']
+const isText = (p: TextProp | undefined) => !!p && (p.type === 'string' || p.type === undefined)
+const mapOf = (p: TextProp | undefined): TextProp | null =>
+  p && p.type === 'object' && p.additionalProperties && typeof p.additionalProperties === 'object' ? p.additionalProperties as TextProp : null
+
+/** The per-language fields of a form whose text is a field of the same form, paired with it. A map
+ *  that names no text of the form (or is not language → text) is left to the form as it is. */
+export function translationPairs(props: Record<string, TextProp>): TranslationPair[] {
+  const out: TranslationPair[] = []
+  for (const [key, p] of Object.entries(props)) {
+    if (key !== 'l' && !key.endsWith('_l')) continue
+    const inner = mapOf(p)
+    if (!inner) continue
+    if (inner.type === 'string') {
+      const stem = key.slice(0, -2)
+      const base = (key === 'l' ? L_TEXT : [stem, `${stem}_title`, `${stem}_label`]).find((f) => isText(props[f]))
+      if (base) out.push({ key, fields: [base], nested: false })
+    } else if (key === 'l' && inner.type === 'object') {
+      const fields = NESTED_TEXTS.filter((f) => isText(props[f]))
+      if (fields.length) out.push({ key, fields, nested: true })
+    }
+  }
+  return out
+}

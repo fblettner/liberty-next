@@ -430,3 +430,23 @@ async def test_a_parameter_picks_among_the_databases() -> None:
         assert [c["value"] for c in await of("connectors:sql")] == ["jdedwards"] and await of("connectors:api") == []
     finally:
         await reg.aclose()
+
+
+@pytest.mark.asyncio
+async def test_the_environments_of_an_api_connector_are_its_pool_then_its_targets() -> None:
+    """``pools:<api connector>`` with a server per environment: its own pool first, then each target's (NomaUBL's)."""
+    from liberty.connectors.config import ConnectorsFile
+    from liberty.connectors.registry import ConnectorRegistry
+    from liberty.jobs.choices import param_choices
+    from liberty.jobs.schema import UserParam
+
+    reg = ConnectorRegistry(ConnectorsFile.model_validate({
+        "pools": {"ubl": {"url": "sqlite+aiosqlite://"}, "ubl_test": {"url": "sqlite+aiosqlite://"}, "ubl_dev": {"url": "sqlite+aiosqlite://"}},
+        "connectors": {"srv": {"type": "api", "base_url": "https://prod.test", "pool": "ubl",
+                               "targets": {"ubl_test": {"base_url": "https://test.test"}, "ubl_dev": {"base_url": "https://dev.test"}}}},
+    }))
+    try:
+        got = await param_choices(UserParam(name="environments", choices_from="pools:srv"), connectors=reg)
+        assert [c["value"] for c in got] == ["ubl", "ubl_dev", "ubl_test"]
+    finally:
+        await reg.aclose()

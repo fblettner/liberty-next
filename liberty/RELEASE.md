@@ -2,6 +2,13 @@
 
 ## 7.0.107 — unreleased
 
+- **Other languages entered the same way everywhere.** The generated forms (screens, actions, the dictionary, menus,
+  the Explorer) no longer have a *Translations* tab of language / text lists: a record's texts in the other languages
+  are one *In the other languages* block under the texts themselves, in their own tab — every language listed, the
+  text in the configuration's language shown greyed in an empty field — as the menu, job, interface and dashboard
+  editors already did. With several other languages the block starts folded, its heading saying how many texts
+  are given (*3 of 8 given*); with one it stays open. Nothing changes in the files (`l`, `description_l`, `message_l`… as before).
+
 - **The bell lists every application's own notices beside Liberty's.** One list, newest first: Liberty's notifications
   and the notices an application keeps itself (NomaUBL's inbox), each row tagged with whose it is, with the first line
   of its message, its facts (an invoice's `doc · dct · kco`) and what its actions did (*2 actions ran*, *1 of 2 actions
@@ -54,6 +61,19 @@
   alike, with *Home page per role*; in French, an interface's *Run full now* is *Tout relire maintenant* (as its hints
   say), a screen's summary *un résumé*, the scheduler *n'est pas actif*; a refused configuration save names its fields in
   the user's language (`X-Liberty-Lang`).
+
+- **An API connector may act as the signed-in user on every call.** New connector setting *Every call as the
+  signed-in user* (`acting_user_all`, API connector → Authentication → Acting user, beside the header): with an
+  acting-user header set, every endpoint names the signed-in user — the server applies his rights everywhere — not only
+  the endpoints marked *acting user*. An endpoint may say no (`acting_user = false`, the endpoint's box unticked): it
+  stays the connector's own account (an account kept in step by a job). A call made for nobody — a scheduled job, a
+  server-side check — carries no header: the connector's own account acts. `APIConnector.account_name(username,
+  attributes)` gives a Liberty user's account on the server by the same rule the header follows (the attribute, else
+  his Liberty name), for an application's own code.
+  A job started by hand (*Run now*) acts as the person who started it, as before; a scheduled one, as the connector's own
+  account.
+- A job's parameter that picks among the databases (`choices_from = "pools:<connector>"`) lists an API connector's
+  environments too: its own pool, then each target's.
 
 ## 7.0.106 — 2026-12-02
 

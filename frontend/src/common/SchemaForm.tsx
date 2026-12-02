@@ -34,6 +34,8 @@ import type { WizardStatementType } from './SqlWizardModal'
 import { colors, fontSize, fonts, radius } from '../theme'
 import { hintParts } from '../services/hintText'
 import { freeMapText, mergeFreeMap } from '../services/freeMap'
+import { fromFlat, toFlat, translationPairs, type Localized, type TextProp, type TranslationPair } from '../services/localized'
+import { LocalizedTexts } from './LocalizedTexts'
 
 export interface JsonSchema {
   type?: string
@@ -746,12 +748,18 @@ export function SchemaForm({ schema, value, onChange, defs, onNavigate, onEditQu
     else next[key] = v
     onChange(next)
   }
+  // The per-language fields (`l`, `message_l`…) are not fields of their own: each goes with the text
+  // it translates, in that text's tab, drawn as one "In the other languages" block under the tab's
+  // fields (common/LocalizedTexts) — the hand-made editors' look. services/localized.translationPairs.
+  const pairs = translationPairs(Object.fromEntries(Object.entries(props).map(([k, r]) => [k, effective(r, allDefs) as TextProp])))
+  const pairOf = new Map(pairs.map((p) => [p.key, p]))
   // group the fields into tabs (a Pydantic Field's `x_group`); ungrouped → "General". Order =
   // first-appearance order, which puts the ungrouped/core fields' group first.
   const groups = new Map<string, [string, JsonSchema][]>()
   for (const [key, raw] of Object.entries(props)) {
     if (raw.x_hidden) continue          // said by another field of the form
-    const g = raw.x_group ?? 'General'
+    const pair = pairOf.get(key)
+    const g = (pair ? props[pair.fields[0]]?.x_group : raw.x_group) ?? 'General'
     if (!groups.has(g)) groups.set(g, [])
     groups.get(g)!.push([key, raw])
   }
@@ -770,6 +778,31 @@ export function SchemaForm({ schema, value, onChange, defs, onNavigate, onEditQu
   }, [resolvedSchema.title])
   const activeProps = groups.get(tab) ?? groups.get(groupNames[0]) ?? []
   const enums = useContext(FrameworkEnumsContext)
+  // ``x_visible_when`` — a field shown only when a sibling matches (one value or a list)
+  const shown = (key: string, raw: JsonSchema): boolean => {
+    if ((hiddenFields ?? []).includes(key)) return false
+    const vw = effective(raw, allDefs).x_visible_when ?? raw.x_visible_when
+    if (!vw) return true
+    const sibling = value[vw.field]
+    const allowed = Array.isArray(vw.value) ? vw.value : [vw.value]
+    // a kind typed in another case than the schema's is the same kind
+    const same = (a: unknown, b: unknown) => a === b || (typeof a === 'string' && typeof b === 'string' && a.toUpperCase() === b.toUpperCase())
+    return allowed.some((v) => same(v, sibling))
+  }
+  const titleOf = (key: string) => { const r = props[key]; return (r ? effective(r, allDefs).title ?? r.title : undefined) ?? key }
+  // this tab's per-language fields whose text is shown: the flat ones in one block, a nested `l` alone
+  const tabPairs = activeProps.map(([key, raw]) => (shown(key, raw) ? pairOf.get(key) : undefined))
+    .filter((p): p is TranslationPair => !!p && p.fields.some((f) => props[f] && shown(f, props[f])))
+  const flatPairs = tabPairs.filter((p) => !p.nested)
+  const flatTable = (cur: Record<string, unknown>) => fromFlat(Object.fromEntries(flatPairs.map((p) => [p.fields[0], cur[p.key] as Record<string, string> | undefined])))
+  const setFlat = (next: Localized | undefined) => {
+    const back = toFlat(next, flatPairs.map((p) => p.fields[0]))
+    const out = { ...value }
+    for (const p of flatPairs) { const table = back[p.fields[0]]; if (table) out[p.key] = table; else delete out[p.key] }
+    onChange(out)
+  }
+  const textFields = (fields: string[]) => fields.filter((f) => props[f] && shown(f, props[f]))
+    .map((f) => ({ key: f, label: titleOf(f), base: value[f] == null ? undefined : String(value[f]) }))
 
   return (
     <div>
@@ -781,19 +814,10 @@ export function SchemaForm({ schema, value, onChange, defs, onNavigate, onEditQu
         </TabsBar>
       )}
       {activeProps.map(([key, raw]) => {
-        if ((hiddenFields ?? []).includes(key)) return null
+        // hidden fields render nothing (returning ``null`` from the map preserves the array shape);
+        // a per-language field is drawn in the block below the tab's fields
+        if (!shown(key, raw) || pairOf.has(key)) return null
         const sub = effective(raw, allDefs)
-        // ``x_visible_when`` — hide this field unless a sibling matches. The form's sibling
-        // ``value`` is the parent ``value`` prop. Multiple allowed values via a list. Hidden
-        // fields render nothing (returning ``null`` from the map preserves the array shape).
-        const vw = sub.x_visible_when ?? raw.x_visible_when
-        if (vw) {
-          const sibling = value[vw.field]
-          const allowed = Array.isArray(vw.value) ? vw.value : [vw.value]
-          // a kind typed in another case than the schema's is the same kind
-          const same = (a: unknown, b: unknown) => a === b || (typeof a === 'string' && typeof b === 'string' && a.toUpperCase() === b.toUpperCase())
-          if (!allowed.some((v) => same(v, sibling))) return null
-        }
         const isReq = required.has(key)
         // the label follows a sibling's value where the schema says so (``x_title_when``)
         const titleWhen = sub.x_title_when ?? raw.x_title_when
@@ -996,6 +1020,16 @@ export function SchemaForm({ schema, value, onChange, defs, onNavigate, onEditQu
           </div>
         )
       })}
+      {flatPairs.length > 0 && (
+        <div style={{ marginBottom: 14 }}>
+          <LocalizedTexts value={flatTable(value)} onChange={setFlat} fields={textFields(flatPairs.map((p) => p.fields[0]))} />
+        </div>
+      )}
+      {tabPairs.filter((p) => p.nested).map((p) => (
+        <div key={p.key} style={{ marginBottom: 14 }}>
+          <LocalizedTexts value={value[p.key] as Localized | undefined} onChange={(next) => set(p.key, next)} fields={textFields(p.fields)} />
+        </div>
+      ))}
     </div>
   )
 }

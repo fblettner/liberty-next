@@ -80,3 +80,41 @@ async def test_no_key_yet_the_connector_acts_and_the_server_pool_gives_the_key()
     cfg, problem = with_servers(_cfg(acting_user_key=None, server="nomaubl"),
                                 {"nomaubl": PoolConfig(url="https://svc@nomaubl.test/", signing_key=SECRET)})
     assert problem is None and cfg.acting_user_key == SECRET
+
+
+@pytest.mark.asyncio
+async def test_acting_user_all_names_the_user_on_every_call_but_an_endpoint_may_opt_out() -> None:
+    """``acting_user_all``: every endpoint names the signed-in user, unless it says ``acting_user = false`` (a call
+    that must stay the connector's own — a job keeping accounts in step); nobody signed in: no header anywhere."""
+    seen: list = []
+    endpoints = [EndpointDef(name="invoices", path="/api/invoices"),
+                 EndpointDef(name="users", path="/api/auth/users", acting_user=False),
+                 EndpointDef(name="inbox", path="/api/notifications", acting_user=True)]
+    conn = _conn(_cfg(acting_user_all=True, endpoints=endpoints), seen)
+    assert conn.acts_for_user(endpoints[0]) and not conn.acts_for_user(endpoints[1]) and conn.acts_for_user(endpoints[2])
+    token = current_principal.set(Principal(id="1", username="marie"))
+    try:
+        await conn.call("invoices")
+        assert jwt.decode(seen[-1]["x-acting-user"], SECRET, algorithms=["HS256"])["sub"] == "marie"
+        await conn.call("users")
+        assert "x-acting-user" not in seen[-1] and seen[-1]["authorization"] == "Bearer svc"
+        await conn.call("inbox")
+        assert "x-acting-user" in seen[-1]
+    finally:
+        current_principal.reset(token)
+    for name in ("invoices", "inbox"):                                  # a job, a server-side check: the connector acts
+        await conn.call(name)
+        assert "x-acting-user" not in seen[-1]
+    off = _conn(_cfg(endpoints=endpoints), seen)                        # off (the default): only the endpoints marked
+    assert not off.acts_for_user(endpoints[0]) and off.acts_for_user(endpoints[2])
+
+
+
+def test_a_users_account_on_the_server_is_one_rule_for_every_caller() -> None:
+    """``account_name``: what the acting-user header names — the attribute, else the Liberty name — for a job too."""
+    conn = _conn(_cfg(acting_user_attribute="nomaubl_user"), [])
+    assert conn.account_name("marie", {"nomaubl_user": "mdupont"}) == "mdupont"
+    assert conn.account_name("marie", {"nomaubl_user": ["md2", "x"]}) == "md2"
+    assert conn.account_name("paul", {}) == "paul" and conn.account_name("paul", None) == "paul"
+    assert conn.account_name("  ", {"nomaubl_user": " "}) is None
+    assert _conn(_cfg(acting_user_uppercase=True), []).account_name("paul") == "PAUL"
