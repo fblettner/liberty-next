@@ -20,7 +20,7 @@ import styled from '@emotion/styled'
 import { useTranslation } from 'react-i18next'
 import { Plus, Trash2, ChevronRight, ChevronDown } from 'lucide-react'
 import {
-  Banner, Button, Field, FrameworkEnumsContext, Input, ListRowSummaryContext, Row, SchemaForm, SchemaNavigator, SearchSelect, Stack, useModals,
+  Banner, Button, CallableSelect, Field, FrameworkEnumsContext, Input, ListRowSummaryContext, Row, SchemaForm, SchemaNavigator, SearchSelect, Stack, useModals,
   type FrameworkEnums, type JsonSchema, type NavRoot, type SearchSelectOption,
 } from '../../common'
 import ParamBindList, { type ParamBind } from './ParamBindList'
@@ -629,8 +629,40 @@ export default function ScreenEditor({ app, id, value, schema, siblingScreenIds 
         />
       </FrameworkEnumsContext.Provider>
       {renderRowClickSection()}
+      {renderApplicationSection()}
     </>
   )
+
+  // What the screen's APPLICATION gives it at run time (liberty/screens/app_hooks.py): its grid's default view, and
+  // the user's rights there — an action asking a ``right`` (set on the action itself), adding / changing / deleting.
+  function renderApplicationSection(): ReactNode {
+    const rights = [['add_right', 'addRight'], ['edit_right', 'editRight'], ['delete_right', 'deleteRight']] as const
+    return (
+      <>
+        <RowClickHeader>{t('settings.screens.editor.appHeader')}</RowClickHeader>
+        <Field label={t('settings.screens.editor.viewFrom')}>
+          <CallableSelect clearable value={(value.view_from as string | undefined) ?? ''} onChange={(v) => setProp('view_from', v || null)} />
+          <RowClickHint>{t('settings.screens.editor.viewFromHint')}</RowClickHint>
+        </Field>
+        <Field label={t('settings.screens.editor.rightsFrom')}>
+          <CallableSelect clearable value={(value.rights_from as string | undefined) ?? ''} onChange={(v) => setProp('rights_from', v || null)} />
+          <RowClickHint>{t('settings.screens.editor.rightsFromHint')}</RowClickHint>
+        </Field>
+        {Boolean(value.rights_from) && (
+          <Row gap={10}>
+            {rights.map(([key, label]) => (
+              <div key={key} style={{ flex: 1, minWidth: 0 }}>
+                <Field label={t(`settings.screens.editor.${label}`)}>
+                  <Input value={(value[key] as string | undefined) ?? ''} placeholder={t('settings.screens.editor.rightPlaceholder')}
+                    onChange={(e) => setProp(key, e.target.value.trim() || null)} />
+                </Field>
+              </div>
+            ))}
+          </Row>
+        )}
+      </>
+    )
+  }
 
   // The Pydantic model carries four flat row_click_* fields, but they're really two mutually-
   // exclusive modes: dialog (screen + connector + binds) or route (a SPA path). The picker

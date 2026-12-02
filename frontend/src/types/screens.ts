@@ -374,6 +374,18 @@ interface ActionCommon {
   /** an icon: a row action that has one is a button on each row of the rows view */
   icon?: string | null
   visible_when?: FieldCondition[]
+  /** offered only to a user the application grants this right (the screen's `rights_from`) — the server leaves out
+   *  an item whose right is not granted */
+  right?: string | null
+}
+
+/** The default view an application gives a screen (`Screen.view_from`), as the server normalised it
+ *  (liberty/screens/app_hooks.py): the columns it shows in its order (titles in the reader's language), a sort, a row cap. */
+export interface AppView {
+  name?: string
+  columns: { name: string; label?: string; hidden?: boolean; width?: number; wrap?: boolean; align?: 'left' | 'right' | 'center' }[]
+  sort?: { column: string; dir: 'asc' | 'desc' }
+  max_rows?: number
 }
 
 /** The form shown for add / edit — optional on a screen.
@@ -594,6 +606,19 @@ export interface ScreenDetail extends ScreenListItem {
   dialog?: ScreenDialog | null
   actions?: Action[]
   row_menu?: Action[]
+  /** The application's function giving the grid its default view (`module:function`) — the server answers it as `app_view`. */
+  view_from?: string | null
+  /** The default view the application gives, normalised — it takes the place of the default shared view. */
+  app_view?: AppView | null
+  /** Why the application's view could not be read: the screen's own view stands (said discreetly). */
+  app_view_problem?: string | null
+  /** The application's function answering the user's rights (`module:function`). */
+  rights_from?: string | null
+  add_right?: string | null
+  edit_right?: string | null
+  delete_right?: string | null
+  /** Which of add / edit / delete the user's rights take away (their queries are emptied too). */
+  rights_denied?: ('add' | 'edit' | 'delete')[]
   /** Workbook export configuration. When set, the TableView shows an "Export workbooks"
    *  button. */
   export?: WorkbookExport | null

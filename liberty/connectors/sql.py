@@ -442,7 +442,7 @@ _TOKEN_RE = re.compile(r"""\{\{\s*([A-Za-z_]\w*)\s*\}\}""")
 # The migrator stored the alternative — every filter column's full operator wrap *always*
 # present — but that killed indexes (universal CAST AS VARCHAR(4000)) and made every
 # stored SELECT unreadable in a wizard.
-_FILTER_OPS_TEXT = ("contains", "equals", "notEquals", "startsWith", "endsWith", "empty", "notEmpty")
+_FILTER_OPS_TEXT = ("contains", "equals", "notEquals", "startsWith", "endsWith", "empty", "notEmpty", "in")
 #: the operators that test whether a column holds a value at all: they bind none
 _FILTER_OPS_PRESENCE = ("empty", "notEmpty")
 _DATE_ONLY = re.compile(r"\d{4}-\d{2}-\d{2}")
@@ -1680,8 +1680,16 @@ class SQLConnector:
             # is a no-op anyway). For number / date / boolean / jdedate the value flows
             # to asyncpg as a real Python int / date / bool — the SQL has no CAST so
             # asyncpg gets to send the column's native type code and the index applies.
-            coerced = (None if op in _FILTER_OPS_PRESENCE
-                       else v if (fmt or "").lower() in _TEXT_FORMATS or not fmt else _coerce_value(v, fmt, dec))
+            text_col = (fmt or "").lower() in _TEXT_FORMATS or not fmt
+            if op == "in":
+                # one of several values (``a,b`` — a counted group's ticks): each value typed like an ``equals``
+                parts = [x.strip() for x in str(v).split(",") if x.strip()]
+                coerced = [x if text_col else _coerce_value(x, fmt, dec) for x in parts]
+                if not coerced:
+                    continue
+            else:
+                coerced = (None if op in _FILTER_OPS_PRESENCE
+                           else v if text_col else _coerce_value(v, fmt, dec))
             active.append((col.name, fmt, op, coerced))
             active_names.add(col.name.upper())
         # Declared query params (``QueryDef.params``) used as OPTIONAL equality filters — the v1
@@ -1717,8 +1725,9 @@ class SQLConnector:
         quoted = {name: ('"' + name.replace('"', '""') + '"', f"LIB_FLT_{name.upper()}")
                   for name in {a[0] for a in active} | {r[0] for r in ranges} if name.lower() in reserved}
         preds = [_build_filter_predicate(name, fmt, op, dialect, trim_text=trim_text,
-                                         ref=quoted.get(name, (None, None))[0], bind=quoted.get(name, (None, None))[1])
-                 for name, fmt, op, _ in active]
+                                         ref=quoted.get(name, (None, None))[0], bind=quoted.get(name, (None, None))[1],
+                                         count=len(coerced) if op == "in" else 0)
+                 for name, fmt, op, coerced in active]
         preds += [_build_filter_predicate(name, fmt, op, dialect, trim_text=trim_text, bind=bind, ref=quoted.get(name, (None, None))[0])
                   for name, bind, fmt, op, _ in ranges]
         body, order_clause = _split_order_by(sql_text)
@@ -1737,9 +1746,15 @@ class SQLConnector:
             # JDE codes are space-padded *and* sometimes right-justified, so a lookup value reads
             # back as ``'      01'``; without this it never equals ``TRIM(col) = '01'``. Text
             # columns only — numbers / dates aren't space-padded.
-            if trim_text and isinstance(coerced, str) and ((fmt or "").lower() in _TEXT_FORMATS or not fmt):
+            text_col = (fmt or "").lower() in _TEXT_FORMATS or not fmt
+            b = quoted[name][1] if name in quoted else name
+            if op == "in":                                 # one bind per value: ``<bind>_in0``, ``<bind>_in1``…
+                for i, one in enumerate(coerced):
+                    new_params[f"{b}_in{i}"] = one.strip() if trim_text and isinstance(one, str) and text_col else one
+                continue
+            if trim_text and isinstance(coerced, str) and text_col:
                 coerced = coerced.strip()
-            new_params[quoted[name][1] if name in quoted else name] = coerced
+            new_params[b] = coerced
         for _name, bind, _fmt, _op, coerced in ranges:
             new_params[bind] = coerced
         return out, new_params

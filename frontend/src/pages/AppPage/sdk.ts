@@ -50,7 +50,8 @@ import { pageFacts, setPageContext } from '../../services/aiContext'
 // 10: `pool()` (the environment picked for the application: what a page keeps in the browser is kept per environment)
 // 20: `upload` (files to a function, with progress) · `fetchFile` / `downloadFile` (a file a function answers) ·
 //     `ui.DropZone` / `ui.pickFiles` / `ui.FileViewer` · `fileKind` / `sizeText`
-export const PAGE_SDK_VERSION = 20
+// 21: `rights(screen)` (the user's rights in the application, as one of its screens' `rights_from` answers them)
+export const PAGE_SDK_VERSION = 21
 
 /** The values a page's link carries (``/app/<app>/<page>?doc=9012``), one per tab: what ``sdk.useParams`` reads. */
 export const PageParamsContext = createContext<Record<string, string>>({})
@@ -151,6 +152,10 @@ export interface PageSdk {
   fetchFile: (fn: string, params?: Record<string, unknown>) => Promise<{ blob: Blob; name: string; type: string }>
   /** Give the user a file a function answers (saved by the browser, the name the function gives). Since version 20. */
   downloadFile: (fn: string, params?: Record<string, unknown>, name?: string) => Promise<void>
+  /** The rights the signed-in user holds in the application, as the `rights_from` of one of its screens answers them
+   *  (`rights('invoices')`; liberty/screens/app_hooks.py, kept a minute on the server): the keys granted, or `null`
+   *  when they could not be read — then offer nothing that asks one. Since version 21. */
+  rights: (screen: string) => Promise<string[] | null>
   /** what a file is by its name / type: 'pdf' | 'image' | 'text' | 'other' (what FileViewer shows). Since version 20. */
   fileKind: typeof fileKind
   /** a size in words: 840 KB, 2.4 MB. Since version 20. */
@@ -269,6 +274,12 @@ export function buildSdk(app: string, page: string): PageSdk {
     fetchFile: (fn: string, params: Record<string, unknown> = {}) => apiBlob('/api/plugins/file', { callable: callableRef(app, fn), params, inline: true }),
     downloadFile: (fn: string, params: Record<string, unknown> = {}, name = 'file') =>
       apiDownload('/api/plugins/file', name, { json: { callable: callableRef(app, fn), params } }),
+    rights: async (screen: string) => {
+      try {
+        const r = await api.get<{ granted: string[] | null }>(`/api/screens/${encodeURIComponent(app)}/${encodeURIComponent(screen)}/rights`)
+        return r.granted ?? null
+      } catch { return null }               // a screen that names none, or the server's refusal: nothing granted to say
+    },
     fileKind,
     sizeText,
     pool: () => getCurrentPool(),

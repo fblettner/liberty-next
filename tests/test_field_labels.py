@@ -3,12 +3,25 @@ one short sentence of help (:mod:`liberty.field_labels`) — and the builders re
 
 from __future__ import annotations
 
+from fastapi.testclient import TestClient
+
 from liberty.actions.config import SharedActionsFile
 from liberty.connectors.config import ColumnHint, PoolConfig, SqlConnectorConfig
 from liberty.connectors.dictionary import DictionaryEntry, DictionaryFile
-from liberty.field_labels import LABELS, MAX_HINT, apply_labels, label_of, problems_in, title_of
+from liberty.field_labels import (
+    LABELS,
+    LABELS_FR,
+    MAX_HINT,
+    MAX_LABEL,
+    apply_labels,
+    is_french,
+    label_of,
+    problems_in,
+    title_of,
+)
 from liberty.menus.config import MenusFile
 from liberty.screens.config import RunQueryAction, ScreensFile
+from tests.test_web_admin import _h, env  # noqa: F401 — the app fixture
 
 # The models whose forms the builders draw from the schema (``GET /admin/config/schema`` labels
 # exactly these): pools, SQL connectors, the dictionary, menus, screens, shared services.
@@ -60,3 +73,61 @@ def test_the_root_model_is_labelled_too() -> None:
     schema = apply_labels(PoolConfig.model_json_schema(), PoolConfig)
     assert schema["properties"]["url"]["title"] == "Address"
     assert schema["properties"]["trim_strings"]["title"] == "Trim trailing spaces"
+
+
+# ── French ───────────────────────────────────────────────────────────────────────────────────
+
+
+def test_every_entry_has_its_french_within_the_same_limits() -> None:
+    # the same classes and fields in both catalogues (problems_in checks the French as the English)
+    assert {c: set(f) for c, f in LABELS_FR.items()} == {c: set(f) for c, f in LABELS.items()}
+    for cls_name, fields in LABELS_FR.items():
+        for field, (title, hint) in fields.items():
+            assert 0 < len(title) <= MAX_LABEL, (cls_name, field, title)
+            assert 0 < len(hint) <= MAX_HINT, (cls_name, field, hint)
+
+
+def test_the_language_picks_the_catalogue() -> None:
+    assert title_of(ColumnHint, "multiple", "fr") == "Plusieurs codes"
+    assert title_of(ColumnHint, "multiple", "fr-FR") == "Plusieurs codes"
+    assert title_of(ColumnHint, "multiple", "en") == "Several codes"
+    assert title_of(ColumnHint, "multiple", None) == "Several codes"
+    assert title_of(ColumnHint, "multiple", "de") == "Several codes"       # no German: English
+    # an inherited entry is inherited in French too
+    assert label_of(RunQueryAction, "visible_when", "fr") == LABELS_FR["_ActionBase"]["visible_when"]
+    assert is_french("FR") and not is_french("") and not is_french(None)
+
+
+def test_an_entry_without_its_french_falls_back_to_the_english(monkeypatch) -> None:
+    monkeypatch.setitem(LABELS_FR, "ColumnHint", {k: v for k, v in LABELS_FR["ColumnHint"].items() if k != "help"})
+    assert label_of(ColumnHint, "help", "fr") == LABELS["ColumnHint"]["help"]
+    assert any("ColumnHint.help: no French entry" in p for p in problems_in([ScreensFile]))
+
+
+def test_the_schema_in_french() -> None:
+    schema = apply_labels(ScreensFile.model_json_schema(), ScreensFile, "fr")
+    screen = schema["$defs"]["Screen"]["properties"]
+    assert screen["reader"]["title"] == "Vue Lecture"
+    assert screen["period_columns"]["title"] == "Période en haut"
+    assert screen["reader"]["description"] == LABELS_FR["Screen"]["reader"][1]
+    column = schema["$defs"]["ColumnHint"]["properties"]
+    assert column["help"]["title"] == "Aide"
+    # the model's own long text stays as written (English), and shows in both languages alike
+    english = apply_labels(ScreensFile.model_json_schema(), ScreensFile, "en")["$defs"]["ColumnHint"]["properties"]
+    assert column["dd"]["x_more"] == english["dd"]["x_more"]
+    assert {n for n, p in column.items() if "x_more" in p} == {n for n, p in english.items() if "x_more" in p}
+    pool = apply_labels(PoolConfig.model_json_schema(), PoolConfig, "fr")["properties"]
+    assert pool["verify_ssl"]["title"] == "Vérifier le certificat du serveur"
+    assert pool["signing_key"]["title"] == "Clé de signature"
+
+
+def test_the_route_answers_in_the_language_asked(env) -> None:  # noqa: F811 — the app fixture
+    app, _, _ = env
+    with TestClient(app) as client:
+        h = _h(client, "admin")
+        fr = client.get("/admin/config/schema", headers={**h, "X-Liberty-Lang": "fr"}).json()
+        en = client.get("/admin/config/schema", headers={**h, "X-Liberty-Lang": "en"}).json()
+    assert fr["pool"]["properties"]["verify_ssl"]["title"] == "Vérifier le certificat du serveur"
+    assert en["pool"]["properties"]["verify_ssl"]["title"] == "Check the server's certificate"
+    assert fr["screens"]["$defs"]["ColumnHint"]["properties"]["multiple"]["title"] == "Plusieurs codes"
+    assert fr["actions"]["$defs"]["SharedAction"]["properties"]["steps"]["title"] == "Étapes"

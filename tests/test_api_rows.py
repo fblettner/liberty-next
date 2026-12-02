@@ -422,6 +422,8 @@ def test_an_equals_on_several_values_and_a_column_holding_several() -> None:
     assert keys({"TEMPLATES": "db-nomaubl", "TEMPLATES_op": "equals"}) == ["a"]
     # the values a facet's group ticks: one of them is enough
     assert keys({"STATE": "ok,never read", "STATE_op": "equals"}) == ["a", "b", "c"]
+    assert keys({"STATE": "ok,never read", "STATE_op": "in"}) == ["a", "b", "c"]          # what the grid sends now
+    assert keys({"STATE": "never read", "STATE_op": "in"}) == ["b"]
     assert keys({"STATE": "never read", "STATE_op": "notEquals"}) == ["a", "c"]
     # contains still reads the whole text
     assert keys({"TEMPLATES": "nomaubl"}) == ["a", "c"]

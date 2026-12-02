@@ -136,12 +136,17 @@ def _may_run(principal: Any, ref: str, connectors: Any = None) -> None:
 
 async def run_plugin_callable(
     state: Any, principal: Any, connectors: Any, ref: str, params: dict[str, Any], action_ctx: Any = None,
-    injected: tuple[tuple[str, Any], ...] = (),
+    injected: tuple[tuple[str, Any], ...] = (), *, permission: bool = True, quiet: bool = False,
 ) -> dict[str, Any]:
     """Run the plugin callable *ref* for *principal* — the route's body, also what a ``call_plugin``
     step does when a screen action runs on the server (:mod:`liberty.screens.actions`): the
-    ``plugin:<ref>`` permission, the allow-list, the change-package capture. Raises HTTPException."""
-    require_permission(principal, f"plugin:{ref}")
+    ``plugin:<ref>`` permission, the allow-list, the change-package capture. Raises HTTPException.
+
+    ``permission=False``: the ``plugin:`` permission is not asked — the caller checked its own gate (a screen's
+    function, :mod:`liberty.screens.app_hooks`: the screen's read permission); the licence and the allow-list still
+    hold. ``quiet``: a failure is not logged here — the caller says it (once)."""
+    if permission:
+        require_permission(principal, f"plugin:{ref}")
     _licensed(connectors, ref)
 
     # Refuse anything not discovered under plugins/ — bounds the callable to real plugin entry
@@ -171,7 +176,8 @@ async def run_plugin_callable(
     except PluginInvocationError as exc:
         raise HTTPException(status.HTTP_400_BAD_REQUEST, detail=str(exc)) from exc
     except Exception as exc:  # noqa: BLE001 — surface any callable error as a 400 with its message
-        _log.exception("plugin run failed: callable=%s user=%s", ref, principal.username)
+        if not quiet:
+            _log.exception("plugin run failed: callable=%s user=%s", ref, principal.username)
         raise HTTPException(status.HTTP_400_BAD_REQUEST, detail=f"{ref}: {exc}") from exc
 
     # Change-package capture for a call_plugin action fired from a change-tracked screen. A tracked

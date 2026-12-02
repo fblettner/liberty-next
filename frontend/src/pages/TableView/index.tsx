@@ -31,6 +31,7 @@ import { facetBinds, facetGroups, pickedValues, withPicked } from '../../service
 import { FacetBar } from './FacetBar'
 import { SideList } from './SideList'
 import { TopParam, TopSegments, asSegments } from './TopParam'
+import { appRowCap, withAppColumns } from '../../services/appView'
 // ChartView pulls in Recharts (~75 kB gz) — split into its own chunk so the table view's
 // initial load stays tight. The chunk only fetches when the operator toggles to Chart mode.
 // an application's page opened in place over the screen (lazy: the pages' contract only when one is opened)
@@ -384,6 +385,7 @@ export default function TableView({ connector, query, screenApp, screenId, embed
   // a read the user stopped: the rows received so far stay, a line says it was stopped (the server cancels the query)
   const [stopped, setStopped] = useState<number | null>(null)
 
+  const appCap = appRowCap(screen?.app_view)   // the row cap the application's view asks, when none is typed
   const run = useCallback(async () => {
     if (!meta) return
     if (meta.writable) {
@@ -411,7 +413,8 @@ export default function TableView({ connector, query, screenApp, screenId, embed
     if (page > 1) sent._page = String(page)
     if (facetDef) void loadFacets(facetBinds(sent, facetDef.column))   // the groups' counts, for the same period and choices
     if (sideDef) void loadSide(facetBinds(sent, sideDef.column))       // the side list's, likewise
-    const limit = maxRows.trim()  // `_limit=N` overrides the connector/pool/query row cap for this run
+    // `_limit=N` overrides the connector/pool/query row cap for this run — typed, else the application's view's cap
+    const limit = maxRows.trim() || appCap
     try {
       if (meta.statement_type === 'SELECT') {
         // **Streaming path** — emits `meta` once (columns + cap), then N `rows` events
@@ -513,7 +516,7 @@ export default function TableView({ connector, query, screenApp, screenId, embed
       setBusy(false)
       setStreamCount(null)
     }
-  }, [meta, params, filters, maxRows, connector, query, t, modals, facetDef, loadFacets, sideDef, loadSide])
+  }, [meta, params, filters, maxRows, appCap, connector, query, t, modals, facetDef, loadFacets, sideDef, loadSide])
 
   // The grid's sort. A server that sorts (an endpoint's `sort_param`) and returned only its first rows is asked
   // again in that order — else the sort would only reorder the rows in hand. With every row in hand, or a
@@ -646,7 +649,7 @@ export default function TableView({ connector, query, screenApp, screenId, embed
   // screen.columns → pass the result through untouched (back-compat).
   const effectiveResult = useMemo<QueryResult | null>(() => {
     if (!result) return null
-    if (!screen?.columns?.length) return result
+    if (!screen?.columns?.length) return screen?.app_view ? { ...result, columns: withAppColumns(result.columns, screen.app_view) } : result
     const byLower = new Map(result.columns.map((c) => [c.name.toLowerCase(), c]))
     const used = new Set<string>()
     const merged: typeof result.columns = []
@@ -659,8 +662,10 @@ export default function TableView({ connector, query, screenApp, screenId, embed
     for (const rc of result.columns) {
       if (!used.has(rc.name)) merged.push(rc)
     }
-    return { ...result, columns: merged }
+    // the titles, widths, wrap and alignment the application's view gives (``view_from``: services/appView.ts)
+    return { ...result, columns: withAppColumns(merged, screen.app_view) }
   }, [result, screen])
+  const denied = useMemo(() => new Set(screen?.rights_denied ?? []), [screen])
   // the side list's *All*: how many rows the screen lists without a value picked there (the last such run's count)
   const [sideTotal, setSideTotal] = useState<number | null>(null)
   useEffect(() => { if (sideDef && !sidePicked && effectiveResult) setSideTotal(effectiveResult.row_count) }, [sideDef, sidePicked, effectiveResult])
@@ -877,7 +882,7 @@ export default function TableView({ connector, query, screenApp, screenId, embed
             picked={facetPicked}
             onPick={(values, on) => {
               const next = withPicked(facetPicked, values, on)
-              setFilters((f) => { const { [facetDef.column]: _gone, ...rest } = f; return next.length ? { ...rest, [facetDef.column]: { op: 'equals', val: next.join(',') } } : rest })
+              setFilters((f) => { const { [facetDef.column]: _gone, ...rest } = f; return next.length ? { ...rest, [facetDef.column]: { op: next.length > 1 ? 'in' : 'equals', val: next.join(',') } } : rest })
               setPeriodPicked((n) => n + 1)
             }}
             onClear={() => { setFilters((f) => { const { [facetDef.column]: _gone, ...rest } = f; return rest }); setPeriodPicked((n) => n + 1) }}
@@ -947,6 +952,8 @@ export default function TableView({ connector, query, screenApp, screenId, embed
               <Meta style={{ flex: 1 }}>
                 {t(effectiveResult.row_count === 1 ? 'table.rows_one' : 'table.rows_other', { count: effectiveResult.row_count })} ·{' '}
                 {effectiveResult.duration_ms.toFixed(1)} {t('common.ms')}
+                {/* the application's view could not be read (``view_from``): said quietly, its reason on hover */}
+                {screen?.app_view_problem && <span title={screen.app_view_problem} data-app-view-problem> · {t('table.appViewProblem')}</span>}
                 {everySeconds > 0 && (
                   <span style={{ display: 'inline-flex', marginLeft: 12, verticalAlign: 'middle' }} data-live>
                     <Checkbox checked={live} onChange={setLive} label={t('table.live', { n: everySeconds })} />
@@ -997,9 +1004,10 @@ export default function TableView({ connector, query, screenApp, screenId, embed
                 query={query}
                 /* Phase 3 — CRUD companions + key_columns live on Screen now; fall back to
                  * the (deprecated) meta.* fields when no screen exists (back-compat). */
-                updateQuery={screen?.update_query ?? meta.update_query ?? null}
-                insertQuery={screen?.insert_query ?? meta.insert_query ?? null}
-                deleteQuery={screen?.delete_query ?? meta.delete_query ?? null}
+                // … none of them when the user's rights in the application take it away (``rights_denied``)
+                updateQuery={denied.has('edit') ? null : screen?.update_query ?? meta.update_query ?? null}
+                insertQuery={denied.has('add') ? null : screen?.insert_query ?? meta.insert_query ?? null}
+                deleteQuery={denied.has('delete') ? null : screen?.delete_query ?? meta.delete_query ?? null}
                 keyColumns={screen?.key_columns ?? meta.key_columns}
                 onSaved={run}
                 onCurrentRow={setCurrentRow}

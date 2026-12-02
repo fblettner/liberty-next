@@ -44,6 +44,7 @@ from liberty.menus.config import MenusFile, parse_menus
 from liberty.screens import Screen, load_screens
 from liberty.screens.config import ScreensFile, parse_screens
 from liberty.field_labels import apply_labels
+from liberty.web.deps import request_language
 from liberty.web.save_errors import config_invalid
 
 
@@ -67,9 +68,11 @@ async def get_config_schema(request: Request, _: Superuser) -> dict[str, Any]:
             ],
         }
     # The forms drawn from a schema get their labels and short hints from the catalogue
-    # (liberty/field_labels.py); the other sections have editors of their own.
+    # (liberty/field_labels.py), in the request's language; the other sections have editors of their own.
+    language = request_language(request)
+
     def labelled(model: Any) -> dict[str, Any]:
-        return apply_labels(model.model_json_schema(), model)
+        return apply_labels(model.model_json_schema(), model, language)
 
     return {
         "pool": labelled(PoolConfig),

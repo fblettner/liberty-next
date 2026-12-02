@@ -187,7 +187,7 @@ def _filter_sql_type(fmt: str | None, dialect: str) -> str:
 
 def _build_filter_predicate(
     name: str, fmt: str | None, op: str, dialect: str, *, trim_text: bool = False, bind: str | None = None,
-    ref: str | None = None,
+    ref: str | None = None, count: int = 0,
 ) -> str:
     """One filter predicate against ``lib_flt.<name>`` for *op* using a bind named ``:<name>``
     (or *bind* — the range ops ``gte`` / ``lte`` / ``lt`` bind ``<name>_from`` / ``<name>_to``).
@@ -230,6 +230,14 @@ def _build_filter_predicate(
         else:
             blank = f"{raw} IS NULL"
         return blank if op == "empty" else f"NOT {blank}"
+    if op == "in":
+        # One of several values (a counted group's ticks): ``col IN (:b_in0, :b_in1…)`` — each value its own bind,
+        # typed like an ``equals`` (text cast to the dialect's wide VARCHAR, other kinds bound as their Python type).
+        if text_format:
+            items = ", ".join(f"CAST(:{b}_in{i} AS {_filter_sql_type(None, dialect)})" for i in range(count))
+        else:
+            items = ", ".join(f":{b}_in{i}" for i in range(count))
+        return f"{col_ref} IN ({items})" if count else "1=0"
     if op in ("gte", "lte", "lt"):
         # A range bound (a dashboard / filter-panel period on a date column): typed like the
         # column; a text date column (ISO strings) compares as text, which orders correctly.

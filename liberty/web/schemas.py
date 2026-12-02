@@ -251,6 +251,9 @@ class ScreenDetail(_ScreenSummaryFields):
     dialog: dict[str, Any] | None = None
     actions: list[dict[str, Any]] = Field(default_factory=list)
     row_menu: list[dict[str, Any]] = Field(default_factory=list)
+    app_view: dict[str, Any] | None = Field(default=None, description="The default view the application gives (``view_from``), normalised.")
+    app_view_problem: str | None = Field(default=None, description="Why the application's view could not be read: the screen's own stands.")
+    rights_denied: list[str] | None = Field(default=None, description="Which of add / edit / delete the user's rights in the application take away.")
 
 
 class ScreensOut(_Closed):

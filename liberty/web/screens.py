@@ -4,7 +4,8 @@
 |---|---|---|
 | ``GET /api/screens`` | authenticated | every accessible screen, grouped by app — labels in the request's language, screens the caller can't read filtered out |
 | ``GET /api/screens/{app}`` | authenticated | one app's screens (404 if no screens for the app, 404 if everything is filtered) |
-| ``GET /api/screens/{app}/{screen_id}`` | per-screen ``sql:{connector}:{read_query}`` | one screen's full definition (dialog + actions + row_menu) |
+| ``GET /api/screens/{app}/{screen_id}`` | per-screen ``sql:{connector}:{read_query}`` | one screen's full definition (dialog + actions + row_menu), with its application's view and the user's rights applied (:mod:`liberty.screens.app_hooks`) |
+| ``GET /api/screens/{app}/{screen_id}/rights`` | the same | the rights its ``rights_from`` answers for the user (an application's page asks them) |
 
 A screen is kept iff the caller holds ``sql:{connector}:{read_query}`` — the same gate the
 ``TableView`` already checks before issuing the SELECT. The screen's effective ``connector``
@@ -20,6 +21,7 @@ API drives label resolution.
 
 from __future__ import annotations
 
+import asyncio
 from typing import Annotated, Any
 
 from fastapi import APIRouter, Depends, HTTPException, Request, status
@@ -684,10 +686,71 @@ async def get_screen(
         # 404 (not 403) so we don't leak the existence of screens the caller can't open —
         # same convention the connector routes use.
         raise HTTPException(status.HTTP_404_NOT_FOUND, detail=f"Unknown screen {app!r}/{screen_id!r}")
-    return _full_view(
+    language = request_language(request)
+    body = _full_view(
         screen,
         app=app,
-        language=request_language(request),
+        language=language,
         dictionary=connectors.dictionary,
         principal=principal,
     )
+    return await with_application(body, screen, app=app, request=request, principal=principal, connectors=connectors, language=language)
+
+
+async def with_application(
+    body: dict[str, Any], screen: Screen, *, app: str, request: Request, principal: Principal, connectors: Any, language: str | None,
+) -> dict[str, Any]:
+    """The screen as its application sees it for this user (:mod:`liberty.screens.app_hooks`): its default view
+    (``app_view``, or ``app_view_problem`` when it could not be read) and the items his rights do not give taken away.
+    Both functions run together; a screen naming neither is answered as it is."""
+    from liberty.screens import app_hooks
+
+    if not screen.view_from and not screen.rights_from:
+        return body
+    state = request.app.state
+    common = {"app": app, "screen": screen.id, "language": language}
+
+    async def view() -> tuple[dict[str, Any] | None, str | None]:
+        if not screen.view_from:
+            return None, None
+        return await app_hooks.view_of(state, principal, connectors, screen.view_from, columns=[c.name for c in screen.columns], **common)
+
+    async def rights() -> frozenset[str] | None:
+        if not screen.rights_from:
+            return frozenset()
+        return await app_hooks.rights_of(state, principal, connectors, screen.rights_from, **common)
+
+    (app_view, problem), granted = await asyncio.gather(view(), rights())
+    out = dict(body)
+    if app_view is not None:
+        out["app_view"] = app_view
+    elif problem:
+        out["app_view_problem"] = problem
+    if screen.rights_from:
+        out = app_hooks.apply_rights(out, screen, granted)
+    return out
+
+
+@router.get(
+    "/screens/{app}/{screen_id}/rights",
+    summary="Get screen rights",
+    responses={
+        200: {"description": "The rights the signed-in user holds in the screen's application (``granted``: null when they could not be read)."},
+        401: {"description": "Missing / invalid access token."},
+        404: {"description": "Unknown screen, one the caller may not read, or one that names no ``rights_from``."},
+    },
+)
+async def get_screen_rights(
+    app: str, screen_id: str, request: Request, principal: CurrentPrincipal, screens: Screens, connectors: Connectors,
+) -> dict[str, Any]:
+    """The rights the signed-in user holds in the application, as the screen's ``rights_from`` answers them (kept a
+    minute) — what an application's page asks to offer only what the user may do: ``{granted: [key, …] | null}``,
+    ``null`` when they could not be read (then offer nothing that asks one)."""
+    from liberty.screens import app_hooks
+
+    screen = (screens.screens.get(app) or {}).get(screen_id)
+    if screen is None or not screen.rights_from or not _can_read(principal, screen, app=app, connectors=request.app.state.connectors):
+        raise HTTPException(status.HTTP_404_NOT_FOUND, detail=f"No rights for screen {app!r}/{screen_id!r}")
+    granted = await app_hooks.rights_of(request.app.state, principal, connectors, screen.rights_from, app=app, screen=screen.id,
+                                        language=request_language(request))
+    return {"granted": sorted(granted) if granted is not None else None}

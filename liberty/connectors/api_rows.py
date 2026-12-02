@@ -216,7 +216,7 @@ def sensitive_names(dictionary: DictionaryFile, names: list[str], hints: list[Co
     return out
 
 
-_TEXT_OPS = ("contains", "equals", "notEquals", "startsWith", "endsWith")
+_TEXT_OPS = ("contains", "equals", "notEquals", "startsWith", "endsWith", "in")
 #: the operators a filter may carry to a server that takes them (``filter_op_suffix``)
 SERVER_OPS = (*_TEXT_OPS, "empty", "notEmpty")
 #: the grid's sort, asked of the server: the column and its direction (``asc`` / ``desc``)
@@ -341,6 +341,7 @@ def filter_rows(rows: list[dict[str, Any]], params: dict[str, Any] | None, hints
             continue
         op = str(given.get(low + "_op") or "contains").strip()
         op = op if op in _TEXT_OPS else "contains"
+        op = "equals" if op == "in" else op        # one of several values: the comma-split equals below
         text = str(wanted).strip().lower()
         # an equals on several values (``a,b`` — the values a facet's group ticks) holds when one of them is equal
         choices = [x.strip() for x in text.split(",") if x.strip()] if op in ("equals", "notEquals") else [text]

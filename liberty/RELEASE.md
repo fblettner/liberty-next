@@ -20,6 +20,23 @@
   kept), instead of being kept whole once present; a source goes with its application when it is added or removed.
 - A request may name its own environment (`api.get(path, {pool})`, `api.post(path, body, {pool})`), over the one picked
   for the application on screen.
+- **A screen opens on its application's own list view.** `view_from` (Screen designer → General → *From the
+  application*): an application's function gives the grid its default view as the application is set up — the columns
+  shown and their order, their titles in the reader's language, widths, wrap, alignment, the sort, a row cap
+  (`{columns: [{name, label, l, hidden, width, wrap, align}], sort: {column, dir}, max_rows}`). It takes the place of the
+  default shared view; a user's own view still wins; columns it does not name are hidden, still in the column chooser.
+  A function that fails leaves the screen's own view, said quietly beside the row count.
+- **A screen's actions follow the user's rights in its application.** `rights_from` answers the user's rights
+  (`{rights: [key, …]}`, kept a minute per user and environment); an action carrying a `right`, and adding / changing /
+  deleting (`add_right`, `edit_right`, `delete_right`), are offered only when granted — to a superuser too — and refused
+  to the assistant likewise. Rights that cannot be read hide what asks one. `GET /api/screens/{app}/{id}/rights`, and
+  `sdk.rights(screen)` for a page (page contract version 21).
+- **The builders' generated forms speak French.** Every field label and its one-line help (pools, connectors,
+  dictionary, menus, screens, services) has its French beside the English in `liberty/field_labels.py`;
+  `GET /admin/config/schema` answers in the interface's language. The longer "more" text stays in English.
+- Fix: a counted group with several values ticked on a SQL screen finds their rows — the grid sends them as one of
+  these values (`in`: `column IN (…)`, each value bound and typed), where an `equals` on `a,b` matched nothing; an
+  endpoint screen reads it the same way.
 
 ## 7.0.106 — 2026-12-02
 

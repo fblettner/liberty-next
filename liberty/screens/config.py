@@ -304,6 +304,15 @@ class _ActionBase(BaseModel):
             "values is best answered by the source as a column of its own."
         ),
     )
+    right: str | None = Field(
+        default=None,
+        description=(
+            "Offer this action only to a user the application grants this right (the screen's ``rights_from`` "
+            "answers the user's rights, e.g. ``invoice.resend``) — on a screen's toolbar, row menu, several rows or a "
+            "form tab; not asked on a screen that names no ``rights_from``. Blank: no such right asked."
+        ),
+        json_schema_extra={"x_placeholder": "e.g. invoice.resend"},
+    )
 
 
 class _PromptableMixin(BaseModel):
@@ -1526,6 +1535,28 @@ class Screen(BaseModel):
             "own per-user views on top (saved to the database, not here)."
         ),
     )
+    view_from: str | None = Field(
+        default=None,
+        json_schema_extra={"x_enum_ref": "PLUGIN_CALLABLES"},
+        description=(
+            "An application's function (``module:function``) that gives the grid its default view when the screen "
+            "opens — the columns shown and their order, their titles, widths, sort and row cap as the application is "
+            "set up (``liberty.screens.app_hooks``). It takes the place of the default shared view; a user's own view "
+            "still wins. Blank: the screen's own views."
+        ),
+    )
+    rights_from: str | None = Field(
+        default=None,
+        json_schema_extra={"x_enum_ref": "PLUGIN_CALLABLES"},
+        description=(
+            "An application's function (``module:function``) answering the rights the signed-in user holds in that "
+            "application (``{rights: [...]}``): an action with a ``right``, and adding / changing / deleting with "
+            "``add_right`` / ``edit_right`` / ``delete_right``, are offered only when granted. Asked again after a minute."
+        ),
+    )
+    add_right: str | None = Field(default=None, description="The right (from ``rights_from``) needed to add a record here. Blank: none.")
+    edit_right: str | None = Field(default=None, description="The right (from ``rights_from``) needed to change a record here. Blank: none.")
+    delete_right: str | None = Field(default=None, description="The right (from ``rights_from``) needed to delete a record here. Blank: none.")
     facets: ScreenFacets | None = Field(
         default=None,
         description="Counted groups above the list: the values of one filter column as chips with their counts, which filter the list.",

@@ -607,6 +607,11 @@ class APIConnector:
             return None
         return name.upper() if self.config.acting_user_uppercase else name
 
+    def acting_name(self) -> str | None:
+        """The signed-in user's name on the server (:meth:`_acting_name`) — what an application's code asks to read
+        that user's own settings there (his rights: :mod:`liberty.screens.app_hooks`)."""
+        return self._acting_name()
+
     def acting_user_token(self) -> str | None:
         """The token of the acting-user header for the signed-in user — kept until shortly before
         it expires; ``None`` when nobody can be named (a job) or no key is set up yet: the connector's

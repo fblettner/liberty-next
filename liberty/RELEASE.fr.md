@@ -24,6 +24,24 @@
   ajoutée ou retirée.
 - Une requête peut nommer son propre environnement (`api.get(chemin, {pool})`, `api.post(chemin, corps, {pool})`),
   au-dessus de celui choisi pour l'application à l'écran.
+- **Un écran s'ouvre sur la vue de liste de son application.** `view_from` (concepteur d'écran → Général → *Depuis
+  l'application*) : une fonction de l'application donne à la grille sa vue par défaut, comme l'application est
+  paramétrée — les colonnes affichées et leur ordre, leurs titres dans la langue du lecteur, largeurs, retour à la
+  ligne, alignement, le tri, un plafond de lignes (`{columns: [{name, label, l, hidden, width, wrap, align}], sort:
+  {column, dir}, max_rows}`). Elle remplace la vue partagée par défaut ; la vue propre d'un utilisateur l'emporte
+  toujours ; les colonnes qu'elle ne nomme pas sont masquées, toujours dans le choix des colonnes. Une fonction en échec
+  laisse la vue propre de l'écran, dit discrètement à côté du nombre de lignes.
+- **Les actions d'un écran suivent les droits de l'utilisateur dans son application.** `rights_from` donne les droits
+  de l'utilisateur (`{rights: [clé, …]}`, gardés une minute par utilisateur et environnement) ; une action qui porte un
+  `right`, et ajouter / modifier / supprimer (`add_right`, `edit_right`, `delete_right`), ne sont offerts que s'il est
+  accordé — à un superutilisateur aussi — et refusés de même à l'assistant. Des droits illisibles masquent ce qui en
+  demande un. `GET /api/screens/{app}/{id}/rights`, et `sdk.rights(écran)` pour une page (contrat des pages version 21).
+- **Les formulaires générés des éditeurs parlent français.** Chaque libellé de champ et sa ligne d'aide (pools,
+  connecteurs, dictionnaire, menus, écrans, services) a son français à côté de l'anglais dans `liberty/field_labels.py` ;
+  `GET /admin/config/schema` répond dans la langue de l'interface. Le texte plus long derrière « plus » reste en anglais.
+- Correction : un groupe compté dont plusieurs valeurs sont cochées sur un écran SQL ramène leurs lignes — la grille
+  les envoie comme l'une de ces valeurs (`in` : `colonne IN (…)`, chaque valeur liée et typée), là où un `equals` sur
+  `a,b` ne ramenait rien ; un écran sur point d'accès le lit de même.
 
 ## 7.0.106 — 2026-12-02
 

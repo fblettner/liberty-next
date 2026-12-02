@@ -54,6 +54,7 @@ async def test_the_name_may_come_from_an_attribute_and_a_job_acts_as_the_connect
     try:
         await conn.call("inbox")
         assert jwt.decode(seen[-1]["x-acting-user"], SECRET, algorithms=["HS256"])["sub"] == "MDUPONT"
+        assert conn.acting_name() == "MDUPONT"                          # what an application asks: whose rights to read
     finally:
         current_principal.reset(token)
     token = current_principal.set(Principal(id="2", username="paul"))   # no account set: his Liberty name
@@ -63,7 +64,7 @@ async def test_the_name_may_come_from_an_attribute_and_a_job_acts_as_the_connect
     finally:
         current_principal.reset(token)
     await conn.call("inbox")                                            # nobody signed in: no header
-    assert "x-acting-user" not in seen[-1]
+    assert "x-acting-user" not in seen[-1] and conn.acting_name() is None
 
 
 @pytest.mark.asyncio

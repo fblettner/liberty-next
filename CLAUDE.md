@@ -138,6 +138,10 @@ liberty/                  the framework (≈44k lines, 85 test files, 1280+ test
                           every statement through web/connectors._run_sql, then the save hooks (the assistant's screen_write)
   screens/actions.py      a screen's actions run on the server: the twin of the browser's actionRunner.ts (chain / if / loop / binds /
                           built-ins), each step through the code behind its route (_run_sql, call_http, run_plugin_callable)
+  screens/app_hooks.py    what an APPLICATION gives a screen at run time: `view_from` (the grid's default view as the app is set
+                          up → `app_view`, frontend services/appView.ts) and `rights_from` (the user's rights there: an action's
+                          `right`, `add_right` / `edit_right` / `delete_right` hidden when not granted — superusers too; kept 1 min
+                          per user + pool; `GET /api/screens/{app}/{id}/rights`, `sdk.rights(screen)` page contract version 21)
   screens/config.py       Screen = the business object: columns (ColumnHint), dialog (tabs:
                           form | nested_form | nested_table), actions / row_menu / lifecycle
                           hooks (the Action union incl. chain / if / loop / return), export

@@ -578,10 +578,11 @@ export default function ActionTreeView({
     if (!path || path.length === 0) return
     const cur = resolveAtPath(actions, path)
     if (!cur || cur.type === newType) return
-    // Preserve id + label + stop_on_error; reset the rest to the new variant's minimum shape.
+    // Preserve id + label + stop_on_error + the right it asks; reset the rest to the new variant's minimum shape.
     const seeded = blankActionOfType(newType, String(cur.id ?? ''))
     if (cur.label != null) seeded.label = cur.label
     if (cur.stop_on_error != null) seeded.stop_on_error = cur.stop_on_error
+    if (cur.right != null) seeded.right = cur.right
     replaceSelected(seeded)
   }
   // Theme C — wrap the focused action in a ChainAction. Lets the operator promote a single

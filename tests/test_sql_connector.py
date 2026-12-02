@@ -2200,6 +2200,25 @@ async def test_filter_wrap_empty_not_empty_and_exclude(pools: PoolRegistry) -> N
     assert await ids(name_op="equals") == [1, 2, 3, 4]          # an operator that needs a value, sent without one
 
 
+@pytest.mark.asyncio
+async def test_filter_wrap_one_of_several_values(pools: PoolRegistry) -> None:
+    """``in`` — a counted group with several values ticked (``a,b``): the rows equal to one of them, on a text and on a
+    number column; ``equals`` keeps its whole value (a value holding a comma is not split)."""
+    q = QueryDef(name="mixed2", sql="SELECT 1 AS id, 'a' AS name, 10 AS code UNION ALL SELECT 2, 'b', 20 "
+                                    "UNION ALL SELECT 3, 'c', 30 UNION ALL SELECT 4, 'a,b', 40 ORDER BY id")
+    conn = _connector(pools, q)
+    hints = [ColumnHint(name="name", filter=True), ColumnHint(name="code", format="integer", filter=True)]
+
+    async def ids(**params: str) -> list[int]:
+        return [r["id"] for r in (await conn.execute("mixed2", params, column_hints=hints)).rows]
+
+    assert await ids(name="a,b", name_op="in") == [1, 2]
+    assert await ids(name=" a , c ", name_op="in") == [1, 3]
+    assert await ids(code="10,30", code_op="in") == [1, 3]
+    assert await ids(name="a,b", name_op="equals") == [4]            # equals: the whole value, comma included
+    assert await ids(name=" , ", name_op="in") == [1, 2, 3, 4]       # no value left: no filter
+
+
 # --------------------------------------------------------------------------- #
 # JDE Julian date conversion on read (mirror of write-side `_coerce_value`).
 # --------------------------------------------------------------------------- #

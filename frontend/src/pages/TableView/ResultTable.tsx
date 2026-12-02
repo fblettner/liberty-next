@@ -31,6 +31,7 @@ import type { Tone } from '../../common/Tag'
 import { DataTable } from '../../common/DataTable'
 import type { FilterMeta } from '../../common/DataTableFilter'
 import type { SharedGridView } from '../../services/gridViews'
+import { withAppView } from '../../services/appView'
 import { ValueDiffPanel } from './ValueDiffPanel'
 import { enumMap, formatLink, ruleCell, tagValues } from '../../services/cells'
 import { FormatValue } from './FormatValue'
@@ -1243,16 +1244,17 @@ export function ResultTable({
 
   // Shared (read-only) grid views from the screen config — offered in the grid's view picker
   // alongside the user's own. Maps the screen's column-name spec onto the DataTable's shape.
+  // … the application's own default view (``view_from``) in the place of the default one (services/appView.ts).
   const sharedViews = useMemo<SharedGridView[]>(
-    () => (screen?.views ?? []).map((v) => ({
+    () => withAppView((screen?.views ?? []).map((v) => ({
       name: v.name,
       default: v.default,
       columns: v.columns,
       sort: v.sort?.map((s) => ({ id: s.column, desc: s.desc })),
       grouping: v.group_by,
       pageSize: v.page_size ?? undefined,
-    })),
-    [screen?.views],
+    })), screen?.app_view, t('table.appView')),
+    [screen?.views, screen?.app_view, t],
   )
 
   // Row-level value diff (Screen.value_diff): expand a row to its field-level BEFORE/AFTER,

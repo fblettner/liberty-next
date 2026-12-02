@@ -64,6 +64,7 @@ async def perform(
     """One write through a screen — the tool's and the Apply route's single way in."""
     if operation not in OPERATIONS:
         raise ScreenWriteError("operation is insert, update or delete")
+    await _granted(ctx, app, find_screen(ctx, app, screen), {"insert": "add", "update": "edit"}.get(operation, operation))
     if operation == "delete":
         out = await delete_row(ctx, app, screen, key or {}, params=params, dry_run=dry_run, inputs=inputs)
     else:
@@ -121,6 +122,22 @@ async def perform_many(
     return {"operation": operation, "screen": f"{app}/{screen}", "count": len(items), "written": len(results), "records": results}
 
 
+async def _granted(ctx: WriteContext, app: str, sc: Any, operation: str | None, act: Any = None) -> None:
+    """What the screen's application grants the user (``rights_from``, :mod:`liberty.screens.app_hooks`): an action
+    asking a right, or an add / edit / delete the screen ties to one, is refused as the screen hides it."""
+    if not getattr(sc, "rights_from", None):
+        return
+    from liberty.screens import app_hooks
+
+    asked = str(getattr(act, "right", None) or "") if act is not None else str(getattr(sc, f"{operation}_right", None) or "")
+    if not asked.strip():
+        return
+    granted = await app_hooks.rights_of(ctx.state, ctx.principal, ctx.connectors, sc.rights_from, app=app, screen=sc.id)
+    if granted is None or asked.strip() not in granted:
+        raise ScreenWriteError(f"permission denied: the application does not grant the signed-in user the right {asked.strip()!r} "
+                               f"on {app}/{sc.id}. Tell the user.")
+
+
 def screen_actions(sc: Any, state: Any) -> list[tuple[str, Any]]:
     """The actions of a screen that run something on the server, each with what it runs on:
     ``record`` (the row menu, a form tab's button) or ``screen`` (the toolbar). A pure drill or
@@ -148,6 +165,7 @@ async def perform_action(
         names = ", ".join(a.id for _on, a in offered) or "none"
         raise ScreenWriteError(f"no action {action!r} on {app}/{screen} that runs here — its actions: {names}")
     on, act = match
+    await _granted(ctx, app, sc, None, act)
     row: dict[str, Any] = {}
     if on != "screen":
         row = await read_row(ctx, app, sc, key or {}, params)
