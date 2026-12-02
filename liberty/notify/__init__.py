@@ -5,7 +5,7 @@ events come on top (``notifications.toml``); this package is the delivery layer.
 from __future__ import annotations
 
 from liberty.notify.dispatcher import CHANNELS, ActionTarget, DispatchReport, Dispatcher, Message, Recipient, render
-from liberty.notify.rules import NotificationRule, NotificationsFile, load_notification_rules, parse_notification_rules
+from liberty.notify.rules import NoticeSource, NotificationRule, NotificationsFile, load_notification_rules, parse_notification_rules
 from liberty.notify.store import Notification, NotificationStore
 
 __all__ = [
@@ -14,6 +14,7 @@ __all__ = [
     "DispatchReport",
     "Dispatcher",
     "Message",
+    "NoticeSource",
     "Notification",
     "NotificationRule",
     "NotificationStore",

@@ -419,35 +419,48 @@ async def put_actions_parsed(body: ActionsBody, request: Request, _: Superuser) 
 
 @router.get("/config/notifications/parsed", summary="Get notification rules")
 async def get_notifications_parsed(request: Request, _: Superuser) -> dict[str, Any]:
-    """The current ``notifications.toml`` — ``{path, notifications: {<id>: rule dict}}``."""
+    """The current ``notifications.toml`` — ``{path, notifications: {<id>: rule dict}, sources: {<app>: source dict}}``."""
     from liberty.notify import load_notification_rules
 
     path = Path(request.app.state.settings.notify.config_path)
     cfg = load_notification_rules(path)
-    return {"path": str(path), "notifications": {rid: r.model_dump(exclude_none=True) for rid, r in cfg.notifications.items()}}
+    return {"path": str(path), "notifications": {rid: r.model_dump(exclude_none=True) for rid, r in cfg.notifications.items()},
+            "sources": {app: s.model_dump(exclude_none=True) for app, s in cfg.sources.items()}}
 
 
 class NotificationsBody(BaseModel):
-    notifications: dict[str, dict[str, Any]]
+    notifications: dict[str, dict[str, Any]] | None = None
+    sources: dict[str, dict[str, Any]] | None = None
 
 
 @router.put("/config/notifications/parsed", summary="Update notification rules")
 async def put_notifications_parsed(body: NotificationsBody, request: Request, _: Superuser) -> dict[str, object]:
     """Validate against :class:`NotificationsFile`, rewrite ``notifications.toml`` (tomllib +
-    tomli_w — a small file the editor owns) and reload the rules section at once."""
-    from liberty.notify import parse_notification_rules
+    tomli_w — a small file the editor owns) and reload the rules section at once. ``notifications`` (the rules) and
+    ``sources`` (the applications' notices) are each the whole table; one not sent keeps the file's."""
+    from liberty.notify import load_notification_rules, parse_notification_rules
 
+    path = Path(request.app.state.settings.notify.config_path)
+    current = load_notification_rules(path) if body.notifications is None or body.sources is None else NotificationsFile()
+    doc = {
+        "notifications": _drop_none(body.notifications) if body.notifications is not None
+        else {rid: r.model_dump(exclude_none=True) for rid, r in current.notifications.items()},
+        "sources": _drop_none(body.sources) if body.sources is not None
+        else {app: s.model_dump(exclude_none=True) for app, s in current.sources.items()},
+    }
     try:
-        validated = parse_notification_rules({"notifications": _drop_none(body.notifications)})
+        validated = parse_notification_rules(doc)
     except (ValidationError, ValueError) as exc:
-        raise config_invalid("notifications", exc, {"notifications": _drop_none(body.notifications)}, NotificationsFile) from exc
+        raise config_invalid("notifications", exc, doc, NotificationsFile) from exc
     import tomli_w
-    new_text = tomli_w.dumps(validated.model_dump(exclude_none=True))
+    dumped = validated.model_dump(exclude_none=True)
+    if not dumped.get("sources"):
+        dumped.pop("sources", None)          # a file without sources is written as before
+    new_text = tomli_w.dumps(dumped)
     try:
         parse_notification_rules(tomllib.loads(new_text))
     except Exception as exc:  # noqa: BLE001
         raise HTTPException(status.HTTP_422_UNPROCESSABLE_CONTENT, detail=f"resulting notifications are invalid: {exc}") from exc
-    path = Path(request.app.state.settings.notify.config_path)
     path.parent.mkdir(parents=True, exist_ok=True)
     _snapshot_config(request, path)
     path.write_text(new_text, encoding="utf-8")

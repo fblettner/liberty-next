@@ -31,6 +31,9 @@ not run —, ``late`` — no successful run by the job's ``alerts.finish_by`` �
 or an **action** (a screen's ``send_notification`` step names the rule). Placeholders in subject,
 body and link come from the event: the row's columns and ``USER`` / ``APP`` / ``SCREEN`` / ``EVENT``
 for a screen, ``JOB`` / ``RUN_ID`` / ``STATE`` / ``ERROR`` / ``DURATION_MINUTES`` / ``ROWS`` / ``EXPECTED_AT`` for a job.
+
+``[sources.<app>]`` names an application whose OWN notices (kept by the application, not by Liberty) the bell
+lists beside Liberty's — :class:`NoticeSource`, read by ``/api/notifications/sources``.
 """
 
 from __future__ import annotations
@@ -126,10 +129,60 @@ class NotificationRule(BaseModel):
     override: bool = False
 
 
+_CALLABLE_REF = r"^[A-Za-z_][\w.]*:[A-Za-z_]\w*$"
+
+
+class NoticeSource(BaseModel):
+    """An application whose own notices the bell lists beside Liberty's (``[sources.<app>]``)::
+
+        [sources.nomaubl]
+        label = "NomaUBL"
+        l = { fr = "NomaUBL" }
+        list = "nomaubl.notifications:j_bell"
+        read = "nomaubl.notifications:j_read"
+        read_all = "nomaubl.notifications:j_read_all"
+        inbox = "/screen/nomaubl/notifications"
+
+    The functions are the application's (``module:function``, run like a ``call_plugin`` — the allow-list,
+    the licence and the ``plugin:<module:function>`` permission of the caller), each run as the signed-in user
+    in the environment picked for the application (the request's ``X-Liberty-Pool``).
+
+    **The list function** is called with ``limit`` (how many, newest first), ``before`` (the paging cursor: the
+    ``next_before`` of the page before, empty for the first) and ``lang`` (the reader's language, ``en`` / ``fr``),
+    and returns::
+
+        {"items": [{"id": "12", "subject": "Invoice rejected", "body": "…", "at": "2026-12-02T09:14:00",
+                    "read": false, "link": "/app/nomaubl/invoices?doc=1002&dct=RI&kco=00001",
+                    "meta": ["1002 · RI · 00001"], "failed": 1, "ran": 2}],
+         "unread": 7, "next_before": "11"}
+
+    ``id``, ``subject`` and ``at`` (ISO 8601) say the notice; ``body`` its message (the bell shows its first
+    line); ``read`` whether the user read it; ``link`` the route of Liberty a click opens (a path starting with
+    ``/``, anything else is dropped); ``meta`` short facts shown in a line of their own; ``ran`` how many of the
+    notice's actions ran and ``failed`` how many of them failed. ``unread`` counts the user's unread notices
+    (the items' own when missing); ``next_before`` is empty when there is no more. A missing field is defaulted
+    (:func:`liberty.notify.sources.normalise_answer`).
+
+    **The read function** is called with ``id`` (one notice read); **the read-all function** with nothing."""
+
+    model_config = ConfigDict(extra="forbid")
+
+    label: str | None = Field(default=None, description="The application's name as the bell tags its notices; the key when empty.")
+    l: dict[str, str] = Field(default_factory=dict, description="The label per language.")
+    enabled: bool = True
+    list: str = Field(pattern=_CALLABLE_REF, description="``module:function`` listing the user's notices, newest first.")
+    read: str | None = Field(default=None, pattern=_CALLABLE_REF, description="``module:function`` marking one notice read (``id``).")
+    read_all: str | None = Field(default=None, pattern=_CALLABLE_REF, description="``module:function`` marking every notice read.")
+    inbox: str | None = Field(default=None, description="The route of the application's own inbox (``/screen/<app>/<screen>``), linked from the bell.")
+    # Upgrade-safety flag (see Screen.override).
+    override: bool = False
+
+
 class NotificationsFile(BaseModel):
     model_config = ConfigDict(extra="forbid")
 
     notifications: dict[str, NotificationRule] = Field(default_factory=dict)
+    sources: dict[str, NoticeSource] = Field(default_factory=dict, description="The applications whose own notices the bell lists, by application.")
 
     def for_screen(self, app: str, screen: str, event: str, row: Mapping[str, Any]) -> list[tuple[str, NotificationRule]]:
         out = []

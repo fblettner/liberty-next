@@ -1,5 +1,26 @@
 # Liberty Next — Release notes
 
+## 7.0.107 — unreleased
+
+- **The bell lists every application's own notices beside Liberty's.** One list, newest first: Liberty's notifications
+  and the notices an application keeps itself (NomaUBL's inbox), each row tagged with whose it is, with the first line
+  of its message, its facts (an invoice's `doc · dct · kco`) and what its actions did (*2 actions ran*, *1 of 2 actions
+  failed* in red). The badge counts the unread of all — the applications' read again every 30 s, each in the
+  environment picked for THAT application. A click marks the notice read in its application and opens its link (an
+  invoice's tab); *Mark all read* marks Liberty's and each application's; ↻ reads again; the footer links to Liberty's
+  inbox and to each application's own. An application whose notices cannot be read is skipped, the others stay.
+- **Notice sources** (`[sources.<app>]` in `notifications.toml`, Liberty Next → Build → Notifications → *Add source*):
+  the application's functions that list the user's notices (`limit`, `before`, `lang` → `{items: [{id, subject, body,
+  at, read, link, meta, failed, ran}], unread, next_before}` — every field defaulted, a link kept only when it is a
+  route of Liberty), mark one read (`id`) and mark all read, its label per language and its inbox. Only a source whose
+  application the licence offers and whose list function the user may call (`plugin:<module>:<function>`) is shown.
+  Routes: `GET /api/notifications/sources`, `GET /api/notifications/sources/{app}?limit=&before=`,
+  `POST /api/notifications/sources/{app}/read` (`{id}`) and `/read_all`.
+- `notifications.toml` is merged per entity at an upgrade (`notifications.<rule>` and `sources.<app>`, `override` =
+  kept), instead of being kept whole once present; a source goes with its application when it is added or removed.
+- A request may name its own environment (`api.get(path, {pool})`, `api.post(path, body, {pool})`), over the one picked
+  for the application on screen.
+
 ## 7.0.106 — 2026-12-02
 
 - **An interface copies a table in full or in delta, and removes what the source deleted.** *Rows read* (Liberty Next →

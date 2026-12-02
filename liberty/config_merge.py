@@ -60,7 +60,7 @@ import tomli_w
 MERGEABLE = frozenset({
     "connectors.toml", "dictionary.toml", "screens.toml", "menus.toml",
     "charts.toml", "dashboards.toml", "actions.toml", "explorer.toml", "ai.toml", "roles.toml",
-    "interfaces.toml",
+    "interfaces.toml", "notifications.toml",
 })
 PRESERVED = frozenset({"theme.toml"})  # the operator's branding: added when absent, never refreshed
 BUNDLED_DIR = ".bundled"
@@ -81,7 +81,7 @@ def enumerate_entities(data: dict[str, Any], filename: str) -> Iterator[tuple[st
         explorer.toml    explorer.<app>.<model>
         ai.toml          ai.<app> (the whole block: starters, screens, playbooks)
         roles.toml       roles.<id> (the predefined roles the applications ship)
-        notifications.toml  notifications.<rule id>
+        notifications.toml  notifications.<rule id> · sources.<app> (the notices an application keeps, in the bell)
         interfaces.toml  interfaces.<id> (an interface: its source, mapping, target, load)
         menus.toml       menus.<app> (the header: everything but items) · menus.<app>.items[].id
     """
@@ -127,6 +127,8 @@ def enumerate_entities(data: dict[str, Any], filename: str) -> Iterator[tuple[st
     elif filename == "notifications.toml":
         for n, v in (data.get("notifications") or {}).items():
             yield "notification_rule", {n: v}
+        for n, v in (data.get("sources") or {}).items():
+            yield "notice_source", {n: v}
     elif filename == "interfaces.toml":
         for n, v in (data.get("interfaces") or {}).items():
             yield "interface", {n: v}
@@ -171,7 +173,7 @@ def resolve_path(kind: str, name: str, filename: str) -> tuple[list[str], str]:
     if filename == "ai.toml":
         return ["ai"], name
     if filename == "notifications.toml":
-        return ["notifications"], name
+        return (["sources"] if kind == "notice_source" else ["notifications"]), name
     if filename == "interfaces.toml":
         return ["interfaces"], name
     if filename == "menus.toml" and kind == "menu_app":

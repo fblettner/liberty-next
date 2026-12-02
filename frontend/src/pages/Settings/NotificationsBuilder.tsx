@@ -2,11 +2,12 @@
 // the right: a trigger (a screen event with its app / screen / events / row condition, a job event
 // with its jobs and threshold, or "fired by a screen action"), the channels, the recipients, the
 // subject / body / link templates, and the action channel's target. "Send a test" dispatches the
-// rule with sample values through POST /admin/notify/test so SMTP and webhooks can be checked.
+// rule with sample values through POST /admin/notify/test so SMTP and webhooks can be checked. Below the rules, the
+// notice sources (`[sources.<app>]`): the applications whose own notices the bell lists — NoticeSourceEditor.
 import { useCallback, useEffect, useMemo, useState, useRef } from 'react'
 import { useTranslation } from 'react-i18next'
 import styled from '@emotion/styled'
-import { Bell, Plus, Send, Trash2, X } from 'lucide-react'
+import { Bell, BellRing, Plus, Send, Trash2, X } from 'lucide-react'
 import { api, ApiError } from '../../api/client'
 import { failureOf, type SaveFailure } from '../../services/saveProblems'
 import { freeMapText, mergeFreeMap } from '../../services/freeMap'
@@ -15,7 +16,8 @@ import { JOB_EVENT_TOKENS, SCREEN_EVENT_TOKENS } from '../../services/placeholde
 import { useWorkspace } from '../../workspace/WorkspaceContext'
 import { validateId } from '../../services/idValidator'
 import { colors, fontSize, fonts, radius } from '../../theme'
-import type { DispatchReportWire, JobEvent, NotificationChannel, NotificationRule, RuleTrigger, RuleWhen, ScreenEvent } from '../../types/notifications'
+import type { DispatchReportWire, JobEvent, NoticeSourceConfig, NotificationChannel, NotificationRule, RuleTrigger, RuleWhen, ScreenEvent } from '../../types/notifications'
+import { NoticeSourceEditor } from './NoticeSourceEditor'
 import { PermChip } from './Access/OtherAccess'
 import { useDirtyGuard } from '../../tabs/dirtyGuard'
 
@@ -39,6 +41,7 @@ const Section = styled.div`& > .h { font-size: ${fontSize.sm}; font-weight: 700;
 const Grid = styled.div`display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 10px;`
 const Hint = styled.div`font-size: ${fontSize.micro}; color: ${colors.text.muted}; margin-top: 3px; line-height: 1.4;`
 const Chips = styled.div`display: flex; flex-wrap: wrap; gap: 5px; align-items: center;`
+const ListTitle = styled.div`font-size: ${fontSize.micro}; font-weight: 700; color: ${colors.text.muted}; text-transform: uppercase; letter-spacing: 0.04em; padding: 6px 4px 2px;`
 const Placeholder = styled(Card)`flex: 1; display: flex; align-items: center; justify-content: center; color: ${colors.text.muted}; font-size: ${fontSize.sm};`
 
 const SCREEN_EVENTS: ScreenEvent[] = ['insert', 'update', 'delete']
@@ -46,6 +49,7 @@ const JOB_EVENTS: JobEvent[] = ['failure', 'succeeded', 'canceled', 'missed', 'l
 const CHANNELS: NotificationChannel[] = ['portal', 'email', 'action']
 
 type Doc = Record<string, NotificationRule>
+type Sources = Record<string, NoticeSourceConfig>
 
 type Tr = (key: string, defaultValue?: string) => string
 
@@ -277,12 +281,17 @@ export default function NotificationsBuilder() {
   const { t } = useTranslation()
   const { confirm } = useModals()
   const [doc, setDoc] = useState<Doc | null>(null)
+  const [sources, setSources] = useState<Sources>({})
   const [jobIds, setJobIds] = useState<string[]>([])
-  const [editing, setEditing] = useState<string | null | undefined>(undefined)
+  // the rule (or the source) open beside the list: an id, null = a new one, undefined = none
+  const [editing, setEditingRule] = useState<string | null | undefined>(undefined)
+  const [editingSource, setEditingSourceState] = useState<string | null | undefined>(undefined)
+  const setEditing = (id: string | null | undefined) => { setEditingRule(id); if (id !== undefined) setEditingSourceState(undefined) }
+  const setEditingSource = (app: string | null | undefined) => { setEditingSourceState(app); if (app !== undefined) setEditingRule(undefined) }
   const [error, setError] = useState<string | null>(null)
 
   const load = useCallback(() => {
-    api.get<{ notifications: Doc }>('/admin/config/notifications/parsed').then((r) => setDoc(r.notifications)).catch((e) => setError(e instanceof ApiError ? e.message : String(e)))
+    api.get<{ notifications: Doc; sources?: Sources }>('/admin/config/notifications/parsed').then((r) => { setDoc(r.notifications); setSources(r.sources ?? {}) }).catch((e) => setError(e instanceof ApiError ? e.message : String(e)))
     api.get<{ jobs: { id: string }[] }>('/admin/jobs').then((r) => setJobIds(r.jobs.map((j) => j.id))).catch(() => undefined)
   }, [])
   useEffect(load, [load])
@@ -298,6 +307,17 @@ export default function NotificationsBuilder() {
     try { await persist(next); setEditing(undefined) } catch (e) { setError(e instanceof ApiError ? e.message : String(e)) }
   }
   const ids = useMemo(() => Object.keys(doc ?? {}), [doc])
+  const sourceApps = useMemo(() => Object.keys(sources).sort(), [sources])
+  const persistSources = async (next: Sources) => {
+    await api.put('/admin/config/notifications/parsed', { sources: next })
+    setSources(next)
+  }
+  const onSourceSaved = async (app: string, src: NoticeSourceConfig) => { await persistSources({ ...sources, [app]: src }); setEditingSource(app) }
+  const removeSource = async (app: string) => {
+    if (!(await confirm({ title: t('common.delete'), message: t('settings.notify.source.confirmDelete', { app }), variant: 'danger' }))) return
+    const next = { ...sources }; delete next[app]
+    try { await persistSources(next); setEditingSource(undefined) } catch (e) { setError(e instanceof ApiError ? e.message : String(e)) }
+  }
 
   if (error && !doc) return <Banner $tone="error">{error}</Banner>
   if (!doc) return <Centered />
@@ -308,6 +328,7 @@ export default function NotificationsBuilder() {
       <Side>
         {/* "Add rule" is in the page header: the list starts on the same line as the rule beside it */}
         <HeaderActions>
+          <Button $size="sm" $variant="ghost" onClick={() => setEditingSource(null)}><Plus size={13} /> {t('settings.notify.source.add')}</Button>
           <Button $size="sm" $variant="primary" onClick={() => setEditing(null)}><Plus size={13} /> {t('settings.notify.addRule')}</Button>
         </HeaderActions>
         {error && <Banner $tone="error">{error}</Banner>}
@@ -329,9 +350,32 @@ export default function NotificationsBuilder() {
               </Item>
             )
           })}
+          {/* the applications whose own notices the bell lists */}
+          <ListTitle>{t('settings.notify.source.title')}</ListTitle>
+          {sourceApps.length === 0 && <span style={{ fontSize: fontSize.sm, color: colors.text.muted, padding: 8 }}>{t('settings.notify.source.none')}</span>}
+          {sourceApps.map((app) => {
+            const s = sources[app]
+            return (
+              <Item key={`source:${app}`} $selected={editingSource === app} onClick={() => setEditingSource(app)}>
+                <BellRing size={15} color={colors.text.muted} />
+                <span className="text">
+                  <span className="name">{app}</span>
+                  <span className="sub">
+                    {s.enabled === false && <Tag $tone="red">{t('settings.notify.disabled')}</Tag>}
+                    <span>{s.label || app}</span>
+                    <Tag $tone="blue">{s.list}</Tag>
+                  </span>
+                </span>
+              </Item>
+            )
+          })}
         </List>
       </Side>
-      {editing !== undefined ? (
+      {editingSource !== undefined ? (
+        <NoticeSourceEditor key={`source:${editingSource ?? '__new__'}`} app={editingSource ?? ''} isNew={editingSource == null}
+          initial={editingSource ? sources[editingSource] : { list: '', enabled: true }} takenApps={sourceApps}
+          onSaved={onSourceSaved} onCancel={() => setEditingSource(undefined)} onDelete={editingSource ? () => void removeSource(editingSource) : undefined} />
+      ) : editing !== undefined ? (
         <RuleEditor key={editing ?? '__new__'} id={editing ?? ''} initial={editing ? doc[editing] : blank} isNew={editing == null} takenIds={ids} jobIds={jobIds}
           onSaved={onSaved} onCancel={() => setEditing(undefined)} onDelete={editing ? () => void remove(editing) : undefined} />
       ) : (

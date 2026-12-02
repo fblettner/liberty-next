@@ -195,7 +195,7 @@ def application_parts(
     - ``screens`` / ``charts`` / ``dashboards`` / ``explorer`` — the scope *app*; ``menus.toml`` — the menu *app*
       and its entries; ``ai.toml`` — the block *app*;
     - ``roles.toml`` / ``interfaces.toml`` — an entry with ``app = "<app>"``; ``notifications.toml`` — a rule
-      triggered by one of the application's screens;
+      triggered by one of the application's screens, and its notice source ``sources.<app>``;
     - jobs — a job whose ``applications`` is ``[app]`` alone.
 
     What names *app* but serves another application too (a connector or a job of several applications) is not
@@ -235,6 +235,8 @@ def application_parts(
                 mine = name == app
             elif filename in ("roles.toml", "interfaces.toml"):
                 mine = isinstance(value, dict) and value.get("app") == app
+            elif filename == "notifications.toml" and kind == "notice_source":
+                mine = name == app
             elif filename == "notifications.toml":
                 trig = value.get("trigger") if isinstance(value, dict) else None
                 mine = isinstance(trig, dict) and trig.get("kind", "screen") == "screen" and trig.get("app") == app

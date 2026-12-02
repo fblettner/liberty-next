@@ -1,5 +1,30 @@
 # Liberty Next — Notes de version
 
+## 7.0.107 — non publiée
+
+- **La cloche liste les notifications propres de chaque application à côté de celles de Liberty.** Une seule liste, la
+  plus récente en tête : les notifications de Liberty et celles qu'une application garde elle-même (la boîte de
+  NomaUBL), chaque ligne marquée de qui elle vient, avec la première ligne de son message, ses repères (la facture
+  `doc · dct · kco`) et ce qu'ont fait ses actions (*2 actions exécutées*, *1 action sur 2 en échec* en rouge). Le badge
+  compte les non lues de toutes — celles des applications relues toutes les 30 s, chacune dans l'environnement choisi
+  pour CETTE application. Un clic marque la notification lue dans son application et ouvre son lien (l'onglet de la
+  facture) ; *Tout marquer comme lu* marque celles de Liberty et de chaque application ; ↻ relit ; le pied mène à la
+  boîte de Liberty et à celle de chaque application. Une application dont les notifications ne peuvent être lues est
+  passée, les autres restent.
+- **Sources de notifications** (`[sources.<app>]` dans `notifications.toml`, Liberty Next → Construire → Notifications
+  → *Ajouter une source*) : les fonctions de l'application qui listent les notifications de l'utilisateur (`limit`,
+  `before`, `lang` → `{items: [{id, subject, body, at, read, link, meta, failed, ran}], unread, next_before}` — chaque
+  champ par défaut, un lien gardé seulement quand c'est une route de Liberty), en marquent une lue (`id`) et les
+  marquent toutes lues, son libellé par langue et sa boîte. Seule une source dont la licence offre l'application et dont
+  l'utilisateur peut appeler la fonction de liste (`plugin:<module>:<fonction>`) est montrée. Routes :
+  `GET /api/notifications/sources`, `GET /api/notifications/sources/{app}?limit=&before=`,
+  `POST /api/notifications/sources/{app}/read` (`{id}`) et `/read_all`.
+- `notifications.toml` est fusionné entité par entité à une mise à jour (`notifications.<règle>` et `sources.<app>`,
+  `override` = gardée), au lieu d'être gardé entier une fois présent ; une source suit son application quand elle est
+  ajoutée ou retirée.
+- Une requête peut nommer son propre environnement (`api.get(chemin, {pool})`, `api.post(chemin, corps, {pool})`),
+  au-dessus de celui choisi pour l'application à l'écran.
+
 ## 7.0.106 — 2026-12-02
 
 - **Une interface copie une table en complet ou en delta, et retire ce que la source a supprimé.** *Lignes lues*

@@ -52,3 +52,49 @@ export interface DispatchReportWire {
   action_ran: boolean
   errors: Record<string, string>
 }
+
+/** `[sources.<app>]` of notifications.toml: an application whose own notices the bell lists beside Liberty's. */
+export interface NoticeSourceConfig {
+  label?: string | null
+  /** the label per language */
+  l?: Record<string, string>
+  enabled?: boolean
+  /** `module:function` listing the user's notices (limit, before, lang) */
+  list: string
+  read?: string | null
+  read_all?: string | null
+  /** the route of the application's own inbox */
+  inbox?: string | null
+  override?: boolean
+}
+
+/** One source the bell may read (GET /api/notifications/sources). */
+export interface NoticeSource {
+  app: string
+  label: string
+  inbox: string | null
+  /** whether one notice / every notice can be marked read */
+  read: boolean
+  read_all: boolean
+}
+
+/** One notice of an application (GET /api/notifications/sources/{app}). */
+export interface SourceNotice {
+  id: string
+  subject: string
+  body: string
+  /** ISO 8601 */
+  at: string
+  read: boolean
+  link: string | null
+  meta: string[]
+  failed: number
+  ran: number
+}
+
+export interface SourceAnswer {
+  app: string
+  items: SourceNotice[]
+  unread: number
+  next_before: string
+}

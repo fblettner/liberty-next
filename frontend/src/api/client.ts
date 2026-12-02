@@ -98,16 +98,25 @@ export class ApiError extends Error {
 /** Standard Bearer + ``X-Liberty-Lang`` headers used by every request. Exported so callers
  *  that need to hit ``fetch()`` directly (file downloads via blob — the ``api.*`` JSON
  *  helpers don't fit) can reuse the same auth shape. */
-export function authHeaders(extra?: Record<string, string>): Record<string, string> {
+export function authHeaders(extra?: Record<string, string>, options?: RequestOptions): Record<string, string> {
   const h: Record<string, string> = { ...(extra ?? {}) };
   if (accessToken) h["Authorization"] = `Bearer ${accessToken}`;
   // The server resolves query-result column labels in this language (the shared dictionary).
   const lang = (i18n.language || "").split("-")[0];
   if (lang) h["X-Liberty-Lang"] = lang;
-  // Multi-environment: the picked pool for the current app. Applied server-side only to
-  // connectors that have it; ignored by single-pool connectors.
-  if (currentPool) h["X-Liberty-Pool"] = currentPool;
+  // Multi-environment: the picked pool for the current app (or the one a request names). Applied
+  // server-side only to connectors that have it; ignored by single-pool connectors.
+  const pool = options?.pool !== undefined ? (options.pool ?? "").trim() : currentPool;
+  if (pool) h["X-Liberty-Pool"] = pool;
   return h;
+}
+
+/** What one request says for itself, over what every request sends. */
+export interface RequestOptions {
+  /** The environment (pool) this request runs in — another application's than the one on screen (the bell
+   *  reading each application's notices): '' or null = none, each connector's main database. Left out = the
+   *  pool picked for the current application. */
+  pool?: string | null;
 }
 
 async function parseError(res: Response): Promise<ApiError> {
@@ -131,10 +140,10 @@ async function parseError(res: Response): Promise<ApiError> {
   return error;
 }
 
-async function request<T>(method: string, path: string, body?: unknown, asText = false): Promise<T> {
+async function request<T>(method: string, path: string, body?: unknown, asText = false, options?: RequestOptions): Promise<T> {
   // Rebuilt per attempt so the retry picks up the refreshed Bearer (authHeaders reads the latest token).
   const build = (): RequestInit => {
-    const init: RequestInit = { method, headers: authHeaders() };
+    const init: RequestInit = { method, headers: authHeaders(undefined, options) };
     if (body !== undefined) {
       if (typeof body === "string") {
         init.body = body;
@@ -160,9 +169,9 @@ async function request<T>(method: string, path: string, body?: unknown, asText =
 }
 
 export const api = {
-  get: <T>(path: string) => request<T>("GET", path),
+  get: <T>(path: string, options?: RequestOptions) => request<T>("GET", path, undefined, false, options),
   getText: (path: string) => request<string>("GET", path, undefined, true),
-  post: <T>(path: string, body?: unknown) => request<T>("POST", path, body),
+  post: <T>(path: string, body?: unknown, options?: RequestOptions) => request<T>("POST", path, body, false, options),
   put: <T>(path: string, body?: unknown) => request<T>("PUT", path, body),
   patch: <T>(path: string, body?: unknown) => request<T>("PATCH", path, body),
   del: <T>(path: string) => request<T>("DELETE", path),
