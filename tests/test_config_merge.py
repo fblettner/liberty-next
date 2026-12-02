@@ -590,3 +590,60 @@ def test_jobs_schedules_are_the_installations_whatever_shape_each_side_writes() 
     assert by["collect"]["schedules"] == [{"name": "Nightly", "preset": "Nightly", "schedule": "0 2 * * *", "enabled": True}]
     assert by["collect"]["presets"] == [{"name": "Nightly", "params": {"apps_id": 2}}]
     assert "schedule" not in by["report"] and "enabled" not in by["collect"]
+
+
+# ── interfaces.toml: one entity per interface ────────────────────────────────────────────────
+def _iface(table: str, **kw) -> dict:
+    return {"label": table, "source": {"pool": "jde", "table": f"#SCHEMA.DTA#.{table}"},
+            "target": {"pool": "default", "table": table.lower(), "mode": "merge", "keys": ["ID"]}, **kw}
+
+
+def test_interfaces_merge_per_interface() -> None:
+    """The rule set of every mergeable file, per ``interfaces.<id>``: a new one added, an untouched one refreshed, one the
+    operator changed kept (``override`` kept for good), one withdrawn removed when untouched, his own kept."""
+    prev = {"interfaces": {"f0101": _iface("F0101"), "f03b11": _iface("F03B11"), "f0411": _iface("F0411"), "old": _iface("OLD")}}
+    live = {"interfaces": {"f0101": _iface("F0101"), "f03b11": _iface("F03B11", batch_size=5000),
+                           "f0411": _iface("F0411", load="full", override=True), "old": _iface("OLD"), "mine": _iface("MINE")}}
+    delta = {"load": "delta", "delta": {"column": "UPMJ", "kind": "jdedate", "time_column": "UPMT"}}
+    wheel = {"interfaces": {"f0101": _iface("F0101", **delta), "f03b11": _iface("F03B11", **delta), "f0411": _iface("F0411", **delta),
+                            "f0006": _iface("F0006")}}
+    merged, rep = merge_file("interfaces.toml", wheel, live, prev)
+    got = merged["interfaces"]
+    assert rep.added == ["interface: f0006"] and "f0006" in got
+    assert rep.refreshed == ["interface: f0101"] and got["f0101"]["load"] == "delta"
+    assert rep.kept_modified == ["interface: f03b11"] and got["f03b11"]["batch_size"] == 5000 and "load" not in got["f03b11"]
+    assert rep.kept_override == ["interface: f0411"] and got["f0411"]["load"] == "full"
+    assert rep.removed == ["interface: old"] and "old" not in got
+    assert rep.kept_custom == ["interface: mine"] and "mine" in got
+    assert resolve_path("interface", "f0101", "interfaces.toml") == (["interfaces"], "f0101")
+    from liberty.etl.interfaces import InterfacesFile                 # the merged file loads (override included)
+    InterfacesFile.model_validate(merged)
+
+
+def test_interfaces_file_is_merged_by_the_installer_not_kept_whole(tmp_path: Path) -> None:
+    wheel, live = tmp_path / "wheel", tmp_path / "live"
+    shipped = {"interfaces": {"f0101": _iface("F0101")}}
+    _write(wheel, {"interfaces.toml": tomli_w.dumps({"interfaces": {"f0101": _iface("F0101", load="delta", delta={"column": "UPMJ", "kind": "jdedate"}),
+                                                                       "f0411": _iface("F0411")}})})
+    _write(live, {"interfaces.toml": tomli_w.dumps({"interfaces": {**shipped["interfaces"], "mine": _iface("MINE")}}),
+                  f"{BUNDLED_DIR}/interfaces.toml": tomli_w.dumps(shipped)})
+    rep = merge_config_dir(wheel, live, version="2")
+    assert "interfaces.toml" not in rep.preserved
+    got = tomllib.loads((live / "interfaces.toml").read_text())["interfaces"]
+    assert set(got) == {"f0101", "f0411", "mine"} and got["f0101"]["load"] == "delta"
+
+
+# ── the applications an installation does not take (liberty.applications) ───────────────────
+_APPS_WHEEL = {
+    "connectors.toml": '[pools.demo]\nurl = "postgresql+asyncpg://u@pg/demo"\n[connectors.demo]\ntype = "sql"\npool = "demo"\n'
+                       '[connectors.main]\ntype = "sql"\npool = "main"\n[pools.main]\nurl = "postgresql+asyncpg://u@pg/main"\n',
+    "screens.toml": '[screens.demo.sales]\nlabel = "Sales v2"\nread_query = "q"\n[screens.demo.new]\nlabel = "New"\nread_query = "q"\n'
+                    '[screens.main.users]\nlabel = "Users"\nread_query = "q"\n',
+    "menus.toml": '[menus.demo]\nlabel = "Demo"\n[[menus.demo.items]]\nid = "sales"\ntype = "screen"\ntarget = "sales"\n'
+                  '[menus.main]\nlabel = "Main"\n[[menus.main.items]]\nid = "users"\ntype = "screen"\ntarget = "users"\n',
+    "dictionary.toml": '[connectors.demo.entries.AMOUNT]\nlabel = "Amount"\n[entries.CODE]\nlabel = "Code"\n',
+    "applications.toml": '[applications.demo]\noptional = true\nlabel = "Demo"\n',
+}
+_DEMO_PREV = {
+    "screens.toml": '[screens.demo.sales]\nlabel = "Sales"\nread_query = "q"\n[screens.main.users]\nlabel = "Users"\nread_query = "q"\n',
+}

@@ -270,8 +270,10 @@ class Step(BaseModel):
     # preset such as ``lastMonth``) or ``window_from`` / ``window_to``; the file lands in the
     # run's work area as ``filename`` (default: the object's id).
     report: str | None = None
-    # interface: the id of the interface run (Liberty Next → Build → Interfaces)
+    # interface: the id of the interface run (Liberty Next → Build → Interfaces); ``full``: a delta interface reads
+    # every row this time and its watermark is set anew (a weekly full beside the nightly delta)
     interface: str | None = None
+    full: bool = False
     app: str | None = None
     model: str | None = None
     format: Literal["xlsx", "pdf", "csv"] | None = None   # report: xlsx | pdf; file_export: xlsx | csv

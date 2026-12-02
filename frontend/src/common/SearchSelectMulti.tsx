@@ -81,7 +81,7 @@ export function SearchSelectMulti({ value, onChange, options: given, placeholder
   const options = useMemo(() => orderOptions(given, !!sort), [given, sort])
   const [open, setOpen] = useState(false)
   const [q, setQ] = useState('')
-  const [pos, setPos] = useState<{ top: number; left: number; width: number; maxHeight: number } | null>(null)
+  const [pos, setPos] = useState<{ top?: number; bottom?: number; left: number; width: number; maxHeight: number } | null>(null)
   const wrapRef = useRef<HTMLDivElement>(null)
   const triggerRef = useRef<HTMLButtonElement>(null)
   const panelRef = useRef<HTMLDivElement>(null)
@@ -96,7 +96,8 @@ export function SearchSelectMulti({ value, onChange, options: given, placeholder
       const below = window.innerHeight - r.bottom - 4, above = r.top - 4
       const up = below < 160 && above > below
       const maxHeight = Math.min(340, Math.max(160, up ? above : below))
-      setPos({ top: up ? Math.max(4, r.top - maxHeight - 4) : r.bottom + 4, left: r.left, width: r.width, maxHeight })
+      // above: anchored by its bottom edge on the trigger, so a short list stays next to its field
+      setPos({ ...(up ? { bottom: window.innerHeight - r.top + 4 } : { top: r.bottom + 4 }), left: r.left, width: r.width, maxHeight })
     }
     compute()
     const onDoc = (e: MouseEvent) => {
@@ -131,7 +132,7 @@ export function SearchSelectMulti({ value, onChange, options: given, placeholder
   const labelOf = (v: string) => options.find((o) => o.value === v)?.label ?? v
   let lastGroup: string | undefined
   const panel = open && pos ? (
-    <Panel ref={panelRef} style={{ top: pos.top, left: pos.left, minWidth: Math.max(260, pos.width), maxHeight: pos.maxHeight }}>
+    <Panel ref={panelRef} style={{ top: pos.top, bottom: pos.bottom, left: pos.left, minWidth: Math.max(260, pos.width), maxHeight: pos.maxHeight }}>
       <SearchRow>
         <input ref={searchRef} value={q} onChange={(e) => setQ(e.target.value)} onKeyDown={onKey} placeholder={allowCustom ? t('common.searchOrType') : t('table.search')} />
         <button type="button" onClick={() => onChange([...value, ...filtered.map((o) => o.value).filter((v) => !picked.has(v))])}>{t('common.selectShown')}</button>

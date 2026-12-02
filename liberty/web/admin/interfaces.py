@@ -33,6 +33,7 @@ class InterfacesBody(BaseModel):
 class OneInterface(BaseModel):
     interface: dict[str, Any] | None = None
     id: str | None = None
+    full: bool = False          # run: a delta interface reads every row this time, its watermark set anew
 
 
 @router.get("/config/interfaces/parsed", summary="Get interfaces config")
@@ -135,8 +136,8 @@ async def preview_interface(body: OneInterface, request: Request, _: Superuser) 
     from liberty.etl.interfaces import preview
 
     _name, iface = _interface(request, body)
-    try:
-        return await preview(request.app.state.connectors, iface)
+    try:                                                       # a delta is previewed from its watermark (its saved name)
+        return await preview(request.app.state.connectors, iface, name=body.id or "")
     except Exception as exc:  # noqa: BLE001 — the rule's or the database's own words
         raise _said(exc) from exc
 
@@ -155,7 +156,8 @@ async def interface_source_columns(body: OneInterface, request: Request, _: Supe
 
 @router.post("/interfaces/run", summary="Run an interface")
 async def run_interface(body: OneInterface, request: Request, principal: Superuser) -> dict[str, Any]:
-    """Run a saved interface (``id``) now: ``{read, written, mode, target, seconds}``; all the rows or none."""
+    """Run a saved interface (``id``) now: ``{read, written, mode, target, seconds, load, since}``; all the rows or
+    none. ``full``: a delta interface reads every row this time and its watermark is set anew."""
     import logging
 
     from liberty.etl.interfaces import run
@@ -164,23 +166,38 @@ async def run_interface(body: OneInterface, request: Request, principal: Superus
         raise HTTPException(status.HTTP_422_UNPROCESSABLE_CONTENT, detail="save the interface, then run it")
     name, iface = _interface(request, body)
     try:
-        done = await run(request.app.state.connectors, iface, name=name)
+        done = await run(request.app.state.connectors, iface, name=name, full=body.full)
     except Exception as exc:  # noqa: BLE001
         raise _said(exc) from exc
-    logging.getLogger(__name__).info("interface %s run by %s", name, principal.username)
+    logging.getLogger(__name__).info("interface %s run by %s%s", name, principal.username, " (full)" if body.full else "")
     return done
+
+
+@router.get("/interfaces/marks", summary="List the delta interfaces' watermarks")
+async def interface_marks(request: Request, _: Superuser) -> dict[str, Any]:
+    """``{marks: {interface: {mark, load, read, written, at}}}`` — for each interface read in delta, the start of its
+    last successful run (what the next one reads from, less its overlap) and what that run did; ``problem`` when the
+    store cannot be read."""
+    from liberty.etl.marks import MarkStore
+
+    try:
+        found = await MarkStore.of(request.app.state.connectors).all()
+    except Exception as exc:  # noqa: BLE001 — no store: no watermark to show, said
+        return {"marks": {}, "problem": str(getattr(exc, "orig", exc)).splitlines()[0][:300]}
+    return {"marks": {k: {f: (v.isoformat(sep=" ") if hasattr(v, "isoformat") else v) for f, v in m.items()} for k, m in found.items()}}
 
 
 @router.get("/interfaces/pools", summary="List the pools an interface reads or writes")
 async def interface_pools(request: Request, _: Superuser) -> dict[str, Any]:
-    """The database pools (not the HTTP servers nor the directories), each with its kind of database."""
+    """The database pools (not the HTTP servers nor the directories), each with its kind of database and its database
+    links (``#DBLINK.<KEY>#`` → ``@LINK``: a source table read through one)."""
     pools = request.app.state.connectors.pools
     out = []
     for name in sorted(pools.names()):
         try:
             if pools.is_server(name) or pools.is_directory(name):
                 continue
-            out.append({"name": name, "dialect": pools.dialect(name)})
+            out.append({"name": name, "dialect": pools.dialect(name), "dblinks": pools.dblinks(name)})
         except Exception:  # noqa: BLE001 — a pool that cannot be read is left out
             continue
     return {"pools": out}
@@ -244,9 +261,42 @@ async def interface_tables(request: Request, _: Superuser, pool: str, schema: st
     return {"schemas": schemas, "schema": chosen, "tables": tables}
 
 
+def column_labels(registry: Any, pool: str, names: list[str], language: str | None, app: str | None = None,
+                  screens: Any = None) -> dict[str, str]:
+    """``{column: label}`` for the columns of a table of *pool*, from the dictionary — as the Explorer resolves them
+    (:func:`liberty.explorer.model.resolve_dictionary`): the entry named like the column, else on a ``dd_prefix``
+    connector like the column minus its prefix (``ABALPH`` → ``ALPH``); *app*'s section first, then the section of
+    each SQL connector that reads *pool*, then the section of each application whose screens read one of those
+    connectors (*screens*: the ScreensFile — a JD Edwards item is filed under the application, ``nomajde``, the way its
+    screens look it up). A column the dictionary does not know has no label."""
+    from liberty.connectors.sql import Column, SQLConnector
+    from liberty.explorer.model import resolve_dictionary
+
+    dictionary = getattr(registry, "dictionary", None)
+    if dictionary is None or not names:
+        return {}
+    readers = [c for c in (registry.get(n) for n in registry.names())
+               if isinstance(c, SQLConnector) and pool in getattr(c, "allowed_pools", ())]
+    # the connectors with a data-item prefix first: a JD Edwards column is known by its item
+    readers.sort(key=lambda c: (-int(getattr(c.config, "dd_prefix", 0) or 0), c.name))
+    cols = [Column(name=n) for n in names]
+    for conn in readers or [None]:
+        prefix = int(getattr(conn.config, "dd_prefix", 0) or 0) if conn is not None else 0
+        resolve_dictionary(cols, dictionary, app or (conn.name if conn else None), prefix, language,
+                           fallback=conn.name if conn is not None else None)
+        if conn is None or screens is None:
+            continue
+        # the applications whose screens read this connector, by name (the order of the catalogue)
+        users = [a for a, by_id in getattr(screens, "screens", {}).items() if a != app and any(s.connector == conn.name for s in by_id.values())]
+        for user in sorted(users):
+            resolve_dictionary(cols, dictionary, user, prefix, language)
+    return {c.name: c.label for c in cols if c.label}
+
+
 @router.get("/interfaces/columns", summary="List a table's columns")
-async def interface_columns(request: Request, _: Superuser, pool: str, table: str) -> dict[str, Any]:
-    """``{columns: [{name, type}]}`` of *table* (``schema.table``) in *pool*; ``exists`` false when there is none."""
+async def interface_columns(request: Request, _: Superuser, pool: str, table: str, app: str | None = None) -> dict[str, Any]:
+    """``{columns: [{name, type, label?}]}`` of *table* (``schema.table``) in *pool*; ``exists`` false when there is none.
+    ``label`` = the column's label in the dictionary (:func:`column_labels`; *app* = the interface's application)."""
     from liberty.jobs.steps.sql_copy import _introspect_columns
 
     pools = request.app.state.connectors.pools
@@ -260,4 +310,9 @@ async def interface_columns(request: Request, _: Superuser, pool: str, table: st
         cols = await _introspect_columns(pools.engine(pool), schema=schema or None, table=name)
     except Exception as exc:  # noqa: BLE001
         raise _said(exc) from exc
-    return {"exists": bool(cols), "columns": [{"name": c.name, "type": str(c.type)} for c in cols]}
+    from liberty.web.deps import request_language
+
+    labels = column_labels(request.app.state.connectors, pool, [c.name for c in cols], request_language(request), app,
+                           getattr(request.app.state, "screens", None))
+    return {"exists": bool(cols), "columns": [{"name": c.name, "type": str(c.type), **({"label": labels[c.name]} if c.name in labels else {})}
+                                              for c in cols]}

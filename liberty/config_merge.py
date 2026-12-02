@@ -1,7 +1,7 @@
 """Additive, provenance-aware merge of a shipped configuration into a live one.
 
 The licensed apps ship their TOML configuration (screens, dictionary, menus, dashboards, charts,
-actions, connectors) in a wheel; the operator edits the live copy through Settings. An upgrade
+actions, connectors, interfaces) in a wheel; the operator edits the live copy through Settings. An upgrade
 must bring the product's additions in **without** touching what the operator owns. Whole-file
 copy can't do that — it either keeps the live file (product additions never land) or replaces it
 (operator edits lost). This module merges **per entity** (a screen, a dictionary entry, a menu
@@ -56,6 +56,7 @@ import tomli_w
 MERGEABLE = frozenset({
     "connectors.toml", "dictionary.toml", "screens.toml", "menus.toml",
     "charts.toml", "dashboards.toml", "actions.toml", "explorer.toml", "ai.toml", "roles.toml",
+    "interfaces.toml",
 })
 PRESERVED = frozenset({"theme.toml"})  # the operator's branding: added when absent, never refreshed
 BUNDLED_DIR = ".bundled"
@@ -77,6 +78,7 @@ def enumerate_entities(data: dict[str, Any], filename: str) -> Iterator[tuple[st
         ai.toml          ai.<app> (the whole block: starters, screens, playbooks)
         roles.toml       roles.<id> (the predefined roles the applications ship)
         notifications.toml  notifications.<rule id>
+        interfaces.toml  interfaces.<id> (an interface: its source, mapping, target, load)
         menus.toml       menus.<app> (the header: everything but items) · menus.<app>.items[].id
     """
     if filename == "connectors.toml":
@@ -121,6 +123,9 @@ def enumerate_entities(data: dict[str, Any], filename: str) -> Iterator[tuple[st
     elif filename == "notifications.toml":
         for n, v in (data.get("notifications") or {}).items():
             yield "notification_rule", {n: v}
+    elif filename == "interfaces.toml":
+        for n, v in (data.get("interfaces") or {}).items():
+            yield "interface", {n: v}
     elif filename == "menus.toml":
         for app, app_menu in (data.get("menus") or {}).items():
             if not isinstance(app_menu, dict):
@@ -163,6 +168,8 @@ def resolve_path(kind: str, name: str, filename: str) -> tuple[list[str], str]:
         return ["ai"], name
     if filename == "notifications.toml":
         return ["notifications"], name
+    if filename == "interfaces.toml":
+        return ["interfaces"], name
     if filename == "menus.toml" and kind == "menu_app":
         return ["menus"], name
     raise KeyError(f"{kind!r} is not a dict-keyed entity of {filename}")

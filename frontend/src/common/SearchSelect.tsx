@@ -205,7 +205,7 @@ export function SearchSelect({
   // capped to the available space so the list never overflows the viewport edge (the
   // user's complaint: in a modal-edge SearchSelect the dropdown would render off-screen).
   const [panelPos, setPanelPos] = useState<
-    { top: number; left: number; width: number; maxHeight: number; placement: 'below' | 'above' } | null
+    { top: number; bottom: number; left: number; width: number; maxHeight: number; placement: 'below' | 'above' } | null
   >(null)
 
   useEffect(() => {
@@ -225,8 +225,9 @@ export function SearchSelect({
       // trigger.
       const flipUp = spaceBelow < MIN_PANEL && spaceAbove > spaceBelow
       const maxHeight = Math.min(MAX_PANEL, Math.max(MIN_PANEL, flipUp ? spaceAbove : spaceBelow))
-      const top = flipUp ? Math.max(GAP, r.top - maxHeight - GAP) : r.bottom + GAP
-      setPanelPos({ top, left: r.left, width: r.width, maxHeight, placement: flipUp ? 'above' : 'below' })
+      // Above: anchored by its BOTTOM edge on the trigger's top — a short list (two options) then sits just above
+      // its field, not where the tallest list would start (it floated far up the page).
+      setPanelPos({ top: r.bottom + GAP, bottom: vh - r.top + GAP, left: r.left, width: r.width, maxHeight, placement: flipUp ? 'above' : 'below' })
     }
     compute()
     // Click outside (either the trigger or the portaled panel itself) closes the dropdown.
@@ -330,7 +331,7 @@ export function SearchSelect({
     <Panel
       ref={panelRef}
       style={{
-        top: panelPos.top,
+        ...(panelPos.placement === 'above' ? { bottom: panelPos.bottom } : { top: panelPos.top }),
         left: panelPos.left,
         minWidth: Math.max(240 + maxCells * 110, panelPos.width),
         maxHeight: panelPos.maxHeight,

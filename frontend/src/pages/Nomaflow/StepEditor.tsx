@@ -401,14 +401,19 @@ function HttpForm({ step, patch }: FormProps) {
 function InterfaceForm({ step, patch }: FormProps) {
   const { t } = useTranslation()
   const [list, setList] = useState<SearchSelectOption[] | null>(null)
+  const [deltas, setDeltas] = useState<Set<string>>(new Set())
   const [problem, setProblem] = useState<string | null>(null)
   useEffect(() => {
     // the job editors' own list (nomaflow:edit) — the studio's routes are a superuser's
-    api.get<{ interfaces: Record<string, { label?: string | null; source?: { pool?: string }; target?: { pool?: string; table?: string } }> }>('/admin/jobs/interfaces')
-      .then((r) => setList(Object.entries(r.interfaces).map(([id, x]) => ({ value: id, label: `${x.label || id} — ${x.source?.pool ?? '?'} → ${x.target?.pool ?? '?'}.${x.target?.table ?? '?'}`, mono: id }))))
+    api.get<{ interfaces: Record<string, { label?: string | null; source?: { pool?: string }; target?: { pool?: string; table?: string }; load?: string }> }>('/admin/jobs/interfaces')
+      .then((r) => {
+        setList(Object.entries(r.interfaces).map(([id, x]) => ({ value: id, label: `${x.label || id} — ${x.source?.pool ?? '?'} → ${x.target?.pool ?? '?'}.${x.target?.table ?? '?'}`, mono: id })))
+        setDeltas(new Set(Object.entries(r.interfaces).filter(([, x]) => x.load === 'delta').map(([id]) => id)))
+      })
       .catch((e) => { setList([]); setProblem(e?.message ?? String(e)) })
   }, [])
   const value = String((step as Record<string, unknown>).interface ?? '')
+  const full = !!(step as Record<string, unknown>).full
   return (
     <Grid>
       <Field $span={3}>
@@ -417,6 +422,13 @@ function InterfaceForm({ step, patch }: FormProps) {
         <Hint>{t('nomaflow.steps.interfaceHint')}</Hint>
         {problem && <Hint style={{ color: colors.red.main }}>{problem}</Hint>}
       </Field>
+      {/* a delta interface: this step may read every row (a weekly full beside the nightly delta) — shown once set too */}
+      {(deltas.has(value) || full) && (
+        <Field $span={3}>
+          <Checkbox checked={full} label={t('nomaflow.steps.interfaceFull')} onChange={(c) => patch({ full: c || undefined } as Partial<StepConfig>)} />
+          <Hint>{t('nomaflow.steps.interfaceFullHint')}</Hint>
+        </Field>
+      )}
     </Grid>
   )
 }

@@ -2,6 +2,43 @@
 
 ## 7.0.106 — non publiée
 
+- **Une interface copie une table en complet ou en delta, et retire ce que la source a supprimé.** *Lignes lues*
+  (Liberty Next → Construire → Interfaces) : *Toutes les lignes* comme avant, ou *Les lignes modifiées* — seulement les
+  lignes modifiées depuis le début de la dernière exécution réussie de cette interface (son repère, gardé dans
+  `ly2_interface_mark` sur le pool du framework), par la colonne qui dit quand une ligne a changé : une date, une date et
+  heure, ou une date julienne JD Edwards (CYYJJJ) avec sa colonne heure (HHMMSS — `UPMJ` + `UPMT`), moins un recouvrement
+  en minutes. La condition est écrite par le framework avec des paramètres liés uniquement : elle se lit de même sur
+  Oracle, SQL Server, Db2, PostgreSQL. Un delta fusionne ou ajoute (jamais ne remplace) ; sa première exécution lit tout ;
+  *Exécuter en complet* sur la page, ou `full = true` sur l'étape de job, lit toutes les lignes une fois et pose le repère
+  à nouveau ; le résultat dit complet ou delta et depuis quand ; une source API se lit en delta par `{{SINCE}}` dans un
+  paramètre (le jour du repère). *Lignes absentes de la source* (une fusion) : **gardées** (par défaut — une source
+  purgée, la cible les garde), **supprimées**, ou **marquées supprimées** (`missing = "keep" | "delete" | "flag"` ; la
+  marque = une colonne date-heure, `missing_column`, `deleted_at` par défaut, ajoutée quand la cible ne l'a pas, remplie
+  du moment où la ligne a disparu et vidée quand elle revient). Les clés lues vont dans une table de travail et les
+  lignes dont la clé n'y est pas sont supprimées ou marquées dans la même transaction — rien quand la source n'a donné
+  aucune ligne ; un delta les vérifie à ses passages complets seulement (le premier, *Tout relire maintenant*, une étape
+  de job marquée complète). Une table source peut se lire par un lien de base de données
+  (`#DBLINK.<CLÉ>#` après son nom, les `dblinks` du pool source, choisi à côté de la table), et `{{TODAY}}`,
+  `{{TODAY-n}}`, `{{SINCE}}` dans une condition ou une requête sont des paramètres liés. `interfaces.toml` est fusionné
+  interface par interface à la mise à jour d'une application (`override = true` : *Conservée aux mises à jour*), comme les
+  écrans.
+- **Interfaces : l'application d'abord, une recherche, les colonnes cochées.** La page liste les interfaces d'une
+  application (choisie comme dans le Studio) avec une case *Trouver une interface…*, chaque ligne disant source → cible
+  et comment elle écrit ; une nouvelle interface est créée dans l'application listée. Les *Colonnes lues* d'une table
+  source sont la liste de ses colonnes lue dans la base, chacune avec son libellé du dictionnaire (sur un connecteur JD
+  Edwards : la colonne sans son préfixe, `ABALPH` → *Alpha Name*), cochées — Toutes / Aucune par table, celles d'une
+  table jointe sous elle, une recherche, et *Une expression* pour le rare `t.ABAN8 AS PARTY` ; rien de coché = toutes
+  les colonnes. `GET /admin/interfaces/columns` donne le `label` de chaque colonne (`app` = l'application de l'interface).
+- **La source d'une interface peut être un point d'accès d'API.** Son type *Un point d'accès d'API* (Liberty Next →
+  Construire → Interfaces) lit un point d'accès qui donne des lignes (`rows_field`, son `row_map` appliqué, comme un écran
+  le lit) avec les paramètres saisis dans le studio — `{{TODAY}}` / `{{TODAY-7}}` dans une valeur est le jour de
+  l'exécution —, toutes les pages quand son serveur pagine (`page_param` + `limit_param`), jusqu'à 100 000 lignes par
+  exécution (le résultat dit quand elle s'y est arrêtée). *Un appel pour chaque ligne d'une requête* (un SELECT sur un
+  pool) lie les paramètres du point d'accès par nom de colonne et ajoute les colonnes de la ligne aux lignes que l'appel
+  renvoie : les lignes, la TVA et le cycle de vie d'une facture portent ses clés. Le reste est celui d'une interface —
+  correspondance, ajout / remplacement / fusion / recréation, une transaction, l'aperçu (les premières lignes des
+  premiers appels), l'étape de job ; le résultat compte les appels. Les données qu'un client n'expose que par une API
+  sont copiées dans des tables sans code.
 - **Une page ouverte depuis une ligne de grille parcourt les lignes.** La barre au-dessus dit où elle en est
   (« 3 / 50 », dans l'ordre de la grille — ses filtres et son tri, toutes les pages) avec précédent / suivant, et les
   flèches du clavier aussi (pas pendant une saisie) : une facture ouverte depuis la liste passe à la suivante sans y

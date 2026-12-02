@@ -149,7 +149,7 @@ def test_the_studio_routes(tmp_path) -> None:
         done = client.post("/admin/interfaces/run", json={"id": "copy"}, headers=admin).json()
         assert done["written"] == 2, done
         assert client.post("/admin/interfaces/run", json={"interface": iface}, headers=admin).status_code == 422   # a draft is saved first
-        assert {"name": "default", "dialect": "sqlite"} in client.get("/admin/interfaces/pools", headers=admin).json()["pools"]
+        assert {"name": "default", "dialect": "sqlite", "dblinks": {}} in client.get("/admin/interfaces/pools", headers=admin).json()["pools"]
         tables = {t["name"]: t for t in client.get("/admin/interfaces/tables?pool=default", headers=admin).json()["tables"]}
         assert "items_copy" in tables and tables["items"]["label"] == "Items" and tables["items"]["description"] == "What is sold"
         cols = client.post("/admin/interfaces/source-columns", json={"interface": {**iface, "source": {"pool": "default", "table": "items",
@@ -252,3 +252,33 @@ def test_an_interface_a_job_runs_is_kept_and_an_owned_table_never_recreated(tmp_
         refused = client.put("/admin/config/interfaces/parsed", json={"interfaces": {"copy": iface, "x": mine}}, headers=admin)
         assert refused.status_code == 422 and "liberty" in refused.json()["detail"]
         assert client.post("/admin/interfaces/preview", json={"interface": mine}, headers=admin).status_code == 422
+
+
+def test_a_tables_columns_say_their_dictionary_label(registry) -> None:
+    """The Interfaces page lists a table's columns with their label: the dictionary entry named like the column, else —
+    on a connector with a data-item prefix (JD Edwards) — like the column minus its prefix; the application's section
+    first, then the section of a connector that reads the pool. Unknown columns have none."""
+    from liberty.connectors.dictionary import DictionaryFile
+    from liberty.web.admin.interfaces import column_labels
+
+    cfg = ConnectorsFile.model_validate({
+        "pools": {"src": {"url": "sqlite+aiosqlite://"}, "dst": {"url": "sqlite+aiosqlite://"}},
+        "connectors": {"jde": {"type": "sql", "pool": "src", "dd_prefix": 2}, "other": {"type": "sql", "pool": "dst"}},
+    })
+    dictionary = DictionaryFile.model_validate({
+        "entries": {"UPMJ": {"label": "Date Updated", "l": {"fr": "Date de mise à jour"}}},
+        "connectors": {"jde": {"entries": {"AN8": {"label": "Address Number"}, "ALPH": {"label": "Alpha Name"}}},
+                       "myapp": {"entries": {"ALPH": {"label": "Customer name"}}}},
+    })
+    reg = ConnectorRegistry(cfg, dictionary=dictionary)
+    names = ["ABAN8", "ABALPH", "ABUPMJ", "ABUSER"]
+    assert column_labels(reg, "src", names, "en") == {"ABAN8": "Address Number", "ABALPH": "Alpha Name", "ABUPMJ": "Date Updated"}
+    assert column_labels(reg, "src", names, "fr")["ABUPMJ"] == "Date de mise à jour"
+    assert column_labels(reg, "src", names, "en", app="myapp")["ABALPH"] == "Customer name"        # the application's own word
+    assert column_labels(reg, "dst", names, "en") == {}                                               # no prefix there: no item named so
+    # the items filed under the application whose screens read the connector (JD Edwards': nomajde's screens on jdedwards)
+    from liberty.screens.config import ScreensFile
+    dictionary.connectors["nomajde"] = dictionary.connectors.pop("jde")
+    screens = ScreensFile.model_validate({"screens": {"nomajde": {"f0101": {"id": "f0101", "connector": "jde", "read_query": "f0101_get"}}}})
+    assert column_labels(reg, "src", names, "en") == {"ABUPMJ": "Date Updated"}                       # not found without the screens
+    assert column_labels(reg, "src", names, "en", screens=screens)["ABAN8"] == "Address Number"

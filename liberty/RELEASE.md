@@ -2,6 +2,38 @@
 
 ## 7.0.106 — unreleased
 
+- **An interface copies a table in full or in delta, and removes what the source deleted.** *Rows read* (Liberty Next →
+  Build → Interfaces): *Every row* as before, or *The rows changed* — only the rows changed since the last successful
+  run of that interface started (its watermark, kept in `ly2_interface_mark` on the framework's pool), by the column
+  that says when a row changed: a date, a date and time, or a JD Edwards Julian date (CYYDDD) with its time column
+  (HHMMSS — `UPMJ` + `UPMT`), less an overlap in minutes. The condition is written by the framework with bound
+  parameters only, so it reads the same on Oracle, SQL Server, Db2, PostgreSQL. A delta merges or adds (never replaces);
+  its first run reads everything; *Run full now* on the page, or `full = true` on the job step, reads every row once and
+  sets the watermark anew; the outcome says full or delta and from when; an API source reads in delta through `{{SINCE}}`
+  in a parameter (the watermark's day). *Rows no longer in the source* (a merge): **kept** (the default — a source
+  purged, the target keeps them), **deleted**, or **flagged as deleted** (`missing = "keep" | "delete" | "flag"`; the
+  flag = a date-time column, `missing_column`, `deleted_at` by default, added when the target lacks it, set to the moment
+  the row went and emptied when it comes back). The keys read go to a work table and the rows whose key is not there are
+  deleted or flagged in the same transaction — nothing when the source gave no row; a delta checks them on its full runs
+  only (the first, *Run full now*, a job step marked full). A source table may be read through a database link (`#DBLINK.<KEY>#` after its name, the source pool's
+  `dblinks`, picked beside the table), and `{{TODAY}}`, `{{TODAY-n}}`, `{{SINCE}}` in a condition or a query are bound
+  parameters. `interfaces.toml` is merged per interface at an application's upgrade (`override = true`: *Kept at
+  upgrades*), like the screens.
+- **Interfaces: the application first, a search, the columns ticked.** The page lists the interfaces of one application
+  (picked as in the Studio) with a *Find an interface…* box, each line saying source → target and how it writes; a new
+  interface is made in the application listed. A table source's *Columns read* is the table's list of columns read from
+  the database, each with its label in the dictionary (on a JD Edwards connector: the column minus its prefix,
+  `ABALPH` → *Alpha Name*), ticked — All / None per table, a joined table's under it, a search, and *An expression*
+  for the rare `t.ABAN8 AS PARTY`; nothing ticked = every column. `GET /admin/interfaces/columns` gives each column's
+  `label` (`app` = the interface's application).
+- **An interface's source may be an API endpoint.** Its kind *An API endpoint* (Liberty Next → Build → Interfaces) reads
+  an endpoint that gives rows (`rows_field`, its `row_map` applied, as a screen reads it) with the parameters set in the
+  studio — `{{TODAY}}` / `{{TODAY-7}}` in a value is the day of the run —, every page when its server pages
+  (`page_param` + `limit_param`), up to 100,000 rows a run (the outcome says when it stopped there). *One call for each
+  row of a query* (a SELECT on a pool) binds the endpoint's parameters by column name and adds the row's columns to the
+  rows the call returns: an invoice's lines, VAT and lifecycle carry its keys. The rest is an interface's as before —
+  mapping, append / replace / merge / recreate, one transaction, the preview (the first calls' first rows), the job
+  step; the outcome counts the calls. Data a customer only exposes through an API is copied into tables without code.
 - **A page opened from a grid's row steps through the rows.** The bar above it says where it stands ("3 / 50", in
   the grid's order — its filters and sort, every page) with previous / next, and the arrow keys step too (not while
   typing): an invoice opened from the list goes to the next one without going back. Any screen whose row opens a
