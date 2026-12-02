@@ -877,7 +877,7 @@ const fr: Resources = {
     cancelAsk: 'Ce qui est fait reste fait ; la tâche s’arrête avant la suivante.',
     stop: 'Arrêter',
     cancelling: 'Arrêt en cours — la tâche termine d’abord ce qu’elle fait…',
-    background: 'Vous pouvez fermer cette fenêtre : la tâche continue, sa carte la montre.',
+    background: 'Vous pouvez fermer cette fenêtre : la tâche continue, et vous êtes prévenu quand elle se termine.',
     runInBackground: 'Continuer en arrière-plan',
     state: { queued: 'en attente', running: 'en cours', succeeded: 'terminé', failed: 'en échec', cancelled: 'arrêté', done: 'terminé', finished: 'terminé', error: 'en échec' },
   },

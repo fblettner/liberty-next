@@ -875,7 +875,7 @@ const en = {
     cancelAsk: 'What is already done stays done; the job stops before the next one.',
     stop: 'Stop',
     cancelling: 'Stopping — the job ends what it is doing first…',
-    background: 'You can close this window: the job goes on, its card shows it.',
+    background: 'You can close this window: the job goes on, and you are told when it ends.',
     runInBackground: 'Run in background',
     state: { queued: 'waiting', running: 'running', succeeded: 'done', failed: 'failed', cancelled: 'stopped', done: 'done', finished: 'done', error: 'failed' },
   },
