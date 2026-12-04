@@ -56,6 +56,12 @@ id = "elsewhere"
 label = "Not a plugin entry point"
 callable = "os:getcwd"
 
+[[connectors.remote.exports]]
+id = "delivered"
+label = "As files, imported"
+callable = "genplg.make:j_thing_files"
+deliver = true
+
 [[connectors.remote.endpoints]]
 name = "ping"
 path = "/ping"
@@ -94,6 +100,10 @@ async def j_thing_files(*, connectors, connector, step, endpoint, definition, op
     if step == "options":
         return {"options": [{"name": "name", "label": "Name", "default": endpoint}, {"label": "no name: dropped"}], "note": f"about {endpoint}"}
     name = (options or {}).get("name") or endpoint
+    if step in ("check", "deliver"):
+        rows = [{"name": f"{name}.txt", "object": "OBJ1", "kind": "T", "state": "done" if step == "deliver" else "new", "message": "m"},
+                {"name": "b.bin", "state": "weird", "message": "x" * 900, "extra": "dropped"}, "not a row"]
+        return {"rows": rows, "ready": True, "done": step == "deliver", "note": f"{step} {name}"}
     bad = {"up": [{"path": "../x.txt", "content": "a"}], "root": [{"path": "/etc/x", "content": "a"}],
            "big": [{"path": "a.txt", "content": "x" * (5 * 1024 * 1024 + 1)}],
            "b64": [{"path": "a.zip", "content": "not base64!", "encoding": "base64"}],
@@ -103,7 +113,7 @@ async def j_thing_files(*, connectors, connector, step, endpoint, definition, op
     if name == "boom":
         raise ValueError("cannot write this one")
     return {"files": [{"path": f"Folder/{name}.txt", "content": definition["path"]}, {"path": "b.bin", "content": "aGk=", "encoding": "base64"}],
-            "note": "import Folder first"}
+            "note": "import Folder first", "deliver": {"label": "Import into Thing", "help": "an undocumented service"}}
 
 
 async def j_broken_endpoint(*, step, **_):
@@ -349,6 +359,25 @@ def test_an_export_s_files_are_checked_and_its_refusal_said(env) -> None:
         assert r.status_code == 404 and "Unknown plugin callable" in r.json()["detail"]
 
 
+def test_an_export_imports_into_the_other_tool_only_when_the_connector_turned_it_on(env) -> None:
+    with TestClient(env) as client:
+        # off (the default): no import offered, the steps refused
+        assert "deliver" not in _export(client, step="build", endpoint="ping").json()
+        for step in ("check", "deliver"):
+            r = _export(client, step=step, endpoint="ping")
+            assert r.status_code == 403 and "not turned on" in r.json()["detail"]
+        # on: offered after the build, checked, then imported — what the function says kept short and plain
+        built = _export(client, step="build", endpoint="ping", export="delivered").json()
+        assert built["deliver"] == {"label": "Import into Thing", "help": "an undocumented service"}
+        checked = _export(client, step="check", endpoint="ping", export="delivered").json()
+        assert checked["ready"] is True and checked["done"] is False and checked["note"] == "check ping"
+        assert checked["rows"][0] == {"name": "ping.txt", "object": "OBJ1", "kind": "T", "state": "new", "message": "m"}
+        assert checked["rows"][1]["state"] == "failed" and len(checked["rows"][1]["message"]) == 400 and len(checked["rows"]) == 2
+        done = _export(client, step="deliver", endpoint="ping", export="delivered").json()
+        assert done["done"] is True and done["rows"][0]["state"] == "done"
+        assert _export(client, "merger", step="deliver", endpoint="ping", export="delivered").status_code == 403
+
+
 def test_the_assistant_exports_an_endpoint_as_a_card_that_downloads_the_files(env) -> None:
     import asyncio
 
@@ -363,7 +392,8 @@ def test_the_assistant_exports_an_endpoint_as_a_card_that_downloads_the_files(en
             run = lambda **kw: asyncio.run(export.func(**kw))  # noqa: E731
             listed = run(step="exports")["connectors"]
             assert listed == [{"connector": "remote", "exports": [{"id": "files", "label": "As files"},
-                                                                  {"id": "elsewhere", "label": "Not a plugin entry point"}]}]
+                                                                  {"id": "elsewhere", "label": "Not a plugin entry point"},
+                                                                  {"id": "delivered", "label": "As files, imported"}]}]
             with pytest.raises(Exception, match="say which export"):
                 run(step="options", connector="remote", endpoint="ping")                     # two exports: one must be named
             assert run(step="options", connector="remote", endpoint="ping", export="files")["note"] == "about ping"

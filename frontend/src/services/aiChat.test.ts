@@ -1,7 +1,7 @@
 import { beforeEach, describe, expect, it } from 'vitest'
 import {
   CONVERSATIONS_MAX, HISTORY_MAX, currentConversationId, forApi, forStorage, loadHistory, loadModel, newConversationId, overflow, pickStarterGroups, pickStarters,
-  saveHistory, saveModel, setCurrentConversationId, titleOf, trimHistory,
+  saveHistory, saveModel, setCurrentConversationId, titleOf, trimHistory, loadHints, saveHints, suggestionsShown,
 } from './aiChat'
 import type { Conversation } from '../types/ai'
 import type { ChatMessage } from '../types/ai'
@@ -10,6 +10,19 @@ const starters = { '*': ['What can you do?'], nomajde: ['Who has no role?'], 'no
 
 describe('aiChat', () => {
   beforeEach(() => { localStorage.clear() })
+
+  it('shows the starters to begin, the follow-ups after, nothing once turned off on this device', () => {
+    expect(loadHints()).toBe(true)
+    expect(suggestionsShown({ hints: true, started: false, starters: 3, followups: 0 })).toBe('starters')
+    expect(suggestionsShown({ hints: true, started: false, starters: 0, followups: 0 })).toBe('none')
+    expect(suggestionsShown({ hints: true, started: true, starters: 3, followups: 0 })).toBe('none')
+    expect(suggestionsShown({ hints: true, started: true, starters: 3, followups: 2 })).toBe('followups')
+    saveHints(false)
+    expect(loadHints()).toBe(false)
+    expect(suggestionsShown({ hints: false, started: false, starters: 3, followups: 2 })).toBe('none')
+    saveHints(true)
+    expect(loadHints()).toBe(true)
+  })
 
   it('picks the most specific starters', () => {
     expect(pickStarters(starters, 'nomajde', 'f0092')).toEqual(['Users never logged in'])

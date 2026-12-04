@@ -32,6 +32,7 @@ const PAGE_COMPONENTS: Record<string, LazyExoticComponent<ComponentType>> = {
   '/notifications': lazy(() => import('../pages/Notifications')),
   '/explorer': lazy(() => import('../pages/Explorer')),
   '/developer': lazy(() => import('../pages/Developer')),
+  '/assistant': lazy(() => import('../pages/Chat/AssistantPage')),
 }
 const ExplorerPage = lazy(() => import('../pages/Explorer'))
 const AppPage = lazy(() => import('../pages/AppPage'))

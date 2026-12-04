@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import logging
 from typing import Any
 
 from fastapi import HTTPException, Request
@@ -11,6 +12,8 @@ from pydantic import BaseModel, ValidationError
 from liberty.config import (
     substitute_env,
 )
+
+_log = logging.getLogger(__name__)
 
 # ── API connector test ──────────────────────────────────────────────────────────────────────
 
@@ -161,26 +164,32 @@ class EndpointExportBody(BaseModel):
 
     connector: str                                               # a saved API connector
     export: str                                                  # one of its exports' ids
-    step: str                                                    # options | build
+    step: str                                                    # options | build | check | deliver
     endpoint: str | None = None                                  # a saved endpoint, by name…
     definition: dict[str, Any] | None = None                     # …or the endpoint as edited (saved or not)
     options: dict[str, Any] | None = None                        # build: the answers to the options
 
 
 @router.post("/config/api/export", summary="Export an endpoint as files")
-async def export_api_endpoint(body: EndpointExportBody, request: Request, _: Developer) -> dict[str, Any]:
+async def export_api_endpoint(body: EndpointExportBody, request: Request, who: Developer) -> dict[str, Any]:
     """Run one step of a connector's export (a plugin function declared in the connector's ``exports``)
     for one endpoint — the one being edited (``definition``) or a saved one (``endpoint``). It may read
-    the connector's server (the **saved** connector's credentials). Nothing is written: ``build`` answers
-    with the files, which the editor hands to the operator.
+    the connector's server (the **saved** connector's credentials). Nothing is written by Liberty: ``build``
+    answers with the files, which the editor hands to the operator.
 
     * ``options`` → ``{"options": [{"name", "label", "kind", "choices", "default", "help"}], "note"}``
-    * ``build`` → ``{"files": [{"path", "content", "encoding": "text" | "base64"}], "note"}``
+    * ``build`` → ``{"files": [{"path", "content", "encoding": "text" | "base64"}], "note", "deliver"}``
+    * ``check`` / ``deliver`` — EXPERIMENTAL, only when the export says ``deliver = true``: the files handed
+      to the other tool by the application's function (``check``: how it reads them, nothing created;
+      ``deliver``: imported, with the connector's account) → ``{"rows", "ready", "done", "note"}``
     """
     from liberty.connectors.generators import GeneratorError, run_export
 
     if body.definition is None and not body.endpoint:
         raise HTTPException(422, detail="give the endpoint (its name) or its definition")
+    if body.step == "deliver":
+        _log.info("export %s/%s of %s delivered to the other tool by %s", body.connector, body.export,
+                  body.endpoint or (body.definition or {}).get("name"), who.username)
     try:
         return await run_export(request.app.state.connectors, request.app.state.settings, connector=body.connector,
                                 export=body.export, step=body.step, endpoint=body.endpoint, definition=body.definition,

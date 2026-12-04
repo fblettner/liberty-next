@@ -796,9 +796,13 @@ function AuthTab({
 // ── Endpoints tab ──────────────────────────────────────────────────────────────────────────
 // The functions of an application's plugin the connector declares — its generators ("Create from…") and its
 // exports ("Export…"): an id, what it does, the module:function, a sentence; added and removed by hand.
+// `more` = what one kind adds under each row (an export's experimental import into the other tool).
 function DeclaredFunctions<T extends { id: string; label: string; callable: string; description?: string | null }>({
-  items, onChange, hint, labelPlaceholder, addLabel,
-}: { items: T[]; onChange: (next: T[]) => void; hint: string; labelPlaceholder: string; addLabel: string }) {
+  items, onChange, hint, labelPlaceholder, addLabel, more,
+}: {
+  items: T[]; onChange: (next: T[]) => void; hint: string; labelPlaceholder: string; addLabel: string
+  more?: (item: T, edit: (p: Partial<T>) => void) => ReactNode
+}) {
   const { t } = useTranslation()
   const edit = (i: number, p: Partial<T>) => onChange(items.map((x, j) => (j === i ? { ...x, ...p } : x)))
   return (
@@ -814,6 +818,7 @@ function DeclaredFunctions<T extends { id: string; label: string; callable: stri
           <Button $variant="ghost" $size="sm" onClick={() => onChange(items.filter((_, j) => j !== i))} title={t('common.remove')}>
             <Trash2 size={13} />
           </Button>
+          {more && <div style={{ gridColumn: '1 / -1' }}>{more(g, (p) => edit(i, p))}</div>}
         </GeneratorRow>
       ))}
       <Button $variant="ghost" $size="sm" style={{ alignSelf: 'flex-start' }}
@@ -1051,7 +1056,14 @@ function EndpointsTab({
       )}
       {showExports && (
         <DeclaredFunctions items={exports} onChange={setExports} hint={t('settings.api.export.declaredHint')}
-          labelPlaceholder={t('settings.api.export.label')} addLabel={t('settings.api.export.add')} />
+          labelPlaceholder={t('settings.api.export.label')} addLabel={t('settings.api.export.add')}
+          more={(x, edit) => (
+            <Row style={{ gap: 10, alignItems: 'center' }}>
+              <Checkbox checked={x.deliver === true} onChange={(v: boolean) => edit({ deliver: v || undefined })}
+                label={t('settings.api.export.deliverSwitch')} />
+              <Hint>{t('settings.api.export.deliverHint')}</Hint>
+            </Row>
+          )} />
       )}
       {endpoints.length > 5 && (
         <Input value={search} onChange={(e) => setSearch(e.target.value)} placeholder={t('table.search')} />

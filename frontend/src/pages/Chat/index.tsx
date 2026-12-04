@@ -1,17 +1,19 @@
-import { useEffect, useMemo, useRef, useState } from 'react'
+import { useEffect, useMemo, useRef, useState, type PointerEvent as ReactPointerEvent } from 'react'
 import styled from '@emotion/styled'
 import { useTranslation } from 'react-i18next'
 import { useLocation } from 'react-router-dom'
-import { Send, ArrowRight, Check, X, FileEdit, AlertTriangle, Square, Plus, Sparkles, ChevronRight, ChevronDown, History, StickyNote, Trash2, Paperclip, Download } from 'lucide-react'
+import { Send, ArrowRight, Check, X, FileEdit, AlertTriangle, Square, Plus, Sparkles, ChevronRight, ChevronDown, History, StickyNote, Trash2, Paperclip, Download, PanelRight, PictureInPicture2, Maximize2, Minus, Lightbulb, LightbulbOff } from 'lucide-react'
 import { ApiError, api, apiUpload, streamSSE } from '../../api/client'
 import type { AiInfo, AiModel, AiNote, Attachment, ChatEvent, ChatMessage, Conversation, Proposal, StarterGroup } from '../../types/ai'
 import { getPageContext, renderPageContext, subscribePageContext, summarizePageContext, type PageContext } from '../../services/aiContext'
 import {
   currentConversationId, deleteConversation, deleteNote, forApi, listConversations, listNotes, loadHistory, loadModel, newConversationId, overflow,
-  pickStarterGroups, saveConversation, saveHistory, saveModel, saveNote, setCurrentConversationId, trimHistory,
+  pickStarterGroups, saveConversation, saveHistory, saveModel, saveNote, setCurrentConversationId, trimHistory, loadHints, saveHints, suggestionsShown,
 } from '../../services/aiChat'
 import { askPlan, subscribeAsk, takeAsk, type AskRequest } from '../../services/askAssistant'
 import { downloadFiles, type ExportFile } from '../../services/exportFiles'
+import { elapsedText, phaseOf, stepKey, visibleSteps } from '../../services/aiProgress'
+import { AI_MODES, type AiMode } from '../../services/aiWindow'
 import { useWorkspace } from '../../workspace/WorkspaceContext'
 import { Button, Banner, FileInput, SearchSelect, SpinnerRing, Mono, Tag } from '../../common'
 import { Markdown } from '../../common/Markdown'
@@ -25,7 +27,7 @@ type ProposalState = 'pending' | 'applying' | 'applied' | 'skipped' | 'error'
 // message since that's actionable.
 type Entry =
   | { kind: 'msg'; role: 'user' | 'assistant'; text: string; files?: string[] }
-  | { kind: 'tool'; ok: boolean | null; name: string; callSummary: string; error?: string }
+  | { kind: 'tool'; ok: boolean | null; name: string; callSummary: string; error?: string; turn?: number }
   | { kind: 'proposal'; toolName: string; proposal: Proposal; state: ProposalState; error?: string }
 
 
@@ -44,8 +46,24 @@ const Messages = styled.div`
 // operator allowed a choice, "+" for a new conversation, × — a context bar when the page gives one,
 // the messages, the starter headings and chips above the composer.
 const Shell = styled.div`display: flex; flex-direction: column; height: 100%; min-height: 0;`
-const Header = styled.div`
+// The full page (a tab): the conversations and notes on the left, the conversation beside, its lines kept readable.
+const Wide = styled.div`
+  flex: 1; min-height: 0; display: flex;
+  & > .side { flex: 0 0 280px; display: flex; flex-direction: column; min-height: 0; border-right: 1px solid ${colors.border}; }
+  & > .main { flex: 1; min-width: 0; display: flex; flex-direction: column; min-height: 0; }
+  & > .main > * { width: 100%; max-width: 980px; margin-left: auto; margin-right: auto; box-sizing: border-box; }
+`
+const Modes = styled.div`
+  display: inline-flex; border: 1px solid ${colors.border}; border-radius: ${radius.md}; overflow: hidden; flex-shrink: 0;
+  & button { all: unset; cursor: pointer; display: inline-flex; align-items: center; justify-content: center; width: 28px; height: 28px; color: ${colors.text.muted}; }
+  & button + button { border-left: 1px solid ${colors.border}; }
+  & button:hover:not(:disabled) { color: ${colors.text.primary}; background: var(--hover-subtle); }
+  & button[aria-pressed='true'] { color: ${colors.blue.main}; background: ${colors.blue.bg}; }
+  & button:disabled { opacity: 0.5; cursor: default; }
+`
+const Header = styled.div<{ $drag?: boolean }>`
   display: flex; align-items: center; gap: 8px; padding: 10px 12px; border-bottom: 1px solid ${colors.border}; flex-shrink: 0;
+  cursor: ${(p) => (p.$drag ? 'move' : 'default')}; user-select: ${(p) => (p.$drag ? 'none' : 'auto')};
   & .title { flex: 1; display: inline-flex; align-items: center; gap: 8px; font-size: ${fontSize.md}; font-weight: 600; color: ${colors.text.primary}; font-family: ${fonts.sans}; white-space: nowrap; }
 `
 const IconBtn = styled.button`
@@ -60,6 +78,12 @@ const ContextBar = styled.div`
 `
 const Unavailable = styled.div`padding: 8px 12px; color: ${colors.red.main}; font-size: ${fontSize.sm}; font-family: ${fonts.sans}; border-bottom: 1px solid ${colors.border};`
 const Suggestions = styled.div`display: flex; flex-wrap: wrap; gap: 6px; padding: 0 12px 8px; flex-shrink: 0;`
+// The follow-ups the last answer proposed, folded to one line until asked for.
+const FollowFold = styled.button`
+  all: unset; cursor: pointer; flex-basis: 100%; display: inline-flex; align-items: center; gap: 6px;
+  font-size: ${fontSize.sm}; font-family: ${fonts.sans}; color: ${colors.text.muted};
+  &:hover { color: ${colors.text.primary}; }
+`
 const HeadingRow = styled.div`display: flex; flex-wrap: wrap; gap: 4px; padding: 0 12px 6px; flex-shrink: 0;`
 const HeadingPill = styled.button<{ $active?: boolean }>`
   padding: 3px 10px; border-radius: ${radius.xl}; cursor: pointer; font-size: ${fontSize.sm}; font-family: ${fonts.sans};
@@ -203,6 +227,65 @@ const PanelRow = styled.div<{ $active?: boolean }>`
   & button.open { all: unset; cursor: pointer; flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 2px; }
 `
 
+// The progress card: the turn under way, its steps in words, the time it takes, Stop.
+const Progress = styled.div`
+  align-self: stretch; border: 1px solid ${colors.blue.border}; background: ${colors.bg.input};
+  border-radius: ${radius.md}; padding: 10px 12px; display: flex; flex-direction: column; gap: 6px;
+  font-family: ${fonts.sans}; font-size: ${fontSize.sm}; color: ${colors.text.secondary};
+  & .head { display: flex; align-items: center; gap: 8px; color: ${colors.text.primary}; }
+  & .head .what { font-weight: 500; }
+  & .head .phase { color: ${colors.text.muted}; }
+  & .head .clock { color: ${colors.text.muted}; font-family: ${fonts.mono}; font-size: ${fontSize.micro}; }
+  & .more { all: unset; cursor: pointer; color: ${colors.blue.main}; font-size: ${fontSize.micro}; padding-left: 20px; }
+  & .more:hover { text-decoration: underline; }
+`
+const Step = styled.div<{ $ok: boolean | null }>`
+  display: flex; align-items: baseline; gap: 8px; min-width: 0;
+  & .mark { flex: 0 0 12px; display: inline-flex; align-self: center;
+    color: ${(p) => (p.$ok === null ? colors.blue.main : p.$ok ? colors.green.main : colors.red.main)}; }
+  & .said { flex: 0 1 auto; white-space: nowrap; color: ${(p) => (p.$ok === null ? colors.text.primary : colors.text.secondary)}; }
+  & .detail { flex: 1 1 0; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
+    color: ${colors.text.muted}; font-family: ${fonts.mono}; font-size: ${fontSize.micro}; }
+`
+const StopBtn = styled.button`
+  all: unset; cursor: pointer; margin-left: auto; display: inline-flex; align-items: center; gap: 4px;
+  padding: 2px 8px; border-radius: ${radius.sm}; border: 1px solid ${colors.red.border};
+  color: ${colors.red.main}; background: ${colors.red.bg}; font-size: ${fontSize.micro};
+`
+
+/** The turn under way: what the assistant does now, each tool call said in words (services/aiProgress). */
+function ProgressCard({ steps, started, writing, onStop }: {
+  steps: Extract<Entry, { kind: 'tool' }>[]; started: number; writing: boolean; onStop: () => void
+}) {
+  const { t } = useTranslation()
+  const [now, setNow] = useState(() => Date.now())
+  useEffect(() => { const id = window.setInterval(() => setNow(Date.now()), 1000); return () => window.clearInterval(id) }, [])
+  const [all, setAll] = useState(false)
+  const { hidden, shown } = all ? { hidden: 0, shown: steps } : visibleSteps(steps)
+  const phase = phaseOf(steps, writing)
+  return (
+    <Progress role="status" aria-live="polite">
+      <div className="head">
+        <SpinnerRing size={12} thickness={2} />
+        <span className="what">{t('chat.working')}</span>
+        <span className="clock">{elapsedText(now - started)}</span>
+        <span className="phase">· {t(`chat.phase.${phase}`)}</span>
+        <StopBtn type="button" onClick={onStop} title={t('chat.stopHint')}><Square size={10} /> {t('common.stop')}</StopBtn>
+      </div>
+      {hidden > 0 && <button type="button" className="more" onClick={() => setAll(true)}>{t('chat.earlierSteps', { count: hidden })}</button>}
+      {shown.map((e, i) => (
+        <Step key={hidden + i} $ok={e.ok}>
+          <span className="mark">{e.ok === null ? <SpinnerRing size={10} thickness={2} /> : e.ok ? <Check size={12} /> : <X size={12} />}</span>
+          <span className="said">{t(stepKey(e.name), { name: e.name })}</span>
+          <span className="detail" title={[e.name, e.callSummary, e.error].filter(Boolean).join(' · ')}>
+            {e.error ?? e.callSummary}
+          </span>
+        </Step>
+      ))}
+    </Progress>
+  )
+}
+
 /** One fold of consecutive tool entries. */
 function ToolGroup({ items, t }: { items: Extract<Entry, { kind: 'tool' }>[]; t: (k: string, o?: Record<string, unknown>) => string }) {
   const [open, setOpen] = useState(false)
@@ -245,7 +328,22 @@ function entriesOf(messages: ChatMessage[]): Entry[] {
   return messages.map((m) => ({ kind: 'msg', role: m.role, text: m.content, files: m.attachments }))
 }
 
-export default function Chat({ onClose }: { onClose?: () => void }) {
+const MODE_ICON = { docked: PanelRight, floating: PictureInPicture2, page: Maximize2 } as const
+
+export interface ChatProps {
+  onClose?: () => void
+  /** Where the assistant is shown, and the switch to another place (services/aiWindow). */
+  mode?: AiMode
+  onMode?: (mode: AiMode) => void
+  /** The floating window: minimized to a pill, moved by its header. */
+  onMinimize?: () => void
+  onDragStart?: (e: ReactPointerEvent<HTMLDivElement>) => void
+  /** A turn begins / ends (the minimized pill says it works). */
+  onBusy?: (busy: boolean) => void
+}
+
+export default function Chat({ onClose, mode, onMode, onMinimize, onDragStart, onBusy }: ChatProps) {
+  const wide = mode === 'page'
   const { t } = useTranslation()
   const { focusApp: currentApp } = useWorkspace()
   const [available, setAvailable] = useState<boolean | null>(null)
@@ -254,7 +352,10 @@ export default function Chat({ onClose }: { onClose?: () => void }) {
   const [models, setModels] = useState<AiModel[]>([])
   const [starters, setStarters] = useState<Record<string, string[]>>({})
   const [starterGroups, setStarterGroups] = useState<Record<string, StarterGroup[]>>({})
-  const [heading, setHeading] = useState<number | null>(null)     // the picked heading; null = follow-ups when there are some
+  const [heading, setHeading] = useState<number | null>(null)     // the starters' heading picked (the first by default)
+  // the suggested questions shown (the header's lightbulb, kept on this device); the follow-ups unfolded
+  const [hints, setHints] = useState(loadHints)
+  const [followOpen, setFollowOpen] = useState(false)
   // The conversation survives the drawer's close and a reload (services/aiChat, last 40 messages).
   const historyRef = useRef<ChatMessage[]>(loadHistory())
   const [entries, setEntries] = useState<Entry[]>(() => entriesOf(historyRef.current))
@@ -264,7 +365,18 @@ export default function Chat({ onClose }: { onClose?: () => void }) {
   // The in-flight /ai/chat stream. Stop (or leaving the page) aborts the fetch — the server
   // sees the connection close and the assistant loop stops at its next event.
   const abortRef = useRef<AbortController | null>(null)
+  // A turn is running (a ref: Apply / Skip are clicked from a render taken while the turn streamed), and the
+  // control-plane turns waiting for it to end — a card applied while the assistant still writes about it: its
+  // "Applied … continue" is sent once the turn ends instead of being lost.
+  const runningRef = useRef(false)
+  // The turn under way, for the progress card: its number (its tool entries carry it), when it began, and
+  // whether the answer is being written (text came after the last tool call).
+  const turnRef = useRef(0)
+  const [live, setLive] = useState<{ turn: number; started: number } | null>(null)
+  const [writing, setWriting] = useState(false)
+  const waitingRef = useRef<string[]>([])
   const stop = () => { abortRef.current?.abort(); abortRef.current = null }
+  useEffect(() => { onBusy?.(busy) }, [busy, onBusy])
   useEffect(() => () => abortRef.current?.abort(), [])
   const [error, setError] = useState<string | null>(null)
   const scrollRef = useRef<HTMLDivElement>(null)
@@ -299,9 +411,9 @@ export default function Chat({ onClose }: { onClose?: () => void }) {
   const onPage = pageCtx && pageCtx.path === location.pathname ? pageCtx : null
   const groups = useMemo(() => pickStarterGroups(starterGroups, starters, onPage?.app ?? currentApp, onPage?.screen ?? null), [starterGroups, starters, onPage, currentApp])
   // Follow-ups proposed by the last answer win over the starters until the operator picks a heading.
-  const showStarters = followups.length === 0 || heading !== null
   const activeHeading = heading ?? 0
-  const chips = showStarters ? (groups[activeHeading]?.starters ?? []) : followups
+  const shown = suggestionsShown({ hints, started: entries.length > 0, starters: groups.reduce((n, g) => n + g.starters.length, 0), followups: followups.length })
+  const toggleHints = () => setHints((on) => { saveHints(!on); return !on })
 
   useEffect(() => {
     api
@@ -351,7 +463,7 @@ export default function Chat({ onClose }: { onClose?: () => void }) {
     historyRef.current = trimHistory(c.messages)
     saveHistory(historyRef.current)
     setEntries(entriesOf(historyRef.current))
-    setFollowups([]); setHeading(null); setError(null); setPanel(false)
+    setFollowups([]); setFollowOpen(false); setHeading(null); setError(null); setPanel(false)
   }
   const dropConversation = (c: Conversation) => {
     void deleteConversation(c.id).then(() => setConversations((all) => all.filter((x) => x.id !== c.id))).catch(() => undefined)
@@ -366,8 +478,14 @@ export default function Chat({ onClose }: { onClose?: () => void }) {
   // Apply / Skip on a proposal — the assistant re-reads state and continues; the operator
   // never typed it, so the transcript does not show it.
   async function runTurn(text: string, show: boolean, files: Attachment[] = []) {
-    if (busy) return
-    setError(null); setBusy(true); setFollowups([]); setHeading(null)
+    if (runningRef.current) {
+      if (!show) waitingRef.current.push(text)          // sent when this turn ends (see the finally below)
+      return
+    }
+    runningRef.current = true
+    const turn = ++turnRef.current
+    setLive({ turn, started: Date.now() }); setWriting(false)
+    setError(null); setBusy(true); setFollowups([]); setFollowOpen(false); setHeading(null)
     const names = files.map((f) => f.name)
     historyRef.current = [...historyRef.current, { role: 'user', content: text, ...(files.length ? { attachments: names, blocks: files.map((f) => f.block) } : {}) }]
     setEntries((es) => [...es, ...(show ? [{ kind: 'msg', role: 'user', text, files: names } as Entry] : []), { kind: 'msg', role: 'assistant', text: '' }])
@@ -387,8 +505,10 @@ export default function Chat({ onClose }: { onClose?: () => void }) {
         return copy
       })
     }
-    const addToolCall = (name: string, summary: string) =>
-      setEntries((es) => [...es, { kind: 'tool', ok: null, name, callSummary: summary }])
+    const addToolCall = (name: string, summary: string) => {
+      setWriting(false)
+      setEntries((es) => [...es, { kind: 'tool', ok: null, name, callSummary: summary, turn }])
+    }
     // Flip the LAST pending tool entry with this name. The assistant emits tool_call
     // strictly before its matching tool_result and never two pending calls of the same
     // name without a result in between, so "last pending with this name" is unambiguous.
@@ -416,7 +536,7 @@ export default function Chat({ onClose }: { onClose?: () => void }) {
         messages: forApi(trimHistory(historyRef.current)), context: contextText(), model: model && model !== defaultModel ? model : undefined,
       }, (raw) => {
         const ev = raw as ChatEvent
-        if (ev.type === 'token') appendAssistant(ev.text ?? '')
+        if (ev.type === 'token') { appendAssistant(ev.text ?? ''); if (ev.text) setWriting(true) }
         else if (ev.type === 'tool_call') addToolCall(ev.name ?? 'tool', ev.summary ?? '')
         else if (ev.type === 'tool_result') settleToolCall(ev.name ?? 'tool', !!ev.ok, ev.ok ? undefined : ev.summary)
         else if (ev.type === 'proposal' && ev.data && 'kind' in ev.data) addProposal(ev.name ?? 'tool', ev.data)
@@ -435,7 +555,11 @@ export default function Chat({ onClose }: { onClose?: () => void }) {
       saveHistory(historyRef.current)
       persist()
       if (abortRef.current === controller) abortRef.current = null
-      setBusy(false)
+      runningRef.current = false
+      setBusy(false); setLive(null)
+      if (controller.signal.aborted) waitingRef.current = []                    // stopped: nothing goes on by itself
+      const next = waitingRef.current.shift()
+      if (next) void runTurn(next, false)
     }
   }
 
@@ -605,6 +729,7 @@ export default function Chat({ onClose }: { onClose?: () => void }) {
   }
 
   function reset() {
+    waitingRef.current = []
     setPending([])
     conversationRef.current = newConversationId()
     setCurrentConversationId(conversationRef.current)
@@ -629,21 +754,40 @@ export default function Chat({ onClose }: { onClose?: () => void }) {
     // eslint-disable-next-line react-hooks/exhaustive-deps -- reset / runTurn are this render's; a question is taken once
   }, [asked, toolsRead])
 
+  // the full page lists the conversations and notes beside the conversation, from the start
+  useEffect(() => { if (wide) loadPanel() }, [wide])  // eslint-disable-line react-hooks/exhaustive-deps -- read once per page
+  const panelBox = (
+    <PanelBox>
+      <div className="head">{t('chat.conversations')}</div>
+      {conversations.length === 0 && <div className="empty">{t('chat.noConversations')}</div>}
+      {conversations.map((c) => (
+        <PanelRow key={c.id} $active={c.id === conversationRef.current}>
+          <button type="button" className="open" onClick={() => resume(c)} title={t('chat.resume')}>
+            <span className="title">{c.title}</span>
+            <span className="meta">{[c.app, c.updated_at ? new Date(c.updated_at).toLocaleString() : null].filter(Boolean).join(' · ')}</span>
+          </button>
+          <IconBtn type="button" onClick={() => dropConversation(c)} title={t('common.delete')} style={{ width: 24, height: 24, border: 0 }}><Trash2 size={12} /></IconBtn>
+        </PanelRow>
+      ))}
+      <div className="head"><StickyNote size={11} /> {t('chat.notes')}</div>
+      {notes.length === 0 && <div className="empty">{t('chat.noNotes')}</div>}
+      {notes.map((n) => (
+        <PanelRow key={`${n.app}/${n.id}`}>
+          <span className="text">
+            <span className="note">{n.text}</span>
+            <span className="meta">{n.app === '*' ? t('chat.noteEverywhere') : n.app}</span>
+          </span>
+          <IconBtn type="button" onClick={() => dropNote(n)} title={t('common.delete')} style={{ width: 24, height: 24, border: 0 }}><Trash2 size={12} /></IconBtn>
+        </PanelRow>
+      ))}
+    </PanelBox>
+  )
+
   const pickModel = (id: string) => { setPickedModel(id); saveModel(id === defaultModel ? null : id) }
 
-  return (
-    <Shell>
-      <Header>
-        <span className="title"><Sparkles size={15} /> {t('chat.title')}</span>
-        {models.length > 1 && (
-          <div style={{ flex: '0 0 150px' }} title={t('chat.pickModel')}>
-            <SearchSelect value={model} options={models.map((m) => ({ value: m.id, label: m.label }))} onChange={(v) => { if (v) pickModel(v) }} disabled={busy} />
-          </div>
-        )}
-        <IconBtn type="button" onClick={openPanel} title={t('chat.history')} disabled={busy} style={panel ? { color: colors.blue.main } : undefined}><History size={14} /></IconBtn>
-        <IconBtn type="button" onClick={() => { reset(); setPanel(false) }} title={t('chat.newConversation')} disabled={busy || entries.length === 0}><Plus size={14} /></IconBtn>
-        {onClose && <IconBtn type="button" onClick={onClose} title={t('common.close')}><X size={14} /></IconBtn>}
-      </Header>
+  // the conversation itself: alone in the drawer / window, beside the conversations on the full page
+  const body = (
+    <>
       {available === false && <Unavailable>{t('chat.unavailable')}</Unavailable>}
       {liveCtx && (() => {
         const sum = summarizePageContext(liveCtx)
@@ -658,35 +802,10 @@ export default function Chat({ onClose }: { onClose?: () => void }) {
           </ContextBar>
         )
       })()}
-      {panel && (
-        <PanelBox>
-          <div className="head">{t('chat.conversations')}</div>
-          {conversations.length === 0 && <div className="empty">{t('chat.noConversations')}</div>}
-          {conversations.map((c) => (
-            <PanelRow key={c.id} $active={c.id === conversationRef.current}>
-              <button type="button" className="open" onClick={() => resume(c)} title={t('chat.resume')}>
-                <span className="title">{c.title}</span>
-                <span className="meta">{[c.app, c.updated_at ? new Date(c.updated_at).toLocaleString() : null].filter(Boolean).join(' · ')}</span>
-              </button>
-              <IconBtn type="button" onClick={() => dropConversation(c)} title={t('common.delete')} style={{ width: 24, height: 24, border: 0 }}><Trash2 size={12} /></IconBtn>
-            </PanelRow>
-          ))}
-          <div className="head"><StickyNote size={11} /> {t('chat.notes')}</div>
-          {notes.length === 0 && <div className="empty">{t('chat.noNotes')}</div>}
-          {notes.map((n) => (
-            <PanelRow key={`${n.app}/${n.id}`}>
-              <span className="text">
-                <span className="note">{n.text}</span>
-                <span className="meta">{n.app === '*' ? t('chat.noteEverywhere') : n.app}</span>
-              </span>
-              <IconBtn type="button" onClick={() => dropNote(n)} title={t('common.delete')} style={{ width: 24, height: 24, border: 0 }}><Trash2 size={12} /></IconBtn>
-            </PanelRow>
-          ))}
-        </PanelBox>
-      )}
+      {!wide && panel && panelBox}
       <Messages ref={scrollRef} style={panel ? { display: 'none' } : undefined}>
         {entries.length === 0 && <Bubble $role="assistant">{t('chat.greeting')}</Bubble>}
-        {foldTools(entries).map((e, i) =>
+        {foldTools(live ? entries.filter((e) => !(e.kind === 'tool' && e.turn === live.turn)) : entries).map((e, i) =>
           e.kind === 'tools' ? (
             <ToolGroup key={i} items={e.items} t={t} />
           ) : e.kind === 'proposal' ? (
@@ -696,7 +815,7 @@ export default function Chat({ onClose }: { onClose?: () => void }) {
               onApply={(files) => void applyProposal(e.toolName, e.proposal, files)}
               onSkip={() => skipProposal(e.toolName, e.proposal)}
             />
-          ) : e.kind === 'msg' ? (
+          ) : e.kind === 'msg' && !(live && e.role === 'assistant' && !e.text) ? (
             <Bubble key={i} $role={e.role}>
               {e.files && e.files.length > 0 && (
                 <FileRow>{e.files.map((n) => <FileChip key={n}><Paperclip size={11} /> {n}</FileChip>)}</FileRow>
@@ -713,21 +832,34 @@ export default function Chat({ onClose }: { onClose?: () => void }) {
             </Bubble>
           ) : null,
         )}
+        {live && (
+          <ProgressCard steps={entries.filter((e): e is Extract<Entry, { kind: 'tool' }> => e.kind === 'tool' && e.turn === live.turn)}
+            started={live.started} writing={writing} onStop={stop} />
+        )}
         {error && <Banner $tone="error">{error}</Banner>}
       </Messages>
-      {!busy && available && (groups.length > 0 || followups.length > 0) && (
+      {!busy && available && shown === 'starters' && (
         <>
           {groups.length > 1 && (
             <HeadingRow>
               {groups.map((g, i) => (
-                <HeadingPill key={i} type="button" $active={showStarters && i === activeHeading} onClick={() => setHeading(i)}>{g.label ?? t('chat.starters')}</HeadingPill>
+                <HeadingPill key={i} type="button" $active={i === activeHeading} onClick={() => setHeading(i)}>{g.label ?? t('chat.starters')}</HeadingPill>
               ))}
             </HeadingRow>
           )}
           <Suggestions>
-            {chips.map((q) => <SuggestionChip key={q} type="button" onClick={() => void send(q)}>{q}</SuggestionChip>)}
+            {(groups[activeHeading]?.starters ?? []).map((q) => <SuggestionChip key={q} type="button" onClick={() => void send(q)}>{q}</SuggestionChip>)}
           </Suggestions>
         </>
+      )}
+      {!busy && available && shown === 'followups' && (
+        <Suggestions>
+          <FollowFold type="button" onClick={() => setFollowOpen((v) => !v)} aria-expanded={followOpen}>
+            <Lightbulb size={12} /> {t('chat.hints.count', { count: followups.length })}
+            {followOpen ? <ChevronDown size={12} /> : <ChevronRight size={12} />}
+          </FollowFold>
+          {followOpen && followups.map((q) => <SuggestionChip key={q} type="button" onClick={() => void send(q)}>{q}</SuggestionChip>)}
+        </Suggestions>
       )}
       {pending.length > 0 && (
         <FileRow style={{ padding: '4px 12px 0' }}>
@@ -769,6 +901,47 @@ export default function Chat({ onClose }: { onClose?: () => void }) {
           <SendBtn $active={!!available && !!input.trim()} type="button" onClick={() => void send()} title={t('common.send')}><Send size={14} /></SendBtn>
         )}
       </InputArea>
+    </>
+  )
+
+  return (
+    <Shell>
+      <Header $drag={!!onDragStart} onPointerDown={(e) => {
+        // the floating window moves by its header — not from one of its buttons or the model picker
+        if (onDragStart && e.button === 0 && !(e.target as HTMLElement).closest('button, input, textarea, [role="combobox"], [role="listbox"]')) onDragStart(e)
+      }}>
+        <span className="title"><Sparkles size={15} /> {t('chat.title')}</span>
+        {models.length > 1 && (
+          <div style={{ flex: '0 0 150px' }} title={t('chat.pickModel')}>
+            <SearchSelect value={model} options={models.map((m) => ({ value: m.id, label: m.label }))} onChange={(v) => { if (v) pickModel(v) }} disabled={busy} />
+          </div>
+        )}
+        <IconBtn type="button" onClick={toggleHints} title={hints ? t('chat.hints.hide') : t('chat.hints.show')} aria-pressed={hints}
+          style={hints ? { color: colors.blue.main } : undefined}>{hints ? <Lightbulb size={14} /> : <LightbulbOff size={14} />}</IconBtn>
+        {!wide && <IconBtn type="button" onClick={openPanel} title={t('chat.history')} disabled={busy} style={panel ? { color: colors.blue.main } : undefined}><History size={14} /></IconBtn>}
+        <IconBtn type="button" onClick={() => { reset(); setPanel(false) }} title={t('chat.newConversation')} disabled={busy || entries.length === 0}><Plus size={14} /></IconBtn>
+        {onMode && (
+          <Modes role="group" aria-label={t('chat.mode.label')}>
+            {AI_MODES.map((m) => {
+              const Icon = MODE_ICON[m]
+              // the full page is another chat (a tab): not while an answer comes, it would be cut
+              const cut = busy && (m === 'page' || mode === 'page') && m !== mode
+              return (
+                <button key={m} type="button" aria-pressed={m === mode} disabled={cut} onClick={() => { if (m !== mode) onMode(m) }}
+                  title={cut ? t('chat.mode.afterAnswer') : t(`chat.mode.${m}`)}><Icon size={13} /></button>
+              )
+            })}
+          </Modes>
+        )}
+        {onMinimize && <IconBtn type="button" onClick={onMinimize} title={t('chat.mode.minimize')}><Minus size={14} /></IconBtn>}
+        {onClose && <IconBtn type="button" onClick={onClose} title={t('common.close')}><X size={14} /></IconBtn>}
+      </Header>
+      {wide ? (
+        <Wide>
+          <div className="side">{panelBox}</div>
+          <div className="main">{body}</div>
+        </Wide>
+      ) : body}
     </Shell>
   )
 }

@@ -11,7 +11,9 @@ An EXPORT (:class:`liberty.connectors.config.EndpointExport`) goes the other way
 one endpoint as files another tool imports (a JD Edwards endpoint as an Orchestrator Studio orchestration),
 in two steps — ``options`` → what to ask about the endpoint, ``build`` → the files. Liberty writes nothing:
 the editor hands the files to the operator (``POST /admin/config/api/export``), the assistant as a card
-that downloads them.
+that downloads them. When the export says ``deliver = true`` (experimental, the customer's choice) the
+function may also hand the files to the other tool itself: ``check`` → how the tool reads each one, nothing
+created; ``deliver`` → imported.
 """
 
 from __future__ import annotations
@@ -24,7 +26,9 @@ from typing import Any
 from pydantic import ValidationError
 
 STEPS = ("search", "options", "build")
-EXPORT_STEPS = ("options", "build")
+EXPORT_STEPS = ("options", "build", "check", "deliver")
+DELIVER_STEPS = ("check", "deliver")             # only when the export says deliver = true
+_ROW_STATES = ("new", "exists", "refused", "done", "failed")
 EXPORT_MAX_BYTES = 5 * 1024 * 1024          # every file of one export together
 _FILE_PART = re.compile(r"^[A-Za-z0-9][A-Za-z0-9 ._()-]*$")
 
@@ -191,7 +195,10 @@ async def run_export(connectors: Any, settings: Any, *, connector: str, export: 
     validated against the endpoint model) or the saved endpoint called *endpoint*. The answer per step:
 
     * ``options`` → ``{"options": [{"name", "label", "kind", "choices", "default", "help"}], "note"}``
-    * ``build`` → ``{"files": [{"path", "content", "encoding": "text" | "base64"}], "note"}``
+    * ``build`` → ``{"files": [{"path", "content", "encoding": "text" | "base64"}], "note", "deliver"}`` — ``deliver``
+      (``{"label", "help"}``, what the import into the other tool is called) only when the export may deliver
+    * ``check`` / ``deliver`` (the export's ``deliver`` on) → ``{"rows": [{"name", "object", "kind", "state", "message"}],
+      "ready", "done", "note"}`` — ``state`` one of new / exists / refused / done / failed
     """
     from liberty.connectors.base import ConnectorError
     from liberty.connectors.config import EndpointDef
@@ -207,6 +214,8 @@ async def run_export(connectors: Any, settings: Any, *, connector: str, export: 
     exp = next((e for e in conn.config.exports if e.id == export), None)
     if exp is None:
         raise GeneratorError(404, f"{connector} has no export {export!r} (saved)")
+    if step in DELIVER_STEPS and not exp.deliver:
+        raise GeneratorError(403, f"{exp.label}: importing into the other tool is not turned on for {connector} (the export's deliver)")
     if exp.callable not in {c.callable for c in discover_callables(plugins_root())}:
         raise GeneratorError(404, f"Unknown plugin callable: {exp.callable}")
     if definition is not None:
@@ -235,4 +244,24 @@ async def run_export(connectors: Any, settings: Any, *, connector: str, export: 
     note = out.get("note") if isinstance(out.get("note"), str) else None
     if step == "options":
         return {"options": [o for o in out.get("options") or [] if isinstance(o, dict) and o.get("name")], "note": note}
-    return {"files": export_files(out.get("files"), exp.callable), "note": note}
+    if step in DELIVER_STEPS:
+        return {"rows": delivery_rows(out.get("rows"), exp.callable), "ready": bool(out.get("ready")), "done": bool(out.get("done")), "note": note}
+    built: dict[str, Any] = {"files": export_files(out.get("files"), exp.callable), "note": note}
+    offer = out.get("deliver")
+    if exp.deliver and isinstance(offer, dict) and isinstance(offer.get("label"), str) and offer["label"].strip():
+        built["deliver"] = {"label": offer["label"].strip()[:120], "help": str(offer.get("help") or "")[:600] or None}
+    return built
+
+
+def delivery_rows(raw: Any, where: str) -> list[dict[str, str]]:
+    """What the other tool said of each file (``check`` / ``deliver``), kept to plain short texts."""
+    if not isinstance(raw, list):
+        raise GeneratorError(400, f"{where} answered no rows")
+    out: list[dict[str, str]] = []
+    for r in raw[:200]:
+        if not isinstance(r, dict):
+            continue
+        state = str(r.get("state") or "")
+        out.append({"name": str(r.get("name") or "")[:200], "object": str(r.get("object") or "")[:200], "kind": str(r.get("kind") or "")[:40],
+                    "state": state if state in _ROW_STATES else "failed", "message": str(r.get("message") or "")[:400]})
+    return out

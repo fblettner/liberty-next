@@ -134,6 +134,7 @@ export default function App() {
         <Route path="nomaflow/changes" element={<Navigate to="/liberty/changes" replace />} />
         <Route path="nomaflow/integrity" element={<Navigate to="/liberty/integrity" replace />} />
         <Route path="notifications" element={<TabRoute kind="page" />} />
+        <Route path="assistant" element={<TabRoute kind="page" />} />
         <Route path="explorer" element={<TabRoute kind="page" />} />
         <Route path="cutover/:app" element={<TabRoute kind="page" />} />
         {/* several screens of an application as the tabs of one page (a menu entry naming its screens) */}

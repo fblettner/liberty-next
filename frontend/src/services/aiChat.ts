@@ -8,6 +8,7 @@ import type { AiNote, ChatMessage, Conversation, StarterGroup } from '../types/a
 export const HISTORY_MAX = 40
 const HISTORY_KEY = 'liberty.ai.history'
 const MODEL_KEY = 'liberty.ai.model'
+const HINTS_KEY = 'liberty.ai.hints'
 
 /** The starter questions for the page: the most specific key wins — ``app/screen``, then
  *  ``app``, then ``*``. */
@@ -90,6 +91,25 @@ export function saveModel(model: string | null): void {
     if (model) localStorage.setItem(MODEL_KEY, model)
     else localStorage.removeItem(MODEL_KEY)
   } catch { /* ignore */ }
+}
+
+/** The suggested questions shown on this device (the header's lightbulb): on unless turned off. */
+export function loadHints(): boolean {
+  try { return localStorage.getItem(HINTS_KEY) !== 'off' } catch { return true }
+}
+export function saveHints(on: boolean): void {
+  try {
+    if (on) localStorage.removeItem(HINTS_KEY)
+    else localStorage.setItem(HINTS_KEY, 'off')
+  } catch { /* ignore */ }
+}
+
+/** Which suggestions sit above the composer: the starters on an empty conversation only (they help to begin), the
+ *  follow-ups the last answer proposed once it has begun (folded to one line by the chat), none when turned off. */
+export function suggestionsShown(o: { hints: boolean; started: boolean; starters: number; followups: number }): 'none' | 'starters' | 'followups' {
+  if (!o.hints) return 'none'
+  if (!o.started) return o.starters > 0 ? 'starters' : 'none'
+  return o.followups > 0 ? 'followups' : 'none'
 }
 
 

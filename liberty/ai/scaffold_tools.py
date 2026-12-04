@@ -375,6 +375,8 @@ def build_scaffold_tools(
           2. step="search", connector, generator, query (e.g. "P4210" or "sales order"): the candidates.
           3. step="options", connector, generator, candidate (a candidate's id): what to answer, with each
              option's choices and default, and a note on what was found. Tell the user what matters.
+             Choices that follow another answer (the fields of the form picked) are those of the DEFAULT:
+             to change that answer, ask the options again with it in `options` before building.
           4. step="build", connector, generator, candidate, options ({name: value}, a list for a "multi"
              option; leave out what keeps its default): the proposal. When it builds a screen, give `app`
              (the application whose menu gets it), and optionally `screen_id`, `label`, `menu_parent`.
@@ -385,7 +387,8 @@ def build_scaffold_tools(
             generator: the generator's id on that connector (from step "generators").
             query: search: what to look for.
             candidate: options / build: the id of the candidate picked.
-            options: build: the answers, by option name.
+            options: build: the answers, by option name; options: answers already chosen (a form picked), to
+                get the choices that follow from them.
             app: build: the application the screen and its menu entry go to.
             screen_id: build: the screen's id (default: what the generator proposes).
             label: build: the screen's title (default: the generator's).

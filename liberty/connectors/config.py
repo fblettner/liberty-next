@@ -1276,6 +1276,7 @@ class EndpointExport(BaseModel):
     label: str = Field(description="What the endpoint is written as, as shown on the endpoint's Export button (An Orchestrator Studio orchestration…).")
     callable: str = Field(description="The plugin function that writes it, ``module:function`` (a ``j_`` entry point under plugins/). It receives ``connectors``, ``connector`` (this connector's name), ``step``, ``endpoint`` (its name), ``definition`` (the endpoint as edited, saved or not) and ``options``.")
     description: str | None = Field(default=None, description="A sentence on what the files are and how the other tool takes them.")
+    deliver: bool = Field(default=False, description="EXPERIMENTAL — also import the files into the other tool from Liberty (the function's ``check`` and ``deliver`` steps), when the application offers it. Off unless you turn it on: the other tool may only offer an undocumented service for it (the Orchestrator Studio's import), which a new release may change.")
 
 
 class ApiConnectorConfig(BaseModel):

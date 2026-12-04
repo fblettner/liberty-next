@@ -12,6 +12,34 @@
   vérifiés (un chemin relatif, du texte ou du base64, 5 Mo en tout).
 - **L'assistant exporte aussi un endpoint.** `export_endpoint` (d'un développeur, dans la conversation) pose les mêmes
   questions et propose les fichiers en carte : *Télécharger* les donne au navigateur, rien d'autre n'est appliqué.
+- **Expérimental : les fichiers importés dans l'autre outil depuis Liberty.** Un export peut aussi remettre lui-même
+  ses fichiers à l'autre outil, quand son application le sait — activé par connecteur (*Importer aussi dans l'autre
+  outil*, à côté de l'export dans l'éditeur d'API ; désactivé par défaut, car l'autre outil peut n'offrir pour cela
+  qu'un service non documenté). Exporter… montre alors, après les fichiers, **Vérifier** (comment l'outil lit chaque
+  fichier : nouveau, existe déjà, refusé — rien n'est créé) et l'import, proposé seulement quand tous sont nouveaux.
+  Étapes `check` / `deliver` de `POST /admin/config/api/export` (refusées tant que `deliver` de l'export est
+  désactivé), chaque import écrit dans le journal avec qui l'a demandé.
+- **Une carte appliquée pendant que l'assistant écrit encore : il continue.** Appliquée avant la fin du texte du tour,
+  le *Appliqué — passe à l'étape suivante* d'une carte était perdu, et l'assistant attendait qu'on lui dise
+  *continue* ; il attend maintenant la fin du tour, puis continue (un Arrêt ou une nouvelle conversation l'annule).
+- **create_from_server redemande les options pour un formulaire choisi.** Les choix qui suivent une autre réponse (les
+  champs du formulaire où un enregistrement est édité) sont ceux du défaut : l'assistant redemande maintenant les
+  options avec son propre choix avant de construire, au lieu de construire avec les noms du défaut.
+- **L'assistant montre ce qu'il fait.** Pendant qu'il travaille, une carte remplace les « … » : *En cours*, le temps
+  écoulé, chaque étape en mots (*Recherche dans le catalogue*, *Lecture des données*, *Préparation d'un écran*…) cochée
+  une fois faite, barrée en cas d'échec, celle en cours qui tourne, avec ce qu'elle a reçu à côté ; puis *rédaction de
+  la réponse…* ; Arrêter à portée de main. Le détail des appels d'outils reste replié sous la réponse une fois terminée.
+- **L'assistant où vous le voulez.** Trois places, choisies depuis son en-tête et gardées par le navigateur :
+  **à côté de la page** (par défaut — la page fait de la place au lieu d'être couverte, le bord se tire pour l'élargir),
+  **une fenêtre** sur la page (déplacée par son titre, redimensionnée par son coin, réduite en pastille qui dit quand il
+  travaille encore — la réponse continue), ou **une page entière** en onglet (`/assistant` : les conversations et notes
+  à gauche, la conversation à côté). Entre le côté et la fenêtre, une réponse en cours continue ; la page entière est
+  une autre vue, proposée une fois la réponse terminée. Une question envoyée depuis un écran ou une page ouvre
+  l'assistant là où il est voulu. Sur un téléphone, il couvre toujours la page.
+- **Les questions suggérées, seulement quand elles aident.** Les questions de départ de l'installation ne s'affichent
+  que sur une conversation vide ; une fois commencée, les suites proposées par la dernière réponse tiennent sur une
+  ligne (*3 suggestion(s) ▸*), dépliée d'un clic. Une ampoule dans l'en-tête de l'assistant les masque toutes, pour qui
+  ne pose que ses propres questions — gardé par le navigateur.
 
 ## 7.0.109 — 2026-12-04
 

@@ -11,6 +11,33 @@
   checked (a relative path, text or base64, 5 MB in all).
 - **The assistant exports an endpoint too.** `export_endpoint` (a developer's, in the chat) asks the same questions
   and proposes the files as a card: *Download* hands them to the browser, nothing else is applied.
+- **Experimental: the files imported into the other tool from Liberty.** An export may also hand its files to the
+  other tool itself, when its application can — turned on per connector (*Also import into the other tool*, beside the
+  export in the API editor; off by default, because the other tool may only offer an undocumented service for it).
+  Export… then shows, after the files, **Check** (how the tool reads each file: new, exists already, refused —
+  nothing created) and the import, offered only once every file is new. Steps `check` / `deliver` of
+  `POST /admin/config/api/export` (refused while the export's `deliver` is off), each import written to the log
+  with who asked it.
+- **A card applied while the assistant is still writing: it goes on.** Applied before the turn's text ended, a card's
+  *Applied — continue with the next step* was dropped, and the assistant waited to be told *continue*; it now waits
+  for the turn to end, then goes on (a Stop or a new conversation drops it).
+- **create_from_server asks the options again for a form picked.** The choices that follow another answer (the fields
+  of the form a record is edited in) are those of the default: the assistant now asks the options again with its own
+  pick before building, instead of building with the default's names.
+- **The assistant shows what it is doing.** While it works, a card replaces the "…": *Working*, the time taken, each
+  step in words (*Searching the catalogue*, *Reading data*, *Preparing a screen*…) ticked once done, crossed when it
+  failed, the one under way turning, with what it was given beside it; then *writing the answer…*; Stop at hand. The
+  detailed tool calls stay folded under the answer once it is complete.
+- **The assistant where you want it.** Three places, switched from its header and kept on the browser:
+  **beside the page** (the default — the page makes room instead of being covered, the edge is dragged to widen it),
+  **a window** over the page (moved by its title, resized by its corner, minimized to a pill that says when it still
+  works — the answer goes on), or **a full page** as a tab (`/assistant`: the conversations and notes on the left, the
+  conversation beside them). Between the side and the window, an answer under way goes on; the full page is another
+  view, offered once the answer is complete. A question sent from a screen or a page opens the assistant where it is
+  wanted. On a phone, it still covers the page.
+- **Suggested questions, only when they help.** The installation's starters show on an empty conversation only; once
+  it has begun, the follow-ups the last answer proposed fold to one line (*3 suggestions ▸*), unfolded on a click. A
+  lightbulb in the assistant's header hides them all, for those who only ask their own questions — kept on the browser.
 
 ## 7.0.109 — 2026-12-04
 

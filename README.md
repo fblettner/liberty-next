@@ -46,7 +46,7 @@ the query it runs.
 
 | | |
 |---|---|
-| **Connectors** | SQL on PostgreSQL and Oracle — and SQL Server, Db2 and IBM i (AS/400) through optional drivers — (named queries, tables with their read and write statements, sequences, audit mirrors; a table declared with its columns is created and kept up to date, a file loaded into it), and HTTP APIs with five kinds of authentication — each call made, if the server allows it, as the signed-in user. One connector can serve several environments. Secrets are encrypted at rest, never plain text. |
+| **Connectors** | SQL on PostgreSQL and Oracle — and SQL Server, Db2 and IBM i (AS/400) through optional drivers — (named queries, tables with their read and write statements, sequences, audit mirrors; a table declared with its columns is created and kept up to date, a file loaded into it), and HTTP APIs with five kinds of authentication — each call made, if the server allows it, as the signed-in user; an endpoint created from what the server describes, or exported as files another tool imports. One connector can serve several environments. Secrets are encrypted at rest, never plain text. |
 | **Screens** | Grids that stream large results, record forms with tabs and nested tables, cascading filters, row and toolbar actions, bulk edit, Excel import and export, summary, tree and chart views, saved views, record locks. |
 | **Dictionary and menus** | One dictionary of data items — labels in every language, formats, lists of values, rules — shared by every screen. A menu per application, a start page per role. |
 | **Dashboards and Data Explorer** | KPIs, charts and tables with a period compared with the one before. Explore a model without SQL: rows, measures, filters, pivots, charts, drill to the detail, calculated fields, saved analyses, Excel and PDF. |
@@ -54,7 +54,7 @@ the query it runs.
 | **Jobs** | Steps that run a query, copy a table between databases, run an interface, load a spreadsheet, call an API, sync from LDAP, run Python, render a report and send it. Schedules, retries, alerts, missed-run detection, a history with logs and files. |
 | **Services and tests** | Chain queries, endpoints and conditions into a service, run it, expose it as an API endpoint. Write non-regression tests as a flow of calls, record a reference run, compare. |
 | **Notifications** | Rules on screen, job and action events, delivered to the inbox, by e-mail or through a connector. The bell lists Liberty's notifications and each application's own notices in one list. |
-| **AI assistant and MCP** | Anthropic-backed, in a drawer over every page: reads with the user's permissions and data scope, writes through a screen as a card you apply, follows the procedures your applications ship. A developer has it build a screen on an API server from what the server describes, and change an existing screen or endpoint, each as a card. A row, a failed job run or a page can ask it about itself in one click. The same tools over MCP for Claude Desktop, claude.ai and Claude Code. |
+| **AI assistant and MCP** | Anthropic-backed, beside the page, in a floating window or as a full page, showing each step as it works: reads with the user's permissions and data scope, writes through a screen as a card you apply, follows the procedures your applications ship. A developer has it build a screen on an API server from what the server describes, and change an existing screen or endpoint, each as a card. A row, a failed job run or a page can ask it about itself in one click. The same tools over MCP for Claude Desktop, claude.ai and Claude Code. |
 | **Access** | Local users or OpenID Connect, roles grouped by application whose menu entries are Hidden, Read or Read and change (a page's functions follow), predefined roles that follow the applications' delivery, Check a user to see what a person can use, row-level data scope from user attributes, login throttling, password reset by mail. A developer role builds applications in the Liberty Next workspace without being superuser: the system's settings, pools, access, Liberty's own databases and the server stay a superuser's, and a job step that reaches the server (Python, a server file) runs only once a superuser approved it. |
 | **Operations** | The PostgreSQL databases at a glance (size, growth, autovacuum, connections; a new database with its accounts, a backup, a drop), version history with diff and restore, integrity checks, deployment packages, promotion to another instance, monitoring, server log, retention, health and readiness endpoints. |
 
@@ -192,7 +192,7 @@ with everything that is not licensed. Your own applications need no key.
 
 | URL | Purpose |
 |---|---|
-| `/` | The workspace: sign-in, tabs, the Liberty Next menu, the assistant drawer |
+| `/` | The workspace: sign-in, tabs, the Liberty Next menu, the assistant |
 | `/docs`, `/redoc`, `/openapi.json` | The API reference |
 | `/api/*`, `/admin/*` | The API; the operator endpoints (superuser) |
 | `/mcp` | The assistant's tools for an MCP client (when enabled) |

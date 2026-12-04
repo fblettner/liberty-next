@@ -6,7 +6,7 @@ import { useCallback, useEffect, useRef, useState, type MouseEvent } from 'react
 import { useNavigate } from 'react-router-dom'
 import styled from '@emotion/styled'
 import { useTranslation } from 'react-i18next'
-import { Table as TableIcon, Globe, Workflow, Play, X, ChevronLeft, ChevronRight, Activity, CalendarClock, FileText, Bell, Compass, Code2 } from 'lucide-react'
+import { Table as TableIcon, Globe, Workflow, Play, X, ChevronLeft, ChevronRight, Activity, CalendarClock, FileText, Bell, Compass, Code2, Sparkles } from 'lucide-react'
 
 // Icon per `page` tab (keyed by route path), so Jobs / Schedule / … stay recognisable; a Liberty Next
 // page takes its menu leaf's icon.
@@ -15,6 +15,7 @@ const PAGE_ICONS: Record<string, typeof TableIcon> = {
   '/nomaflow/schedule': CalendarClock,
   '/reports': FileText,
   '/notifications': Bell,
+  '/assistant': Sparkles,
   '/explorer': Compass,
   '/developer': Code2,
 }
@@ -216,7 +217,7 @@ export default function TabStrip() {
             // route path. Falls back to the last path segment when not found in any menu.
             const hit = findMenuLabelWithApp(menus, { kind: 'page', connector: '', target: tab.target })
             const editedJob = jobEditorOf(tab.target)
-            label = hit?.label ?? (editedJob === null ? null : editedJob ? t('nomaflow.editor.editTitle', { id: editedJob }) : t('nomaflow.editor.newTitle')) ?? libertyLabel(libertyMenu, tab.target) ?? appPageTitle(tab.target) ?? (tab.target === '/notifications' ? t('notifications.title') : tab.target === '/explorer' ? t('explorer.title') : tab.target === '/developer' ? t('developer.title') : null) ?? tab.target.split('/').filter(Boolean).pop() ?? tab.target
+            label = hit?.label ?? (editedJob === null ? null : editedJob ? t('nomaflow.editor.editTitle', { id: editedJob }) : t('nomaflow.editor.newTitle')) ?? libertyLabel(libertyMenu, tab.target) ?? appPageTitle(tab.target) ?? (tab.target === '/notifications' ? t('notifications.title') : tab.target === '/explorer' ? t('explorer.title') : tab.target === '/developer' ? t('developer.title') : tab.target === '/assistant' ? t('chat.title') : null) ?? tab.target.split('/').filter(Boolean).pop() ?? tab.target
             appLabel = hit?.appLabel
           } else if (tab.kind === 'screen') {
             // A screen tab IS identified by its screen, so always show the SCREEN's own label —

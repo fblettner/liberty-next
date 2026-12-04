@@ -26,7 +26,9 @@ import BackButton from './BackButton'
 import TabHost from './TabHost'
 import AiDrawer from './AiDrawer'
 import { subscribeAsk } from '../services/askAssistant'
-import { SHELL } from '../services/opener'
+import { ASSISTANT_PATH, loadMode, setMode, subscribeMode, type AiMode } from '../services/aiWindow'
+import { tabId, tabPath } from '../tabs/TabsContext'
+import { SHELL, TAB_SWITCH } from '../services/opener'
 import { FollowWindow } from '../common/FollowWindow'
 
 const THEME_KEY = 'liberty.theme'
@@ -90,7 +92,7 @@ const MenuBtn = styled.button`
 const UtilityBar = styled.div<{ $inline?: boolean }>`
   ${({ $inline }) => ($inline
     ? 'min-width: 0; overflow-x: auto; overflow-y: hidden; scrollbar-width: none;'
-    : 'position: fixed; top: 12px; right: 16px; z-index: 90;')}
+    : 'position: fixed; top: 12px; right: calc(16px + var(--ai-dock-width, 0px)); z-index: 90;')}
   display: flex;
   align-items: center;
   gap: 2px;
@@ -174,7 +176,10 @@ export default function Layout() {
   const inLiberty = isLibertyApp(currentApp)
   const backApp = lastApp && apps?.some((a) => a.name === lastApp) ? lastApp : (apps?.[0]?.name ?? null)
   const switchLiberty = () => { if (!inLiberty) setCurrentApp(LIBERTY_APP); else if (backApp) setCurrentApp(backApp) }
-  const { tabs, closeAll } = useTabs()
+  const { tabs, activeId, closeAll, close: closeTab } = useTabs()
+  // read by the assistant's mode switch (a subscription made once)
+  const tabsRef = useRef({ tabs, activeId, close: closeTab })
+  useEffect(() => { tabsRef.current = { tabs, activeId, close: closeTab } }, [tabs, activeId, closeTab])
   const modals = useModals()
   const navigate = useNavigate()
   // a configured-but-broken key (expired / bad signature) is worth flagging; "no key" isn't (the open framework)
@@ -194,9 +199,42 @@ export default function Layout() {
   // removed /chat full-page route + the sidebar entry). Toggled by the Sparkles button
   // in the utility bar below.
   const [aiOpen, setAiOpen] = useState(false)
-  // A question handed to the assistant (a screen's `ask_assistant` action, a page's `sdk.askAssistant`): the drawer
-  // opens, its chat takes the question (services/askAssistant).
-  useEffect(() => subscribeAsk(() => setAiOpen(true)), [])
+  // Where it opens (services/aiWindow): docked beside the page, a floating window (minimized to a pill), or a full
+  // page — a tab of its own. The chat's header switches it; the last place is kept on this browser.
+  const [aiMode, setAiMode] = useState<AiMode>(loadMode)
+  const [aiMinimized, setAiMinimized] = useState(false)
+  const aiModeRef = useRef(aiMode)
+  useEffect(() => { aiModeRef.current = aiMode }, [aiMode])
+  const openAssistant = () => {
+    if (aiModeRef.current === 'page') navigate(ASSISTANT_PATH)
+    else { setAiOpen(true); setAiMinimized(false) }
+  }
+  useEffect(() => subscribeMode((m) => {
+    setAiMode(m)
+    if (m === 'page') { setAiOpen(false); navigate(ASSISTANT_PATH) }
+    else {
+      // from the full page back beside it: the assistant's tab closes (the next one shown, as the tab strip's ×
+      // does), the drawer opens
+      const { tabs: open, activeId: active, close } = tabsRef.current
+      const id = tabId('page', '', ASSISTANT_PATH)
+      const i = open.findIndex((x) => x.id === id)
+      if (i >= 0) {
+        close(id)
+        if (active === id) {
+          const rest = open.filter((x) => x.id !== id)
+          const next = rest[Math.min(i, rest.length - 1)] ?? null
+          navigate(next ? tabPath(next) : '/', { state: TAB_SWITCH })
+        }
+      }
+      setAiOpen(true); setAiMinimized(false)
+    }
+  }), [navigate])
+  // A question handed to the assistant (a screen's `ask_assistant` action, a page's `sdk.askAssistant`): the
+  // assistant opens where it is wanted, its chat takes the question (services/askAssistant).
+  useEffect(() => subscribeAsk(() => {
+    if (aiModeRef.current === 'page') navigate(ASSISTANT_PATH)
+    else { setAiOpen(true); setAiMinimized(false) }
+  }), [navigate])
   // Phone-width window: the navigation is a drawer opened from the top row, where the pill sits too.
   // compact: a phone — the pill in its own row; narrow: a tablet — the pill stays where it is, in its
   // short form (one language toggle, no label on the assistant), so the tabs keep some room
@@ -369,7 +407,7 @@ export default function Layout() {
       )}
       <Sep />
       {/* AI assistant — labeled pill at the end of the bar; toggles the right-side drawer. */}
-      <AiBtn $active={aiOpen} onClick={() => setAiOpen((v) => !v)} title={t('nav.assistant')}>
+      <AiBtn $active={aiOpen && aiMode !== 'page'} onClick={() => (aiOpen && aiMode !== 'page' && !aiMinimized ? setAiOpen(false) : openAssistant())} title={t('nav.assistant')}>
         <Sparkles size={14} /> {!narrow && t('nav.assistant')}
       </AiBtn>
     </UtilityBar>
@@ -413,7 +451,8 @@ export default function Layout() {
       {!compact && utility}
 
       {profileOpen && <ProfileModal onClose={() => setProfileOpen(false)} />}
-      <AiDrawer open={aiOpen} onClose={() => setAiOpen(false)} />
+      <AiDrawer open={aiOpen} onClose={() => setAiOpen(false)} mode={aiMode} onMode={setMode} compact={compact}
+        minimized={aiMinimized} onMinimized={setAiMinimized} />
     </Shell>
   )
 }
