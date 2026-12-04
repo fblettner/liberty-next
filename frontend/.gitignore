@@ -5,3 +5,4 @@ dist/
 e2e/.results/
 e2e/.baseline/
 playwright-report/
+*.tsbuildinfo
