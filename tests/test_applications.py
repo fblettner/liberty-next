@@ -504,6 +504,30 @@ async def test_the_overview_lists_what_each_application_brings_or_takes(tmp_path
 
 
 
+def test_a_predefined_role_granting_on_it_stays_and_never_blocks() -> None:
+    """The Liberty developer (no ``app``: every application's menus) or another application's role naming this one:
+    its grants give nothing while the application is away — the role stays as delivered, the removal goes on."""
+    from liberty.applications import application_parts
+
+    docs = {
+        "connectors.toml": {"pools": {"ubl": {"url": "x"}}, "connectors": {"ubl": {"type": "sql", "pool": "ubl"}}},
+        "menus.toml": {"menus": {"ubl": {"label": "UBL", "items": [{"id": "root", "label": "R"}]}}},
+        "roles.toml": {"roles": {
+            "liberty_developer": {"label": "Dev", "permissions": ["liberty:develop", "menu:ubl:*", "plugin:ubl.overview:*", "menu:main:*"]},
+            "main_admin": {"app": "main", "label": "Admin", "permissions": ["menu:main:*", "sql:ubl:*"]},
+            "ubl_viewer": {"app": "ubl", "label": "Viewer", "permissions": ["menu:ubl:*"]},
+        }},
+    }
+    parts = application_parts(docs, "ubl")
+    assert parts.dependents == []
+    assert parts.keys("roles.toml") == {("role_template", "ubl_viewer")}         # its own role goes with it
+    assert sorted(s for s in parts.shared if "role_template" in s) == [
+        "roles.toml — role_template: liberty_developer (grants on ubl, inert while it is away: stays)",
+        "roles.toml — role_template: main_admin (grants on ubl, inert while it is away: stays)",
+    ]
+    assert parts.pools == ["ubl"]
+
+
 def test_another_applications_entry_about_this_one_stays_and_never_blocks() -> None:
     """NomaHub's menu holds an entry per application whose pools it manages (``applications = ["jde"]``): NomaHub's
     own, added and removed with NomaHub — left in place when jde goes, never a reason to refuse; an entry of

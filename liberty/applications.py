@@ -264,6 +264,13 @@ def application_parts(
                 parts.shared.append(f"{filename} — {kind}: {name} (another application's, about {app}: stays)")
                 continue
             hit = names_application(value, app, taken_conns)
+            # a predefined role of another application or of none (the Liberty developer: every application's menus)
+            # only GIVES: its grants on this one give nothing while it is away and work again when it comes back. It
+            # stays as delivered (pruned, it would no longer follow the delivery) — never a reason to refuse.
+            if filename == "roles.toml":
+                if hit is not None:
+                    parts.shared.append(f"{filename} — {kind}: {name} (grants on {app}, inert while it is away: stays)")
+                continue
             if hit is not None:
                 parts.dependents.append(f"{filename} — {kind}: {name} (names {hit!r})")
     for j in job_list:

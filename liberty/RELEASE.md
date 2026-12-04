@@ -1,5 +1,13 @@
 # Liberty Next — Release notes
 
+## 7.0.111 — unreleased
+
+- **An application can be removed although a predefined role grants on it.** The Liberty developer role (every
+  application's menus) or another application's role naming it refused the removal (*roles.toml — role_template:
+  liberty_developer (names 'menu:nomaubl:*')*). A role only gives: its grants on the application give nothing while
+  it is away and work again when it comes back. The role now stays as delivered, listed among what stays, and the
+  removal goes on.
+
 ## 7.0.110 — unreleased
 
 - **An endpoint exported for another tool.** An API connector may declare `exports`: a function of an application

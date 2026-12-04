@@ -1,5 +1,13 @@
 # Liberty Next — Notes de version
 
+## 7.0.111 — non publiée
+
+- **Une application peut être retirée même si un rôle prédéfini donne des droits dessus.** Le rôle Développeur
+  Liberty (les menus de toutes les applications) ou le rôle d'une autre application qui la nommait refusait le retrait
+  (*roles.toml — role_template: liberty_developer (names 'menu:nomaubl:*')*). Un rôle ne fait que donner : ses droits
+  sur l'application ne donnent rien tant qu'elle est absente et fonctionnent de nouveau à son retour. Le rôle reste
+  désormais tel que livré, parmi ce qui reste, et le retrait se fait.
+
 ## 7.0.110 — non publiée
 
 - **Un endpoint exporté pour un autre outil.** Un connecteur API peut déclarer des `exports` : une fonction d'une
