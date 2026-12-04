@@ -47,6 +47,9 @@ class Role(Base):
     permissions: Mapped[list[str]] = mapped_column(JSON, default=list)
     # Row-level data scope rules (liberty.auth.scope.ScopeRule dicts); [] = unrestricted.
     scope: Mapped[list[dict] | None] = mapped_column(JSON, default=list, nullable=True)
+    # A role added from the catalogue: the delivery's permissions when it was last saved — it then follows
+    # the delivery (liberty.auth.role_templates.effective). NULL: the operator's own role.
+    delivered: Mapped[list[str] | None] = mapped_column(JSON, nullable=True, default=None)
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=_utcnow)
 
     users: Mapped[list[User]] = relationship(secondary=user_roles, back_populates="roles")
@@ -92,9 +95,11 @@ class User(Base):
 
     @property
     def permissions(self) -> list[str]:
+        from liberty.auth.role_templates import effective      # a delivered role follows the delivery
+
         perms: set[str] = set()
         for role in self.roles:
-            perms.update(role.permissions or [])
+            perms.update(effective(role.name, list(role.permissions or []), role.delivered))
         return sorted(perms)
 
     def public_dict(self) -> dict[str, object]:

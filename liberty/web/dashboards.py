@@ -170,18 +170,26 @@ def _widget_query(widget_dict: dict[str, Any]) -> tuple[str, str] | None:
     return None
 
 
-def _can_read(principal: Principal, widget_dict: dict[str, Any]) -> bool:
+def _widget_permission(connectors: Any, connector: str, query: str) -> str:
+    """What reading one widget needs: ``api:<connector>:<endpoint>`` on an API connector (what a menu
+    grant gives for it), else ``sql:<connector>:<query>``."""
+    from liberty.connectors.api_rows import query_permission
+
+    return query_permission(connectors, connector, query)
+
+
+def _can_read(principal: Principal, widget_dict: dict[str, Any], connectors: Any = None) -> bool:
     target = _widget_query(widget_dict)
     if target is None:
         return True  # placeholder/static widgets — readable by anyone (no query backing them)
-    return principal.has_permission(f"sql:{target[0]}:{target[1]}")
+    return principal.has_permission(_widget_permission(connectors, target[0], target[1]))
 
 
-def widget_permissions(dashboard: Dashboard, charts: ChartsFile | None) -> tuple[list[str], bool]:
-    """``(permissions, has_data)`` — the ``sql:<connector>:<query>`` of each data widget of
-    *dashboard* (a chart through its chart definition), and whether it has any data widget at
-    all (texts and links are not; the jobs widget is, for superusers only, with no permission
-    to list)."""
+def widget_permissions(dashboard: Dashboard, charts: ChartsFile | None, connectors: Any = None) -> tuple[list[str], bool]:
+    """``(permissions, has_data)`` — what each data widget of *dashboard* needs (a chart through its
+    chart definition): ``sql:<connector>:<query>``, or ``api:<connector>:<endpoint>`` on an API
+    connector — and whether it has any data widget at all (texts and links are not; the jobs widget
+    is, for superusers only, with no permission to list)."""
     perms: list[str] = []
     has_data = False
     for w in dashboard.widgets:
@@ -199,16 +207,16 @@ def widget_permissions(dashboard: Dashboard, charts: ChartsFile | None) -> tuple
         else:
             wd = _resolve_plain_widget(w)
         target = _widget_query(wd) if wd is not None else None
-        if target is not None and f"sql:{target[0]}:{target[1]}" not in perms:
-            perms.append(f"sql:{target[0]}:{target[1]}")
+        if target is not None and (perm := _widget_permission(connectors, target[0], target[1])) not in perms:
+            perms.append(perm)
     return perms, has_data
 
 
-def readable(principal: Principal, dashboard: Dashboard, charts: ChartsFile | None) -> bool | None:
+def readable(principal: Principal, dashboard: Dashboard, charts: ChartsFile | None, connectors: Any = None) -> bool | None:
     """Whether *principal* can read something of *dashboard*: True when at least one of its data
     widgets is theirs, False when it has data widgets and none is, None when it has none (texts
     and links only — nothing to permit). What decides whether a menu entry to it is shown."""
-    perms, has_data = widget_permissions(dashboard, charts)
+    perms, has_data = widget_permissions(dashboard, charts, connectors)
     if not has_data:
         return None
     return principal.is_superuser or any(principal.has_permission(p) for p in perms)
@@ -241,7 +249,7 @@ def _resolve_filters(dashboard: Dashboard, principal: Principal, language: str |
 
 
 def _resolve_dashboard(dashboard: Dashboard, charts: ChartsFile, principal: Principal, language: str | None = None, *,
-                       assistant: bool = True) -> dict[str, Any] | None:
+                       assistant: bool = True, connectors: Any = None) -> dict[str, Any] | None:
     """Build the wire shape for one dashboard — resolves chart references, applies the
     per-widget permission gate, drops what the caller can't see. Returns ``None`` when the
     dashboard is explicitly **denied** (``!dashboard:<id>`` — the first-class RBAC overlay, so
@@ -269,7 +277,7 @@ def _resolve_dashboard(dashboard: Dashboard, charts: ChartsFile, principal: Prin
             continue
         if wd is None:
             continue                 # unresolvable chart reference — logged in the resolver
-        if not _can_read(principal, wd):
+        if not _can_read(principal, wd, connectors):
             continue
         for key in ("actions", "row_actions"):            # a card's / a line's buttons: those the reader may run, in his language
             if wd.get(key):
@@ -305,7 +313,7 @@ async def list_dashboards(request: Request, principal: CurrentPrincipal, dashboa
     query's permission). A dashboard with zero readable widgets is dropped entirely."""
     language = request_language(request)
     ask = assistant_offered(request.app.state)
-    out = [r for _, _, d in dashboards.iter_dashboards() if (r := _resolve_dashboard(d, charts, principal, language, assistant=ask)) is not None]
+    out = [r for _, _, d in dashboards.iter_dashboards() if (r := _resolve_dashboard(d, charts, principal, language, assistant=ask, connectors=request.app.state.connectors)) is not None]
     return {"dashboards": out}
 
 
@@ -328,7 +336,7 @@ async def get_dashboard(
     # ``dashboard_id`` is the qualified ``<scope>.<id>`` (e.g. ``nomasx1.overview``).
     d = dashboards.find(dashboard_id)
     resolved = _resolve_dashboard(d, charts, principal, request_language(request),
-                                  assistant=assistant_offered(request.app.state)) if d is not None else None
+                                  assistant=assistant_offered(request.app.state), connectors=request.app.state.connectors) if d is not None else None
     if resolved is None:
         # Unknown id OR explicitly denied — same 404 either way (don't leak existence to a
         # caller who's been denied the dashboard).
@@ -364,7 +372,7 @@ async def export_dashboard(
 
     language = request_language(request)
     d = dashboards.find(dashboard_id)
-    resolved = _resolve_dashboard(d, charts, principal, language) if d is not None else None
+    resolved = _resolve_dashboard(d, charts, principal, language, connectors=request.app.state.connectors) if d is not None else None
     if resolved is None or d is None:
         raise HTTPException(status.HTTP_404_NOT_FOUND, detail=f"Unknown dashboard {dashboard_id!r}")
     pool = _request_pool(request)

@@ -132,9 +132,13 @@ liberty/                  the framework (≈44k lines, 85 test files, 1280+ test
                           the pool; a pool that cannot be read = `APIConnector.server_problem`, said on the call)
   auth/                   implied.py (what a MENU GRANT gives: a role stores `menu:<app>:<id>` = read, `edit:<app>:<id>` = change, on a folder or an entry;
                           `Principal.has_permission` asks it after the rules held by name; the answer is built from the loaded
-                          configuration by web/menu_access.py — the dependency walker's references, read / change by `writable`),
+                          configuration by web/menu_access.py — the dependency walker's references, read / change by `writable`;
+                          a PAGE an app ships gives the functions its built .js names (web/page_functions.py): in read those its
+                          module lists in `READ_ONLY`, in change all — a function name built at run time is not seen, write it out),
                           role_templates.py (the PREDEFINED roles the apps ship: `roles.toml` — `[auth] roles_path` —, listed by `GET /admin/access/role-templates`,
-                          opened as a new role in Access; a predefined role only gives, so a person's roles add up; merged at an app install),
+                          opened as a new role in Access; a predefined role only gives, so a person's roles add up; merged at an app install;
+                          a role saved from it FOLLOWS THE DELIVERY: the store keeps `delivered` = the catalogue's permissions at the save,
+                          `effective()` = (stored − withdrawn) ∪ added at sign-in; a role can be deleted unless held — `RoleHeld`),
                           scope.py (row-level data scope: role rules → resolved per user → JWT
                           `scope` claim → SQLConnector wrap / write check), authstore.py (AuthBackend: toml | db), tokens.py (PyJWT access /
                           refresh with rotation), throttle.py (login throttle), principal.py
@@ -275,7 +279,7 @@ tests/                    pytest (asyncio auto mode); SQLite fixtures; no live D
 | `/admin/menus/publish` | `web/admin/menu_publish.py` | a saved, SHARED Explorer analysis or dashboard added to a menu (a `page` leaf: `/explorer/<app>/<model>/a|d/<id>`, shown to who holds `explorer:<app>:<model>`) — **superuser** |
 | `/admin/studio` | `web/admin/studio.py` | the Studio: `map` (one application as a whole: menu, screens, the data and services each uses, what nothing uses — pages/Settings/StudioHome.tsx draws it, services/studioMap.ts says what is linked; the editors open in place: `ScreensBuilder embedded`, EditQueryModal, ActionDesignerModal), `overview` (counts, integrity, each application's summary — pages/Settings/LibertyOverview.tsx, the Liberty menu's first page); the flows share pages/Settings/flowKit.tsx (canvas, zoom, wrapping rows): ActionFlow (a service), Nomaflow/JobFlow (a job: the flow is the editor, the picked step beside it), the endpoint editor's four stages, and the shared actions as services (ActionsBuilder + StudioModals; the designer's flow view = ActionFlow.tsx, a structured layout, no graph library): `services` (inputs, endpoints served), `run` (a shared action with inputs → what it returns, `screens/actions.run_shared_action`), `expose` (the endpoint that serves it) — **superuser** |
 | `/admin/promotion` | `web/promotion.py` + `promotion.py` | promote to another instance: targets (`[promotion.targets.*]`, password ENC:), `push` (config package or approved change package → the target's preview / apply), history (`<config>/.promotion/`) — **superuser** |
-| `/admin/access` `/admin/jobs` `/admin/changesets` | `web/access.py`, `web/jobs.py`, `web/changesets.py` | roles / permissions, nomaflow jobs + runs + presets + `{job}/upload` / `runs/{id}/files/{name}` + `retention` / `missed` policies, change packages |
+| `/admin/access` `/admin/jobs` `/admin/changesets` | `web/access.py`, `web/jobs.py`, `web/changesets.py` | roles / permissions (a role's `delivery`: follows / adds / withdraws; `DELETE` refused while held; `GET check?user=&app=` = what a person can use entry by entry, `web/access_check.py`), nomaflow jobs + runs + presets + `{job}/upload` / `runs/{id}/files/{name}` + `retention` / `missed` policies, change packages |
 | `/socket.io` | `sio.py` | JWT on handshake; locks, dashboard, log rooms |
 
 Row-level scope: a role's `scope` rules (dictionary item `dd` or result `column` → values, from a
@@ -375,7 +379,8 @@ pages/TableView/       the data screen: index (params, streaming run), ResultTab
 pages/Settings/        one *Builder per config section + the Visual Designer (ScreenEditor = a screen as six stages drawn as
                        a flow: ScreenStages + services/screenStages.ts, tested; its columns as a list with the picked column's
                        settings beside: ScreenColumnsPane; the record form's builder: ScreenVisualBuilder; its actions as a tree: ActionTreeView, their kinds in actionKinds.ts), ApiConnectorEditor, wizards, ConfigVersions,
-                       AccessBuilder (+ Access/: RoleEditor panel, MenuTree inherit|allow|deny, OtherAccess,
+                       AccessBuilder (+ Access/: roles grouped by application — roleGroups.ts —, RoleEditor panel (Menus / Other access /
+                       Data scope / People), MenuTree Hidden|Read|Read and change in words, OtherAccess, CheckUser (checkRows.ts),
                        permissions.ts = strings ⇄ tree model + the backend's glob matcher, ScopeRulesEditor +
                        scopeRules.ts = data-scope rules / attributes helpers, both tested),
                        ExplorerBuilder (the model drawn: ExplorerDiagram + services/explorerDiagram.ts, tested; the picked

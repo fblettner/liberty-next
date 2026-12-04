@@ -65,6 +65,9 @@ class RoleUpsert(BaseModel):
     permissions: list[str] = Field(default_factory=list)
     description: str | None = Field(default=None, max_length=500)
     scope: list[ScopeRule] | None = None   # None keeps the role's current rules; [] clears them
+    # A predefined role (its name is in the catalogue): True = it follows the delivery from now on (what an
+    # upgrade adds or withdraws reaches it), False = it becomes the operator's own, None = as it is
+    follow_delivery: bool | None = None
 
 
 def _role_dict(t: tuple[str, list[str], str | None, list[dict]]) -> dict[str, Any]:
@@ -152,7 +155,7 @@ async def menu_rules(request: Request, _: Superuser) -> dict[str, Any]:
     dashboards: dict[str, Any] = {}
     catalog = getattr(st, "dashboards", None)
     for _scope, _did, d in (catalog.iter_dashboards() if catalog is not None else []):
-        perms, has_data = widget_permissions(d, charts)
+        perms, has_data = widget_permissions(d, charts, getattr(st, "connectors", None))
         dashboards[d.qualified_id] = {"permissions": perms, "open": not has_data}
     explorer: dict[str, list[str]] = {}
     models = getattr(st, "explorer", None)
@@ -226,13 +229,122 @@ async def role_templates(request: Request, _: Superuser, backend: Backend) -> di
     ]}
 
 
+def _catalogue(request: Request) -> Any:
+    from liberty.auth.role_templates import RoleTemplatesFile, load_cached
+
+    try:
+        return load_cached(request.app.state.settings.auth.roles_path)
+    except Exception:  # noqa: BLE001 — a catalogue that cannot be read: no role follows a delivery
+        return RoleTemplatesFile()
+
+
+async def _delivered_of(backend: AuthBackend) -> dict[str, list[str] | None]:
+    getter = getattr(backend, "delivered_of", None)
+    return await getter() if getter is not None else {}
+
+
+async def _roles_out(request: Request, backend: AuthBackend) -> list[dict[str, Any]]:
+    """The roles as the editor shows them. A role of the catalogue says whether it follows the delivery
+    (``delivery.follows``) — its ``permissions`` are then what it gives today, the delivery's changes
+    included — or, added before roles followed the delivery, what following it would add and withdraw."""
+    from liberty.auth.role_templates import follow_delivery
+    from liberty.web.deps import request_language
+
+    catalogue = _catalogue(request)
+    delivered = await _delivered_of(backend)
+    language = request_language(request)
+    out = []
+    for t in await backend.list_roles():
+        d = _role_dict(t)
+        tpl = catalogue.roles.get(t[0])
+        if tpl is not None:
+            base = delivered.get(t[0])
+            info: dict[str, Any] = {"app": tpl.app, "label": tpl.text("label", language), "follows": base is not None}
+            if base is not None:
+                d["permissions"] = follow_delivery(t[1], base, list(tpl.permissions))
+            else:
+                now, stored = set(tpl.permissions), set(t[1])
+                info["adds"] = sorted(now - stored)
+                info["withdraws"] = sorted(stored - now)
+            d["delivery"] = info
+        out.append(d)
+    return out
+
+
 @router.get("/roles", summary="List roles")
-async def list_roles(_: Developer, backend: Backend) -> dict[str, Any]:
-    return {"roles": [_role_dict(r) for r in await backend.list_roles()]}
+async def list_roles(request: Request, _: Developer, backend: Backend) -> dict[str, Any]:
+    return {"roles": await _roles_out(request, backend)}
 
 
 @router.put("/roles/{name}", summary="Upsert role")
-async def upsert_role(name: str, body: RoleUpsert, _: Superuser, backend: Backend) -> dict[str, Any]:
-    # get_or_create_role is an upsert — creates the role or replaces its permissions / description.
-    t = await backend.get_or_create_role(name, permissions=body.permissions, description=body.description, scope=body.scope)
-    return _role_dict(t)
+async def upsert_role(name: str, body: RoleUpsert, request: Request, _: Superuser, backend: Backend) -> dict[str, Any]:
+    """Create a role or replace its permissions / description / scope. A predefined role saved with
+    ``follow_delivery`` (or already following it) keeps following: the catalogue's permissions of today
+    become its reference, so what a later upgrade adds or withdraws reaches it."""
+    from liberty.auth.authstore import KEEP
+
+    tpl = _catalogue(request).roles.get(name)
+    delivered: Any = KEEP
+    if body.follow_delivery is True:
+        if tpl is None:
+            raise HTTPException(status.HTTP_400_BAD_REQUEST, detail=f"no predefined role {name!r} in the delivery to follow")
+        delivered = list(tpl.permissions)
+    elif body.follow_delivery is False:
+        delivered = None
+    elif tpl is not None and (await _delivered_of(backend)).get(name) is not None:
+        delivered = list(tpl.permissions)                     # it follows: today's delivery is its reference
+    t = await backend.get_or_create_role(name, permissions=body.permissions, description=body.description, scope=body.scope,
+                                         delivered=delivered)
+    return next((r for r in await _roles_out(request, backend) if r["name"] == t[0]), _role_dict(t))
+
+
+@router.delete("/roles/{name}", summary="Delete role",
+               responses={409: {"description": "People hold the role: `holders` names them."}})
+async def delete_role(name: str, _: Superuser, backend: Backend) -> dict[str, Any]:
+    """Remove a role. Refused while people hold it — they are named, to be given another role first."""
+    from liberty.auth.service import RoleHeld
+
+    try:
+        await backend.delete_role(name)
+    except RoleHeld as exc:
+        raise HTTPException(status.HTTP_409_CONFLICT, detail={"message": str(exc), "holders": exc.holders}) from exc
+    except AuthError as exc:
+        raise HTTPException(status.HTTP_404_NOT_FOUND, detail=str(exc)) from exc
+    return {"ok": True}
+
+
+@router.get("/check", summary="Check a user")
+async def check_user(user: str, app: str, request: Request, _: Developer, backend: Backend) -> dict[str, Any]:
+    """What *user* can use in *app*, entry by entry: shown or not, works or what is missing (in words),
+    at which level, and which of their roles gives it — the server's own answer
+    (:mod:`liberty.web.access_check`)."""
+    from liberty.auth.role_templates import follow_delivery
+    from liberty.web.access_check import _visible_ids, check
+    from liberty.web.deps import request_language
+    from liberty.web.menus import _app_tree
+
+    record = await backend.get_by_username(user)
+    if record is None:
+        raise HTTPException(status.HTTP_404_NOT_FOUND, detail=f"unknown user {user!r}")
+    st = request.app.state
+    menus = getattr(getattr(st, "menus", None), "menus", None) or {}
+    if app not in menus:
+        raise HTTPException(status.HTTP_404_NOT_FOUND, detail=f"unknown application {app!r}")
+    person = Principal(id=str(record.id), username=record.username, roles=tuple(record.roles),
+                       permissions=tuple(record.permissions), is_superuser=bool(record.is_superuser),
+                       attributes=dict(record.attributes or {}))
+    language = request_language(request)
+    tree = _app_tree(app, menus[app], language=language, principal=person, dashboards=st.dashboards,
+                     connectors=st.connectors, screens=getattr(st, "screens", None),
+                     charts=getattr(st, "charts", None), explorer=getattr(st, "explorer", None))
+    catalogue = _catalogue(request)
+    delivered = await _delivered_of(backend)
+    roles = {}
+    for name, perms, _desc, _scope in await backend.list_roles():
+        if name in record.roles:
+            tpl = catalogue.roles.get(name)
+            roles[name] = follow_delivery(perms, delivered.get(name), list(tpl.permissions) if tpl is not None else None)
+    out = check(st, person, roles, app, visible=_visible_ids(tree["items"]) if tree else set(), language=language)
+    out["user"] = {"username": record.username, "full_name": record.full_name, "roles": sorted(record.roles),
+                   "superuser": bool(record.is_superuser), "active": bool(record.is_active)}
+    return out

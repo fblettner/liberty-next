@@ -1,5 +1,50 @@
 # Liberty Next — Notes de version
 
+## 7.0.109 — non publiée
+
+- **Accès → Rôles, refait pour trouver et lire.** Les rôles sont groupés par l'application qui les fournit (ceux de
+  Liberty Next d'abord, les vôtres à la fin), avec une recherche et le nombre de personnes qui détiennent chacun. Le rôle
+  s'ouvre à côté : son libellé, une marque *De la livraison · suit chaque mise à jour* sur un rôle prédéfini, Dupliquer
+  et **Supprimer** (refusé tant que quelqu'un le détient, en le nommant), et quatre onglets — Menus, Autres accès,
+  Périmètre des données, Personnes. Chaque entrée de menu dit en mots *Masqué / Lecture / Lecture et modification* (ou
+  *Comme son dossier*, *Par entrée*), et *fonctionne* quand le détenteur du rôle la verra ; dossiers et applications
+  s'ouvrent repliés ; une ligne d'aide courte, le reste sous *plus*.
+- **Cocher une page suffit.** Un droit de menu sur une page fournie par une application donne maintenant les fonctions
+  que la page appelle, lues dans la page construite : en **Lecture**, celles que leur module marque en lecture seule
+  (`READ_ONLY = frozenset({...})` dans le module), en **Lecture et modification**, toutes. Une fonction que son module
+  ne marque pas demande *Lecture et modification* : une marque oubliée refuse, elle n'expose jamais. Plus de lignes
+  `plugin:` à ajouter à la main pour qu'une page fonctionne.
+- **Un rôle prédéfini suit la livraison.** Ajouté depuis le catalogue, un rôle garde la référence de ce que la livraison
+  donnait à son enregistrement : ce qu'une mise à jour lui ajoute ou lui retire parvient à ceux qui le détiennent, et
+  ce que vous avez changé vous-même est conservé. Un rôle ajouté avant dit ce que suivre la livraison ajouterait et
+  retirerait, et la suit en un clic (*Suivre la livraison*).
+- **Accès → Vérifier un utilisateur.** Choisissez une personne et une application : son menu tel qu'elle le verra,
+  chaque entrée disant *fonctionne · lecture*, *fonctionne · lecture et modification*, ou ce qui manque en mots, et
+  lequel de ses rôles la donne ; une entrée choisie est expliquée à côté, avec le rôle à ouvrir pour donner plus. La
+  réponse est celle du serveur (`GET /admin/access/check`).
+- **Un tableau de bord sur un connecteur API est montré à qui son entrée de menu le donne.** Ses widgets étaient
+  vérifiés avec des permissions `sql:` même quand ils lisent un point d'accès API (`api:`), si bien qu'un rôle ayant
+  l'entrée voyait le tableau refusé ; les graphiques de même.
+- **Une autre personne qui se connecte part de sa propre page d'accueil.** Se déconnecter puis se connecter sous un
+  autre nom dans le même onglet du navigateur rouvrait les onglets et la page de la personne précédente (un onglet
+  Accès disait alors « pas le droit de lire »). Les onglets et la page où revenir sont maintenant à la personne qui
+  les a ouverts ; la même personne qui se reconnecte les retrouve.
+- **L'assistant construit lui-même un écran sur un serveur API.** Un nouvel outil de construction, `create_from_server`,
+  lance les générateurs « Créer depuis… » d'un connecteur API (pour JD Edwards : une application, un formulaire, une
+  version d'état, une table, une fonction métier, une orchestration) : il trouve le candidat, dit ce qu'il a trouvé et
+  quoi répondre, puis propose les points d'accès, l'écran et son entrée de menu en une seule carte, appliquée par la
+  route validée de l'éditeur. Il ne répond plus qu'il faut écrire le connecteur à la main. La recherche des
+  connecteurs tient aussi compte du nom du connecteur (« ais orchestration »).
+- **Un enregistrement n'échoue plus sur les actions de sélection d'un autre écran.** Les actions sur plusieurs lignes
+  (`selection_actions`) perdaient leur type quand les écrans étaient réécrits : un enregistrement qui vérifie tout le
+  fichier des écrans — dont l'application de la carte de l'assistant — était refusé (« Unable to extract tag using
+  discriminator 'type' »). Toutes les listes d'actions d'un écran le gardent désormais.
+- **L'assistant trouve un enregistrement là où un utilisateur le chercherait.** Pour un client par son nom ou un
+  article, il cherche d'abord l'écran ou le modèle de l'Explorateur de données du sujet et le lit avec un filtre, au lieu
+  de répondre que rien ne permet de le chercher. La recherche des connecteurs trouve aussi une requête par l'écran qui la
+  lit (« carnet d'adresses » trouve la requête de l'écran Carnet d'adresses).
+
+
 ## 7.0.108 — 2026-12-02
 
 - **Sécurité — un superutilisateur approuve les étapes de tâche qui atteignent le serveur.** Qui modifie les tâches

@@ -40,7 +40,7 @@ def _compact(d: dict[str, Any]) -> dict[str, Any]:
 
 
 def _haystack(entry: dict[str, Any]) -> str:
-    return " ".join(str(entry.get(k) or "") for k in ("name", "label", "description")).casefold()
+    return " ".join(str(entry.get(k) or "") for k in ("name", "label", "description", "screens")).casefold()
 
 
 def _as_item(key: str, dd_of: dict[str, str]) -> str:
@@ -115,13 +115,26 @@ def build_connector_tools(
             raise ConnectorError(f"connector {name!r} is not available to the assistant")
         return conn.for_pool(current_pool.get())   # the environment of the page the chat runs on
 
-    def _entries(desc: dict[str, Any]) -> list[dict[str, Any]]:
+    def _screens_reading() -> dict[tuple[str, str], str]:
+        """(connector, query) → the screens that read it, ``app.id (label)``: a query is found by the
+        words of its screen ("address book" finds ``f0101_get``, read by the Address Book screen)."""
+        catalogue = screens() if screens is not None else None
+        out: dict[tuple[str, str], list[str]] = {}
+        for app, by_id in (getattr(catalogue, "screens", None) or {}).items():
+            for sid, scr in by_id.items():
+                if getattr(scr, "connector", None) and getattr(scr, "read_query", None):
+                    label = getattr(scr, "label", None)
+                    out.setdefault((scr.connector, scr.read_query), []).append(f"{app}.{sid}" + (f" ({label})" if label else ""))
+        return {k: ", ".join(v) for k, v in out.items()}
+
+    def _entries(desc: dict[str, Any], read_by: dict[tuple[str, str], str] | None = None) -> list[dict[str, Any]]:
         """What the assistant can call on one connector: its read queries (a writable one is
         refused by sql_query, so listing it only costs tokens), or its endpoints. Empty fields
         are left out."""
         if desc["type"] == "sql":
             return [
                 _compact({"name": q["name"], "label": q.get("label"), "description": q.get("description"),
+                          "screens": (read_by or {}).get((desc["name"], q["name"])),
                           "params": [_compact(p) for p in q.get("params") or []], "bind_params": q.get("bind_params")})
                 for q in flatten_query_metas(desc)
                 if not q.get("writable", False) and may(f"sql:{desc['name']}:{q['name']}")
@@ -129,6 +142,7 @@ def build_connector_tools(
         if include_api and desc["type"] == "api":
             return [
                 _compact({"name": e["name"], "label": e.get("label"), "description": e.get("description"),
+                          "screens": (read_by or {}).get((desc["name"], e["name"])),
                           "method": e.get("method"), "params": [_compact(p) for p in e.get("params") or []],
                           # an endpoint that changes data is called with api_run, not api_call
                           "changes_data": True if e.get("writable") else None,
@@ -141,8 +155,9 @@ def build_connector_tools(
     def _catalog() -> list[tuple[dict[str, Any], list[dict[str, Any]]]]:
         """Each connector with what the caller may call on it — a connector with nothing the
         caller may call is not listed at all (no name enumeration)."""
+        read_by = _screens_reading()
         out = [
-            (desc, _entries(desc)) for desc in connectors.describe()
+            (desc, _entries(desc, read_by)) for desc in connectors.describe()
             if _visible(desc["name"]) and (desc["type"] == "sql" or (include_api and desc["type"] == "api"))
         ]
         return out if caller() is None else [(d, e) for d, e in out if e]
@@ -158,8 +173,9 @@ def build_connector_tools(
 
         Args:
             connector: only this connector (a name from the overview).
-            search: keywords — only the queries / endpoints whose name, label or description
-                contains every word (e.g. "address book", "f0092", "run failed").
+            search: keywords — only the queries / endpoints whose name, label, description, the
+                screens that read them (`screens`) or their connector's name contain every word
+                (e.g. "address book", "f0092", "run failed").
         """
         catalog = _catalog()
         if connector:
@@ -175,7 +191,9 @@ def build_connector_tools(
             out: list[dict[str, Any]] = []
             found = 0
             for desc, entries in catalog:
-                hits = [e for e in entries if all(w in _haystack(e) for w in words)]
+                # the connector's own name counts: "ais orchestration" finds the AIS connector's orchestration endpoints
+                named = desc["name"].casefold()
+                hits = [e for e in entries if all(w in named or w in _haystack(e) for w in words)]
                 room = SEARCH_MAX_RESULTS - found
                 found += len(hits)
                 if hits and room > 0:
@@ -184,7 +202,9 @@ def build_connector_tools(
             if found > SEARCH_MAX_RESULTS:
                 res["note"] = f"{found} matches, the first {SEARCH_MAX_RESULTS} shown — add a word to narrow."
             elif not found:
-                res["note"] = "No match. Try other words (a table name, a subject), or describe_instance / search_catalog for screens."
+                res["note"] = ("No match. Try other words (a table name, a subject), search_catalog for a screen or a Data Explorer "
+                               "model of the subject, explorer_models for the models. "
+                               "An endpoint that does not exist yet may be created from its server: create_from_server, when you have it.")
             return res
 
         full = {"connectors": [_block(d, e) for d, e in catalog]}

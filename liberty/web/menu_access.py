@@ -10,15 +10,17 @@ builder (:mod:`liberty.web.dependencies` — one knowledge of "what a screen use
   queries), its chart, its export sheets, the screens of its record form's tabs, what its
   actions and hooks run (shared actions included), the application's page a row opens
   (``row_click_route``);
-* a dashboard → the queries of its widgets and filters; a page → its own permission; the Data
-  Explorer page → the application's models.
+* a dashboard → the queries of its widgets and filters; an application's page → its own permission
+  and the functions it calls (:mod:`liberty.web.page_functions`: in read, those the application marks
+  as reading only — in read and change, all of them); the Data Explorer page → the application's models.
 
 Two levels come out of it:
 
 * **read** — everything above that does not write;
 * **change** — what writes or acts: the queries and endpoints marked ``writable`` (the screen's
   update / insert / delete, a writing action), the functions its actions call
-  (``plugin:<callable>``: what a function does is not known, so it is never given by "read"),
+  (``plugin:<callable>``: what a function does is the application's word — a function a page
+  calls is given by "read" only when its module lists it in ``READ_ONLY``),
   and **running a job** (``job:<id>``, for an entry that is a job): "read" never starts anything.
 
 Following a row click to another screen gives that screen's READ only: changing it needs a
@@ -33,6 +35,7 @@ from typing import Any
 from liberty.auth.implied import MenuAccess
 from liberty.web.app_pages import route_permission
 from liberty.web.dependencies import Dependency, Seed, _as_endpoint, _resolve
+from liberty.web.page_functions import PageFunctions
 
 _SOURCES = ("menus", "screens", "connectors", "dashboards", "charts", "actions", "explorer")
 _FOLLOWED = {"menu_item", "screen", "dashboard", "chart", "action", "query", "dictionary_entry", "lookup", "sequence", "enum"}
@@ -50,7 +53,22 @@ def _plugins(config: Any, out: set[str]) -> None:
             _plugins(v, out)
 
 
-def _walk(state: Any, start: Seed, memo: dict[tuple[str, str | None, str], tuple[Dependency | None, list[tuple[Seed, str]]]]) -> tuple[set[str], set[str]]:
+def _page_grants(perm: str | None, funcs: PageFunctions | None) -> tuple[set[str], set[str]]:
+    """What a grant on an application's page gives, from its permission ``page:<app>:<page>``: the page
+    and its reading functions in read, its other functions in read and change."""
+    if not perm:
+        return set(), set()
+    read, change = {perm}, set()
+    _, app, page = perm.split(":", 2)
+    if funcs is not None:
+        more_read, more_change = funcs.permissions(app, page)
+        read |= more_read
+        change |= more_change
+    return read, change
+
+
+def _walk(state: Any, start: Seed, memo: dict[tuple[str, str | None, str], tuple[Dependency | None, list[tuple[Seed, str]]]],
+          funcs: PageFunctions | None = None) -> tuple[set[str], set[str]]:
     read: set[str] = set()
     change: set[str] = set()
     # key → whether it was walked with "may change" (a second visit only matters when it widens)
@@ -87,10 +105,10 @@ def _walk(state: Any, start: Seed, memo: dict[tuple[str, str | None, str], tuple
             _plugins(dep.config, change)
         if seed.kind == "screen":
             # a row that opens an application's page (``row_click_route = "/app/<app>/<page>?…"``): reading the
-            # screen gives the page too — what the page reads through its functions stays their own grant
+            # screen gives the page too, with its reading functions — what the page does stays a change grant
             opened = route_permission(str(dep.config.get("row_click_route") or "").split("?", 1)[0])
-            if opened:
-                read.add(opened)
+            more_read, _ = _page_grants(opened, funcs)
+            read |= more_read
         for ref, reason in refs:
             work.append((ref, full and not reason.endswith(" row_click")))
     return read, change
@@ -104,6 +122,7 @@ def build(state: Any) -> MenuAccess:
     menus = getattr(getattr(state, "menus", None), "menus", None) or {}
     explorer = getattr(state, "explorer", None)
     memo: dict[tuple[str, str | None, str], tuple[Dependency | None, list[tuple[Seed, str]]]] = {}
+    funcs = PageFunctions()
     for app, app_menu in menus.items():
         items = list(getattr(app_menu, "items", None) or [])
         parent = {it.id: it.parent for it in items}
@@ -119,11 +138,13 @@ def build(state: Any) -> MenuAccess:
             change: set[str] = set()
             if it.type == "page":
                 perm = page_permission(it.target)
-                if perm:
+                if perm and perm.startswith("page:"):       # an application's page: itself and its functions
+                    read, change = _page_grants(perm, funcs)
+                elif perm:
                     read.add(perm)
                 # a page that works through screens (``screens``): the entry gives what those screens need
                 for sid in getattr(it, "screens", None) or []:
-                    more_read, more_change = _walk(state, Seed("screen", sid, app), memo)
+                    more_read, more_change = _walk(state, Seed("screen", sid, app), memo, funcs)
                     read |= more_read
                     change |= more_change
                 if it.target == EXPLORER_PAGE:
@@ -132,7 +153,7 @@ def build(state: Any) -> MenuAccess:
                 if cutover:                             # the cutover plans: changing them is a change grant
                     change.add(f"cutover:{cutover.group(1)}:change")
             elif it.type != "url":
-                read, change = _walk(state, Seed("menu_item", it.id, app), memo)
+                read, change = _walk(state, Seed("menu_item", it.id, app), memo, funcs)
                 if it.type == "dashboard":
                     read.add(f"dashboard:{it.target}")
             access.add(app, it.id, tuple(chain), read, change)

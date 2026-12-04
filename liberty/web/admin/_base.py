@@ -84,6 +84,17 @@ def _snapshot_all_config(request: Request) -> None:
             _log.warning("config snapshot failed for %s", p, exc_info=True)
 
 
+def _action_variants() -> tuple[type, ...]:
+    """The classes of the screens' Action union (``Annotated[Union[...], Field(discriminator="type")]``)."""
+    from typing import get_args
+
+    from liberty.screens.config import Action
+    return tuple(get_args(get_args(Action)[0]))
+
+
+_ACTION_VARIANTS = _action_variants()
+
+
 def _reinject_action_type(a_dict: dict[str, Any], a_model: Any) -> None:
     """Re-inject the discriminator on an Action dict + every nested sub-list (so the frontend
     union parser picks the right variant when round-tripping). ``model_dump(exclude_defaults=True)``
@@ -121,10 +132,13 @@ def _dump_screen(s: Screen) -> dict[str, Any]:
         for hook in ("on_load", "on_save", "on_cancel"):
             for a_dict, a_model in zip(d.get("dialog", {}).get(hook, []), getattr(s.dialog, hook, []), strict=False):
                 _reinject_action_type(a_dict, a_model)
-    # Screen-level action lists.
-    for hook in ("actions", "row_menu", "on_insert", "on_update", "on_delete", "on_duplicate"):
-        for a_dict, a_model in zip(d.get(hook, []), getattr(s, hook, []), strict=False):
-            _reinject_action_type(a_dict, a_model)
+    # Screen-level action lists — every one, found by what it holds (actions, selection_actions, row_menu,
+    # the lifecycle hooks…): a list left out lost its discriminators and the screens file no longer validated.
+    for name in type(s).model_fields:
+        value = getattr(s, name, None)
+        if isinstance(value, list) and value and all(isinstance(v, _ACTION_VARIANTS) for v in value):
+            for a_dict, a_model in zip(d.get(name, []), value, strict=False):
+                _reinject_action_type(a_dict, a_model)
     # Fold ``screen.key_columns`` (the old flat list — what pre-Phase-3 migration emitted
     # and what hand-edited screens may still use) into each matching column hint as
     # ``key: True``. The Visual Designer's Columns tab reads ``column.key`` per column;

@@ -24,6 +24,15 @@ class AuthError(Exception):
     """Raised for auth-operation problems (duplicate username, unknown user, …)."""
 
 
+class RoleHeld(AuthError):
+    """A role cannot be deleted while people hold it: they are named, so the operator moves them first."""
+
+    def __init__(self, role: str, holders: list[str]) -> None:
+        self.role = role
+        self.holders = holders
+        super().__init__(f"the role {role!r} is held by {', '.join(holders)}: take it from them first")
+
+
 class AuthService:
     def __init__(self, session: AsyncSession) -> None:
         self.session = session

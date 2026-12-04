@@ -8,12 +8,14 @@
 import { Fragment, useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import styled from '@emotion/styled'
-import { Users, Shield, Plus, X } from 'lucide-react'
+import { Users, Shield, Plus, Search, UserCheck, X } from 'lucide-react'
 import { api, ApiError } from '../../api/client'
 import { Banner, Button, Card, Centered, Checkbox, Field, Hint, Input, Overlay, Modal, ModalBody, ModalFooter, PasswordInput, SearchSelect, SpinnerRing, Tag, ViewCards, useModals, type SearchSelectOption } from '../../common'
 import { useWorkspace } from '../../workspace/WorkspaceContext'
 import { colors, fontSize, fonts, radius } from '../../theme'
 import RoleEditor, { type AppRole, type RoleSeed } from './Access/RoleEditor'
+import CheckUser from './Access/CheckUser'
+import { LIBERTY_GROUP, groupRoles, roleTitle } from './Access/roleGroups'
 import { PermChip } from './Access/OtherAccess'
 import { buildMenuForest, type MenuRules, type MenusCatalog } from './Access/permissions'
 import { attributeFromText, attributeKeys, attributeToText, screenColumnNames } from './Access/scopeRules'
@@ -27,7 +29,7 @@ interface AppUser { username: string; email: string | null; full_name: string | 
 const Bar = styled.div`display: flex; align-items: center; gap: 10px; flex-shrink: 0;`
 const List = styled(Card)`flex: 1; min-height: 0; overflow-y: auto; padding: 8px; display: flex; flex-direction: column; gap: 6px;`
 const Split = styled.div`display: flex; gap: 12px; flex: 1; min-height: 0;`
-const Side = styled.div`width: 300px; flex-shrink: 0; display: flex; flex-direction: column; gap: 10px; min-height: 0;`
+const Side = styled.div`width: 340px; flex-shrink: 0; display: flex; flex-direction: column; gap: 10px; min-height: 0;`
 const Item = styled.div<{ $selected?: boolean }>`
   display: flex; align-items: center; gap: 10px; padding: 9px 11px; border-radius: ${radius.md}; cursor: pointer;
   border: 1px solid ${({ $selected }) => ($selected ? colors.blue.border : colors.border)};
@@ -35,11 +37,19 @@ const Item = styled.div<{ $selected?: boolean }>`
   &:hover { border-color: ${colors.blue.border}; background: ${colors.blue.bg}; }
   & .text { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 2px; }
   & .name { font-family: ${fonts.mono}; font-size: ${fontSize.base}; color: ${colors.text.primary}; }
+  & .title { font-size: ${fontSize.base}; font-weight: 600; color: ${colors.text.primary}; }
+  & .people { font-size: ${fontSize.micro}; color: ${colors.text.muted}; white-space: nowrap; flex-shrink: 0; }
+  & .line { display: block; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
   & .sub { font-size: ${fontSize.micro}; color: ${colors.text.muted}; display: flex; gap: 5px; flex-wrap: wrap; align-items: center; }
 `
 const Chips = styled.div`display: flex; flex-wrap: wrap; gap: 5px; align-items: center;`
 const Box = styled(Modal)`width: min(620px, 96vw);`
 const Header = styled.div`display: flex; align-items: center; gap: 10px; padding: 14px 18px; border-bottom: 1px solid ${colors.border}; flex-shrink: 0; & .title { font-size: ${fontSize.lg}; font-weight: 700; color: ${colors.text.primary}; }`
+const GroupHead = styled.div`
+  display: flex; justify-content: space-between; padding: 8px 4px 2px; font-size: ${fontSize.micro}; font-weight: 600;
+  letter-spacing: 0.05em; text-transform: uppercase; color: ${colors.text.muted};
+`
+const SearchBox = styled.div`position: relative; flex: 1; & svg { position: absolute; left: 9px; top: 50%; transform: translateY(-50%); color: ${colors.text.muted}; } & input { padding-left: 28px; }`
 const Placeholder = styled(Card)`flex: 1; display: flex; align-items: center; justify-content: center; color: ${colors.text.muted}; font-size: ${fontSize.sm};`
 
 // ── user editor ─────────────────────────────────────────────────────────────────────────
@@ -169,7 +179,8 @@ function UserModal({ initial, roleNames, attributeNames, accounts, onSaved, onCl
 export default function AccessBuilder() {
   const { t } = useTranslation()
   const { screens } = useWorkspace()
-  const [tab, setTab] = useState<'users' | 'roles'>('users')
+  const [tab, setTab] = useState<'users' | 'roles' | 'check'>('users')
+  const [roleQuery, setRoleQuery] = useState('')
   const [users, setUsers] = useState<AppUser[] | null>(null)
   const [roles, setRoles] = useState<AppRole[] | null>(null)
   const [menus, setMenus] = useState<MenusCatalog>({})
@@ -230,6 +241,15 @@ export default function AccessBuilder() {
   if (error && !users) return <Banner $tone="error">{error}</Banner>
   if (!users || !roles) return <Centered />
 
+  const groups = groupRoles(roles, users, roleQuery)
+  const titleOf = (name: string) => { const r = roles.find((x) => x.name === name); return r ? roleTitle(r) : name }
+  const appLabel = (app: string) => {
+    if (app === LIBERTY_GROUP) return 'Liberty Next'
+    if (app === '') return t('settings.access.ownRoles')
+    const label = (menus[app] as { label?: string } | undefined)?.label
+    return label && label.toLowerCase() !== app.toLowerCase() ? `${app} · ${label}` : app
+  }
+  const openRole = (name: string) => void leaveRole(() => { setTab('roles'); setRoleSeed(null); setRoleEdit(name) })
   const editing = roleEdit === null ? null : roleEdit !== undefined ? roles.find((r) => r.name === roleEdit) ?? null : undefined
 
   return (
@@ -237,10 +257,14 @@ export default function AccessBuilder() {
       <ViewCards compact value={tab} onChange={(next) => void leaveRole(() => setTab(next))} items={[
         { id: 'users', label: t('settings.access.users'), desc: t('settings.access.usersDesc'), icon: <Users size={15} />, color: colors.blue.main },
         { id: 'roles', label: t('settings.access.roles'), desc: t('settings.access.rolesDesc'), icon: <Shield size={15} />, color: colors.purple.main },
+        { id: 'check', label: t('settings.access.checkTab'), desc: t('settings.access.checkDesc'), icon: <UserCheck size={15} />, color: colors.green.main },
       ]} />
       {error && <Banner $tone="error">{error}</Banner>}
 
-      {tab === 'users' ? (
+      {tab === 'check' ? (
+        <CheckUser users={users} roleTitle={titleOf} onOpenRole={openRole}
+          apps={Object.keys(menus).sort().map((id) => ({ id, label: (menus[id] as { label?: string }).label || id }))} />
+      ) : tab === 'users' ? (
         <>
           <Bar><div style={{ flex: 1 }} /><Button $size="sm" $variant="primary" onClick={() => setUserEdit(null)}><Plus size={13} /> {t('settings.access.addUser')}</Button></Bar>
           <List>
@@ -264,43 +288,52 @@ export default function AccessBuilder() {
       ) : (
         <Split>
           <Side>
-            <Bar><div style={{ flex: 1 }} /><Button $size="sm" $variant="primary" onClick={() => void leaveRole(() => { setRoleSeed(null); setRoleEdit(null) })}><Plus size={13} /> {t('settings.access.addRole')}</Button></Bar>
-            {/* the roles the applications ship: picked, a role opens ready to save (one already added opens as it is) */}
-            {templates.length > 0 && (
-              <div data-role-templates style={{ marginBottom: 8 }}>
+            <Bar>
+              <SearchBox><Search size={13} /><Input data-role-search value={roleQuery} onChange={(e) => setRoleQuery(e.target.value)} placeholder={t('settings.access.searchRole')} /></SearchBox>
+              <Button $size="sm" $variant="primary" onClick={() => void leaveRole(() => { setRoleSeed(null); setRoleEdit(null) })}><Plus size={13} /> {t('settings.access.addRole')}</Button>
+            </Bar>
+            {/* the roles the applications ship and not added yet: picked, a role opens ready to save */}
+            {templates.some((x) => !x.exists) && (
+              <div data-role-templates>
                 <SearchSelect value="" placeholder={t('settings.access.addPredefined')}
-                  options={templates.map((x) => ({
-                    value: x.id, label: x.exists ? t('settings.access.predefinedAdded', { label: x.label }) : x.label, mono: x.id, group: x.app || undefined,
-                  }))}
+                  options={templates.filter((x) => !x.exists).map((x) => ({ value: x.id, label: x.label, mono: x.id, group: x.app || undefined }))}
                   onChange={(id) => {
                     const x = templates.find((y) => y.id === id)
                     if (!x) return
                     void leaveRole(() => {
-                      if (x.exists) { setRoleSeed(null); setRoleEdit(x.id); return }
                       setRoleSeed({ kind: 'template', title: x.label, role: { name: x.id, permissions: x.permissions, description: x.description, scope: x.scope } })
                       setRoleEdit(null)
                     })
                   }} />
               </div>
             )}
-            <List>
-              {roles.map((r) => (
-                <Item key={r.name} $selected={roleEdit === r.name} onClick={() => { if (roleEdit !== r.name) void leaveRole(() => setRoleEdit(r.name)) }}>
-                  <Shield size={15} color={colors.text.muted} />
-                  <span className="text">
-                    <span className="name">{r.name}</span>
-                    <span className="sub">
-                      {r.description || ''}{r.description ? ' · ' : ''}
-                      {r.permissions.includes('*') ? <Tag $tone="green">{t('settings.access.fullAccess')}</Tag> : null}
-                      {t('settings.access.permCount', { n: r.permissions.filter((p) => p !== '*').length })}
-                    </span>
-                  </span>
-                </Item>
+            <List data-role-list>
+              {groups.map((g) => (
+                <Fragment key={g.app || '-'}>
+                  <GroupHead><span>{appLabel(g.app)}</span><span>{g.roles.length}</span></GroupHead>
+                  {g.roles.map(({ role: r, title, people }) => (
+                    <Item key={r.name} data-role={r.name} $selected={roleEdit === r.name} onClick={() => { if (roleEdit !== r.name) void leaveRole(() => setRoleEdit(r.name)) }}>
+                      <span className="text">
+                        <span className="title">{title}</span>
+                        <span className="sub line" title={r.description ?? undefined}>
+                          {r.permissions.includes('*') && !(r.description ?? '').includes(t('settings.access.fullAccess')) ? `${t('settings.access.fullAccess')} · ` : ''}
+                          {r.description || (r.delivery ? r.name : '')}
+                        </span>
+                      </span>
+                      <span className="people">{people ? t('settings.access.peopleCount', { count: people }) : '—'}</span>
+                    </Item>
+                  ))}
+                </Fragment>
               ))}
+              {groups.length === 0 && <Hint>{t('settings.access.noRoleFound')}</Hint>}
             </List>
           </Side>
           {editing !== undefined ? (
             <RoleEditor key={roleEdit ?? `__new__${roleSeed?.kind ?? ''}:${roleSeed?.role.name ?? ''}`} initial={editing} seed={roleEdit === null ? roleSeed : null}
+              template={editing ? (() => { const x = templates.find((y) => y.id === editing.name); return x ? { label: x.label, permissions: x.permissions } : null })() : null}
+              firstApp={editing?.delivery?.app ?? (roleSeed?.kind === 'template' ? templates.find((x) => x.id === roleSeed.role.name)?.app ?? null : null)}
+              holders={editing ? users.filter((u) => u.roles.includes(editing.name)).map((u) => u.username).sort() : []}
+              onDeleted={() => { roleDirty.current = false; setRoleEdit(undefined); load() }}
               onDuplicate={editing ? () => { setRoleSeed({ kind: 'copy', role: editing }); setRoleEdit(null) } : undefined} takenNames={roleNames} forest={forest} dashboardIds={dashboardIds} dictionary={dictionary} attributeNames={attributeNames} columnNames={columnNames}
               onDirtyChange={onRoleDirty}
               onCancel={() => void leaveRole(() => setRoleEdit(undefined))} onSaved={(name) => { roleDirty.current = false; setRoleEdit(name); load() }} />

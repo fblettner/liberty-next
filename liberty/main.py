@@ -404,6 +404,13 @@ def create_app(settings: Settings | None = None) -> FastAPI:
             return _menu_access_of(app.state)
 
         _implied.set_source(_menu_access)
+        # A role added from the catalogue follows the delivery: the catalogue as the running installation has it
+        from liberty.auth import role_templates as _role_templates
+
+        def _role_catalogue():
+            return _role_templates.load_cached(app.state.settings.auth.roles_path)
+
+        _role_templates.set_source(_role_catalogue)
         try:
             # the MCP session manager lives as long as the application ([ai] mcp_enabled is read per request)
             async with mcp_running(app):
@@ -411,6 +418,8 @@ def create_app(settings: Settings | None = None) -> FastAPI:
         finally:
             if _implied._source is _menu_access:      # another application started since: its source stays
                 _implied.set_source(None)
+            if _role_templates._source is _role_catalogue:
+                _role_templates.set_source(None)
             app.state.notify_retention_task.cancel()
             try:
                 await app.state.notify_retention_task

@@ -4,11 +4,14 @@
 // mounted (TabHost just hides the inactive ones), so each tab's state — scroll, sort, filters,
 // the loaded result, an in-progress edit — is preserved. The framework pages (Connectors /
 // Assistant / Settings) are NOT tabs (separate phase / a drawer for AI). The set + the active
-// tab persist to sessionStorage, so a page refresh restores them.
+// tab persist to sessionStorage, so a page refresh restores them — for the person who opened them:
+// another person signing in on the same browser tab starts with none (tabs/sessionOwner.ts).
 import { createContext, useCallback, useContext, useEffect, useMemo, useState, type ReactNode, useRef } from 'react'
 import { isTabDirty } from './dirtyGuard'
 import { withOpened } from './openTab'
+import { useAuth } from '../auth/AuthContext'
 import { useBranding } from '../branding/BrandingContext'
+import { isAnotherPerson, sessionOwner, setSessionOwner } from './sessionOwner'
 import { useWorkspace } from '../workspace/WorkspaceContext'
 
 // The set of "tab kinds" the workspace knows how to host. Adding a new one means three coordinated
@@ -94,6 +97,14 @@ function load(): { tabs: Tab[]; activeId: string | null } {
 
 export function TabsProvider({ children }: { children: ReactNode }) {
   const [{ tabs, activeId }, setS] = useState(load)
+  // the tabs are the signed-in person's: another one signing in drops them, before any of them is drawn
+  const username = useAuth().user?.username ?? null
+  const [owner, setOwner] = useState(sessionOwner)
+  if (username && username !== owner) {
+    if (isAnotherPerson(owner, username)) setS({ tabs: [], activeId: null })
+    setOwner(username)
+    setSessionOwner(username)
+  }
   useEffect(() => {
     try { sessionStorage.setItem(KEY, JSON.stringify({ tabs, activeId })) } catch { /* ignore */ }
   }, [tabs, activeId])

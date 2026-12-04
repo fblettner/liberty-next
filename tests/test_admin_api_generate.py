@@ -211,3 +211,44 @@ def test_a_generator_builds_a_whole_screen_and_the_scaffold_creates_it(env) -> N
         assert saved.status_code == 200 and sent[-1] == ("POST", {"id": "7", "kind": "a"})
         assert client.post("/api/sql/remote/T1_save", headers=h, json={"params": {"ID": 7}}).status_code == 502
         assert len(sent) == 2                                    # refused before anything was sent
+
+
+def test_the_assistant_creates_from_the_server_and_the_card_applies_it(env) -> None:
+    """The assistant's create_from_server: the same generators, step by step, read-only until "build",
+    which proposes the endpoints, the screen and its menu entry in one card — applied by
+    /admin/config/apply-proposal through the editor's own one-pass route."""
+    import asyncio
+
+    from liberty.ai.scaffold_tools import build_scaffold_tools
+    from liberty.auth.principal import Principal, current_principal
+
+    with TestClient(env) as client:
+        st = client.app.state
+        make = next(t for t in build_scaffold_tools(st.connectors, settings=lambda: st.settings) if t.name == "create_from_server")
+        token = current_principal.set(Principal(id="1", username="admin", is_superuser=True))
+        try:
+            run = lambda **kw: asyncio.run(make.func(**kw))  # noqa: E731
+            listed = run(step="generators")["connectors"]
+            assert listed[0]["connector"] == "remote" and {g["id"] for g in listed[0]["generators"]} >= {"thing", "screen"}
+            assert run(step="search", connector="remote", generator="thing", query="pump")["candidates"][0]["id"] == "T1"
+            assert run(step="options", connector="remote", generator="thing", candidate="T1")["note"] == "about T1"
+            with pytest.raises(Exception, match="connector and generator are required"):
+                run(step="search")
+            # endpoints only: a card that adds them
+            one = run(step="build", connector="remote", generator="thing", candidate="T1", options={"fields": ["a"]})["proposal"]
+            assert one["kind"] == "api_build" and [e["name"] for e in one["payload"]["endpoints"]] == ["thing_T1"]
+            # a screen: the menu entry comes with it, in the generator's own application unless told another
+            card = run(step="build", connector="remote", generator="screen", candidate="T1", screen_id="things", label="Things")["proposal"]
+        finally:
+            current_principal.reset(token)                              # never left set for the tests that follow
+        assert card["payload"]["screen"]["id"] == "things" and card["payload"]["menu"]["target"] == "things"
+        assert card["payload"]["app"] == "remote"
+
+        h = _h(client, "admin")
+        applied = client.post("/admin/config/apply-proposal", headers=h, json=card)
+        assert applied.status_code == 200, applied.text
+        assert "things" in st.screens.screens["remote"]
+        assert {"T1_rows", "T1_save"} <= {e["name"] for e in st.connectors.get("remote").describe()["endpoints"]}
+        assert any(i.id == "things" for i in st.menus.menus["remote"].items)
+        # applied again: the screen exists, nothing is written
+        assert client.post("/admin/config/apply-proposal", headers=h, json=card).status_code == 409

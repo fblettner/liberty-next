@@ -11,6 +11,9 @@ Tools:
     scaffold_dict_entries  — proposes dictionary entries (shared or per-connector overlay)
     scaffold_screen        — proposes a screens.toml entry for an app
     scaffold_menu_item     — proposes a menu addition for an app
+    create_from_server     — an API connector's generators ("Create from…" in its editor): find what its server
+                             has (a JDE application, a form, a report…), what to answer, then propose the
+                             endpoints — and a screen on them with its menu entry — as one Apply card
 
 Gated by ``[ai] scaffold_tools`` (default off) — see :func:`liberty.ai.assistant.build_assistant`.
 """
@@ -33,6 +36,7 @@ def build_scaffold_tools(
     *,
     allowed: list[str] | None = None,
     protected: Callable[[], Iterable[str]] | None = None,
+    settings: Callable[[], Any] | None = None,
 ) -> list[Tool]:
     """Build the scaffold tool set. ``allowed`` mirrors the connector-tools setting —
     if non-empty, restrict the connectors the assistant can introspect / scaffold against. ``protected``: the pools
@@ -341,7 +345,99 @@ def build_scaffold_tools(
         )
         return wrap(prop, message=f"Proposed menu item for {screen_id}.")
 
+    # -- an API connector's generators ("Create from…") ------------------------- #
+
+    async def create_from_server(
+        step: str,
+        connector: str | None = None,
+        generator: str | None = None,
+        query: str | None = None,
+        candidate: str | None = None,
+        options: dict[str, Any] | None = None,
+        app: str | None = None,
+        screen_id: str | None = None,
+        label: str | None = None,
+        add_to_menu: bool = True,
+        menu_parent: str | None = None,
+    ) -> dict[str, Any]:
+        """Create endpoints on an API connector — and a screen on them with its menu entry — from what the
+        connector's SERVER describes, the way its editor's "Create from…" does: nothing typed by hand. For
+        JD Edwards (the AIS connector): an application as a whole (its list and the form a record is edited
+        in → the endpoints that read, add, change and delete a record, and the screen), one form, a report
+        version, a table or business view, a business function, an orchestration. Read-only until the last
+        step, which PROPOSES what to create (an Apply card); the user applies it.
+
+        Steps, in order:
+          1. step="generators": which API connectors can create endpoints, and from what (no other argument).
+          2. step="search", connector, generator, query (e.g. "P4210" or "sales order"): the candidates.
+          3. step="options", connector, generator, candidate (a candidate's id): what to answer, with each
+             option's choices and default, and a note on what was found. Tell the user what matters.
+          4. step="build", connector, generator, candidate, options ({name: value}, a list for a "multi"
+             option; leave out what keeps its default): the proposal. When it builds a screen, give `app`
+             (the application whose menu gets it), and optionally `screen_id`, `label`, `menu_parent`.
+
+        Args:
+            step: generators | search | options | build.
+            connector: the API connector (from step "generators").
+            generator: the generator's id on that connector (from step "generators").
+            query: search: what to look for.
+            candidate: options / build: the id of the candidate picked.
+            options: build: the answers, by option name.
+            app: build: the application the screen and its menu entry go to.
+            screen_id: build: the screen's id (default: what the generator proposes).
+            label: build: the screen's title (default: the generator's).
+            add_to_menu: build: add the screen to the application's menu (default true).
+            menu_parent: build: the menu folder to put it in (an existing folder id; omit for the top).
+        """
+        from liberty.connectors.generators import GeneratorError, generators_of, run_generator
+
+        if step == "generators":
+            found = [g for g in generators_of(connectors) if _visible(g["connector"])]
+            return {"connectors": found} if found else {"connectors": [], "note": "No API connector here can create endpoints from its server."}
+        if not connector or not generator:
+            raise ConnectorError("connector and generator are required — call step=\"generators\" for them")
+        if not _visible(connector):
+            raise ConnectorError(f"connector {connector!r} is not available to the assistant")
+        try:
+            out = await run_generator(connectors, settings() if settings is not None else None, connector=connector,
+                                      generator=generator, step=step, query=query, candidate=candidate, options=options)
+        except GeneratorError as exc:
+            raise ConnectorError(str(exc)) from exc
+        if step != "build":
+            return out
+        endpoints = out.get("endpoints") or ([out["endpoint"]] if out.get("endpoint") else [])
+        names = [str(e.get("name")) for e in endpoints]
+        payload: dict[str, Any] = {"connector": connector, "endpoints": endpoints, "existing_endpoints": "keep"}
+        notes = [n for n in [out.get("note")] if n] + [
+            "An endpoint of the same name already on the connector is kept as it is.",
+        ]
+        screen = out.get("screen")
+        if screen is None:
+            payload["app"] = app or connector
+            prop = Proposal(kind="api_build", summary=f"Add {len(names)} endpoint(s) to {connector}: {', '.join(names)}",
+                            target_path="connectors.toml", connector=connector, payload=payload, notes=notes)
+            return wrap(prop, message=f"Proposed {len(names)} endpoint(s) on {connector}; the user applies it.")
+        where = app or out.get("app")
+        if not where:
+            raise ConnectorError("this builds a screen: give `app`, the application whose menu gets it (describe_instance lists them)")
+        sid = (screen_id or str(screen.get("id") or "")).strip()
+        title = (label or str(screen.get("label") or sid)).strip()
+        payload.update(app=where, screen={**screen, "id": sid, "label": title})
+        if add_to_menu:
+            payload["menu"] = {"app": where, "id": sid, "label": title, "target": sid, "connector": connector,
+                               **({"parent": menu_parent} if menu_parent else {})}
+        prop = Proposal(
+            kind="api_build",
+            summary=f"Create the screen {where}.{sid} ({title}) on {len(names)} endpoint(s) of {connector}"
+                    + (" and add it to the menu" if add_to_menu else ""),
+            target_path="connectors.toml, screens.toml" + (", menus.toml" if add_to_menu else ""),
+            app=where, connector=connector, payload=payload,
+            notes=notes + ["Nothing is written unless everything is valid; a screen of the same id is refused."],
+        )
+        return wrap(prop, message=f"Proposed the screen {where}.{sid} and its endpoints; the user applies it.")
+
     return [
+        tool(create_from_server, summary_keys=("step", "connector", "candidate"), developer_only=True, chat_only=True),
         tool(introspect_table, summary_keys=("connector", "table"), developer_only=True, chat_only=True),
         tool(scaffold_crud_queries, summary_keys=("connector", "table"), developer_only=True, chat_only=True),
         tool(scaffold_dict_entries, summary_keys=("scope",), developer_only=True, chat_only=True),

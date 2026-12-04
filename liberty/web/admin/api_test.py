@@ -4,7 +4,7 @@ from __future__ import annotations
 
 from typing import Any
 
-from fastapi import HTTPException, Request, status
+from fastapi import HTTPException, Request
 from liberty.web.admin._base import Developer, router
 from pydantic import BaseModel, ValidationError
 
@@ -128,9 +128,6 @@ class EndpointGenerateBody(BaseModel):
     options: dict[str, Any] | None = None                        # build: the answers to the options
 
 
-_GENERATOR_STEPS = ("search", "options", "build")
-
-
 @router.post("/config/api/generate", summary="Create an endpoint from discovery")
 async def generate_api_endpoint(body: EndpointGenerateBody, request: Request, _: Developer) -> dict[str, Any]:
     """Run one step of a connector's endpoint generator (a plugin function declared in the
@@ -146,73 +143,11 @@ async def generate_api_endpoint(body: EndpointGenerateBody, request: Request, _:
       read and save endpoints and the screen itself, which the editor creates in one pass
       (``POST /admin/assistant/scaffold``)
     """
-    from liberty.connectors.base import ConnectorError
-    from liberty.connectors.config import EndpointDef
-    from liberty.jobs.discover import discover_callables
-    from liberty.plugins.invoke import PluginInvocationError, build_kwargs, call_target, resolve_callable
-    from liberty.web.plugins import _plugins_root
+    from liberty.connectors.generators import GeneratorError, run_generator
 
-    if body.step not in _GENERATOR_STEPS:
-        raise HTTPException(status.HTTP_422_UNPROCESSABLE_CONTENT, detail=f"step must be one of {', '.join(_GENERATOR_STEPS)}")
-    connectors = request.app.state.connectors
     try:
-        conn = connectors.api(body.connector)
-    except ConnectorError as exc:
-        raise HTTPException(status.HTTP_404_NOT_FOUND, detail=f"{body.connector}: not a saved API connector — save it first ({exc})") from exc
-    generator = next((g for g in conn.config.generators if g.id == body.generator), None)
-    if generator is None:
-        raise HTTPException(status.HTTP_404_NOT_FOUND, detail=f"{body.connector} has no generator {body.generator!r} (saved)")
-    # only a real plugin entry point: the module:function text cannot import anything else
-    if generator.callable not in {c.callable for c in discover_callables(_plugins_root())}:
-        raise HTTPException(status.HTTP_404_NOT_FOUND, detail=f"Unknown plugin callable: {generator.callable}")
-    try:
-        target = resolve_callable(generator.callable)
-        kwargs = build_kwargs(
-            target,
-            {"connector": body.connector, "step": body.step, "query": body.query or "", "candidate": body.candidate or "",
-             "options": dict(body.options or {})},
-            injections=(("connectors", connectors), ("settings", request.app.state.settings)),
-        )
-        out = await call_target(target, kwargs)
-    except PluginInvocationError as exc:
-        raise HTTPException(status.HTTP_400_BAD_REQUEST, detail=str(exc)) from exc
-    except Exception as exc:  # noqa: BLE001 — the generator's own error (the server refused, nothing found…) as a message
-        raise HTTPException(status.HTTP_400_BAD_REQUEST, detail=f"{generator.label}: {exc}") from exc
-    if not isinstance(out, dict):
-        raise HTTPException(status.HTTP_400_BAD_REQUEST, detail=f"{generator.callable} must answer an object for step {body.step}")
-    if body.step == "search":
-        return {"candidates": [c for c in out.get("candidates") or [] if isinstance(c, dict) and c.get("id")]}
-    if body.step == "options":
-        return {"options": [o for o in out.get("options") or [] if isinstance(o, dict) and o.get("name")], "note": out.get("note")}
-    from liberty.connectors.config import EndpointSource
-    if out.get("screen") is not None:
-        # a whole screen: its endpoints (each may say what it was built from, for "Refresh") and the screen
-        from liberty.screens.config import Screen
-        try:
-            many = [EndpointDef.model_validate(
-                # an endpoint says what it was built from; the generator's own id is ours to fill
-                {**e, "source": {**e["source"], "generator": e["source"].get("generator") or body.generator}}
-                if isinstance(e, dict) and isinstance(e.get("source"), dict) else e) for e in out.get("endpoints") or []]
-            screen = Screen.model_validate(out["screen"])
-        except ValidationError as exc:
-            raise HTTPException(status.HTTP_400_BAD_REQUEST, detail=f"{generator.callable} built an invalid screen: {exc}") from exc
-        if not many:
-            raise HTTPException(status.HTTP_400_BAD_REQUEST, detail=f"{generator.callable} built a screen without an endpoint")
-        return {"endpoints": [e.model_dump(mode="json", exclude_defaults=True) for e in many],
-                "screen": screen.model_dump(mode="json", exclude_defaults=True), "app": out.get("app"), "note": out.get("note")}
-    if out.get("endpoint") is None and out.get("endpoints"):
-        # several endpoints and no screen (an application's read / add / change / delete): the editor adds them all
-        try:
-            many = [EndpointDef.model_validate(
-                {**e, "source": {**e["source"], "generator": e["source"].get("generator") or body.generator}}
-                if isinstance(e, dict) and isinstance(e.get("source"), dict) else e) for e in out["endpoints"]]
-        except ValidationError as exc:
-            raise HTTPException(status.HTTP_400_BAD_REQUEST, detail=f"{generator.callable} built an invalid endpoint: {exc}") from exc
-        return {"endpoints": [e.model_dump(mode="json", exclude_defaults=True) for e in many], "note": out.get("note")}
-    try:
-        endpoint = EndpointDef.model_validate(out.get("endpoint"))
-    except ValidationError as exc:
-        raise HTTPException(status.HTTP_400_BAD_REQUEST, detail=f"{generator.callable} built an invalid endpoint: {exc}") from exc
-    # where it comes from, kept on the endpoint: "Refresh" asks the same thing again later
-    endpoint.source = EndpointSource(generator=body.generator, candidate=body.candidate or "", options=dict(body.options or {}))
-    return {"endpoint": endpoint.model_dump(mode="json", exclude_defaults=True)}
+        return await run_generator(request.app.state.connectors, request.app.state.settings, connector=body.connector,
+                                   generator=body.generator, step=body.step, query=body.query, candidate=body.candidate,
+                                   options=body.options)
+    except GeneratorError as exc:
+        raise HTTPException(exc.status, detail=str(exc)) from exc

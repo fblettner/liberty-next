@@ -29,7 +29,8 @@ from liberty.auth.db import AuthDatabase
 from liberty.auth.models import User
 from liberty.auth.password import hash_password, needs_rehash, verify_password
 from liberty.auth.scope import ScopeRule, apply_claim_attributes, merge_attributes, normalize_attributes, resolve_scope
-from liberty.auth.service import AuthError, AuthService
+from liberty.auth.role_templates import effective
+from liberty.auth.service import AuthError, AuthService, RoleHeld
 
 ADMIN_ROLE = "admin"
 
@@ -48,6 +49,9 @@ class AuthRole(BaseModel):
     description: str | None = None
     # Row-level data scope (C1): which rows a holder of this role may see — see liberty.auth.scope.
     scope: list[ScopeRule] = Field(default_factory=list)
+    # A role added from the catalogue: the delivery's permissions when it was last saved — it then follows
+    # the delivery (liberty.auth.role_templates.effective). None: the operator's own role.
+    delivered: list[str] | None = None
 
 
 class AuthUser(BaseModel):
@@ -190,6 +194,10 @@ class AuthBackend(Protocol):
 # --------------------------------------------------------------------------- #
 
 
+#: ``get_or_create_role(delivered=KEEP)``: the role's link to the delivery is left as it is
+KEEP: Any = object()
+
+
 def _role_tuple(name: str, r: AuthRole) -> tuple[str, list[str], str | None, list[dict]]:
     return (name, list(r.permissions), r.description, [x.model_dump(exclude_none=True) for x in r.scope])
 
@@ -204,7 +212,11 @@ class TomlAuthBackend:
     # -- helpers ----------------------------------------------------------- #
 
     def _resolve(self, f: AuthFile, u: AuthUser) -> tuple[list[str], bool]:
-        perms: set[str] = set(p for rn in u.roles for p in (f.roles.get(rn).permissions if f.roles.get(rn) else []))
+        perms: set[str] = set()
+        for rn in u.roles:
+            r = f.roles.get(rn)
+            if r is not None:
+                perms.update(effective(rn, r.permissions, r.delivered))      # a delivered role follows the delivery
         return sorted(perms), bool(u.superuser)
 
     def _record(self, f: AuthFile, username: str, u: AuthUser) -> UserRecord:
@@ -376,7 +388,7 @@ class TomlAuthBackend:
 
     async def get_or_create_role(
         self, name: str, *, permissions: list[str] | None = None, description: str | None = None,
-        scope: list[ScopeRule] | None = None,
+        scope: list[ScopeRule] | None = None, delivered: list[str] | None | object = KEEP,
     ) -> tuple[str, list[str], str | None, list[dict]]:
         f = load_auth(self.path)
         r = f.roles.get(name)
@@ -390,8 +402,25 @@ class TomlAuthBackend:
                 r.description = description
             if scope is not None:
                 r.scope = list(scope)
+        if delivered is not KEEP:
+            r.delivered = list(delivered) if isinstance(delivered, list) else None
         save_auth(self.path, f)
         return _role_tuple(name, r)
+
+    async def delivered_of(self) -> dict[str, list[str] | None]:
+        """Per role, the delivery's permissions when it was last saved (None: the operator's own)."""
+        return {n: (list(r.delivered) if r.delivered is not None else None) for n, r in load_auth(self.path).roles.items()}
+
+    async def delete_role(self, name: str) -> None:
+        """Remove the role *name*. Refused while someone holds it (``AuthError`` naming them)."""
+        f = load_auth(self.path)
+        if name not in f.roles:
+            raise AuthError(f"unknown role {name!r}")
+        holders = sorted(u for u, rec in f.users.items() if name in rec.roles)
+        if holders:
+            raise RoleHeld(name, holders)
+        del f.roles[name]
+        save_auth(self.path, f)
 
 
 # --------------------------------------------------------------------------- #
@@ -547,11 +576,38 @@ class DbAuthBackend:
 
     async def get_or_create_role(
         self, name: str, *, permissions: list[str] | None = None, description: str | None = None,
-        scope: list[ScopeRule] | None = None,
+        scope: list[ScopeRule] | None = None, delivered: list[str] | None | object = KEEP,
     ) -> tuple[str, list[str], str | None, list[dict]]:
         async with self.db.session() as s:
-            r = await AuthService(s).get_or_create_role(name, permissions=permissions, description=description, scope=scope)
+            svc = AuthService(s)
+            r = await svc.get_or_create_role(name, permissions=permissions, description=description, scope=scope)
+            if delivered is not KEEP:
+                r.delivered = list(delivered) if isinstance(delivered, list) else None
+                await s.flush()
             return (r.name, list(r.permissions or []), r.description, list(r.scope or []))
+
+    async def delivered_of(self) -> dict[str, list[str] | None]:
+        """Per role, the delivery's permissions when it was last saved (None: the operator's own)."""
+        from sqlalchemy import select
+
+        from liberty.auth.models import Role
+        async with self.db.session() as s:
+            rows = (await s.execute(select(Role))).scalars().all()
+            return {r.name: (list(r.delivered) if r.delivered is not None else None) for r in rows}
+
+    async def delete_role(self, name: str) -> None:
+        """Remove the role *name*. Refused while someone holds it (``RoleHeld`` naming them)."""
+        async with self.db.session() as s:
+            svc = AuthService(s)
+            role = await svc.get_role(name)
+            if role is None:
+                raise AuthError(f"unknown role {name!r}")
+            await s.refresh(role, ["users"])
+            holders = sorted(u.username for u in role.users)
+            if holders:
+                raise RoleHeld(name, holders)
+            await s.delete(role)
+            await s.flush()
 
 
 def build_auth_backend(settings, pools) -> AuthBackend:  # settings: liberty.config.Settings

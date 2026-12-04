@@ -242,6 +242,18 @@ async def apply_proposal(body: ProposalApplyBody, request: Request, _: Developer
     All write paths are the same Pydantic-validated + tomli_w / tomlkit serialisers the
     dedicated PUT endpoints use — no fast paths, no skipped validation. A bad proposal lands
     as a 422 with the validation error, same as a hand-edited PUT."""
+    if body.kind == "api_build":
+        # endpoints (and a screen, its menu entry) built from an API connector's server: the editor's own
+        # one-pass route — validated, nothing written unless everything holds; it reloads
+        from liberty.web.admin.assistant import ScaffoldBody, assistant_scaffold
+        try:
+            scaffold = ScaffoldBody.model_validate(body.payload)
+        except ValidationError as exc:
+            raise HTTPException(status.HTTP_422_UNPROCESSABLE_CONTENT, detail=f"proposal payload: {exc}") from exc
+        out = await assistant_scaffold(scaffold, request, _)
+        made = out.get("created") or {}
+        return {"applied": True, "kind": body.kind,
+                "summary": body.summary or f"created {made.get('screen') or ', '.join(made.get('endpoints') or [])}"}
     fn = _APPLY_DISPATCH.get(body.kind)
     if fn is None:
         raise HTTPException(status.HTTP_400_BAD_REQUEST, detail=f"unknown proposal kind: {body.kind!r}")

@@ -1,5 +1,47 @@
 # Liberty Next — Release notes
 
+## 7.0.109 — unreleased
+
+- **Access → Roles, rebuilt to be found and read.** The roles are grouped by the application that ships them (Liberty
+  Next's own first, your own roles last), with a search and how many people hold each one. The role opens beside: its
+  label, a *From the delivery · follows each upgrade* mark on a predefined role, Duplicate and **Delete** (refused while
+  someone holds the role, naming them), and four tabs — Menus, Other access, Data scope, People. Each menu entry says
+  in words *Hidden / Read / Read and change* (or *As its folder*, *By entry*), and *works* when the role's holder will
+  see it; folders and applications start folded; one short line of help, the rest under *more*.
+- **Ticking a page is enough.** A menu grant on a page an application ships now gives the functions the page calls,
+  read from the built page: in **Read**, those its module marks as reading only (`READ_ONLY = frozenset({...})` in the
+  module), in **Read and change**, all of them. A function its module does not mark needs *Read and change*: a
+  forgotten mark refuses, it never exposes. No more `plugin:` lines to add by hand for a page to work.
+- **A predefined role follows the delivery.** Added from the catalogue, a role keeps a reference of what the delivery
+  gave when it was saved: what a later upgrade adds to it or withdraws reaches the people who hold it, and what you
+  changed yourself is kept. A role added before says what following the delivery would add and take away, and
+  follows it in one click (*Follow the delivery*).
+- **Access → Check a user.** Pick a person and an application: their menu as they will see it, each entry saying
+  *works · read*, *works · read and change*, or what is missing in words, and which of their roles gives it; a picked
+  entry is explained beside, with the role to open to give more. The answer is the server's own (`GET
+  /admin/access/check`).
+- **A dashboard on an API connector is shown to whom its menu entry gives it.** Its widgets were checked with `sql:`
+  permissions even when they read an API endpoint (`api:`), so a role with the entry saw the dashboard refused; the
+  charts likewise.
+- **Another person signing in starts from their own home page.** Signing out and in as someone else in the same
+  browser tab reopened the previous person's tabs and page (an Access tab then said "no right to read"). The tabs and
+  the page to go back to are now the person's who opened them; the same person signing in again finds them.
+- **The assistant builds a screen on an API server itself.** A new building tool, `create_from_server`, runs an API
+  connector's "Create from…" generators (for JD Edwards: an application, a form, a report version, a table, a business
+  function, an orchestration): it finds the candidate, says what it found and what to answer, then proposes the
+  endpoints, the screen and its menu entry as one card, applied through the editor's own validated route. It no longer
+  answers that the connector must be written by hand. The connector search also matches the connector's name
+  ("ais orchestration").
+- **A save no longer fails on another screen's selection actions.** The actions on several rows
+  (`selection_actions`) lost their type when the screens were written back, so a save that checks the whole screens
+  file — applying the assistant's card among others — was refused ("Unable to extract tag using discriminator 'type'").
+  Every action list of a screen now keeps it.
+- **The assistant finds a record where a user would.** Asked for a customer by name or an item, it looks for the
+  subject's screen or Data Explorer model first and reads it with a filter, instead of answering that nothing searches
+  it. The connector search also finds a query by the screen that reads it ("address book" finds the Address Book
+  screen's query).
+
+
 ## 7.0.108 — 2026-12-02
 
 - **Security — a superuser approves the job steps that reach the server.** Whoever edits jobs (`nomaflow:edit`) may

@@ -212,9 +212,27 @@ async def test_list_connectors_search(large_registry) -> None:
     assert scoped["matches"] == 1
     many = await lc.run({"search": "table number"})                      # capped, with the real count
     assert many["matches"] == 430 and sum(len(c["queries"]) for c in many["connectors"]) == 40 and "first 40" in many["note"]
+    # the connector's own name counts as a word: "audit sod0007" finds the audit connector's query
+    assert (await lc.run({"search": "audit sod0007"}))["matches"] == 1
     none = await lc.run({"search": "payroll"})
     assert none["connectors"] == [] and none["matches"] == 0 and "No match" in none["note"]
+    assert "create_from_server" in none["note"]                          # an endpoint not there yet may be created
     assert (await lc.run({"search": "_put"}))["matches"] == 0             # a writable query is never listed
+
+
+@pytest.mark.asyncio
+async def test_list_connectors_search_finds_a_query_by_its_screen(large_registry) -> None:
+    """A query is found by the words of the screen that reads it: "customers" finds sod0007_get,
+    read by a screen labelled Customers (its own name and description never say it)."""
+    from liberty.screens.config import parse_screens
+
+    catalogue = parse_screens({"screens": {"nomajde": {"cust": {"label": "Customers", "connector": "audit", "read_query": "sod0007_get"}}}})
+    lc = _tool(build_connector_tools(large_registry, screens=lambda: catalogue), "list_connectors")
+    out = await lc.run({"search": "customers"})
+    assert out["matches"] == 1
+    q = out["connectors"][0]["queries"][0]
+    assert q["name"] == "sod0007_get" and q["screens"] == "nomajde.cust (Customers)"
+    assert "search_catalog" in (await lc.run({"search": "payroll"}))["note"]
 
 
 # -- sql_query runs a SELECT the way its screen does (web/connectors.select_events) ------------

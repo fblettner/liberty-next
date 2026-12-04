@@ -4,6 +4,7 @@ import { Navigate, useLocation } from 'react-router-dom'
 import { useTranslation } from 'react-i18next'
 import { useAuth } from '../../auth/AuthContext'
 import { useBranding } from '../../branding/BrandingContext'
+import { afterSignIn, sessionOwner } from '../../tabs/sessionOwner'
 import { api, ApiError } from '../../api/client'
 import { Button, Field, Input, Banner, SpinnerRing, Stack } from '../../common'
 import { Accent, Brand, Center, Hint, LinkButton, Panel, Tagline } from './shell'
@@ -14,6 +15,8 @@ export default function Login() {
   const { user, ready, login, oidcLogin } = useAuth()
   const location = useLocation()
   const from = (location.state as { from?: string } | null)?.from ?? '/'
+  // whose this browser tab's workspace was when the sign-in page opened: another person goes to their home page
+  const [owner] = useState(sessionOwner)
   const [username, setUsername] = useState('')
   const [password, setPassword] = useState('')
   const [error, setError] = useState<string | null>(null)
@@ -30,7 +33,7 @@ export default function Login() {
       .catch(() => setResetAvailable(false))
   }, [])
 
-  if (ready && user) return <Navigate to={from} replace />
+  if (ready && user) return <Navigate to={afterSignIn(owner, user.username, from)} replace />
 
   async function askReset(e: FormEvent) {
     e.preventDefault()

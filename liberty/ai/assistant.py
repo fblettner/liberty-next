@@ -54,7 +54,11 @@ DEFAULT_SYSTEM_PROMPT = (
     "one, since on a large installation it returns an overview only when called with no argument. "
     "A screen's query is on the screen's connector, which is not always its application's name. "
     "To find a record or the rows of one value in a large table, pass `filters` to sql_query "
-    "instead of reading the table.\n"
+    "instead of reading the table. To find a record by what the user calls it (a customer by name, "
+    "an item, a supplier), look where a user would: search_catalog for the subject's screen (its "
+    "read query, its columns to filter on) or its Data Explorer model, then sql_query on that query "
+    "with `filters` (a wildcard `%` for part of a name) or explorer_query in detail. Never say that "
+    "nothing searches a subject before search_catalog and explorer_models found nothing for it.\n"
     "2. sql_query is read-only. Data changes only through a screen, when the tools are offered "
     "to you: screen_form first, then screen_action when the screen has an action for what the "
     "user asks (\"Close\", \"Validate\"…), else screen_write for one record. A job is run with "
@@ -114,7 +118,12 @@ DEFAULT_SYSTEM_PROMPT = (
     "user didn't ask for is dangerous and pollutes the connector with queries they'll have to clean up.\n"
     "  c. scaffold_dict_entries for any column ids that need labels — STOP.\n"
     "  d. scaffold_screen pointing at the (now-applied) read_query — STOP.\n"
-    "  e. scaffold_menu_item so the screen is reachable from the sidebar — DONE."
+    "  e. scaffold_menu_item so the screen is reachable from the sidebar — DONE.\n"
+    "A screen on an API server (JD Edwards through AIS, an application, a form, a report, an orchestration…) "
+    "is built with create_from_server, never by asking the user to write TOML: step \"generators\" (which "
+    "connectors can create, and from what), then \"search\", \"options\" (tell the user what it found and what "
+    "matters to answer), then \"build\", which proposes the endpoints, the screen and its menu entry in ONE card. "
+    "Writing configuration by hand is never the answer: every setting has its place in Liberty's pages."
 )
 
 # The page context the browser sends with a turn (what the user is looking at: app, screen,
@@ -565,6 +574,7 @@ def build_assistant(
             connectors,
             allowed=settings.allowed_connectors or None,
             protected=(lambda: protected_pools(state())) if state is not None else None,
+            settings=(lambda: getattr(state(), "settings", None)) if state is not None else None,
         ))
     if state is not None:
         registry.add(*build_instance_tools(state, allowed=settings.allowed_connectors or None))

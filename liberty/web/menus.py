@@ -197,7 +197,7 @@ def _keeper(
                 return True
             from liberty.web.dashboards import readable   # web.dashboards imports nothing from here
 
-            return readable(principal, d, charts) is not False
+            return readable(principal, d, charts, connectors) is not False
         if item.type == "page":
             # several screens as tabs (/screens/<app>/<entry>): shown to who holds the entry or may read one of them
             if SCREENS_PAGE.match(item.target or ""):

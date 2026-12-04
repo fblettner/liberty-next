@@ -567,6 +567,26 @@ def test_config_screens_parsed_get_and_put(env) -> None:
         assert client.post("/admin/reload", headers=h).json()["screen_apps"] == ["nomasx1"]
 
 
+def test_dump_screen_keeps_the_type_of_every_screen_level_action_list() -> None:
+    """Regression: ``selection_actions`` came out of :func:`_dump_screen` without their ``type`` (the list
+    was missing from a hard-coded tuple), so every save that re-validates the whole screens file — the
+    assistant's ``api_build`` card through the scaffold — failed on another screen's selection actions.
+    Every action list of a Screen is now found by what it holds; this one fills them all."""
+    from liberty.screens import Screen
+    from liberty.screens.config import parse_screens
+    from liberty.web.admin._base import _dump_screen
+
+    chain = {"id": "c", "type": "chain", "label": "Go", "steps": [{"id": "r", "type": "refresh"}]}
+    lists = [name for name, f in Screen.model_fields.items() if "Action" in str(f.annotation) and str(f.annotation).startswith("list")]
+    assert "selection_actions" in lists and "actions" in lists and "row_menu" in lists
+    screen = Screen.model_validate({"id": "s", "read_query": "q_get", **{name: [chain] for name in lists}})
+    dumped = _dump_screen(screen)
+    for name in lists:
+        assert dumped[name][0]["type"] == "chain", name
+        assert dumped[name][0]["steps"][0]["type"] == "refresh", name
+    parse_screens({"screens": {"app": {"s": dumped}}})      # the whole file validates again
+
+
 def test_config_screens_parsed_preserves_workflow_step_discriminators(env) -> None:
     """Regression for the F00926 chain that landed in screens.toml with the right shape but
     came back from the admin endpoint with the IF step's ``type`` stripped — the Visual
