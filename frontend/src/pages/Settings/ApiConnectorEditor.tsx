@@ -25,7 +25,7 @@ import styled from '@emotion/styled'
 import { useTranslation } from 'react-i18next'
 import { useWorkspace } from '../../workspace/WorkspaceContext'
 import { FlowCanvas, FlowRows } from './flowKit'
-import { Activity, ChevronDown, ChevronRight, Plus, RefreshCw, Trash2, Wand2, Tag, LogIn, LogOut, Send, Globe, KeyRound, Server, Layers, Bell, Play, Maximize2 } from 'lucide-react'
+import { Activity, ChevronDown, ChevronRight, Plus, RefreshCw, Trash2, Wand2, Tag, LogIn, LogOut, Send, Globe, KeyRound, Server, Layers, Bell, Play, Maximize2, FileDown } from 'lucide-react'
 import { EditorModalShell } from '../../common/EditorModalShell'
 import StageStrip from '../../common/StageStrip'
 import { apiFigures } from '../../services/connectorFigures'
@@ -36,6 +36,7 @@ import {
 } from '../../common'
 import { StringListEditor } from '../../common/SchemaForm'
 import { EndpointGeneratorModal, type EndpointGeneratorDef } from './EndpointGeneratorModal'
+import { EndpointExportModal, type EndpointExportDef } from './EndpointExportModal'
 import { mergeGenerated, type GeneratedEndpoint, mergeModified, rowKeys } from '../../services/endpointRefresh'
 import { colors, fontSize, fonts, radius } from '../../theme'
 import { EndpointBody, EndpointCard, EndpointHead, FieldRow, Hint, SectionHead } from './apiEditorAtoms'
@@ -159,6 +160,8 @@ export type ApiConnector = {
   endpoints?: Endpoint[]
   /** Ways to create an endpoint from what the server describes — the Endpoints tab's "Create from…". */
   generators?: EndpointGeneratorDef[]
+  /** Ways to write an endpoint as files another tool imports — an endpoint's "Export…". */
+  exports?: EndpointExportDef[]
   /** The pool (environment) this server serves; ``targets`` = one server per other pool. */
   pool?: string | null
   targets?: Record<string, ApiTarget>
@@ -791,6 +794,36 @@ function AuthTab({
 }
 
 // ── Endpoints tab ──────────────────────────────────────────────────────────────────────────
+// The functions of an application's plugin the connector declares — its generators ("Create from…") and its
+// exports ("Export…"): an id, what it does, the module:function, a sentence; added and removed by hand.
+function DeclaredFunctions<T extends { id: string; label: string; callable: string; description?: string | null }>({
+  items, onChange, hint, labelPlaceholder, addLabel,
+}: { items: T[]; onChange: (next: T[]) => void; hint: string; labelPlaceholder: string; addLabel: string }) {
+  const { t } = useTranslation()
+  const edit = (i: number, p: Partial<T>) => onChange(items.map((x, j) => (j === i ? { ...x, ...p } : x)))
+  return (
+    <Stack gap={4}>
+      <Hint>{hint}</Hint>
+      {items.map((g, i) => (
+        <GeneratorRow key={i}>
+          <Input value={g.id} placeholder={t('settings.api.generate.id')} onChange={(e) => edit(i, { id: e.target.value } as Partial<T>)} />
+          <Input value={g.label} placeholder={labelPlaceholder} onChange={(e) => edit(i, { label: e.target.value } as Partial<T>)} />
+          <Input value={g.callable} placeholder="app.module:j_function" onChange={(e) => edit(i, { callable: e.target.value } as Partial<T>)} />
+          <Input value={g.description ?? ''} placeholder={t('settings.api.generate.description')}
+            onChange={(e) => edit(i, { description: e.target.value || undefined } as Partial<T>)} />
+          <Button $variant="ghost" $size="sm" onClick={() => onChange(items.filter((_, j) => j !== i))} title={t('common.remove')}>
+            <Trash2 size={13} />
+          </Button>
+        </GeneratorRow>
+      ))}
+      <Button $variant="ghost" $size="sm" style={{ alignSelf: 'flex-start' }}
+        onClick={() => onChange([...items, { id: '', label: '', callable: '' } as T])}>
+        <Plus size={13} /> {addLabel}
+      </Button>
+    </Stack>
+  )
+}
+
 function EndpointsTab({
   connectorName, value, patch, openGenerator, openEndpoint,
 }: { connectorName: string; value: ApiConnector; patch: (p: Partial<ApiConnector>) => void; openGenerator?: { generator?: string; query?: string; n: number } | null; openEndpoint?: { name: string; n: number } | null }) {
@@ -895,6 +928,11 @@ function EndpointsTab({
     setGenerating(false)
   }
   const setGenerators = (next: EndpointGeneratorDef[]) => patch({ generators: next.length ? next : undefined })
+  // "Export…": an endpoint written as files another tool imports, by a function the connector declares
+  const exports = value.exports ?? []
+  const setExports = (next: EndpointExportDef[]) => patch({ exports: next.length ? next : undefined })
+  const [showExports, setShowExports] = useState(false)
+  const [exporting, setExporting] = useState<number | null>(null)
   // "Refresh from the server": a generated endpoint is built again from what it was created from
   // and merged into the operator's (services/endpointRefresh). Nothing is saved: the list changes,
   // the builder's Save writes it.
@@ -1003,30 +1041,17 @@ function EndpointsTab({
         <Button $variant="ghost" $size="sm" onClick={() => setShowGenerators((v) => !v)}>
           {showGenerators ? <ChevronDown size={13} /> : <ChevronRight size={13} />} {t('settings.api.generate.declared', { count: generators.length })}
         </Button>
+        <Button $variant="ghost" $size="sm" onClick={() => setShowExports((v) => !v)}>
+          {showExports ? <ChevronDown size={13} /> : <ChevronRight size={13} />} {t('settings.api.export.declared', { count: exports.length })}
+        </Button>
       </Row>
       {showGenerators && (
-        <Stack gap={4}>
-          <Hint>{t('settings.api.generate.declaredHint')}</Hint>
-          {generators.map((g, i) => (
-            <GeneratorRow key={i}>
-              <Input value={g.id} placeholder={t('settings.api.generate.id')}
-                onChange={(e) => setGenerators(generators.map((x, j) => (j === i ? { ...x, id: e.target.value } : x)))} />
-              <Input value={g.label} placeholder={t('settings.api.generate.label')}
-                onChange={(e) => setGenerators(generators.map((x, j) => (j === i ? { ...x, label: e.target.value } : x)))} />
-              <Input value={g.callable} placeholder="app.module:j_function"
-                onChange={(e) => setGenerators(generators.map((x, j) => (j === i ? { ...x, callable: e.target.value } : x)))} />
-              <Input value={g.description ?? ''} placeholder={t('settings.api.generate.description')}
-                onChange={(e) => setGenerators(generators.map((x, j) => (j === i ? { ...x, description: e.target.value || undefined } : x)))} />
-              <Button $variant="ghost" $size="sm" onClick={() => setGenerators(generators.filter((_, j) => j !== i))} title={t('common.remove')}>
-                <Trash2 size={13} />
-              </Button>
-            </GeneratorRow>
-          ))}
-          <Button $variant="ghost" $size="sm" style={{ alignSelf: 'flex-start' }}
-            onClick={() => setGenerators([...generators, { id: '', label: '', callable: '' }])}>
-            <Plus size={13} /> {t('settings.api.generate.add')}
-          </Button>
-        </Stack>
+        <DeclaredFunctions items={generators} onChange={setGenerators} hint={t('settings.api.generate.declaredHint')}
+          labelPlaceholder={t('settings.api.generate.label')} addLabel={t('settings.api.generate.add')} />
+      )}
+      {showExports && (
+        <DeclaredFunctions items={exports} onChange={setExports} hint={t('settings.api.export.declaredHint')}
+          labelPlaceholder={t('settings.api.export.label')} addLabel={t('settings.api.export.add')} />
       )}
       {endpoints.length > 5 && (
         <Input value={search} onChange={(e) => setSearch(e.target.value)} placeholder={t('table.search')} />
@@ -1067,6 +1092,7 @@ function EndpointsTab({
                   onRefresh={ep.source ? () => void refreshEndpoint(i) : undefined}
                   onModify={ep.source ? () => setModifying(i) : undefined}
                   onTry={() => tryEndpoint(ep)}
+                  onExport={exports.length ? () => setExporting(i) : undefined}
                   refreshing={checking}
                   actingAll={actingAll}
                 />
@@ -1090,6 +1116,7 @@ function EndpointsTab({
               onRefresh={ep.source ? () => void refreshEndpoint(wideIdx) : undefined}
               onModify={ep.source ? () => setModifying(wideIdx) : undefined}
               onTry={() => tryEndpoint(ep)}
+              onExport={exports.length ? () => setExporting(wideIdx) : undefined}
               refreshing={checking}
               actingAll={actingAll}
             />
@@ -1100,6 +1127,10 @@ function EndpointsTab({
         <EndpointGeneratorModal key={`modify-${modifying}`} connector={connectorName} generators={generators} onCreate={() => undefined} onClose={() => setModifying(null)}
           modify={{ generator: endpoints[modifying].source!.generator, candidate: endpoints[modifying].source!.candidate, options: endpoints[modifying].source!.options ?? {}, name: endpoints[modifying].name }}
           onModify={(built) => void applyModified(modifying, built)} />
+      )}
+      {exporting !== null && endpoints[exporting] && (
+        <EndpointExportModal key={`export-${exporting}`} connector={connectorName} exports={exports}
+          endpoint={endpoints[exporting] as unknown as Record<string, unknown>} onClose={() => setExporting(null)} />
       )}
       {generating && (
         <EndpointGeneratorModal key={askedN ?? 0} connector={connectorName} generators={generators} existingNames={endpoints.map((e) => e.name)} onCreate={addGenerated} onClose={() => setGenerating(false)}
@@ -1220,7 +1251,7 @@ const StageCard = styled.button<{ $tone: 'blue' | 'purple' | 'orange' | 'green';
   & .item { font-size: ${fontSize.micro}; color: ${colors.text.muted}; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 `
 
-export function EndpointEditor({ value, onChange, sourceLabel, onRefresh, onModify, onTry, refreshing, actingAll = false }: {
+export function EndpointEditor({ value, onChange, sourceLabel, onRefresh, onModify, onTry, onExport, refreshing, actingAll = false }: {
   value: Endpoint
   onChange: (v: Endpoint) => void
   /** The connector names the signed-in user on every call (``acting_user_all``, with a header): the box then says "no" for this one. */
@@ -1232,6 +1263,8 @@ export function EndpointEditor({ value, onChange, sourceLabel, onRefresh, onModi
   onModify?: () => void
   /** One call of the endpoint as it is edited (its parameters' examples): its answer — for "the columns from an answer". */
   onTry?: () => Promise<unknown>
+  /** "Export…": the endpoint written as files another tool imports (the connector's exports). */
+  onExport?: () => void
   refreshing?: boolean
 }) {
   const { t } = useTranslation()
@@ -1328,6 +1361,16 @@ export function EndpointEditor({ value, onChange, sourceLabel, onRefresh, onModi
           />
         </Row>
       </FieldRow>
+      {onExport && (
+        <FieldRow>
+          <label>{t('settings.api.export.field')}</label>
+          <Row gap={10}>
+            <Button $variant="ghost" $size="sm" onClick={onExport} title={t('settings.api.export.hint')} data-endpoint-export={value.name}>
+              <FileDown size={13} /> {t('settings.api.export.button')}
+            </Button>
+          </Row>
+        </FieldRow>
+      )}
       </Part>
       <Part $on={stage === 'call'}>
       <FieldRow>

@@ -14,6 +14,9 @@ Tools:
     create_from_server     — an API connector's generators ("Create from…" in its editor): find what its server
                              has (a JDE application, a form, a report…), what to answer, then propose the
                              endpoints — and a screen on them with its menu entry — as one Apply card
+    export_endpoint        — an API connector's exports (the endpoint's "Export…" in its editor): an endpoint written as
+                             files another tool imports (JD Edwards: an Orchestrator Studio orchestration), as a
+                             card that downloads them
 
 Gated by ``[ai] scaffold_tools`` (default off) — see :func:`liberty.ai.assistant.build_assistant`.
 """
@@ -436,6 +439,65 @@ def build_scaffold_tools(
         )
         return wrap(prop, message=f"Proposed the screen {where}.{sid} and its endpoints; the user applies it.")
 
+    # -- an API connector's exports ("Export…") --------------------------------- #
+
+    async def export_endpoint(
+        step: str,
+        connector: str | None = None,
+        endpoint: str | None = None,
+        export: str | None = None,
+        options: dict[str, Any] | None = None,
+    ) -> dict[str, Any]:
+        """Write an endpoint of an API connector as files ANOTHER TOOL imports, the way the endpoint's
+        "Export…" in its editor does. For JD Edwards (the AIS connector): a form endpoint as an Orchestrator
+        Studio orchestration — its service request and the orchestration, which the user imports in the
+        Studio (the service request first), then runs from JD Edwards or calls from Liberty. Read-only; the
+        last step PROPOSES the files as a card the user downloads them from.
+
+        Steps, in order:
+          1. step="exports": which API connectors can export their endpoints, and as what (no other argument).
+          2. step="options", connector, endpoint (a SAVED endpoint's name), export: what to answer, with each
+             option's choices and default, and a note. Tell the user what matters (e.g. the list form that
+             opens a JDE edit form).
+          3. step="build", connector, endpoint, export, options ({name: value}; leave out what keeps its
+             default): the card with the files. Tell the user how to import them (the card's note).
+        An endpoint the export cannot write is refused with the reason: say it, do not work around it.
+
+        Args:
+            step: exports | options | build.
+            connector: the API connector (from step "exports").
+            endpoint: the saved endpoint to export (list_connectors shows a connector's endpoints).
+            export: the export's id on that connector (from step "exports"; may be left out when it has one).
+            options: build: the answers, by option name.
+        """
+        from liberty.connectors.generators import GeneratorError, exports_of, run_export
+
+        found = [e for e in exports_of(connectors) if _visible(e["connector"])]
+        if step == "exports":
+            return {"connectors": found} if found else {"connectors": [], "note": "No API connector here can export its endpoints."}
+        if not connector or not endpoint:
+            raise ConnectorError("connector and endpoint are required — call step=\"exports\" for the connectors")
+        if not _visible(connector):
+            raise ConnectorError(f"connector {connector!r} is not available to the assistant")
+        offered = next((e["exports"] for e in found if e["connector"] == connector), [])
+        if not export and len(offered) == 1:
+            export = offered[0]["id"]
+        if not export:
+            raise ConnectorError(f"{connector}: say which export — {', '.join(e['id'] for e in offered) or 'it has none'}")
+        try:
+            out = await run_export(connectors, settings() if settings is not None else None, connector=connector,
+                                   export=export, step=step, endpoint=endpoint, options=options)
+        except GeneratorError as exc:
+            raise ConnectorError(str(exc)) from exc
+        if step != "build":
+            return out
+        label = next((e["label"] for e in offered if e["id"] == export), export)
+        paths = [f["path"] for f in out["files"]]
+        prop = Proposal(kind="files", summary=f"{label}: {connector}.{endpoint} — {len(paths)} file(s)",
+                        target_path=", ".join(paths), connector=connector,
+                        payload={"files": out["files"], "note": out.get("note")}, notes=[n for n in [out.get("note")] if n])
+        return wrap(prop, message=f"Proposed {len(paths)} file(s): the user downloads them from the card. Tell them how to import them (the note).")
+
     # -- change what exists (a part of a screen / an endpoint; the rest kept) -- #
 
     def _screens_file() -> Any:
@@ -551,6 +613,7 @@ def build_scaffold_tools(
 
     return [
         tool(create_from_server, summary_keys=("step", "connector", "candidate"), developer_only=True, chat_only=True),
+        tool(export_endpoint, summary_keys=("step", "connector", "endpoint"), developer_only=True, chat_only=True),
         tool(change_screen, summary_keys=("app", "screen_id"), developer_only=True, chat_only=True),
         tool(change_endpoint, summary_keys=("connector", "endpoint"), developer_only=True, chat_only=True),
         tool(introspect_table, summary_keys=("connector", "table"), developer_only=True, chat_only=True),

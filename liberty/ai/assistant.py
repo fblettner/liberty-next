@@ -186,6 +186,10 @@ DEFAULT_SYSTEM_PROMPT = (
     "endpoint, its columns — everything else kept) and change_endpoint (an endpoint's variables renamed to the "
     "screen's column names: a screen gives each variable the value of the column of the same name). Never tell "
     "the user to make in an editor a change these tools can propose. "
+    "An endpoint wanted in ANOTHER tool (a JD Edwards orchestration for the Orchestrator Studio…) is written "
+    "with export_endpoint: step \"exports\", then \"options\" (tell the user what matters — for a JDE edit form, "
+    "the list that opens it), then \"build\", a card the user downloads the files from; tell them how to import "
+    "them. Never write those files' content yourself. "
     "Writing configuration by hand is never the answer: every setting has its place in Liberty's pages."
 )
 

@@ -32,6 +32,7 @@ ProposalKind = Literal[
     "screen_action",       # one action of a screen run on a record (liberty.ai.write_tools) — applied by POST /ai/screen-action
     "screen_write",        # one record added / changed / deleted through its screen (liberty.ai.write_tools) — applied by POST /ai/screen-write
     "note",                # a note the assistant keeps for the user (their own saved views, kind ai_note) — not configuration
+    "files",               # files written for the user (an endpoint exported for another tool: liberty.connectors.generators.run_export) — downloaded by the browser, nothing applied
 ]
 
 

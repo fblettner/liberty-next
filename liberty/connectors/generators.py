@@ -6,15 +6,27 @@ endpoints and a screen on them — in three steps: ``search`` → the candidates
 about the one picked, ``build`` → what to create. Nothing is written here: the editor adds what is
 built for the operator to review (``POST /admin/config/api/generate``), the assistant proposes it as
 an Apply card (``liberty.ai.scaffold_tools``) — both then save through ``POST /admin/assistant/scaffold``.
+
+An EXPORT (:class:`liberty.connectors.config.EndpointExport`) goes the other way: a plugin function writes
+one endpoint as files another tool imports (a JD Edwards endpoint as an Orchestrator Studio orchestration),
+in two steps — ``options`` → what to ask about the endpoint, ``build`` → the files. Liberty writes nothing:
+the editor hands the files to the operator (``POST /admin/config/api/export``), the assistant as a card
+that downloads them.
 """
 
 from __future__ import annotations
 
+import base64
+import binascii
+import re
 from typing import Any
 
 from pydantic import ValidationError
 
 STEPS = ("search", "options", "build")
+EXPORT_STEPS = ("options", "build")
+EXPORT_MAX_BYTES = 5 * 1024 * 1024          # every file of one export together
+_FILE_PART = re.compile(r"^[A-Za-z0-9][A-Za-z0-9 ._()-]*$")
 
 
 class GeneratorError(Exception):
@@ -121,3 +133,106 @@ async def run_generator(connectors: Any, settings: Any, *, connector: str, gener
     # where it comes from, kept on the endpoint: "Refresh" asks the same thing again later
     endpoint.source = EndpointSource(generator=generator, candidate=candidate or "", options=dict(options or {}))
     return {"endpoint": endpoint.model_dump(mode="json", exclude_defaults=True)}
+
+
+# ── exports: an endpoint written as files another tool imports ─────────────────────────────
+
+
+def exports_of(connectors: Any) -> list[dict[str, Any]]:
+    """Every API connector that has exports, with them: ``[{connector, exports: [{id, label, description}]}]``."""
+    out: list[dict[str, Any]] = []
+    for desc in connectors.describe():
+        if desc.get("type") != "api":
+            continue
+        try:
+            conn = connectors.api(desc["name"])
+        except Exception:  # noqa: BLE001 — a connector that cannot be read offers nothing
+            continue
+        found = [{"id": e.id, "label": e.label, **({"description": e.description} if e.description else {})} for e in conn.config.exports]
+        if found:
+            out.append({"connector": desc["name"], "exports": found})
+    return out
+
+
+def export_files(raw: Any, where: str) -> list[dict[str, str]]:
+    """The files an export answered, checked: a relative path of plain names (folders allowed, no ``..``),
+    text or base64 content, all together under :data:`EXPORT_MAX_BYTES`. ``[{path, content, encoding}]``."""
+    if not isinstance(raw, list) or not raw:
+        raise GeneratorError(400, f"{where} answered no file")
+    out: list[dict[str, str]] = []
+    size = 0
+    for f in raw:
+        if not isinstance(f, dict):
+            raise GeneratorError(400, f"{where}: a file is an object (path, content)")
+        path, content, encoding = str(f.get("path") or ""), f.get("content"), str(f.get("encoding") or "text")
+        parts = path.split("/")
+        if not all(_FILE_PART.match(p) and p not in (".", "..") for p in parts):
+            raise GeneratorError(400, f"{where}: {path!r} is not a file name (plain names, folders with /)")
+        if not isinstance(content, str) or encoding not in ("text", "base64"):
+            raise GeneratorError(400, f"{where}: {path}: its content is text, or base64 with encoding = base64")
+        if encoding == "base64":
+            try:
+                size += len(base64.b64decode(content, validate=True))
+            except (binascii.Error, ValueError):
+                raise GeneratorError(400, f"{where}: {path}: its content is not base64") from None
+        else:
+            size += len(content.encode("utf-8"))
+        out.append({"path": path, "content": content, "encoding": encoding})
+    if size > EXPORT_MAX_BYTES:
+        raise GeneratorError(400, f"{where}: {size} bytes — more than {EXPORT_MAX_BYTES} for one export")
+    if len({f["path"] for f in out}) != len(out):
+        raise GeneratorError(400, f"{where}: two files have the same path")
+    return out
+
+
+async def run_export(connectors: Any, settings: Any, *, connector: str, export: str, step: str, endpoint: str | None = None,
+                     definition: dict[str, Any] | None = None, options: dict[str, Any] | None = None) -> dict[str, Any]:
+    """One step of *connector*'s *export* for an endpoint: *definition* (the endpoint as edited, saved or not —
+    validated against the endpoint model) or the saved endpoint called *endpoint*. The answer per step:
+
+    * ``options`` → ``{"options": [{"name", "label", "kind", "choices", "default", "help"}], "note"}``
+    * ``build`` → ``{"files": [{"path", "content", "encoding": "text" | "base64"}], "note"}``
+    """
+    from liberty.connectors.base import ConnectorError
+    from liberty.connectors.config import EndpointDef
+    from liberty.jobs.discover import discover_callables
+    from liberty.plugins.invoke import PluginInvocationError, build_kwargs, call_target, plugins_root, resolve_callable
+
+    if step not in EXPORT_STEPS:
+        raise GeneratorError(422, f"step must be one of {', '.join(EXPORT_STEPS)}")
+    try:
+        conn = connectors.api(connector)
+    except ConnectorError as exc:
+        raise GeneratorError(404, f"{connector}: not a saved API connector — save it first ({exc})") from exc
+    exp = next((e for e in conn.config.exports if e.id == export), None)
+    if exp is None:
+        raise GeneratorError(404, f"{connector} has no export {export!r} (saved)")
+    if exp.callable not in {c.callable for c in discover_callables(plugins_root())}:
+        raise GeneratorError(404, f"Unknown plugin callable: {exp.callable}")
+    if definition is not None:
+        try:
+            ep = EndpointDef.model_validate(definition)
+        except ValidationError as exc:
+            raise GeneratorError(400, f"the endpoint is not valid: {exc}") from exc
+    else:
+        ep = next((e for e in conn.config.endpoints if e.name == (endpoint or "")), None)
+        if ep is None:
+            raise GeneratorError(404, f"{connector} has no endpoint {endpoint!r} (saved)")
+    try:
+        target = resolve_callable(exp.callable)
+        kwargs = build_kwargs(
+            target,
+            {"connector": connector, "step": step, "endpoint": ep.name, "definition": ep.model_dump(mode="json"), "options": dict(options or {})},
+            injections=(("connectors", connectors), ("settings", settings)),
+        )
+        out = await call_target(target, kwargs)
+    except PluginInvocationError as exc:
+        raise GeneratorError(400, str(exc)) from exc
+    except Exception as exc:  # noqa: BLE001 — the export's own refusal (what it cannot write) as a message
+        raise GeneratorError(400, f"{exp.label}: {exc}") from exc
+    if not isinstance(out, dict):
+        raise GeneratorError(400, f"{exp.callable} must answer an object for step {step}")
+    note = out.get("note") if isinstance(out.get("note"), str) else None
+    if step == "options":
+        return {"options": [o for o in out.get("options") or [] if isinstance(o, dict) and o.get("name")], "note": note}
+    return {"files": export_files(out.get("files"), exp.callable), "note": note}

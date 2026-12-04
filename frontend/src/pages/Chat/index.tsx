@@ -2,7 +2,7 @@ import { useEffect, useMemo, useRef, useState } from 'react'
 import styled from '@emotion/styled'
 import { useTranslation } from 'react-i18next'
 import { useLocation } from 'react-router-dom'
-import { Send, ArrowRight, Check, X, FileEdit, AlertTriangle, Square, Plus, Sparkles, ChevronRight, ChevronDown, History, StickyNote, Trash2, Paperclip } from 'lucide-react'
+import { Send, ArrowRight, Check, X, FileEdit, AlertTriangle, Square, Plus, Sparkles, ChevronRight, ChevronDown, History, StickyNote, Trash2, Paperclip, Download } from 'lucide-react'
 import { ApiError, api, apiUpload, streamSSE } from '../../api/client'
 import type { AiInfo, AiModel, AiNote, Attachment, ChatEvent, ChatMessage, Conversation, Proposal, StarterGroup } from '../../types/ai'
 import { getPageContext, renderPageContext, subscribePageContext, summarizePageContext, type PageContext } from '../../services/aiContext'
@@ -11,6 +11,7 @@ import {
   pickStarterGroups, saveConversation, saveHistory, saveModel, saveNote, setCurrentConversationId, trimHistory,
 } from '../../services/aiChat'
 import { askPlan, subscribeAsk, takeAsk, type AskRequest } from '../../services/askAssistant'
+import { downloadFiles, type ExportFile } from '../../services/exportFiles'
 import { useWorkspace } from '../../workspace/WorkspaceContext'
 import { Button, Banner, FileInput, SearchSelect, SpinnerRing, Mono, Tag } from '../../common'
 import { Markdown } from '../../common/Markdown'
@@ -476,6 +477,17 @@ export default function Chat({ onClose }: { onClose?: () => void }) {
       }
       return
     }
+    if (proposal.kind === 'files') {
+      // Files written for the user (an endpoint exported for another tool): downloaded here, nothing applied
+      // on the server and no further turn — the assistant already said how to use them.
+      try {
+        downloadFiles(((proposal.payload as { files?: ExportFile[] }).files ?? []))
+        updateProposal(proposal, { state: 'applied' })
+      } catch (e) {
+        updateProposal(proposal, { state: 'error', error: String(e) })
+      }
+      return
+    }
     if (proposal.kind === 'job_run') {
       // A job run now for the user: the server fires it as the job's own page does. The run goes on
       // in the background — the assistant is given its id and follows it.
@@ -588,7 +600,7 @@ export default function Chat({ onClose }: { onClose?: () => void }) {
 
   function skipProposal(toolName: string, proposal: Proposal) {
     updateProposal(proposal, { state: 'skipped' })
-    if (proposal.kind === 'note') return      // declined: nothing to tell the assistant
+    if (proposal.kind === 'note' || proposal.kind === 'files') return      // declined: nothing to tell the assistant
     void runTurn(`Skipped: ${toolName}. Do not retry this step; either move on or wait for new instructions.`, false)
   }
 
@@ -789,7 +801,7 @@ function ProposalEntry({
         <KindIcon size={16} />
         <span className="summary">{proposal.summary}</span>
         <Tag $tone={state === 'applied' ? 'green' : state === 'error' ? 'red' : state === 'skipped' ? 'neutral' : 'blue'}>
-          {state === 'applied' ? t('chat.proposal.applied')
+          {state === 'applied' ? t(proposal.kind === 'files' ? 'chat.proposal.downloaded' : 'chat.proposal.applied')
             : state === 'skipped' ? t('chat.proposal.skipped')
             : state === 'error' ? t('chat.proposal.error')
             : state === 'applying' ? t('chat.proposal.applying')
@@ -834,7 +846,7 @@ function ProposalEntry({
               <X size={12} /> {t('chat.proposal.skip')}
             </Button>
             <Button $variant="primary" $size="sm" disabled={filesMissing} onClick={() => onApply(files)}>
-              <Check size={12} /> {t('chat.proposal.apply')}
+              {proposal.kind === 'files' ? <><Download size={12} /> {t('chat.proposal.download')}</> : <><Check size={12} /> {t('chat.proposal.apply')}</>}
             </Button>
           </>
         )}

@@ -18,10 +18,12 @@ import { useTranslation } from 'react-i18next'
 import { Search, Wand2 } from 'lucide-react'
 import { api, ApiError } from '../../api/client'
 import {
-  Banner, Button, Checkbox, Input, Modal, ModalBody, ModalFooter, ModalHeader, Overlay, SearchSelect, SearchSelectMulti, SpinnerRing,
+  Banner, Button, Checkbox, Input, Modal, ModalBody, ModalFooter, ModalHeader, Overlay, SearchSelect, SpinnerRing,
 } from '../../common'
 import { useWorkspace } from '../../workspace/WorkspaceContext'
 import { colors, fontSize, fonts, radius } from '../../theme'
+import { optionAnswers, type OptionAnswers, type OptionField } from '../../services/optionFields'
+import { OptionFields, OptionHelp as Help, OptionLabel as Label } from './OptionFields'
 
 export interface EndpointGeneratorDef {
   id: string
@@ -30,21 +32,9 @@ export interface EndpointGeneratorDef {
   description?: string | null
 }
 interface Candidate { id: string; label?: string; description?: string }
-interface OptionField {
-  name: string
-  label?: string
-  kind?: 'text' | 'choice' | 'multi'
-  choices?: { value: string; label?: string }[]
-  default?: string | string[] | null
-  help?: string | null
-}
 
 const Box = styled(Modal)`width: min(760px, 95vw);`
 const Line = styled.div`display: flex; gap: 10px; align-items: center;`
-const Label = styled.div`
-  color: ${colors.text.muted}; font-size: ${fontSize.micro}; letter-spacing: 0.5px; text-transform: uppercase; margin: 14px 0 6px;
-`
-const Help = styled.div`color: ${colors.text.muted}; font-size: ${fontSize.sm}; margin-top: 4px; white-space: pre-wrap;`
 const List = styled.div`
   border: 1px solid ${colors.border}; border-radius: ${radius.md}; max-height: 260px; overflow: auto;
 `
@@ -83,7 +73,7 @@ export function EndpointGeneratorModal({ connector, generators, existingNames = 
   const [picked, setPicked] = useState<Candidate | null>(null)
   const [fields, setFields] = useState<OptionField[]>([])
   const [note, setNote] = useState<string | null>(null)
-  const [answers, setAnswers] = useState<Record<string, string | string[]>>({})
+  const [answers, setAnswers] = useState<OptionAnswers>({})
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState<string | null>(null)
   const [replace, setReplace] = useState(false)
@@ -122,14 +112,8 @@ export function EndpointGeneratorModal({ connector, generators, existingNames = 
     if (!r) return
     setFields(r.options ?? [])
     setNote(r.note ?? null)
-    const init: Record<string, string | string[]> = {}
-    for (const f of r.options ?? []) {
-      // "Modify…": the choice made when the endpoint was built, as long as the server still offers that field
-      const was = saved?.[f.name]
-      const kept = f.kind === 'multi' ? (Array.isArray(was) ? was.map(String) : undefined) : (typeof was === 'string' ? was : was == null ? undefined : String(was))
-      init[f.name] = kept ?? f.default ?? (f.kind === 'multi' ? [] : '')
-    }
-    setAnswers(init)
+    // "Modify…": the choice made when the endpoint was built, as long as the server still offers that field
+    setAnswers(optionAnswers(r.options ?? [], saved))
   }
   const create = async () => {
     if (!picked) return
@@ -258,31 +242,7 @@ export function EndpointGeneratorModal({ connector, generators, existingNames = 
             </>
           )}
           {picked && note && <Help style={{ marginTop: 12 }}>{note}</Help>}
-          {picked && fields.map((f) => (
-            <div key={f.name}>
-              <Label>{f.label ?? f.name}</Label>
-              {f.kind === 'multi' ? (
-                <SearchSelectMulti
-                  value={Array.isArray(answers[f.name]) ? (answers[f.name] as string[]) : []}
-                  options={(f.choices ?? []).map((c) => ({ value: c.value, label: c.label ?? c.value }))}
-                  onChange={(v) => setAnswers((a) => ({ ...a, [f.name]: v }))}
-                  maxChips={6}
-                />
-              ) : f.kind === 'choice' ? (
-                <SearchSelect
-                  value={typeof answers[f.name] === 'string' ? (answers[f.name] as string) : ''}
-                  options={(f.choices ?? []).map((c) => ({ value: c.value, label: c.label ?? c.value }))}
-                  onChange={(v) => setAnswers((a) => ({ ...a, [f.name]: v ?? '' }))}
-                />
-              ) : (
-                <Input
-                  value={typeof answers[f.name] === 'string' ? (answers[f.name] as string) : ''}
-                  onChange={(e) => setAnswers((a) => ({ ...a, [f.name]: e.target.value }))}
-                />
-              )}
-              {f.help && <Help>{f.help}</Help>}
-            </div>
-          ))}
+          {picked && <OptionFields fields={fields} answers={answers} onChange={setAnswers} />}
         </ModalBody>}
         {bundle ? (
           <ModalFooter>

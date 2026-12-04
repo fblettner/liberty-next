@@ -1264,6 +1264,20 @@ class EndpointGenerator(BaseModel):
     description: str | None = Field(default=None, description="A sentence on what the created endpoint does and what its variables are.")
 
 
+class EndpointExport(BaseModel):
+    """A way to write an endpoint of this connector as files another tool imports — "this JD Edwards
+    endpoint as an Orchestrator Studio orchestration". The logic is the application's: a plugin function
+    called in two steps by the endpoint editor and the assistant (``step`` = ``options`` → what to ask
+    about the endpoint; ``build`` → the files, downloaded by the operator). Nothing is written by Liberty."""
+
+    model_config = ConfigDict(extra="forbid")
+
+    id: str = Field(description="Unique id within the connector.")
+    label: str = Field(description="What the endpoint is written as, as shown on the endpoint's Export button (An Orchestrator Studio orchestration…).")
+    callable: str = Field(description="The plugin function that writes it, ``module:function`` (a ``j_`` entry point under plugins/). It receives ``connectors``, ``connector`` (this connector's name), ``step``, ``endpoint`` (its name), ``definition`` (the endpoint as edited, saved or not) and ``options``.")
+    description: str | None = Field(default=None, description="A sentence on what the files are and how the other tool takes them.")
+
+
 class ApiConnectorConfig(BaseModel):
     model_config = ConfigDict(extra="forbid")
 
@@ -1475,6 +1489,7 @@ class ApiConnectorConfig(BaseModel):
                      "account the calls are made as. Blank: a date is sent as given."),
     )
     generators: list[EndpointGenerator] = Field(default_factory=list, json_schema_extra={"x_group": "Endpoints"}, description="Ways to create an endpoint from what the server describes — the editor's \"Create from…\" (see EndpointGenerator).")
+    exports: list[EndpointExport] = Field(default_factory=list, json_schema_extra={"x_group": "Endpoints"}, description="Ways to write an endpoint as files another tool imports — the endpoint's \"Export…\" (see EndpointExport).")
     endpoints: list[EndpointDef] = Field(default_factory=list, json_schema_extra={"x_group": "Endpoints"}, description="The named HTTP endpoints this connector exposes.")
     pool: str | None = Field(
         default=None,

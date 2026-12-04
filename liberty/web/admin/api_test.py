@@ -151,3 +151,39 @@ async def generate_api_endpoint(body: EndpointGenerateBody, request: Request, _:
                                    options=body.options)
     except GeneratorError as exc:
         raise HTTPException(exc.status, detail=str(exc)) from exc
+
+
+# ── Write an endpoint as files another tool imports ─────────────────────────────────────────
+
+
+class EndpointExportBody(BaseModel):
+    """One step of an endpoint's "Export…" — see :class:`liberty.connectors.config.EndpointExport`."""
+
+    connector: str                                               # a saved API connector
+    export: str                                                  # one of its exports' ids
+    step: str                                                    # options | build
+    endpoint: str | None = None                                  # a saved endpoint, by name…
+    definition: dict[str, Any] | None = None                     # …or the endpoint as edited (saved or not)
+    options: dict[str, Any] | None = None                        # build: the answers to the options
+
+
+@router.post("/config/api/export", summary="Export an endpoint as files")
+async def export_api_endpoint(body: EndpointExportBody, request: Request, _: Developer) -> dict[str, Any]:
+    """Run one step of a connector's export (a plugin function declared in the connector's ``exports``)
+    for one endpoint — the one being edited (``definition``) or a saved one (``endpoint``). It may read
+    the connector's server (the **saved** connector's credentials). Nothing is written: ``build`` answers
+    with the files, which the editor hands to the operator.
+
+    * ``options`` → ``{"options": [{"name", "label", "kind", "choices", "default", "help"}], "note"}``
+    * ``build`` → ``{"files": [{"path", "content", "encoding": "text" | "base64"}], "note"}``
+    """
+    from liberty.connectors.generators import GeneratorError, run_export
+
+    if body.definition is None and not body.endpoint:
+        raise HTTPException(422, detail="give the endpoint (its name) or its definition")
+    try:
+        return await run_export(request.app.state.connectors, request.app.state.settings, connector=body.connector,
+                                export=body.export, step=body.step, endpoint=body.endpoint, definition=body.definition,
+                                options=body.options)
+    except GeneratorError as exc:
+        raise HTTPException(exc.status, detail=str(exc)) from exc

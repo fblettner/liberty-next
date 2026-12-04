@@ -46,6 +46,16 @@ id = "elsewhere"
 label = "Not a plugin entry point"
 callable = "os:getcwd"
 
+[[connectors.remote.exports]]
+id = "files"
+label = "As files"
+callable = "genplg.make:j_thing_files"
+
+[[connectors.remote.exports]]
+id = "elsewhere"
+label = "Not a plugin entry point"
+callable = "os:getcwd"
+
 [[connectors.remote.endpoints]]
 name = "ping"
 path = "/ping"
@@ -77,6 +87,23 @@ async def j_thing_screen(*, step, candidate="", **_):
     return {"endpoints": [read, save], "app": "remote", "note": "read + save",
             "screen": {"id": f"{candidate}_screen", "label": "Things", "connector": "remote", "read_query": read["name"],
                        "update_query": save["name"], "insert_query": save["name"], "columns": [{"name": "ID", "key": True}]}}
+
+
+async def j_thing_files(*, connectors, connector, step, endpoint, definition, options=None, **_):
+    assert connectors.api(connector).name == connector
+    if step == "options":
+        return {"options": [{"name": "name", "label": "Name", "default": endpoint}, {"label": "no name: dropped"}], "note": f"about {endpoint}"}
+    name = (options or {}).get("name") or endpoint
+    bad = {"up": [{"path": "../x.txt", "content": "a"}], "root": [{"path": "/etc/x", "content": "a"}],
+           "big": [{"path": "a.txt", "content": "x" * (5 * 1024 * 1024 + 1)}],
+           "b64": [{"path": "a.zip", "content": "not base64!", "encoding": "base64"}],
+           "twice": [{"path": "a.txt", "content": ""}, {"path": "a.txt", "content": ""}], "none": []}
+    if name in bad:
+        return {"files": bad[name]}
+    if name == "boom":
+        raise ValueError("cannot write this one")
+    return {"files": [{"path": f"Folder/{name}.txt", "content": definition["path"]}, {"path": "b.bin", "content": "aGk=", "encoding": "base64"}],
+            "note": "import Folder first"}
 
 
 async def j_broken_endpoint(*, step, **_):
@@ -279,3 +306,73 @@ def test_the_assistant_creates_from_the_server_and_the_card_applies_it(env) -> N
         assert things.update_query is None and things.insert_query == "T1_save" and things.label == "Things"
         cols = {c.name: c for c in things.columns}
         assert cols["CODE"].label == "Code" and cols["ID"].hidden and cols["ID"].key       # the rest of a column kept
+
+
+# ── exports: an endpoint written as files another tool imports ─────────────────────────────
+
+
+def _export(client: TestClient, user: str = "admin", **body):
+    return client.post("/admin/config/api/export", headers=_h(client, user), json={"connector": "remote", "export": "files", **body})
+
+
+def test_an_endpoint_is_exported_as_files_saved_or_as_edited(env) -> None:
+    with TestClient(env) as client:
+        asked = _export(client, step="options", endpoint="ping")
+        assert asked.status_code == 200, asked.text
+        assert asked.json() == {"options": [{"name": "name", "label": "Name", "default": "ping"}], "note": "about ping"}
+        built = _export(client, step="build", endpoint="ping").json()
+        assert built == {"files": [{"path": "Folder/ping.txt", "content": "/ping", "encoding": "text"},
+                                   {"path": "b.bin", "content": "aGk=", "encoding": "base64"}], "note": "import Folder first"}
+        # the endpoint as the editor has it, not saved: validated, then handed over
+        draft = _export(client, step="build", definition={"name": "draft", "path": "/draft"}, options={"name": "d"}).json()
+        assert draft["files"][0] == {"path": "Folder/d.txt", "content": "/draft", "encoding": "text"}
+        r = _export(client, step="build", definition={"name": "x", "method": "FETCH", "path": "/"})
+        assert r.status_code == 400 and "not valid" in r.json()["detail"]
+
+
+def test_an_export_s_files_are_checked_and_its_refusal_said(env) -> None:
+    with TestClient(env) as client:
+        assert client.post("/admin/config/api/export", json={}).status_code == 401
+        assert _export(client, "merger", step="options", endpoint="ping").status_code == 403
+        said = {name: _export(client, step="build", endpoint="ping", options={"name": name}) for name in
+                ("up", "root", "big", "b64", "twice", "none", "boom")}
+        assert {n: r.status_code for n, r in said.items()} == dict.fromkeys(said, 400)
+        assert "not a file name" in said["up"].json()["detail"] and "not a file name" in said["root"].json()["detail"]
+        assert "more than" in said["big"].json()["detail"] and "not base64" in said["b64"].json()["detail"]
+        assert "same path" in said["twice"].json()["detail"] and "no file" in said["none"].json()["detail"]
+        assert said["boom"].json()["detail"] == "As files: cannot write this one"
+        assert _export(client, step="build").status_code == 422                            # no endpoint, no definition
+        assert _export(client, step="delete", endpoint="ping").status_code == 422
+        assert _export(client, step="build", endpoint="ghost").status_code == 404
+        assert _export(client, step="build", endpoint="ping", export="nope").status_code == 404
+        r = _export(client, step="build", endpoint="ping", export="elsewhere")              # never imported
+        assert r.status_code == 404 and "Unknown plugin callable" in r.json()["detail"]
+
+
+def test_the_assistant_exports_an_endpoint_as_a_card_that_downloads_the_files(env) -> None:
+    import asyncio
+
+    from liberty.ai.scaffold_tools import build_scaffold_tools
+    from liberty.auth.principal import Principal, current_principal
+
+    with TestClient(env) as client:
+        st = client.app.state
+        export = next(t for t in build_scaffold_tools(st.connectors, settings=lambda: st.settings) if t.name == "export_endpoint")
+        token = current_principal.set(Principal(id="1", username="admin", is_superuser=True))
+        try:
+            run = lambda **kw: asyncio.run(export.func(**kw))  # noqa: E731
+            listed = run(step="exports")["connectors"]
+            assert listed == [{"connector": "remote", "exports": [{"id": "files", "label": "As files"},
+                                                                  {"id": "elsewhere", "label": "Not a plugin entry point"}]}]
+            with pytest.raises(Exception, match="say which export"):
+                run(step="options", connector="remote", endpoint="ping")                     # two exports: one must be named
+            assert run(step="options", connector="remote", endpoint="ping", export="files")["note"] == "about ping"
+            card = run(step="build", connector="remote", endpoint="ping", export="files")
+            with pytest.raises(Exception, match="cannot write this one"):
+                run(step="build", connector="remote", endpoint="ping", export="files", options={"name": "boom"})
+        finally:
+            current_principal.reset(token)
+        proposal = card["proposal"]
+        assert proposal["kind"] == "files" and proposal["target_path"] == "Folder/ping.txt, b.bin"
+        assert proposal["payload"]["files"][0]["content"] == "/ping" and proposal["notes"] == ["import Folder first"]
+        assert "downloads them" in card["message"]

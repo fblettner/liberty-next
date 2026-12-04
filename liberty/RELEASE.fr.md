@@ -1,5 +1,18 @@
 # Liberty Next — Notes de version
 
+## 7.0.110 — non publiée
+
+- **Un endpoint exporté pour un autre outil.** Un connecteur API peut déclarer des `exports` : une fonction d'une
+  application qui écrit l'un de ses endpoints en fichiers qu'un autre outil importe (nomajde : un endpoint de
+  formulaire JD Edwards en orchestration de l'Orchestrator Studio). Dans l'éditeur d'API, un endpoint propose
+  **Exporter…** quand son connecteur en a un : la fonction pose d'abord ses questions, puis écrit les fichiers, à
+  télécharger un par un ou tous ensemble. L'endpoint est envoyé tel qu'il est édité, enregistré ou non ; Liberty
+  n'écrit rien sur le serveur. Les *exports* du connecteur sont listés et édités à côté de ses générateurs. Route
+  `POST /admin/config/api/export` (d'un développeur), en deux étapes — options, puis construction ; les fichiers sont
+  vérifiés (un chemin relatif, du texte ou du base64, 5 Mo en tout).
+- **L'assistant exporte aussi un endpoint.** `export_endpoint` (d'un développeur, dans la conversation) pose les mêmes
+  questions et propose les fichiers en carte : *Télécharger* les donne au navigateur, rien d'autre n'est appliqué.
+
 ## 7.0.109 — 2026-12-04
 
 - **Accès → Rôles, refait pour trouver et lire.** Les rôles sont groupés par l'application qui les fournit (ceux de
