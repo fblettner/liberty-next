@@ -37,6 +37,7 @@ Example::
 
 from __future__ import annotations
 
+import re
 import tomllib
 from pathlib import Path
 from typing import Annotated, Any, Literal, Union
@@ -175,6 +176,7 @@ class ParamDef(BaseModel):
     help: str | None = Field(default=None, description="What to put in it, in a sentence — shown under the field where the parameter is filled, and given to the AI assistant.")
     example: str | None = Field(default=None, description="An example value (for a JSON parameter, an example of the JSON) — shown with the help and offered as a starting point.")
     choices: list[str] = Field(default_factory=list, description="The only values allowed, when there are a few (table, view) — a dropdown where the parameter is filled. For an endpoint the value is checked: another one is refused, and its letter case is corrected (VIEW → view).")
+    type: Literal["text", "date"] = Field(default="text", description="date: a date given in ISO form (2026-12-04 — as Liberty's date fields and the AI assistant give it) is sent in the API connector's `date_format`; a value in another form is sent as given. For an API endpoint.")
     required: bool = Field(default=False, description="A call without a value for it (and without a default) is refused before anything is sent — for a value the server would otherwise take as blank and act on (the key of the record a form changes).")
     lookup: str | None = Field(default=None, description="A lookup of the dictionary: where the parameter is filled, its value is picked in that list — code, label, the lookup's display fields and its filters — instead of typed. Another value may still be typed (a `{{captured}}` value in a test).")
     lookup_connector: str | None = Field(default=None, description="The connector the lookup belongs to (its dictionary scope, and where its query runs when the lookup names none). Blank: this parameter's own connector — to give for an API connector.", json_schema_extra={"x_enum_ref": "CONNECTOR_NAMES"})
@@ -1265,6 +1267,14 @@ class EndpointGenerator(BaseModel):
 class ApiConnectorConfig(BaseModel):
     model_config = ConfigDict(extra="forbid")
 
+    @field_validator("date_format")
+    @classmethod
+    def _date_pattern(cls, v: str | None) -> str | None:
+        v = (v or "").strip() or None
+        if v is not None and not re.search(r"yy", v):
+            raise ValueError(f"date_format {v!r}: a pattern with the year (yyyy or yy), the month (MM) and the day (dd) — e.g. MM/dd/yyyy")
+        return v
+
     type: Literal["api"]
     licensed: bool = Field(default=False, description="Gate this connector behind a valid [license] key — without one (the open framework) it isn't loaded.")
     applications: list[str] = Field(
@@ -1458,6 +1468,12 @@ class ApiConnectorConfig(BaseModel):
     default_headers: dict[str, str] = Field(default_factory=dict, json_schema_extra={"x_group": "Transport"}, description="Headers sent on every request from this connector.")
     timeout: float = Field(default=30.0, json_schema_extra={"x_group": "Transport"}, description="Per-request timeout in seconds.")
     verify_ssl: bool = Field(default=True, json_schema_extra={"x_group": "Transport"}, description="Verify the server's TLS certificate (disable only for dev / self-signed).")
+    date_format: str | None = Field(
+        default=None, json_schema_extra={"x_group": "Transport"},
+        description=("How this server reads a date: a pattern of yyyy, yy, MM, M, dd, d and separators (MM/dd/yyyy, "
+                     "dd.MM.yyyy…). An endpoint's variables of type date are written so. JD Edwards: the date format of the "
+                     "account the calls are made as. Blank: a date is sent as given."),
+    )
     generators: list[EndpointGenerator] = Field(default_factory=list, json_schema_extra={"x_group": "Endpoints"}, description="Ways to create an endpoint from what the server describes — the editor's \"Create from…\" (see EndpointGenerator).")
     endpoints: list[EndpointDef] = Field(default_factory=list, json_schema_extra={"x_group": "Endpoints"}, description="The named HTTP endpoints this connector exposes.")
     pool: str | None = Field(

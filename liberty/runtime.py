@@ -440,6 +440,10 @@ async def _rebind_pool_holders(app: Any, settings: Settings, new: ConnectorRegis
         old_ai = state.ai
         state.ai = build_assistant(settings.ai, new, master_key=settings.crypto.master_key, state=lambda: state)
         if old_ai is not None and old_ai is not state.ai:
+            # a turn still running (the card it proposed was just applied) goes on with the new one; the old
+            # client is closed when that turn ends
+            if hasattr(old_ai, "hand_over"):
+                old_ai.hand_over(state.ai)
             await old_ai.aclose()
 
     # Reports — license-gated plugin registry.

@@ -1,6 +1,6 @@
 # Liberty Next — Notes de version
 
-## 7.0.109 — non publiée
+## 7.0.109 — 2026-12-04
 
 - **Accès → Rôles, refait pour trouver et lire.** Les rôles sont groupés par l'application qui les fournit (ceux de
   Liberty Next d'abord, les vôtres à la fin), avec une recherche et le nombre de personnes qui détiennent chacun. Le rôle
@@ -43,6 +43,37 @@
   article, il cherche d'abord l'écran ou le modèle de l'Explorateur de données du sujet et le lit avec un filtre, au lieu
   de répondre que rien ne permet de le chercher. La recherche des connecteurs trouve aussi une requête par l'écran qui la
   lit (« carnet d'adresses » trouve la requête de l'écran Carnet d'adresses).
+- **Une connexion coupée avec Anthropic ne termine plus le tour de l'assistant sur une erreur vide.** Quand la
+  connexion tombe avant que la réponse d'une étape ait commencé, l'étape est redemandée (deux fois au plus, après 1 puis
+  3 secondes) ; si elle échoue encore, l'erreur dit que la connexion a été coupée, que ce qui a été appliqué le reste,
+  et qu'il suffit de redemander — et non plus « ReadError: » seul —, et nomme ce qui se trouve sous le « Connection
+  error. » du SDK ; l'échec est aussi dans le journal du serveur (tentatives, taille de la conversation). Une coupure vue seulement à la fermeture du flux (un `SSLWantReadError`
+  sous le `ReadError` de httpcore, que httpx n'enveloppe pas à cet endroit) est aussi redemandée, et une réponse arrivée
+  en entier est gardée. Sans l'outil API,
+  un développeur voit quand même les points d'accès des connecteurs API dans la liste des connecteurs, pour construire
+  dessus.
+- **L'assistant filtre un point d'accès API sur n'importe laquelle de ses colonnes.** Un filtre sur un des paramètres
+  du point d'accès part au serveur comme avant ; un filtre sur une autre colonne (une date de commande sur une liste JDE)
+  s'applique aux lignes que le point d'accès a renvoyées — 1 000 au plus —, le résultat le disant et prévenant quand le
+  point d'accès a renvoyé son maximum. Il était refusé.
+- **Appliquer une carte de l'assistant ne coupe plus la conversation qui l'a proposée.** La carte recharge la
+  configuration, ce qui construisait un nouvel assistant et fermait la connexion de l'ancien sous le tour encore en cours
+  (« Cannot send a request, as the client has been closed »). Le tour en cours continue maintenant avec le nouvel
+  assistant — sa connexion, ses outils sur la configuration rechargée — et l'ancienne connexion est fermée à la fin de
+  ce tour.
+- **Le format de date d'un serveur API.** Une variable d'un point d'accès peut être une date (« Date » dans l'éditeur
+  du point d'accès) et un connecteur API dit comment son serveur lit une date (« Format de date » dans Connexion :
+  MM/dd/yyyy, dd.MM.yyyy…) : une date ISO donnée à cette variable (2026-12-04 — ce que donnent l'assistant et les champs
+  date de Liberty) est envoyée dans ce format, toute autre valeur telle quelle. JD Edwards refusait les dates de
+  commande de l'assistant (« Date - Order/Transaction is invalid »).
+- **L'assistant modifie ce qui existe au lieu d'envoyer l'utilisateur dans un éditeur.** Deux outils de construction,
+  chacun proposé en carte : `change_screen` modifie une partie d'un écran (le point d'accès par lequel il ajoute,
+  modifie ou supprime, des colonnes réglées, ajoutées ou retirées par leur nom ; son formulaire, ses actions et ses
+  autres colonnes conservés) et `change_endpoint` renomme les variables d'un point d'accès — chaque `{{ANCIEN}}` de son
+  chemin, de son corps et de ses en-têtes avec elle ; deux renommées pareil sont fusionnées. Un écran donne à chaque
+  variable la valeur de la colonne du même nom : un point d'accès construit sur un autre formulaire (ALKY du W4210A de
+  JD Edwards pour l'AN8 de la liste) est relié à l'écran en deux cartes. Appliqué par les enregistrements validés des
+  éditeurs.
 
 
 ## 7.0.108 — 2026-12-02

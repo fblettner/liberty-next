@@ -143,6 +143,53 @@ async def test_tool_use_round_trip() -> None:
 
 
 @pytest.mark.asyncio
+async def test_a_reload_during_a_turn_hands_it_over_and_closes_the_old_client_at_its_end() -> None:
+    """Applying a card reloads the configuration while the turn that proposed it still runs: the reload
+    builds a new assistant and closes the old one. The turn goes on with the new one (its client, its
+    tools); the old client is closed only when the turn ends — it was closed under it ("Cannot send a
+    request, as the client has been closed")."""
+    closed: list[str] = []
+    new_turns = [([_text_delta("done")], _msg([_text_block("done")], "end_turn"))]
+    holder: dict = {}
+
+    @tool
+    async def apply_card() -> dict:
+        """What the apply route does: rebuild_runtime → a new assistant, the old one handed over and closed."""
+        old = holder["a"]
+        new = _assistant(new_turns, tools=ToolRegistry().add(apply_card))
+        new._client.close = lambda: _note(closed, "new")
+        old.hand_over(new)
+        await old.aclose()
+        assert closed == []                      # the turn still uses it: not closed yet
+        holder["b"] = new
+        return {"applied": True}
+
+    a = _assistant([([], _msg([_tool_block("tu1", "apply_card", {})], "tool_use"))], tools=ToolRegistry().add(apply_card))
+    a._client.close = lambda: _note(closed, "old")
+    holder["a"] = a
+    old_client = a._client
+    events = await _collect(a)
+    assert [e.type for e in events] == ["tool_call", "tool_result", "token", "done"] and events[2].text == "done"
+    assert len(old_client.messages.calls) == 1                            # the old client served the first round only
+    assert len(holder["b"]._client.messages.calls) == 1                   # the next round went to the new one
+    assert closed == ["old"]                                                # closed when the turn ended; the new one kept
+    assert a._client is None and holder["b"]._client is not None
+
+
+async def _note(closed: list[str], name: str) -> None:
+    closed.append(name)
+
+
+@pytest.mark.asyncio
+async def test_closing_an_idle_assistant_is_at_once() -> None:
+    a = _assistant([([], _msg([_text_block("x")], "end_turn"))])
+    closed: list[str] = []
+    a._client.close = lambda: _note(closed, "a")
+    await a.aclose()
+    assert closed == ["a"] and a._client is None
+
+
+@pytest.mark.asyncio
 async def test_tool_error_is_reported_then_loop_continues() -> None:
     @tool
     def boom() -> str:
@@ -244,6 +291,142 @@ async def test_api_error_getting_final_message() -> None:
     events = await _collect(a)
     assert [e.type for e in events] == ["token", "error"]
     assert "Anthropic request failed" in events[-1].message
+
+
+class _CutStream(_FakeStream):
+    """A stream whose connection drops after *after* events (httpx.ReadError carries no text)."""
+
+    def __init__(self, events: list, final, after: int):
+        super().__init__(events, final)
+        self._after = after
+
+    def __aiter__(self):
+        import httpx
+
+        async def gen():
+            for i, e in enumerate(self._events):
+                if i == self._after:
+                    raise httpx.ReadError("")
+                yield e
+            if self._after >= len(self._events):
+                raise httpx.ReadError("")
+
+        return gen()
+
+
+@pytest.mark.asyncio
+async def test_a_stream_cut_before_any_text_is_asked_again(monkeypatch) -> None:
+    import liberty.ai.assistant as mod
+
+    monkeypatch.setattr(mod, "STREAM_RETRY_DELAYS", (0.0, 0.0))
+    good = ([_text_delta("Done.")], _msg([_text_block("Done.")], "end_turn"))
+    a = _assistant([good])
+    real = a._client.messages.stream
+    cuts = iter([_CutStream([], None, 0)])                       # the first attempt is cut, the second answers
+
+    def stream(**kw):
+        nxt = next(cuts, None)
+        return nxt if nxt is not None else real(**kw)
+
+    a._client.messages.stream = stream
+    events = await _collect(a)
+    assert [e.type for e in events] == ["token", "done"] and events[0].text == "Done."
+
+
+@pytest.mark.asyncio
+async def test_a_stream_cut_that_persists_says_so_in_words(monkeypatch) -> None:
+    import liberty.ai.assistant as mod
+
+    monkeypatch.setattr(mod, "STREAM_RETRY_DELAYS", (0.0, 0.0))
+    a = _assistant([([], None)])
+    a._client.messages.stream = lambda **kw: _CutStream([], None, 0)
+    events = await _collect(a)
+    assert [e.type for e in events] == ["error"]
+    assert "connection to Anthropic was cut (ReadError)" in events[0].message and "ask again" in events[0].message
+
+
+class _CloseFails(_FakeStream):
+    """The whole answer arrives, then closing the connection fails — httpx does not wrap httpcore's
+    errors on close: an ``httpcore.ReadError`` (``SSLWantReadError`` under it) comes out of the ``async with``."""
+
+    async def __aexit__(self, *a):
+        import ssl
+
+        import httpcore
+        try:
+            raise ssl.SSLWantReadError("The operation did not complete (read)")
+        except ssl.SSLWantReadError as low:
+            raise httpcore.ReadError("") from low
+
+
+@pytest.mark.asyncio
+async def test_a_whole_answer_is_kept_when_closing_the_stream_fails() -> None:
+    a = _assistant([([_text_delta("Done.")], _msg([_text_block("Done.")], "end_turn"))])
+    a._client.messages.stream = lambda **kw: _CloseFails([_text_delta("Done.")], _msg([_text_block("Done.")], "end_turn"))
+    events = await _collect(a)
+    assert [e.type for e in events] == ["token", "done"]
+
+
+@pytest.mark.asyncio
+async def test_an_httpcore_cut_before_any_text_is_asked_again(monkeypatch) -> None:
+    import httpcore
+
+    import liberty.ai.assistant as mod
+
+    monkeypatch.setattr(mod, "STREAM_RETRY_DELAYS", (0.0, 0.0))
+    good = ([_text_delta("Done.")], _msg([_text_block("Done.")], "end_turn"))
+    a = _assistant([good])
+    real = a._client.messages.stream
+    calls = []
+
+    class _Cut(_FakeStream):
+        def __aiter__(self):
+            async def gen():
+                raise httpcore.ReadError("")
+                yield  # pragma: no cover
+
+            return gen()
+
+    def stream(**kw):
+        calls.append(1)
+        return _Cut([], None) if len(calls) == 1 else real(**kw)
+
+    a._client.messages.stream = stream
+    events = await _collect(a)
+    assert len(calls) == 2 and [e.type for e in events] == ["token", "done"]
+
+
+def test_the_cause_under_the_sdk_error_is_said() -> None:
+    """The SDK's "Connection error." says nothing: what lies under it is named."""
+    import httpx
+
+    from liberty.ai.assistant import _request_failed
+
+    try:
+        try:
+            raise httpx.RemoteProtocolError("Server disconnected without sending a response.")
+        except httpx.RemoteProtocolError as low:
+            raise httpx.ConnectError("Connection error.") from low
+    except httpx.ConnectError as exc:
+        said = _request_failed(exc)
+    assert "Connection error." in said and "RemoteProtocolError: Server disconnected without sending a response." in said
+
+
+@pytest.mark.asyncio
+async def test_a_stream_cut_after_text_is_not_asked_again(monkeypatch) -> None:
+    import liberty.ai.assistant as mod
+
+    monkeypatch.setattr(mod, "STREAM_RETRY_DELAYS", (0.0, 0.0))
+    a = _assistant([([], None)])
+    calls = []
+
+    def stream(**kw):
+        calls.append(1)
+        return _CutStream([_text_delta("Half an ans")], None, 1)
+
+    a._client.messages.stream = stream
+    events = await _collect(a)
+    assert len(calls) == 1 and [e.type for e in events] == ["token", "error"]    # never the same text twice
 
 
 @pytest.mark.asyncio

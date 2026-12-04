@@ -225,6 +225,44 @@ def _apply_menu_item(request: Request, payload: dict[str, Any]) -> str:
     return f"saved menu item {item['id']} under {app}"
 
 
+async def _apply_change(request: Request, kind: str, payload: dict[str, Any], principal: Any) -> str:
+    """A part of an existing screen (``screen_change``) or API endpoint (``endpoint_change``) changed, the
+    rest kept (:mod:`liberty.config_changes`), saved through the builders' own PUT routes — validated,
+    snapshotted, the developer's guards included."""
+    from liberty.config_changes import ChangeError, change_screen, rename_variables
+    from liberty.connectors.config import load_connectors_file
+    from liberty.screens import load_screens
+    from liberty.web.admin._base import _dump_screen
+    from liberty.web.admin.builders import ConnectorsParsedBody, ScreensBody, put_connectors_parsed, put_screens_parsed
+    from liberty.web.protected_guard import refuse_protected_connector
+
+    settings = request.app.state.settings
+    try:
+        if kind == "screen_change":
+            app, sid = str(payload.get("app") or ""), str(payload.get("screen_id") or "")
+            sfile = load_screens(Path(settings.screens.config_path))
+            screens = {a: {i: _dump_screen(s) for i, s in scr.items()} for a, scr in sfile.screens.items()}
+            if sid not in screens.get(app, {}):
+                raise HTTPException(status.HTTP_404_NOT_FOUND, detail=f"no screen {app}.{sid}")
+            screens[app][sid] = change_screen(screens[app][sid], set=payload.get("set") or {},
+                                              columns=payload.get("columns") or {}, remove_columns=payload.get("remove_columns") or [])
+            await put_screens_parsed(ScreensBody(screens=screens), request, principal)
+            return f"changed the screen {app}.{sid}"
+        connector, name = str(payload.get("connector") or ""), str(payload.get("endpoint") or "")
+        refuse_protected_connector(request.app.state, connector, f"an endpoint of {connector!r}")
+        cfile = load_connectors_file(Path(settings.connectors.config_path))
+        conns = {n: c.model_dump(exclude_defaults=True) for n, c in cfile.connectors.items()}
+        endpoints = (conns.get(connector) or {}).get("endpoints") or []
+        at = next((i for i, e in enumerate(endpoints) if e.get("name") == name), None)
+        if at is None:
+            raise HTTPException(status.HTTP_404_NOT_FOUND, detail=f"no endpoint {connector}.{name}")
+        endpoints[at] = rename_variables(endpoints[at], dict(payload.get("rename_variables") or {}))
+        await put_connectors_parsed(ConnectorsParsedBody(connectors=conns), request, principal)
+        return f"renamed variables of {connector}.{name}"
+    except ChangeError as exc:
+        raise HTTPException(status.HTTP_422_UNPROCESSABLE_CONTENT, detail=str(exc)) from exc
+
+
 _APPLY_DISPATCH: dict[str, Any] = {
     "dictionary_entries": _apply_dictionary_entries,
     "connector_queries": _apply_connector_queries,
@@ -254,6 +292,10 @@ async def apply_proposal(body: ProposalApplyBody, request: Request, _: Developer
         made = out.get("created") or {}
         return {"applied": True, "kind": body.kind,
                 "summary": body.summary or f"created {made.get('screen') or ', '.join(made.get('endpoints') or [])}"}
+    if body.kind in ("screen_change", "endpoint_change"):
+        summary = await _apply_change(request, body.kind, body.payload, _)
+        await reload_connectors(request, _)  # type: ignore[arg-type]
+        return {"applied": True, "kind": body.kind, "summary": body.summary or summary}
     fn = _APPLY_DISPATCH.get(body.kind)
     if fn is None:
         raise HTTPException(status.HTTP_400_BAD_REQUEST, detail=f"unknown proposal kind: {body.kind!r}")

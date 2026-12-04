@@ -100,7 +100,7 @@ export type Endpoint = {
   /** Where the server says in words what it did: shown after a screen's save. */
   message_field?: string | null
   response_map?: Record<string, string>
-  params?: Array<{ name: string; label?: string | null; default?: string | null; help?: string | null; example?: string | null; choices?: string[] | null; required?: boolean; lookup?: string | null; lookup_connector?: string | null; lookup_binds?: Record<string, string> | null }>
+  params?: Array<{ name: string; label?: string | null; default?: string | null; help?: string | null; example?: string | null; choices?: string[] | null; type?: 'text' | 'date' | null; required?: boolean; lookup?: string | null; lookup_connector?: string | null; lookup_binds?: Record<string, string> | null }>
 }
 
 export type ApiConnector = {
@@ -117,6 +117,8 @@ export type ApiConnector = {
   timeout?: number                                          // seconds (Pydantic side)
   /** A boolean, or an environment reference (``${JDE_AIS_VERIFY_SSL:-true}``) resolved by the server. */
   verify_ssl?: boolean | string
+  /** How the server reads a date (MM/dd/yyyy…): the variables of type date are written so. */
+  date_format?: string | null
   default_headers?: Record<string, string>
   auth_type?: 'none' | 'basic' | 'bearer' | 'api_key' | 'oauth2' | 'user_jwt'
   auth_username?: string | null
@@ -425,6 +427,15 @@ function ConnectionTab({
             const ms = Number(e.target.value)
             patch({ timeout: Number.isFinite(ms) && ms > 0 ? ms / 1000 : undefined })
           }}
+        />
+      </FieldRow>
+      <FieldRow>
+        <label>{t('settings.api.connection.dateFormat')}</label>
+        <Input
+          value={value.date_format ?? ''}
+          placeholder="MM/dd/yyyy"
+          title={t('settings.api.connection.dateFormatHint')}
+          onChange={(e) => patch({ date_format: e.target.value.trim() ? e.target.value : undefined })}
         />
       </FieldRow>
       {!value.server && (
@@ -1763,6 +1774,8 @@ export function EndpointEditor({ value, onChange, sourceLabel, onRefresh, onModi
                   /></FieldRow>
                 <ParamLookupFields Row={FieldRow} value={{ lookup: p.lookup, lookup_connector: p.lookup_connector, lookup_binds: p.lookup_binds }} onChange={(next) => change(next)} />
                 <Checkbox checked={p.required === true} onChange={(v: boolean) => change({ required: v ? true : undefined })} label={t('settings.api.endpoint.paramRequired')} />
+                <Checkbox checked={p.type === 'date'} onChange={(v: boolean) => change({ type: v ? 'date' : undefined })}
+                  label={<span title={t('settings.api.endpoint.paramDateHint')}>{t('settings.api.endpoint.paramDate')}</span>} />
               </ParamBody>
             )}
           </ParamCard>

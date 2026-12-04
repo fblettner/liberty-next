@@ -67,6 +67,61 @@ def _size(obj: Any) -> int:
     return len(json.dumps(obj, default=str))
 
 
+# An API endpoint filtered on a column that is not one of its parameters: at most this many of its rows
+# are read, then filtered — sent to the server as its maximum when the endpoint has a ``limit_param``.
+LOCAL_FILTER_READ = 1000
+
+
+def _filter_rows(out: dict[str, Any], local: dict[str, Any], endpoint: Any, cap: int, name: str, read_cap: int) -> dict[str, Any]:
+    """The rows of *out* (what an API endpoint answered) kept where every filter of *local* holds — a
+    column equal to the value, or within ``<column>_from`` / ``<column>_to`` (numbers compared as
+    numbers) —, cut to *cap*; with a note saying it was filtered on the rows read, not by the server."""
+    columns = {str(c["name"]).lower(): str(c["name"]) for c in out.get("columns") or []}
+    rows = out.get("rows") or []
+    if not columns and rows:
+        columns = {str(k).lower(): str(k) for k in rows[0]}
+    tests: list[tuple[str, str, Any]] = []
+    for key, value in local.items():
+        item = _filter_item(key)
+        col = columns.get(item)
+        if col is None:
+            raise ConnectorError(f"filter {key} matches no column of {name} — it was not applied. The columns are: "
+                                 f"{', '.join(columns.values())}; its parameters (filtered by the server): "
+                                 f"{', '.join(p.name for p in endpoint.params) or '(none)'}")
+        op = "from" if str(key).endswith("_from") else "to" if str(key).endswith("_to") else "eq"
+        tests.append((col, op, value))
+
+    def num(v: Any) -> float | None:
+        try:
+            return float(str(v).strip())
+        except (TypeError, ValueError):
+            return None
+
+    def holds(row: dict[str, Any]) -> bool:
+        for col, op, want in tests:
+            have = row.get(col)
+            a, b = num(have), num(want)
+            left, right = (a, b) if a is not None and b is not None else (str(have or "").strip(), str(want).strip())
+            if op == "eq" and left != right:
+                return False
+            if op == "from" and left < right:  # type: ignore[operator]
+                return False
+            if op == "to" and left > right:  # type: ignore[operator]
+                return False
+        return True
+
+    read = len(rows)
+    kept = [r for r in rows if holds(r)]
+    limit = endpoint.limit_param
+    full = bool(out.get("truncated")) or read >= read_cap
+    note = (f"{', '.join(local)} filtered on the {read} rows the endpoint answered (not one of its parameters: the server "
+            "did not narrow its read).")
+    if full:
+        note += (" It answered its maximum: rows beyond it were not seen — narrow with its parameters"
+                 + ("" if limit else " or raise its row limit") + " before concluding nothing matches.")
+    return {"rows": kept[:cap], "row_count": min(len(kept), cap), "truncated": len(kept) > cap, "filter_note": note}
+
+
 # The most rows one sql_query call returns unless ``[ai] sql_max_rows`` says otherwise.
 DEFAULT_SQL_MAX_ROWS = 200
 
@@ -127,6 +182,14 @@ def build_connector_tools(
                     out.setdefault((scr.connector, scr.read_query), []).append(f"{app}.{sid}" + (f" ({label})" if label else ""))
         return {k: ", ".join(v) for k, v in out.items()}
 
+    def _lists_api() -> bool:
+        """The API connectors' endpoints are listed with api_call — and, without it, to a developer: who builds
+        (create_from_server, change_endpoint, change_screen) needs their names; listing them calls nothing."""
+        if include_api:
+            return True
+        who = caller()
+        return who is not None and who.is_developer
+
     def _entries(desc: dict[str, Any], read_by: dict[tuple[str, str], str] | None = None) -> list[dict[str, Any]]:
         """What the assistant can call on one connector: its read queries (a writable one is
         refused by sql_query, so listing it only costs tokens), or its endpoints. Empty fields
@@ -139,7 +202,7 @@ def build_connector_tools(
                 for q in flatten_query_metas(desc)
                 if not q.get("writable", False) and may(f"sql:{desc['name']}:{q['name']}")
             ]
-        if include_api and desc["type"] == "api":
+        if desc["type"] == "api" and _lists_api():
             return [
                 _compact({"name": e["name"], "label": e.get("label"), "description": e.get("description"),
                           "screens": (read_by or {}).get((desc["name"], e["name"])),
@@ -158,7 +221,7 @@ def build_connector_tools(
         read_by = _screens_reading()
         out = [
             (desc, _entries(desc, read_by)) for desc in connectors.describe()
-            if _visible(desc["name"]) and (desc["type"] == "sql" or (include_api and desc["type"] == "api"))
+            if _visible(desc["name"]) and (desc["type"] == "sql" or (desc["type"] == "api" and _lists_api()))
         ]
         return out if caller() is None else [(d, e) for d, e in out if e]
 
@@ -184,7 +247,10 @@ def build_connector_tools(
                 raise ConnectorError(f"no connector {connector!r} — call list_connectors with no argument for the names")
 
         def _block(desc: dict[str, Any], entries: list[dict[str, Any]]) -> dict[str, Any]:
-            return {"name": desc["name"], "type": desc["type"], ("queries" if desc["type"] == "sql" else "endpoints"): entries}
+            out = {"name": desc["name"], "type": desc["type"], ("queries" if desc["type"] == "sql" else "endpoints"): entries}
+            if desc["type"] == "api" and not include_api:
+                out["note"] = "Listed for building (create_from_server, change_endpoint, change_screen): api_call is off here."
+            return out
 
         if search and search.strip():
             words = search.casefold().split()
@@ -243,7 +309,7 @@ def build_connector_tools(
             connector: connector name (from list_connectors) — a screen's query is on the screen's connector, which may differ from its application.
             query: query name on that connector.
             params: optional {param: value} for the query's :bind parameters.
-            filters: {column: value} — only the rows where that result column equals the value, e.g. {"DTSY": "01"}; a column name of the result or its dictionary item; "<column>_from" / "<column>_to" give a range.
+            filters: {column: value} — only the rows where that result column equals the value, e.g. {"DTSY": "01"}; a column name of the result or its dictionary item; "<column>_from" / "<column>_to" give a range. On an API endpoint, a filter on one of its parameters is sent to the server; one on another column is applied to the rows it answered (`filter_note` says so — narrow with its parameters first).
             limit: fewer rows than the cap, when a few are enough (a sample, a lookup).
         """
         from fastapi import HTTPException
@@ -262,14 +328,14 @@ def build_connector_tools(
             # are the endpoint's own parameters, nothing else can narrow it
             if endpoint is None or endpoint.writable:
                 raise ConnectorError(f"{connector}.{query} is not an endpoint that holds rows — call it with api_call (or api_run when it changes data)")
+            # a filter on one of its parameters is sent to the server; one on another column is applied to
+            # the rows the endpoint answered (it cannot narrow what the server reads)
             names = {p.name.lower(): p.name for p in endpoint.params}
-            unknown = sorted(k for k in (filters or {}) if str(k).lower() not in names)
-            if unknown:
-                raise ConnectorError(
-                    f"filter {', '.join(unknown)}: {connector}.{query} is read from an API — it filters only on its parameters: "
-                    f"{', '.join(p.name for p in endpoint.params) or '(none)'}")
-            filters, params = None, {**(params or {}), **(filters or {})}
+            local = {k: v for k, v in (filters or {}).items() if str(k).lower() not in names}
+            sent = {k: v for k, v in (filters or {}).items() if str(k).lower() in names}
+            filters, params = None, {**(params or {}), **sent}
         else:
+            local = {}
             qdef = _sql(connector).get_query(query)  # raises QueryNotFoundError
             if qdef.writable:
                 raise ConnectorError(f"query {connector}.{query} is writable and not available to the assistant")
@@ -284,8 +350,9 @@ def build_connector_tools(
         request = {**(params or {}), **{f"{DD_PARAM_PREFIX}{k}": v for k, v in wanted.items()}}
         who = caller()
         try:
+            # filtered here: read what the endpoint answers (its own maximum), then keep the cap's worth
             conn, events = select_events(
-                connectors, connector, query, request, max_rows=cap, chunk_size=min(cap, 500),
+                connectors, connector, query, request, max_rows=max(cap, LOCAL_FILTER_READ) if local else cap, chunk_size=min(cap, 500),
                 user=who.username if who is not None else None, screens=catalog, pool=current_pool.get(),
             )
         except HTTPException as exc:
@@ -304,6 +371,8 @@ def build_connector_tools(
                 out["rows"].extend(ev.rows)
             elif isinstance(ev, StreamDone):
                 out["row_count"], out["truncated"], out["duration_ms"] = ev.total, ev.truncated, round(ev.duration_ms, 3)
+        if local:
+            out.update(_filter_rows(out, local, endpoint, cap, f"{connector}.{query}", max(cap, LOCAL_FILTER_READ)))
         # A dictionary bind no column carries is ignored by the connector (right for a dashboard
         # widget, wrong here: the model would take every row for the filtered ones).
         missed = sorted({k for k in wanted if _filter_item(k) not in carried})

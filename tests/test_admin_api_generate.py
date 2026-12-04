@@ -252,3 +252,30 @@ def test_the_assistant_creates_from_the_server_and_the_card_applies_it(env) -> N
         assert any(i.id == "things" for i in st.menus.menus["remote"].items)
         # applied again: the screen exists, nothing is written
         assert client.post("/admin/config/apply-proposal", headers=h, json=card).status_code == 409
+
+        # what exists is changed, the rest kept: the save endpoint's variable renamed to the screen's column,
+        # then the screen given that column and no update
+        tools = {t.name: t for t in build_scaffold_tools(st.connectors, settings=lambda: st.settings)}
+        token = current_principal.set(Principal(id="1", username="admin", is_superuser=True))
+        try:
+            renamed = tools["change_endpoint"].func(connector="remote", endpoint="T1_save", rename_variables={"ID": "CODE"})["proposal"]
+            changed = tools["change_screen"].func(app="remote", screen_id="things", set={"update_query": None},
+                                                  columns={"CODE": {"label": "Code"}, "ID": {"hidden": True}})["proposal"]
+            with pytest.raises(Exception, match="no variable 'NOPE'"):
+                tools["change_endpoint"].func(connector="remote", endpoint="T1_save", rename_variables={"NOPE": "X"})
+            with pytest.raises(Exception, match="remote has no T9_save"):
+                tools["change_screen"].func(app="remote", screen_id="things", set={"insert_query": "T9_save"})
+            with pytest.raises(Exception, match="no screen remote.ghost"):
+                tools["change_screen"].func(app="remote", screen_id="ghost", set={"label": "x"})
+        finally:
+            current_principal.reset(token)
+        assert renamed["kind"] == "endpoint_change" and changed["kind"] == "screen_change"
+        for c in (renamed, changed):
+            r = client.post("/admin/config/apply-proposal", headers=h, json=c)
+            assert r.status_code == 200, r.text
+        save = next(e for e in st.connectors.get("remote").config.endpoints if e.name == "T1_save")
+        assert save.body == '{"id": "{{CODE}}", "kind": "{{KIND}}"}' and [p.name for p in save.params] == ["CODE", "KIND"]
+        things = st.screens.screens["remote"]["things"]
+        assert things.update_query is None and things.insert_query == "T1_save" and things.label == "Things"
+        cols = {c.name: c for c in things.columns}
+        assert cols["CODE"].label == "Code" and cols["ID"].hidden and cols["ID"].key       # the rest of a column kept

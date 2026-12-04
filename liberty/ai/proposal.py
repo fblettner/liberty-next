@@ -24,6 +24,8 @@ ProposalKind = Literal[
     "screen",              # add/replace a screen in screens.toml
     "menu_item",           # append a menu item to a [menus.<app>] tree
     "api_build",           # what an API connector's generator built from its server: endpoints, and a screen + its menu entry — applied by POST /admin/assistant/scaffold
+    "screen_change",       # a part of an existing screen changed, the rest kept (liberty.config_changes) — applied by POST /admin/config/apply-proposal
+    "endpoint_change",     # an existing API endpoint's variables renamed (liberty.config_changes) — same route
     "api_run",             # an API endpoint that changes data, called for the user (liberty.ai.write_tools) — applied by POST /ai/api-run
     "job_run",             # a nomaflow job run now for the user (liberty.ai.write_tools) — applied by POST /ai/job-run
     "screen_write_many",   # several records of one screen, one operation (liberty.ai.write_tools) — applied by POST /ai/screen-write-many

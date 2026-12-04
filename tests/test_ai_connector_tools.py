@@ -342,9 +342,46 @@ async def test_sql_query_reads_an_endpoint_that_holds_rows() -> None:
         out = await _tool(tools, "sql_query").run({"connector": "erp", "query": "addresses", "filters": {"at1": "E"}, "limit": 2})
         assert [r["AN8"] for r in out["rows"]] == [1001, 1234] and out["truncated"] is True
         assert sent[-1] == {"type": "E", "name": "", "max": "2"}          # the filter went to the endpoint, with the limit
-        with pytest.raises(ConnectorError, match="filters only on its parameters: AT1, ALPH, MAX"):
-            await _tool(tools, "sql_query").run({"connector": "erp", "query": "addresses", "filters": {"AN8": 1001}})
+        # a column that is not one of its parameters: filtered on the rows the endpoint answered, and said so
+        own = await _tool(tools, "sql_query").run({"connector": "erp", "query": "addresses", "filters": {"at1": "E", "AN8": 1234}})
+        assert [r["AN8"] for r in own["rows"]] == [1234] and own["row_count"] == 1 and "AN8 filtered on the" in own["filter_note"]
+        assert sent[-1] == {"type": "E", "name": "", "max": "1000"}       # read up to the local read, the parameter still sent
+        ranged = await _tool(tools, "sql_query").run({"connector": "erp", "query": "addresses", "filters": {"AN8_from": 1100}})
+        assert [r["AN8"] for r in ranged["rows"]] == [1234, 4242]            # a range, numbers compared as numbers
+        named = await _tool(tools, "sql_query").run({"connector": "erp", "query": "addresses", "filters": {"alph": "Capital System"}})
+        assert sent[-1]["name"] == "Capital System" and "filter_note" not in named      # a parameter: the server filters
+        with pytest.raises(ConnectorError, match="filter GHOST matches no column"):
+            await _tool(tools, "sql_query").run({"connector": "erp", "query": "addresses", "filters": {"GHOST": 1}})
         with pytest.raises(ConnectorError, match="not an endpoint that holds rows"):
             await _tool(tools, "sql_query").run({"connector": "erp", "query": "no_rows"})
+    finally:
+        await reg.aclose()
+
+
+@pytest.mark.asyncio
+async def test_a_developer_sees_the_api_endpoints_without_api_call() -> None:
+    """Without api_call the API connectors are not listed — except to a developer, who builds on them
+    (create_from_server, change_endpoint, change_screen): their names, marked as listed for building."""
+    from liberty.auth.principal import Principal, current_principal
+    from liberty.connectors.config import ApiConnectorConfig, EndpointDef
+
+    cfg = ConnectorsFile(connectors={"ais": ApiConnectorConfig(type="api", base_url="https://jde.example",
+                                                               endpoints=[EndpointDef(name="form_P4210_W4210A", path="/formservice")])})
+    reg = ConnectorRegistry(cfg)
+    try:
+        lc = _tool(build_connector_tools(reg), "list_connectors")
+        for who, sees in ((Principal(id="1", username="dev", permissions=["liberty:develop", "api:ais:*"]), True),
+                          (Principal(id="2", username="user", permissions=["*"]), False)):
+            token = current_principal.set(who)
+            try:
+                if sees:
+                    block = (await lc.run({"connector": "ais"}))["connectors"][0]
+                    assert block["endpoints"] == [{"name": "form_P4210_W4210A", "method": "GET"}] and "api_call is off" in block["note"]
+                    assert (await lc.run({"search": "P4210"}))["matches"] == 1
+                else:
+                    with pytest.raises(Exception, match="no connector 'ais'"):
+                        await lc.run({"connector": "ais"})
+            finally:
+                current_principal.reset(token)
     finally:
         await reg.aclose()

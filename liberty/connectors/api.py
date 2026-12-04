@@ -117,6 +117,22 @@ class ApiAuthError(RuntimeError):
     as the call's error — nothing is sent."""
 
 
+_ISO_DATE = re.compile(r"^(\d{4})-(\d{2})-(\d{2})(?:[T ].*)?$")
+_DATE_TOKEN = re.compile(r"yyyy|yy|MM|M|dd|d")
+
+
+def server_date(value: Any, pattern: str) -> Any:
+    """*value* in the server's date *pattern* (``MM/dd/yyyy``…) when it is an ISO date (``2026-12-04``,
+    a time after it dropped) — what Liberty's date fields and the assistant give; any other value as
+    given (a date already typed the server's way)."""
+    m = _ISO_DATE.match(str(value).strip())
+    if m is None:
+        return value
+    y, mo, d = m.groups()
+    parts = {"yyyy": y, "yy": y[2:], "MM": mo, "M": str(int(mo)), "dd": d, "d": str(int(d))}
+    return _DATE_TOKEN.sub(lambda t: parts[t.group(0)], pattern)
+
+
 _PLACEHOLDER = re.compile(r"\{\{([^{}]+)\}\}")
 
 
@@ -503,6 +519,8 @@ class APIConnector:
                 if str(value).lower() not in known:
                     raise ApiParamError(f"parameter {p.name!r}: {str(value)!r} is not one of {', '.join(p.choices)}")
                 merged[p.name] = known[str(value).lower()]
+            if p.type == "date" and value not in (None, "") and self.config.date_format:
+                merged[p.name] = server_date(merged[p.name], self.config.date_format)
         return merged
 
     # -- auth -------------------------------------------------------------- #

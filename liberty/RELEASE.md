@@ -1,6 +1,6 @@
 # Liberty Next — Release notes
 
-## 7.0.109 — unreleased
+## 7.0.109 — 2026-12-04
 
 - **Access → Roles, rebuilt to be found and read.** The roles are grouped by the application that ships them (Liberty
   Next's own first, your own roles last), with a search and how many people hold each one. The role opens beside: its
@@ -40,6 +40,30 @@
   subject's screen or Data Explorer model first and reads it with a filter, instead of answering that nothing searches
   it. The connector search also finds a query by the screen that reads it ("address book" finds the Address Book
   screen's query).
+- **A cut connection to Anthropic no longer ends the assistant's turn on a blank error.** When the connection drops
+  before the answer of a round has started, the round is asked again (twice at most, after 1 then 3 seconds); when it
+  still fails, the error says the connection was cut, that what was applied stays applied, and to ask again — not
+  "ReadError:" alone, and names what lies under the SDK's "Connection error." — the failure is also in the server's log
+  (attempts, the conversation's size). A cut seen only when the stream is closed (an `SSLWantReadError` under httpcore's
+  `ReadError`, which httpx does not wrap there) is also asked again, and an answer that had fully arrived is kept. Without the API tool, a developer still sees the API connectors' endpoints in
+  the connector list, to build on them.
+- **The assistant filters an API endpoint on any of its columns.** A filter on one of the endpoint's parameters goes to
+  the server as before; one on another column (an order date on a JDE list) is applied to the rows the endpoint answered
+  — at most 1 000 read —, the result saying so and warning when the endpoint answered its maximum. It was refused.
+- **Applying an assistant's card no longer cuts the conversation that proposed it.** The card reloads the configuration,
+  which built a new assistant and closed the old one's connection under the turn still running ("Cannot send a request,
+  as the client has been closed"). The running turn now goes on with the new assistant — its connection, its tools on
+  the reloaded configuration — and the old connection is closed when that turn ends.
+- **An API server's date format.** An endpoint's variable may be a date ("Date" in the endpoint editor) and an API
+  connector says how its server reads one ("Date format" in Connection: MM/dd/yyyy, dd.MM.yyyy…): an ISO date given to
+  that variable (2026-12-04 — what the assistant and Liberty's date fields give) is sent in that format, any other
+  value as given. JD Edwards refused the assistant's order dates ("Date - Order/Transaction is invalid").
+- **The assistant changes what exists instead of sending the user to an editor.** Two building tools, each proposed
+  as a card: `change_screen` changes part of a screen (the endpoint it adds / changes / deletes through, columns set,
+  added or removed by name; its form, actions and other columns kept) and `change_endpoint` renames an endpoint's
+  variables — every `{{OLD}}` of its path, body and headers with it; two renamed alike are merged. A screen gives each
+  variable the value of the column of the same name, so an endpoint built from another form (JD Edwards W4210A's ALKY
+  for the list's AN8) is wired to the screen in two cards. Applied through the builders' own validated saves.
 
 
 ## 7.0.108 — 2026-12-02

@@ -18,7 +18,9 @@ from dataclasses import dataclass
 from datetime import date
 from typing import Any, AsyncIterator, Callable
 
+import asyncio
 import json
+import logging
 
 from liberty.ai.app_tools import app_tools_provider
 from liberty.ai.connector_tools import build_connector_tools
@@ -41,6 +43,63 @@ _WRAP_UP = (
     "answer. Answer now with what you have: what you did, what you found, and what is left to do. If something "
     "is unfinished, say so plainly and tell the user they can ask you to continue."
 )
+
+# A round whose stream is cut before any text was shown is asked again after these delays (seconds). The SDK
+# retries a request that cannot START; a connection dropped mid-stream (httpx ReadError, RemoteProtocolError)
+# reaches the loop as is.
+STREAM_RETRY_DELAYS = (1.0, 3.0)
+
+
+def _transient(exc: BaseException) -> bool:
+    """A failure worth asking again: the connection cut or refused, a timeout, the API overloaded or down —
+    here or anywhere under it. httpx turns httpcore's errors into its own while a stream is read, not when
+    it is closed: an ``httpcore.ReadError`` (``SSLWantReadError`` under it) reaches the loop as is."""
+    import ssl
+
+    import httpcore
+    import httpx
+
+    kinds: tuple[type[BaseException], ...] = (httpx.TransportError, httpcore.NetworkError, httpcore.TimeoutException,
+                                               httpcore.ProtocolError, ssl.SSLError, ConnectionError, TimeoutError)
+    try:
+        import anthropic
+        kinds += (anthropic.APIConnectionError, anthropic.InternalServerError)
+    except ImportError:  # pragma: no cover — the SDK is a dependency
+        pass
+    seen: set[int] = set()
+    cur: BaseException | None = exc
+    while cur is not None and id(cur) not in seen:
+        if isinstance(cur, kinds):
+            return True
+        seen.add(id(cur))
+        cur = cur.__cause__ or cur.__context__
+    return False
+
+
+def _root_cause(exc: BaseException) -> BaseException | None:
+    """The first exception under *exc* (its ``__cause__`` / ``__context__`` chain): the SDK's
+    ``APIConnectionError("Connection error.")`` hides what happened (refused, reset, a timeout…)."""
+    seen: set[int] = {id(exc)}
+    cur: BaseException | None = exc.__cause__ or exc.__context__
+    last: BaseException | None = None
+    while cur is not None and id(cur) not in seen:
+        seen.add(id(cur))
+        last = cur
+        cur = cur.__cause__ or cur.__context__
+    return last
+
+
+def _request_failed(exc: BaseException) -> str:
+    """The error said to the user. A cut connection has no text of its own (``ReadError:``): say what it is,
+    and what lies under the SDK's own words."""
+    text = str(exc).strip()
+    under = _root_cause(exc)
+    why = f" — {type(under).__name__}" + (f": {str(under).strip()[:200]}" if str(under).strip() else "") if under is not None else ""
+    if _transient(exc):
+        return (f"Anthropic request failed: the connection to Anthropic was cut ({type(exc).__name__}"
+                + (f": {text}" if text else "") + why + "). What was already applied stays applied — ask again to continue.")
+    return f"Anthropic request failed: {type(exc).__name__}: {text or 'no detail'}{why}"
+
 
 DEFAULT_SYSTEM_PROMPT = (
     "You are the Liberty assistant — a connector-driven low-code framework. Users "
@@ -123,6 +182,10 @@ DEFAULT_SYSTEM_PROMPT = (
     "is built with create_from_server, never by asking the user to write TOML: step \"generators\" (which "
     "connectors can create, and from what), then \"search\", \"options\" (tell the user what it found and what "
     "matters to answer), then \"build\", which proposes the endpoints, the screen and its menu entry in ONE card. "
+    "To change what exists, propose the change itself: change_screen (a screen's add / change / delete "
+    "endpoint, its columns — everything else kept) and change_endpoint (an endpoint's variables renamed to the "
+    "screen's column names: a screen gives each variable the value of the column of the same name). Never tell "
+    "the user to make in an editor a change these tools can propose. "
     "Writing configuration by hand is never the answer: every setting has its place in Liberty's pages."
 )
 
@@ -231,6 +294,32 @@ class ChatEvent:
         }.items() if v is not None}
 
 
+class _Held:
+    """The assistants one turn has used: each counted as busy until the turn ends, so a reload that
+    replaced one closes its client only then (:meth:`AiAssistant.aclose`)."""
+
+    def __init__(self, first: AiAssistant) -> None:
+        self._first = first
+        self._used: list[AiAssistant] = []
+
+    def take(self) -> AiAssistant:
+        """The assistant in force now, counted as used by this turn."""
+        cur = self._first.latest()
+        if cur._client is None:              # one being closed with nothing after it: keep the one in hand
+            cur = self._used[-1] if self._used else self._first
+        if not any(a is cur for a in self._used):
+            cur._active += 1
+            self._used.append(cur)
+        return cur
+
+    async def release(self) -> None:
+        for a in self._used:
+            a._active -= 1
+            if a._closing and a._active == 0:
+                await a._close_client()
+        self._used = []
+
+
 class AiAssistant:
     """Holds the configured Anthropic client, system prompt, and tool set."""
 
@@ -245,15 +334,41 @@ class AiAssistant:
         self._client = client
         self.system_prompt = (settings.system_prompt or "").strip() or DEFAULT_SYSTEM_PROMPT
         self.tools = tools or ToolRegistry()
+        # a reload builds a new assistant (liberty.runtime): a turn still running goes on with it — its client,
+        # its tools on the new registry — and this one's client is closed once no turn uses it any more
+        self._successor: AiAssistant | None = None
+        self._active = 0
+        self._closing = False
 
     @property
     def available(self) -> bool:
         """Whether a call can actually be made (client + API key wired up)."""
         return self._client is not None
 
+    def hand_over(self, successor: AiAssistant) -> None:
+        """*successor* replaces this assistant (a reload): the turns running here take it at their next round."""
+        if successor is not self:
+            self._successor = successor
+
+    def latest(self) -> AiAssistant:
+        """The assistant in force: this one, or the last one it was handed over to."""
+        cur, seen = self, {id(self)}
+        while cur._successor is not None and id(cur._successor) not in seen:
+            cur = cur._successor
+            seen.add(id(cur))
+        return cur
+
     async def aclose(self) -> None:
-        if self._client is not None:
-            close = getattr(self._client, "close", None)
+        """Close the client — at once when no turn uses it, else when the last one ends (applying a card
+        reloads the configuration while the turn that proposed it is still running)."""
+        self._closing = True
+        if self._active == 0:
+            await self._close_client()
+
+    async def _close_client(self) -> None:
+        client, self._client = self._client, None
+        if client is not None:
+            close = getattr(client, "close", None)
             if close is not None:
                 await close()
 
@@ -321,6 +436,19 @@ class AiAssistant:
         self, messages: list[dict[str, Any]], *, model: str | None = None, context: str | None = None,
         principal: Principal | None = None, notes: list[str] | None = None,
     ) -> AsyncIterator[ChatEvent]:
+        """Run the agentic loop for *messages*; yield :class:`ChatEvent`s (see :meth:`_turn`). The
+        assistants the turn used are released at its end: one a reload replaced meanwhile is closed then."""
+        held = _Held(self)
+        try:
+            async for event in self._turn(held, messages, model=model, context=context, principal=principal, notes=notes):
+                yield event
+        finally:
+            await held.release()
+
+    async def _turn(
+        self, held: _Held, messages: list[dict[str, Any]], *, model: str | None = None, context: str | None = None,
+        principal: Principal | None = None, notes: list[str] | None = None,
+    ) -> AsyncIterator[ChatEvent]:
         """Run the agentic loop for *messages*; yield :class:`ChatEvent`s.
 
         *messages* is a standard Messages-API list (``[{"role": "user", "content": ...}]``).
@@ -342,32 +470,56 @@ class AiAssistant:
             current_scope.set(principal.data_scope)
             current_username.set(principal.username)
         convo: list[dict[str, Any]] = list(messages)
-        base_kwargs = self._request_kwargs(model=model, context=context, principal=principal, notes=notes)
+        cur = held.take()
+        base_kwargs = cur._request_kwargs(model=model, context=context, principal=principal, notes=notes)
         usage_total = {"input_tokens": 0, "output_tokens": 0, "cache_read_input_tokens": 0, "cache_creation_input_tokens": 0}
 
         for _ in range(max(1, self.settings.max_iterations)):
-            splitter = _FollowupSplitter()
-            try:
-                async with self._client.messages.stream(messages=convo, **base_kwargs) as stream:
-                    async for event in stream:
-                        etype = getattr(event, "type", None)
-                        if etype != "content_block_delta":
-                            continue
-                        delta = getattr(event, "delta", None)
-                        dtype = getattr(delta, "type", None)
-                        if dtype == "text_delta" and getattr(delta, "text", None):
-                            shown = splitter.feed(delta.text)
-                            if shown:
-                                yield ChatEvent("token", text=shown)
-                        elif dtype == "thinking_delta" and getattr(delta, "thinking", None):
-                            yield ChatEvent("thinking", text=delta.thinking)
-                    final = await stream.get_final_message()
-            except Exception as exc:  # network / API error — surface and stop
-                rest, _ = splitter.finish()
-                if rest:
-                    yield ChatEvent("token", text=rest)
-                yield ChatEvent("error", message=f"Anthropic request failed: {type(exc).__name__}: {exc}")
-                return
+            # a reload during the turn (a card applied): the next round runs on the assistant now in force
+            if held.take() is not cur:
+                cur = held.take()
+                base_kwargs = cur._request_kwargs(model=model, context=context, principal=principal, notes=notes)
+            attempt = 0
+            while True:
+                splitter = _FollowupSplitter()
+                shown_any = False
+                final = None
+                try:
+                    async with cur._client.messages.stream(messages=convo, **base_kwargs) as stream:
+                        async for event in stream:
+                            etype = getattr(event, "type", None)
+                            if etype != "content_block_delta":
+                                continue
+                            delta = getattr(event, "delta", None)
+                            dtype = getattr(delta, "type", None)
+                            if dtype == "text_delta" and getattr(delta, "text", None):
+                                shown = splitter.feed(delta.text)
+                                if shown:
+                                    shown_any = True
+                                    yield ChatEvent("token", text=shown)
+                            elif dtype == "thinking_delta" and getattr(delta, "thinking", None):
+                                yield ChatEvent("thinking", text=delta.thinking)
+                        final = await stream.get_final_message()
+                    break
+                except Exception as exc:  # network / API error
+                    if final is not None:
+                        # the answer arrived whole; only closing the connection failed — keep it
+                        logging.getLogger("liberty.ai.assistant").info("ai.assistant: the stream failed on closing, after a whole answer: %r", exc)
+                        break
+                    # the connection cut before any text of this round was shown: the round is asked
+                    # again (the tools already ran — only the conversation is re-sent)
+                    if not shown_any and attempt < len(STREAM_RETRY_DELAYS) and _transient(exc):
+                        await asyncio.sleep(STREAM_RETRY_DELAYS[attempt])
+                        attempt += 1
+                        continue
+                    rest, _ = splitter.finish()
+                    if rest:
+                        yield ChatEvent("token", text=rest)
+                    logging.getLogger("liberty.ai.assistant").warning(
+                        "ai.assistant: request failed after %d attempt(s), %d message(s) in the conversation, ~%d KB",
+                        attempt + 1, len(convo), len(json.dumps(convo, default=str)) // 1024, exc_info=exc)
+                    yield ChatEvent("error", message=_request_failed(exc))
+                    return
             rest, followups = splitter.finish()
             if rest:
                 yield ChatEvent("token", text=rest)
@@ -393,10 +545,10 @@ class AiAssistant:
             results: list[dict[str, Any]] = []
             for block in tool_uses:
                 arguments = dict(getattr(block, "input", {}) or {})
-                tdef = self.tools.get(block.name)
+                tdef = cur.tools.get(block.name)
                 summary = tdef.summarize(arguments) if tdef else block.name
                 yield ChatEvent("tool_call", name=block.name, input=arguments, summary=summary)
-                content, is_error = await self.tools.execute(block.name, arguments)
+                content, is_error = await cur.tools.execute(block.name, arguments)
                 full_size = len(content)
                 content = cut_result(content)
                 # Sniff for a Proposal in the tool result — write-capable tools (the
@@ -429,10 +581,11 @@ class AiAssistant:
             convo[-1]["content"].append({"type": "text", "text": _WRAP_UP})      # after the tool results, as the API wants
         else:
             convo.append({"role": "user", "content": _WRAP_UP})
+        cur = held.take()
         closing_kwargs = {**base_kwargs, **({"tool_choice": {"type": "none"}} if base_kwargs.get("tools") else {})}
         splitter = _FollowupSplitter()
         try:
-            async with self._client.messages.stream(messages=convo, **closing_kwargs) as stream:
+            async with cur._client.messages.stream(messages=convo, **closing_kwargs) as stream:
                 async for event in stream:
                     delta = getattr(event, "delta", None) if getattr(event, "type", None) == "content_block_delta" else None
                     if getattr(delta, "type", None) == "text_delta" and getattr(delta, "text", None):

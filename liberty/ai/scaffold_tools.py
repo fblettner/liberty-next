@@ -436,8 +436,123 @@ def build_scaffold_tools(
         )
         return wrap(prop, message=f"Proposed the screen {where}.{sid} and its endpoints; the user applies it.")
 
+    # -- change what exists (a part of a screen / an endpoint; the rest kept) -- #
+
+    def _screens_file() -> Any:
+        from pathlib import Path
+
+        from liberty.screens import load_screens
+        cfg = settings() if settings is not None else None
+        if cfg is None:
+            raise ConnectorError("the installation's settings are not available here")
+        return load_screens(Path(cfg.screens.config_path))
+
+    def change_screen(app: str, screen_id: str, set: dict[str, Any] | None = None,  # noqa: A002 — the tool's word
+                      columns: dict[str, dict[str, Any]] | None = None, remove_columns: list[str] | None = None) -> dict[str, Any]:
+        """Propose a change to an EXISTING screen, everything else kept as it is (its dialog, its actions,
+        the other columns): never rebuild a screen to change a part of it. Typical: point its add at another
+        endpoint (set={"insert_query": "<endpoint>"}), make a column typed when a record is added
+        (columns={"LITM": {"disabled": null, "disable_on_edit": true}}), relabel or hide a column.
+
+        A screen on an API connector saves a record by giving each variable of its save endpoint the value of
+        the column OF THE SAME NAME. When the endpoint's variables are named otherwise (built from another
+        form), rename them first with change_endpoint — a column never feeds a variable of another name.
+
+        Args:
+            app: the screen's application.
+            screen_id: the screen's id (describe_instance / search_catalog give it).
+            set: the screen's fields to set — insert_query / update_query / delete_query, label, max_rows…;
+                null puts one back to its default. Not `id` nor `columns`.
+            columns: per column NAME, the settings to change (label, hidden, disabled, disable_on_edit,
+                required, filter, dd, default…; null drops one). A name the screen does not have is added
+                (and put in its record form).
+            remove_columns: column names taken out of the screen and its record form.
+        """
+        from liberty.config_changes import ChangeError
+        from liberty.config_changes import change_screen as merge
+        from liberty.screens.config import Screen
+
+        scr = (_screens_file().screens.get(app) or {}).get(screen_id)
+        if scr is None:
+            raise ConnectorError(f"no screen {app}.{screen_id} — describe_instance or search_catalog give the ids")
+        if not (set or columns or remove_columns):
+            raise ConnectorError("say what changes: set, columns or remove_columns")
+        if scr.connector and not _visible(scr.connector):
+            raise ConnectorError(f"connector {scr.connector!r} is not available to the assistant")
+        try:
+            merged = merge(scr.model_dump(exclude_none=True), set=set, columns=columns, remove_columns=remove_columns)
+            Screen.model_validate(merged)
+        except ChangeError as exc:
+            raise ConnectorError(str(exc)) from exc
+        except ValueError as exc:
+            raise ConnectorError(f"the screen would not be valid: {exc}") from exc
+        # a query / endpoint the screen is pointed at must exist on the connector it saves through
+        on = scr.save_connector or scr.connector or app
+        named = [str(v) for k, v in (set or {}).items() if k in ("read_query", "insert_query", "update_query", "delete_query") and v]
+        if named:
+            try:
+                conn = connectors.get(on)
+                known = ({e.name for e in conn.config.endpoints} if getattr(conn.config, "endpoints", None) is not None
+                         else set(conn.query_names()) if hasattr(conn, "query_names") else None)
+            except Exception:  # noqa: BLE001 — a connector that cannot be read: the apply's validation says the rest
+                known = None
+            missing = [n for n in named if known is not None and n not in known]
+            if missing:
+                raise ConnectorError(f"{on} has no {', '.join(missing)} — list_connectors(connector={on!r}) gives its names")
+        what = [f"{k} = {v!r}" if v is not None else f"{k} back to its default" for k, v in (set or {}).items()]
+        what += [f"column {n}: " + ", ".join(f"{k}={v!r}" if v is not None else f"{k} dropped" for k, v in c.items()) for n, c in (columns or {}).items()]
+        what += [f"column {n} removed" for n in remove_columns or []]
+        prop = Proposal(kind="screen_change", summary=f"Change the screen {app}.{screen_id}: " + "; ".join(what)[:300],
+                        target_path="screens.toml", app=app, connector=scr.connector,
+                        payload={"app": app, "screen_id": screen_id, "set": set or {}, "columns": columns or {},
+                                 "remove_columns": remove_columns or []},
+                        notes=what + ["The rest of the screen is kept as it is."])
+        return wrap(prop, message=f"Proposed a change of {app}.{screen_id}; the user applies it.")
+
+    def change_endpoint(connector: str, endpoint: str, rename_variables: dict[str, str]) -> dict[str, Any]:
+        """Propose renaming the variables of an EXISTING API endpoint, the rest kept: each {{OLD}} of its
+        path, body and headers becomes {{NEW}} and its parameter takes the new name. Use it so a screen saves
+        through an endpoint built from another form: give each variable the name of the screen's column that
+        feeds it (a screen gives a variable the value of the column of the same name). Renaming two variables
+        to the same name merges them — one column then fills both places (a branch/plant typed twice).
+
+        Args:
+            connector: the API connector.
+            endpoint: the endpoint's name.
+            rename_variables: {old variable: new name}, e.g. {"ALKY": "AN8", "ALKY_2": "SHAN", "MCU_2": "MCU"}.
+        """
+        from liberty.config_changes import ChangeError, rename_variables as rename
+        from liberty.connectors.config import EndpointDef
+
+        if not _visible(connector):
+            raise ConnectorError(f"connector {connector!r} is not available to the assistant")
+        try:
+            conn = connectors.api(connector)
+        except ConnectorError as exc:
+            raise ConnectorError(f"{connector}: not an API connector ({exc})") from exc
+        ep = next((e for e in conn.config.endpoints if e.name == endpoint), None)
+        if ep is None:
+            raise ConnectorError(f"{connector} has no endpoint {endpoint!r} — list_connectors(connector={connector!r}) gives its names")
+        if not rename_variables:
+            raise ConnectorError("give rename_variables: {old: new}")
+        try:
+            EndpointDef.model_validate(rename(ep.model_dump(exclude_none=True), rename_variables))
+        except ChangeError as exc:
+            raise ConnectorError(str(exc)) from exc
+        except ValueError as exc:
+            raise ConnectorError(f"the endpoint would not be valid: {exc}") from exc
+        pairs = [f"{o} → {n}" for o, n in rename_variables.items() if o != n]
+        prop = Proposal(kind="endpoint_change", summary=f"Rename the variables of {connector}.{endpoint}: {', '.join(pairs)}",
+                        target_path="connectors.toml", connector=connector,
+                        payload={"connector": connector, "endpoint": endpoint, "rename_variables": rename_variables},
+                        notes=["Every {{variable}} of the endpoint is renamed with it; the rest is kept.",
+                               "\"Refresh from the server\" in the endpoint editor would build it again with the generator's names."])
+        return wrap(prop, message=f"Proposed renaming variables of {connector}.{endpoint}; the user applies it.")
+
     return [
         tool(create_from_server, summary_keys=("step", "connector", "candidate"), developer_only=True, chat_only=True),
+        tool(change_screen, summary_keys=("app", "screen_id"), developer_only=True, chat_only=True),
+        tool(change_endpoint, summary_keys=("connector", "endpoint"), developer_only=True, chat_only=True),
         tool(introspect_table, summary_keys=("connector", "table"), developer_only=True, chat_only=True),
         tool(scaffold_crud_queries, summary_keys=("connector", "table"), developer_only=True, chat_only=True),
         tool(scaffold_dict_entries, summary_keys=("scope",), developer_only=True, chat_only=True),
