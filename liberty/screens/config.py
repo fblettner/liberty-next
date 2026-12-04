@@ -60,7 +60,8 @@ from pydantic import BaseModel, ConfigDict, Field, field_validator, model_valida
 # every parameter binding — lookups, actions, row menus, nested-tab read filters, cascading
 # filters on ``ColumnHint.lookup_param_binds``. Re-exported here for back-compat: external code
 # that does ``from liberty.screens import ParamBind`` keeps working.
-from liberty.connectors.config import ColumnHint, ParamBind
+from liberty.connectors.config import ColumnHint, ParamBinds
+from liberty.connectors.config import ParamBind as ParamBind  # re-exported (see above)
 
 
 class FieldCondition(BaseModel):
@@ -165,7 +166,7 @@ class NestedFormTab(_ScreenTabBase):
         default=None,
         description="Connector that hosts the referenced screen; blank → the parent screen's effective connector.",
     )
-    param_binds: list[ParamBind] = Field(
+    param_binds: ParamBinds = Field(
         default_factory=list,
         description=(
             "Bind parent values into the reused form's read/update/insert queries — typically the "
@@ -191,7 +192,7 @@ class NestedTableTab(_ScreenTabBase):
         default=None,
         description="Connector that hosts the referenced screen; blank → the parent screen's effective connector.",
     )
-    param_binds: list[ParamBind] = Field(
+    param_binds: ParamBinds = Field(
         default_factory=list,
         description=(
             "Bind parent values into the nested screen's read query (e.g. parent's APPS_ID → "
@@ -256,7 +257,7 @@ class PromptField(BaseModel):
     required: bool = Field(default=False, description="Prompt cannot be confirmed without a value.")
     colspan: int | None = Field(default=None, description="How many columns of the prompt grid this field spans.")
     default: str | None = Field(default=None, description="Pre-fill the prompt with this value; a date field may say a day relative to today: ``today``, ``today-7``, ``today+30``.")
-    lookup_param_binds: list[ParamBind] = Field(
+    lookup_param_binds: ParamBinds = Field(
         default_factory=list,
         description=(
             "Parameters bound to this field's LOOKUP query (when the field's dd resolves to "
@@ -375,7 +376,7 @@ class RunQueryAction(_PromptableMixin, _ActionBase):
         description="Connector hosting the query. Blank uses the screen's connector.",
     )
     query: str = Field(description="Connector query to run.")
-    param_binds: list[ParamBind] = Field(
+    param_binds: ParamBinds = Field(
         default_factory=list,
         description="Bind the query's ``:placeholder`` parameters from the firing context.",
     )
@@ -399,7 +400,7 @@ class CallApiAction(_PromptableMixin, _ActionBase):
     type: Literal["call_api"] = "call_api"
     connector: str = Field(description="API connector to call (must be type = ``api``).")
     endpoint: str = Field(description="Endpoint name on that connector.")
-    param_binds: list[ParamBind] = Field(
+    param_binds: ParamBinds = Field(
         default_factory=list,
         description="Bind values into the endpoint's placeholders from the firing context.",
     )
@@ -435,7 +436,7 @@ class CallPluginAction(_PromptableMixin, _ActionBase):
         description="Plugin entry point as ``module:function`` (e.g. ``nomajde.security:j_remerge_security``).",
         json_schema_extra={"x_enum_ref": "PLUGIN_CALLABLES"},
     )
-    param_binds: list[ParamBind] = Field(
+    param_binds: ParamBinds = Field(
         default_factory=list,
         description="Bind the callable's keyword arguments from the firing context (coerced to the param's annotated type).",
     )
@@ -474,7 +475,7 @@ class CallActionAction(_PromptableMixin, _ActionBase):
         description="Shared action id — an entry in ``actions.toml`` (``[actions.<ref>]``).",
         json_schema_extra={"x_enum_ref": "SHARED_ACTIONS"},
     )
-    param_binds: list[ParamBind] = Field(
+    param_binds: ParamBinds = Field(
         default_factory=list,
         description="Seed the shared action's ``INPUT.<param>`` from the firing context before it runs.",
     )
@@ -524,7 +525,7 @@ class NavigateAction(_PromptableMixin, _ActionBase):
             "(ambiguous if more than one screen uses it, so none is applied)."
         ),
     )
-    param_binds: list[ParamBind] = Field(
+    param_binds: ParamBinds = Field(
         default_factory=list,
         description="Forwarded as ``?<param>=<value>`` query-string entries. The target's filter panel seeds from these.",
     )
@@ -670,7 +671,7 @@ class SendNotificationAction(_ActionBase):
 
     type: Literal["send_notification"] = "send_notification"
     rule: str = Field(description="The notification rule id (trigger kind = action).")
-    param_binds: list[ParamBind] = Field(default_factory=list, description="Extra values for the rule's placeholders.")
+    param_binds: ParamBinds = Field(default_factory=list, description="Extra values for the rule's placeholders.")
 
 
 class FollowAction(_ActionBase):
@@ -687,7 +688,7 @@ class FollowAction(_ActionBase):
 
     type: Literal["follow"] = "follow"
     callable: str = Field(description="The plugin function answering the job's state (``module:function``).", json_schema_extra={"x_enum_ref": "PLUGIN_CALLABLES"})
-    param_binds: list[ParamBind] = Field(default_factory=list, description="Its arguments — the job's id from the step that started it.")
+    param_binds: ParamBinds = Field(default_factory=list, description="Its arguments — the job's id from the step that started it.")
     cancel_callable: str | None = Field(default=None, description="The plugin function that asks the job to stop (same arguments); no Cancel button without it.",
                                         json_schema_extra={"x_enum_ref": "PLUGIN_CALLABLES"})
     cancel_message: str | None = Field(default=None, description="The question asked before cancelling (\"Stop this resend? What is done stays done.\").")
@@ -891,7 +892,7 @@ class SheetSpec(BaseModel):
             "once; partitioning is done client-side in declaration / first-seen order."
         ),
     )
-    param_binds: list[ParamBind] = Field(
+    param_binds: ParamBinds = Field(
         default_factory=list,
         description=(
             "Bind values into the query's ``:placeholder`` params. ``source = \"split_value\"`` "
@@ -1197,7 +1198,7 @@ class ColumnGroup(BaseModel):
         default_factory=list,
         description="The related table's key columns AS THEY APPEAR IN THE JOINED RESULT — non-null ⇒ the row exists ⇒ UPDATE, else INSERT.",
     )
-    param_binds: list[ParamBind] = Field(
+    param_binds: ParamBinds = Field(
         default_factory=list,
         description="Link the parent row into the related write: ``source`` reads a main column, ``param`` is the related query's :placeholder (the FK).",
     )
@@ -1752,7 +1753,7 @@ class Screen(BaseModel):
         default=None,
         description="Connector hosting the target screen; blank → this screen's effective connector.",
     )
-    row_click_binds: list[ParamBind] = Field(
+    row_click_binds: ParamBinds = Field(
         default_factory=list,
         description=(
             "Bind the clicked row's columns into the target screen's read_query. ``source`` reads "

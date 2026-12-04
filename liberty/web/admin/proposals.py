@@ -22,10 +22,9 @@ from liberty.connectors.dictionary import (
     load_dictionary,
     parse_dictionary,
 )
-from liberty.menus import load_menus
-from liberty.menus.config import MenusFile, parse_menus
+from liberty.menus.config import parse_menus
 from liberty.screens import load_screens
-from liberty.screens.config import ScreensFile, parse_screens
+from liberty.screens.config import parse_screens
 
 # ── Apply an AI-assistant proposal ──────────────────────────────────────────────────────────
 # The AI assistant's scaffold tools never write to disk — they return a Proposal envelope
@@ -47,6 +46,26 @@ class ProposalApplyBody(BaseModel):
     app: str | None = None
     connector: str | None = None
     notes: list[str] | None = None
+
+
+def _edit_as_written(request: Request, path: Path, change: Any, validate: Any, what: str) -> None:
+    """Change the file at *path* AS IT IS WRITTEN (tomllib + tomli_w), checked with *validate* (the file's own parse)
+    before writing. Never by dumping the loaded model back: every other entry would be rewritten with its defaults
+    spelled out, and at the next upgrade nothing shipped would look untouched (config_merge compares the files as
+    written), so nothing would be refreshed."""
+    import copy
+
+    import tomli_w
+
+    raw = tomllib.loads(path.read_text(encoding="utf-8")) if path.exists() else {}
+    change(raw)
+    try:
+        validate(copy.deepcopy(raw))
+    except ValidationError as exc:
+        raise HTTPException(status.HTTP_422_UNPROCESSABLE_CONTENT, detail=f"merged {what} invalid: {exc}") from exc
+    path.parent.mkdir(parents=True, exist_ok=True)
+    _snapshot_config(request, path)
+    path.write_text(tomli_w.dumps(raw), encoding="utf-8")
 
 
 def _apply_dictionary_entries(request: Request, payload: dict[str, Any]) -> str:
@@ -175,23 +194,11 @@ def _apply_screen(request: Request, payload: dict[str, Any]) -> str:
     if not app or not screen_id or not isinstance(screen, dict):
         raise HTTPException(status.HTTP_422_UNPROCESSABLE_CONTENT,
                             detail="proposal payload must carry {app, screen_id, screen}")
-    path = Path(request.app.state.settings.screens.config_path)
-    registry = load_screens(path)
-    # ``registry`` stores Screen instances directly per (app, id); rebuild the wire-shape doc
-    doc = {a: {sid: s.model_dump(exclude_defaults=False, exclude_none=True) for sid, s in screens.items()}
-           for a, screens in registry.screens.items()}
-    doc.setdefault(app, {})[screen_id] = screen
-    try:
-        ScreensFile.model_validate({"screens": doc})
-    except ValidationError as exc:
-        raise HTTPException(status.HTTP_422_UNPROCESSABLE_CONTENT,
-                            detail=f"merged screens invalid: {exc}") from exc
-    import tomli_w
-    new_text = tomli_w.dumps({"screens": doc})
-    parse_screens(tomllib.loads(new_text))
-    path.parent.mkdir(parents=True, exist_ok=True)
-    _snapshot_config(request, path)
-    path.write_text(new_text, encoding="utf-8")
+
+    def add(raw: dict[str, Any]) -> None:
+        raw.setdefault("screens", {}).setdefault(app, {})[screen_id] = screen
+
+    _edit_as_written(request, Path(request.app.state.settings.screens.config_path), add, parse_screens, "screens")
     return f"saved screen {app}.{screen_id}"
 
 
@@ -202,26 +209,13 @@ def _apply_menu_item(request: Request, payload: dict[str, Any]) -> str:
     if not app or not isinstance(item, dict) or not item.get("id"):
         raise HTTPException(status.HTTP_422_UNPROCESSABLE_CONTENT,
                             detail="proposal payload must carry {app, item: {id, ...}}")
-    path = Path(request.app.state.settings.menus.config_path)
-    cfg = load_menus(path)
-    doc = {name: app_menu.model_dump(exclude_defaults=False, exclude_none=True) for name, app_menu in cfg.menus.items()}
-    app_doc = doc.get(app) or {"items": []}
-    items = list(app_doc.get("items") or [])
-    items = [it for it in items if it.get("id") != item["id"]]
-    items.append(item)
-    app_doc["items"] = items
-    doc[app] = app_doc
-    try:
-        MenusFile.model_validate({"menus": doc})
-    except ValidationError as exc:
-        raise HTTPException(status.HTTP_422_UNPROCESSABLE_CONTENT,
-                            detail=f"merged menus invalid: {exc}") from exc
-    import tomli_w
-    new_text = tomli_w.dumps({"menus": doc})
-    parse_menus(tomllib.loads(new_text))
-    path.parent.mkdir(parents=True, exist_ok=True)
-    _snapshot_config(request, path)
-    path.write_text(new_text, encoding="utf-8")
+
+    def add(raw: dict[str, Any]) -> None:
+        app_doc = raw.setdefault("menus", {}).setdefault(app, {})
+        items = [it for it in app_doc.get("items") or [] if not (isinstance(it, dict) and it.get("id") == item["id"])]
+        app_doc["items"] = [*items, item]
+
+    _edit_as_written(request, Path(request.app.state.settings.menus.config_path), add, parse_menus, "menus")
     return f"saved menu item {item['id']} under {app}"
 
 
@@ -231,7 +225,6 @@ async def _apply_change(request: Request, kind: str, payload: dict[str, Any], pr
     snapshotted, the developer's guards included."""
     from liberty.config_changes import ChangeError, change_screen, rename_variables
     from liberty.connectors.config import load_connectors_file
-    from liberty.screens import load_screens
     from liberty.web.admin._base import _dump_screen
     from liberty.web.admin.builders import ConnectorsParsedBody, ScreensBody, put_connectors_parsed, put_screens_parsed
     from liberty.web.protected_guard import refuse_protected_connector

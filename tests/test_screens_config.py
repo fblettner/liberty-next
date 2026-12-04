@@ -751,3 +751,17 @@ def test_a_route_may_be_for_some_rows_only() -> None:
                row_click_route="/app/shop/invoice?doc={DOC}", row_click_route_when=[{"field": "HAS_INVOICE", "value": "Y"}])
     assert _list_view(s, app="shop", language=None)["row_click_route_when"] == [{"field": "HAS_INVOICE", "value": "Y"}]
     assert _list_view(Screen(id="x", read_query="q"), app="shop", language=None)["row_click_route_when"] == []
+
+
+def test_a_blank_bind_row_is_dropped_as_it_is_read() -> None:
+    """The editors' Add leaves a blank row (``{param = "", source = ""}``) when nobody fills it: a bind naming no
+    parameter binds nothing, every bind list drops it as it is read — the next save no longer writes it."""
+    doc = parse_screens({"screens": {"foo": {"users": {
+        "connector": "foo", "read_query": "users_get",
+        "columns": [{"name": "A", "lookup_param_binds": [{"param": "", "source": ""}, {"param": "X", "source": "A"}]}],
+        "actions": [{"id": "go", "type": "run_query", "query": "users_put",
+                     "param_binds": [{"param": " ", "value": "1"}, {"param": "Y", "value": "2"}]}],
+    }}}})
+    screen = doc.screens["foo"]["users"]
+    assert [b.param for b in screen.columns[0].lookup_param_binds] == ["X"]
+    assert [b.param for b in screen.actions[0].param_binds] == ["Y"]

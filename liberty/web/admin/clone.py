@@ -12,10 +12,8 @@ from liberty.web.admin.bundles import reload_connectors
 from liberty.web.admin.proposals import _apply_connector_queries, _apply_screen
 from pydantic import BaseModel, ValidationError
 
-from liberty.charts import load_charts
-from liberty.charts.config import ChartsFile, parse_charts
-from liberty.dashboards import load_dashboards
-from liberty.dashboards.config import DashboardsFile, parse_dashboards
+from liberty.charts.config import parse_charts
+from liberty.dashboards.config import parse_dashboards
 from liberty.web.clone_with_deps import Seed as CloneSeed
 from liberty.web.clone_with_deps import clone_with_deps
 
@@ -97,44 +95,37 @@ async def clone_with_deps_endpoint(body: CloneWithDepsBody, request: Request, _:
     }
 
 
+def _insert_entry(request: Request, path: Path, root: str, scope: str, new_id: str, config: dict[str, Any],
+                  validate: Any, what: str) -> None:
+    """Add ``[<root>.<scope>.<new_id>]`` to the file at *path* AS IT IS WRITTEN (tomllib + tomli_w), checked with
+    *validate* (the file's own parse) before writing — never by dumping the loaded model back, which drops a value
+    equal to its default (a widget's ``type``, the discriminator) and leaves the other entries unreadable."""
+    import copy
+
+    import tomli_w
+
+    raw = tomllib.loads(path.read_text(encoding="utf-8")) if path.exists() else {}
+    raw.setdefault(root, {}).setdefault(scope, {})[new_id] = {**config, "id": new_id}
+    try:
+        validate(copy.deepcopy(raw))
+    except ValidationError as exc:
+        raise HTTPException(status.HTTP_422_UNPROCESSABLE_CONTENT, detail=f"{what} clone invalid: {exc}") from exc
+    path.parent.mkdir(parents=True, exist_ok=True)
+    _snapshot_config(request, path)
+    path.write_text(tomli_w.dumps(raw), encoding="utf-8")
+
+
 async def _apply_chart_clone(request: Request, scope: str | None, new_id: str, config: dict[str, Any]) -> None:
     """Insert ONE chart at ``[charts.<scope>.<new_id>]`` — same shape an apply-proposal
     for charts would use; minimal helper since clone-with-deps is the only caller today."""
     if not scope:
         raise HTTPException(status.HTTP_422_UNPROCESSABLE_CONTENT, detail="chart clone needs a scope (= connector)")
-    path = Path(request.app.state.settings.charts.config_path)
-    cfg = load_charts(path)
-    doc: dict[str, Any] = {s: {cid: c.model_dump(exclude_defaults=True, exclude_none=True) for cid, c in by_id.items()}
-                            for s, by_id in cfg.charts.items()}
-    doc.setdefault(scope, {})[new_id] = {**config, "id": new_id}
-    try:
-        ChartsFile.model_validate({"charts": doc})
-    except ValidationError as exc:
-        raise HTTPException(status.HTTP_422_UNPROCESSABLE_CONTENT, detail=f"chart clone invalid: {exc}") from exc
-    import tomli_w
-    new_text = tomli_w.dumps({"charts": doc})
-    parse_charts(tomllib.loads(new_text))
-    path.parent.mkdir(parents=True, exist_ok=True)
-    _snapshot_config(request, path)
-    path.write_text(new_text, encoding="utf-8")
+    _insert_entry(request, Path(request.app.state.settings.charts.config_path), "charts", scope, new_id, config,
+                  parse_charts, "chart")
 
 
 async def _apply_dashboard_clone(request: Request, scope: str | None, new_id: str, config: dict[str, Any]) -> None:
     """Insert ONE dashboard at ``[dashboards.<scope>.<new_id>]`` — minimal helper, same
     pattern as the chart clone."""
-    path = Path(request.app.state.settings.dashboards.config_path)
-    cfg = load_dashboards(path)
-    doc: dict[str, Any] = {s: {did: d.model_dump(exclude_defaults=True, exclude_none=True) for did, d in by_id.items()}
-                            for s, by_id in cfg.dashboards.items()}
-    bucket = scope or "_"
-    doc.setdefault(bucket, {})[new_id] = {**config, "id": new_id}
-    try:
-        DashboardsFile.model_validate({"dashboards": doc})
-    except ValidationError as exc:
-        raise HTTPException(status.HTTP_422_UNPROCESSABLE_CONTENT, detail=f"dashboard clone invalid: {exc}") from exc
-    import tomli_w
-    new_text = tomli_w.dumps({"dashboards": doc})
-    parse_dashboards(tomllib.loads(new_text))
-    path.parent.mkdir(parents=True, exist_ok=True)
-    _snapshot_config(request, path)
-    path.write_text(new_text, encoding="utf-8")
+    _insert_entry(request, Path(request.app.state.settings.dashboards.config_path), "dashboards", scope or "_", new_id,
+                  config, parse_dashboards, "dashboard")

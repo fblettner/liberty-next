@@ -17,6 +17,7 @@ import json
 import io
 import sqlite3
 import textwrap
+import tomllib
 import zipfile
 from pathlib import Path
 
@@ -385,6 +386,41 @@ def test_delete_with_deps_preserves_queries_still_in_use(env) -> None:
         assert "users_copy_get" not in names and "users_get" in names
 
 
+def test_delete_keeps_the_rest_of_the_file_as_written(env, tmp_path: Path) -> None:
+    """A dashboard deleted beside one whose widget is of its kind's default (``type = "chart"``): the delete used to
+    rewrite the file from the model, dropping every default — the discriminator with it — and refused ("delete leaves
+    dashboards invalid"). The entry now goes from the file as written; the others stay exactly as they were. Same for
+    a screen: nothing it did not say is written out."""
+    import tomllib
+
+    app, _ = env
+    dash = tmp_path / "dashboards.toml"
+    dash.write_text(dash.read_text() + '[dashboards.foo.spare]\nlabel = "Spare"\n', encoding="utf-8")
+    scr = tmp_path / "screens.toml"
+    before = tomllib.loads(scr.read_text())["screens"]["foo"]
+    with TestClient(app) as client:
+        h = _h(client, "admin")
+        assert client.post("/admin/clone-with-deps", headers=h, json={
+            "kind": "screen", "name": "users", "scope": "foo", "new_name": "users_copy", "suffix": "copy",
+            "options": {"clone_queries": False}}).status_code == 200
+        before = tomllib.loads(scr.read_text())["screens"]["foo"]
+        d = client.post("/admin/delete-with-deps", headers=h, json={"kind": "dashboard", "name": "spare", "scope": "foo"})
+        assert d.status_code == 200, d.text
+        left = tomllib.loads(dash.read_text())["dashboards"]["foo"]
+        assert list(left) == ["overview"] and left["overview"]["widgets"] == [{"type": "chart", "chart": "users_chart"}]
+        d = client.post("/admin/delete-with-deps", headers=h, json={"kind": "screen", "name": "users_copy", "scope": "foo"})
+        assert d.status_code == 200, d.text
+        assert tomllib.loads(scr.read_text())["screens"]["foo"] == {k: v for k, v in before.items() if k != "users_copy"}
+        missing = client.post("/admin/delete-with-deps", headers=h, json={"kind": "dashboard", "name": "nope", "scope": "foo"})
+        assert missing.status_code == 404
+        # a dashboard cloned beside it: the same rule (the clone used to rewrite the others from the model too)
+        c = client.post("/admin/clone-with-deps", headers=h, json={"kind": "dashboard", "name": "overview", "scope": "foo",
+                                                                    "new_name": "overview_copy", "suffix": "copy"})
+        assert c.status_code == 200, c.text
+        left = tomllib.loads(dash.read_text())["dashboards"]["foo"]
+        assert left["overview"]["widgets"] == [{"type": "chart", "chart": "users_chart"}] and "overview_copy" in left
+
+
 # ── move between connectors ────────────────────────────────────────────────────────
 
 
@@ -444,6 +480,38 @@ def test_apply_proposal_merges_dictionary_entries_and_reloads(env) -> None:
         assert r.json()["applied"] is True
         entries = client.get("/admin/config/dictionary/parsed", headers=h).json()["dictionary"]["connectors"]["foo"]["entries"]
         assert entries["USR_EMAIL"]["label"] == "E-mail"
+
+
+def test_apply_proposal_screen_and_menu_keep_the_rest_as_written(env, tmp_path) -> None:
+    """A screen or a menu entry the assistant proposed is added to the file as it is written: the other entries keep
+    their text (rewritten from the loaded model, every default spelled out, nothing shipped looked untouched at the
+    next upgrade — config_merge compares the files as written — and nothing was refreshed)."""
+    app, _ = env
+    screens_before = tomllib.loads((tmp_path / "screens.toml").read_text())["screens"]["foo"]["users"]
+    menus_before = tomllib.loads((tmp_path / "menus.toml").read_text())["menus"]["foo"]
+    with TestClient(app) as client:
+        h = _h(client, "admin")
+        r = client.post("/admin/config/apply-proposal", headers=h, json={"kind": "screen", "payload": {
+            "app": "foo", "screen_id": "people", "screen": {"connector": "foo", "read_query": "users_get"}}})
+        assert r.status_code == 200, r.text
+        r = client.post("/admin/config/apply-proposal", headers=h, json={"kind": "menu_item", "payload": {
+            "app": "foo", "item": {"id": "p", "label": "People", "type": "query", "connector": "foo", "target": "users_get"}}})
+        assert r.status_code == 200, r.text
+        # The same id again replaces the entry, it is not added twice.
+        r = client.post("/admin/config/apply-proposal", headers=h, json={"kind": "menu_item", "payload": {
+            "app": "foo", "item": {"id": "p", "label": "Persons", "type": "query", "connector": "foo", "target": "users_get"}}})
+        assert r.status_code == 200, r.text
+        # An invalid screen is refused, the file left alone.
+        bad = client.post("/admin/config/apply-proposal", headers=h, json={"kind": "screen", "payload": {
+            "app": "foo", "screen_id": "bad", "screen": {"connector": "foo", "no_such_field": 1}}})
+        assert bad.status_code == 422, bad.text
+    screens = tomllib.loads((tmp_path / "screens.toml").read_text())["screens"]["foo"]
+    assert screens["users"] == screens_before
+    assert screens["people"] == {"connector": "foo", "read_query": "users_get"}
+    assert "bad" not in screens
+    menus = tomllib.loads((tmp_path / "menus.toml").read_text())["menus"]["foo"]
+    assert menus["items"][0] == menus_before["items"][0] and menus["label"] == "Foo"
+    assert [(i["id"], i["label"]) for i in menus["items"]] == [("u", "Users"), ("p", "Persons")]
 
 
 def test_apply_proposal_rejects_unknown_kind_and_bad_payload(env) -> None:

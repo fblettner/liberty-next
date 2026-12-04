@@ -1,6 +1,24 @@
 # Liberty Next — Release notes
 
-## 7.0.111 — unreleased
+## 7.0.112 — unreleased
+
+- **A dashboard or a chart can be deleted again.** Deleting one rewrote the whole file from what was loaded, dropping
+  every value equal to its default — a widget's `type` with it when it was its kind's own — and the file it left no
+  longer read: *delete leaves dashboards invalid … Unable to extract tag using discriminator 'type'*, nothing deleted.
+  The entry now goes from the file as it is written, the others stay exactly as they were; cloning a dashboard or a
+  chart works the same way. Deleting a screen no longer writes every default of the other screens into screens.toml.
+- **A screen or a menu entry the assistant proposed is applied without touching the rest.** Applying one rewrote all
+  of screens.toml (or menus.toml) with every default spelled out: nothing shipped looked untouched afterwards, so the
+  next upgrade refreshed none of the application's screens or menus — each one kept and listed as changed locally.
+  The entry is now added to the file as it is written, the others stay exactly as they were. A screen the assistant
+  proposed was also refused (*merged screens invalid … id Field required*): it is checked as the file reads it now.
+- **A blank bind row is no longer saved.** Add in a list of binds (an action's arguments, a lookup's, a nested tab's
+  filter) left `{param = "", source = ""}` in the file when nobody filled it; a bind naming no parameter is dropped
+  as it is read, the next save leaves it out.
+- **The assistant's transcript reads in the order of the turn:** the fold of the tools it used sits above its answer,
+  no longer below it.
+
+## 7.0.111 — 2026-12-04
 
 - **An application can be removed although a predefined role grants on it.** The Liberty developer role (every
   application's menus) or another application's role naming it refused the removal (*roles.toml — role_template:
@@ -8,7 +26,7 @@
   it is away and work again when it comes back. The role now stays as delivered, listed among what stays, and the
   removal goes on.
 
-## 7.0.110 — unreleased
+## 7.0.110 — 2026-12-04
 
 - **An endpoint exported for another tool.** An API connector may declare `exports`: a function of an application
   that writes one of its endpoints as files another tool imports (nomajde: a JD Edwards form endpoint as an Orchestrator

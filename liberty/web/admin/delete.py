@@ -12,18 +12,15 @@ from liberty.web.admin._base import Developer, _snapshot_all_config, _snapshot_c
 from liberty.web.admin.bundles import reload_connectors
 from pydantic import BaseModel, ValidationError
 
-from liberty.charts import load_charts
-from liberty.charts.config import ChartsFile
+from liberty.charts.config import parse_charts
 from liberty.config import (
     substitute_env,
 )
 from liberty.connectors.config import (
     ConnectorsFile,
 )
-from liberty.dashboards import load_dashboards
-from liberty.dashboards.config import DashboardsFile
-from liberty.screens import load_screens
-from liberty.screens.config import ScreensFile
+from liberty.dashboards.config import parse_dashboards
+from liberty.screens.config import parse_screens
 from liberty.web.delete_with_deps import Seed as DeleteSeed
 from liberty.web.delete_with_deps import plan_delete_with_deps
 
@@ -100,86 +97,52 @@ async def delete_with_deps_endpoint(body: DeleteWithDepsBody, request: Request, 
     }
 
 
+def _delete_entry(request: Request, path: Path, root: str, scope: str, key: str, validate: Any) -> None:
+    """Remove ``[<root>.<scope>.<key>]`` from the file at *path* AS IT IS WRITTEN (tomllib + tomli_w — the big
+    files' rule), then check what is left with *validate* (the file's own parse) before writing. Never through the
+    loaded model: dumped back, a value equal to its default goes (a widget's ``type`` — the discriminator — with it)
+    and the file no longer reads, or every default is written out (a screen)."""
+    import copy
+
+    import tomli_w
+
+    raw = tomllib.loads(path.read_text(encoding="utf-8")) if path.exists() else {}
+    by_scope = raw.get(root)
+    bucket = by_scope.get(scope) if isinstance(by_scope, dict) else None
+    if not isinstance(bucket, dict) or key not in bucket:
+        raise HTTPException(status.HTTP_404_NOT_FOUND, detail=f"{root[:-1]} {scope}.{key} not found")
+    del bucket[key]
+    if not bucket:
+        del by_scope[scope]
+    try:
+        validate(copy.deepcopy(raw))                    # the parse fills ids / scopes in: the file keeps what it had
+    except ValidationError as exc:
+        raise HTTPException(status.HTTP_422_UNPROCESSABLE_CONTENT, detail=f"delete leaves {root} invalid: {exc}") from exc
+    path.parent.mkdir(parents=True, exist_ok=True)
+    _snapshot_config(request, path)
+    path.write_text(tomli_w.dumps(raw), encoding="utf-8")
+
+
 async def _delete_screen(request: Request, app: str | None, screen_id: str) -> None:
     """Remove ``[screens.<app>.<screen_id>]`` from screens.toml. Validates the resulting
     file before writing — bails with 422 if the delete would leave dangling refs the
     Pydantic validator catches."""
     if not app:
         raise HTTPException(status.HTTP_422_UNPROCESSABLE_CONTENT, detail="screen delete needs an app scope")
-    path = Path(request.app.state.settings.screens.config_path)
-    registry = load_screens(path)
-    doc = {a: {sid: s.model_dump(exclude_defaults=False, exclude_none=True) for sid, s in screens.items()}
-           for a, screens in registry.screens.items()}
-    app_doc = doc.get(app) or {}
-    if screen_id not in app_doc:
-        raise HTTPException(status.HTTP_404_NOT_FOUND, detail=f"screen {app}.{screen_id} not found")
-    del app_doc[screen_id]
-    if not app_doc:
-        del doc[app]
-    else:
-        doc[app] = app_doc
-    try:
-        ScreensFile.model_validate({"screens": doc})
-    except ValidationError as exc:
-        raise HTTPException(status.HTTP_422_UNPROCESSABLE_CONTENT, detail=f"delete leaves screens invalid: {exc}") from exc
-    import tomli_w
-    new_text = tomli_w.dumps({"screens": doc})
-    path.parent.mkdir(parents=True, exist_ok=True)
-    _snapshot_config(request, path)
-    path.write_text(new_text, encoding="utf-8")
+    _delete_entry(request, Path(request.app.state.settings.screens.config_path), "screens", app, screen_id, parse_screens)
 
 
 async def _delete_chart(request: Request, scope: str | None, chart_id: str) -> None:
     """Remove ``[charts.<scope>.<chart_id>]`` from charts.toml."""
     if not scope:
         raise HTTPException(status.HTTP_422_UNPROCESSABLE_CONTENT, detail="chart delete needs a scope")
-    path = Path(request.app.state.settings.charts.config_path)
-    cfg = load_charts(path)
-    doc = {s: {cid: c.model_dump(exclude_defaults=True, exclude_none=True) for cid, c in by_id.items()}
-           for s, by_id in cfg.charts.items()}
-    scope_doc = doc.get(scope) or {}
-    if chart_id not in scope_doc:
-        raise HTTPException(status.HTTP_404_NOT_FOUND, detail=f"chart {scope}.{chart_id} not found")
-    del scope_doc[chart_id]
-    if not scope_doc:
-        del doc[scope]
-    else:
-        doc[scope] = scope_doc
-    try:
-        ChartsFile.model_validate({"charts": doc})
-    except ValidationError as exc:
-        raise HTTPException(status.HTTP_422_UNPROCESSABLE_CONTENT, detail=f"delete leaves charts invalid: {exc}") from exc
-    import tomli_w
-    new_text = tomli_w.dumps({"charts": doc})
-    path.parent.mkdir(parents=True, exist_ok=True)
-    _snapshot_config(request, path)
-    path.write_text(new_text, encoding="utf-8")
+    _delete_entry(request, Path(request.app.state.settings.charts.config_path), "charts", scope, chart_id, parse_charts)
 
 
 async def _delete_dashboard(request: Request, scope: str | None, dashboard_id: str) -> None:
     """Remove ``[dashboards.<scope>.<dashboard_id>]`` from dashboards.toml."""
-    path = Path(request.app.state.settings.dashboards.config_path)
-    cfg = load_dashboards(path)
-    doc = {s: {did: d.model_dump(exclude_defaults=True, exclude_none=True) for did, d in by_id.items()}
-           for s, by_id in cfg.dashboards.items()}
-    bucket = scope or "_"
-    scope_doc = doc.get(bucket) or {}
-    if dashboard_id not in scope_doc:
-        raise HTTPException(status.HTTP_404_NOT_FOUND, detail=f"dashboard {bucket}.{dashboard_id} not found")
-    del scope_doc[dashboard_id]
-    if not scope_doc:
-        del doc[bucket]
-    else:
-        doc[bucket] = scope_doc
-    try:
-        DashboardsFile.model_validate({"dashboards": doc})
-    except ValidationError as exc:
-        raise HTTPException(status.HTTP_422_UNPROCESSABLE_CONTENT, detail=f"delete leaves dashboards invalid: {exc}") from exc
-    import tomli_w
-    new_text = tomli_w.dumps({"dashboards": doc})
-    path.parent.mkdir(parents=True, exist_ok=True)
-    _snapshot_config(request, path)
-    path.write_text(new_text, encoding="utf-8")
+    _delete_entry(request, Path(request.app.state.settings.dashboards.config_path), "dashboards", scope or "_",
+                  dashboard_id, parse_dashboards)
 
 
 async def _delete_connector_queries(request: Request, connector: str, query_names: list[str]) -> None:

@@ -12,7 +12,7 @@ import {
 } from '../../services/aiChat'
 import { askPlan, subscribeAsk, takeAsk, type AskRequest } from '../../services/askAssistant'
 import { downloadFiles, type ExportFile } from '../../services/exportFiles'
-import { elapsedText, phaseOf, stepKey, visibleSteps } from '../../services/aiProgress'
+import { beforeAnswer, elapsedText, phaseOf, stepKey, visibleSteps } from '../../services/aiProgress'
 import { AI_MODES, type AiMode } from '../../services/aiWindow'
 import { useWorkspace } from '../../workspace/WorkspaceContext'
 import { Button, Banner, FileInput, SearchSelect, SpinnerRing, Mono, Tag } from '../../common'
@@ -507,7 +507,9 @@ export default function Chat({ onClose, mode, onMode, onMinimize, onDragStart, o
     }
     const addToolCall = (name: string, summary: string) => {
       setWriting(false)
-      setEntries((es) => [...es, { kind: 'tool', ok: null, name, callSummary: summary, turn }])
+      // Before the turn's answer bubble (made when the turn began), not after it: the fold reads above the answer.
+      setEntries((es) => beforeAnswer<Entry>(es, { kind: 'tool', ok: null, name, callSummary: summary, turn },
+        (e) => e.kind === 'msg' && e.role === 'assistant'))
     }
     // Flip the LAST pending tool entry with this name. The assistant emits tool_call
     // strictly before its matching tool_result and never two pending calls of the same

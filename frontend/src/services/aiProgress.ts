@@ -39,3 +39,12 @@ export function visibleSteps<T>(steps: readonly T[], max = 6): { hidden: number;
   const hidden = Math.max(0, steps.length - max)
   return { hidden, shown: steps.slice(hidden) }
 }
+
+/** *entry* (a tool call) put before the turn's answer — the last entry *isAnswer* says is one — so the transcript
+ *  reads in the order of the turn: what was looked up, then the answer. Appended when there is no answer yet. */
+export function beforeAnswer<T>(entries: readonly T[], entry: T, isAnswer: (e: T) => boolean): T[] {
+  for (let i = entries.length - 1; i >= 0; i--) {
+    if (isAnswer(entries[i])) return [...entries.slice(0, i), entry, ...entries.slice(i)]
+  }
+  return [...entries, entry]
+}

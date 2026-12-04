@@ -1,6 +1,27 @@
 # Liberty Next — Notes de version
 
-## 7.0.111 — non publiée
+## 7.0.112 — non publiée
+
+- **Un tableau de bord ou un graphique peut de nouveau être supprimé.** La suppression réécrivait tout le fichier à
+  partir de ce qui était chargé, en retirant chaque valeur égale à sa valeur par défaut — le `type` d'un widget avec,
+  quand c'était celui de son genre — et le fichier laissé ne se lisait plus : *delete leaves dashboards invalid …
+  Unable to extract tag using discriminator 'type'*, rien supprimé. L'entrée part désormais du fichier tel qu'il est
+  écrit, les autres restent exactement telles quelles ; dupliquer un tableau de bord ou un graphique fait de même.
+  Supprimer un écran n'écrit plus toutes les valeurs par défaut des autres écrans dans screens.toml.
+- **Un écran ou une entrée de menu proposés par l'assistant s'appliquent sans toucher au reste.** En appliquer un
+  réécrivait tout screens.toml (ou menus.toml) avec chaque valeur par défaut écrite : plus rien de livré ne semblait
+  intact ensuite, et la mise à jour suivante ne rafraîchissait aucun écran ni menu de l'application — chacun conservé
+  et listé comme modifié localement. L'entrée est désormais ajoutée au fichier tel qu'il est écrit, les autres restent
+  exactement telles quelles. Un écran proposé par l'assistant était aussi refusé (*merged screens invalid … id Field
+  required*) : il est maintenant vérifié comme le fichier le lit.
+- **Une ligne de liaison vide n'est plus enregistrée.** Ajouter dans une liste de liaisons (les arguments d'une
+  action, d'une liste de valeurs, le filtre d'un onglet imbriqué) laissait `{param = "", source = ""}` dans le fichier
+  quand personne ne la remplissait ; une liaison qui ne nomme aucun paramètre est écartée à la lecture, l'enregistrement
+  suivant ne l'écrit plus.
+- **La conversation avec l'assistant se lit dans l'ordre du tour :** le pli des outils utilisés est au-dessus de sa
+  réponse, plus en dessous.
+
+## 7.0.111 — 2026-12-04
 
 - **Une application peut être retirée même si un rôle prédéfini donne des droits dessus.** Le rôle Développeur
   Liberty (les menus de toutes les applications) ou le rôle d'une autre application qui la nommait refusait le retrait
@@ -8,7 +29,7 @@
   sur l'application ne donnent rien tant qu'elle est absente et fonctionnent de nouveau à son retour. Le rôle reste
   désormais tel que livré, parmi ce qui reste, et le retrait se fait.
 
-## 7.0.110 — non publiée
+## 7.0.110 — 2026-12-04
 
 - **Un endpoint exporté pour un autre outil.** Un connecteur API peut déclarer des `exports` : une fonction d'une
   application qui écrit l'un de ses endpoints en fichiers qu'un autre outil importe (nomajde : un endpoint de

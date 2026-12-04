@@ -42,7 +42,7 @@ import tomllib
 from pathlib import Path
 from typing import Annotated, Any, Literal, Union
 
-from pydantic import BaseModel, ConfigDict, Field, field_validator, model_validator
+from pydantic import BaseModel, BeforeValidator, ConfigDict, Field, field_validator, model_validator
 
 from liberty.config import substitute_env
 from liberty.framework_enums import RULE_SOURCE_TITLE_WHEN, RULE_SOURCE_WHEN
@@ -288,6 +288,18 @@ class ParamBind(BaseModel):
         description="Fallback bound when the source resolves to NULL / empty. Ignored in value mode.",
     )
 
+
+
+def _drop_blank_binds(v: Any) -> Any:
+    """A bind naming no parameter binds nothing: dropped (the editors' Add leaves a blank row, saved as
+    ``{param = "", source = ""}`` when nobody filled it)."""
+    if isinstance(v, list):
+        return [b for b in v if not (isinstance(b, dict) and not str(b.get("param") or "").strip())]
+    return v
+
+
+#: Every list of binds: a blank row is dropped as it is read.
+ParamBinds = Annotated[list[ParamBind], BeforeValidator(_drop_blank_binds)]
 
 class ReturnBind(BaseModel):
     """Fill a sibling column from a LOOKUP's picked row. When this column's lookup value is
@@ -734,7 +746,7 @@ class ColumnHint(BaseModel):
             "use the text shown; editing still picks a code."
         ),
     )
-    lookup_param_binds: list[ParamBind] = Field(
+    lookup_param_binds: ParamBinds = Field(
         default_factory=list,
         json_schema_extra={"x_group": "Rules"},
         description=(
