@@ -1,6 +1,6 @@
 # Liberty Next — Release notes
 
-## 7.0.114 — unreleased
+## 7.0.114 — 2026-12-07
 
 - **Saving the connectors no longer rewrites the whole file.** The editor gets the connectors back without their default
   values and sends them so; compared with a file that spells them out (`method = "GET"`, `params = []`…) every such connector
@@ -120,7 +120,8 @@
   added after the card's own links — which are then optional. Who may open the dashboard (`dashboard:<id>`, what its
   menu entry gives) or run the function (`plugin:<module:function>`) reads them; for anyone else the card keeps its
   own links only. The licence and the allow-list hold as for any function; a link that is not one is left out
-  (logged); a function that fails says so on its card and the rest of the dashboard loads. *Settings → Dashboards*:
+  (logged); a function that fails says so on its card and the rest of the dashboard loads; a card the function gives no
+  link (and that holds none of its own) is left out — no empty card. *Settings → Dashboards*:
   the links card's editor has *Links from a function* (the shared function picker) and *Page of Liberty* per link.
 
 ## 7.0.113 — 2026-12-07

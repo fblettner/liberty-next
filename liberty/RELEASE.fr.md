@@ -1,6 +1,6 @@
 # Liberty Next — Notes de version
 
-## 7.0.114 — non publiée
+## 7.0.114 — 2026-12-07
 
 - **Enregistrer les connecteurs ne réécrit plus tout le fichier.** L'éditeur reçoit les connecteurs sans leurs valeurs par
   défaut et les renvoie ainsi ; comparé à un fichier qui les écrit (`method = "GET"`, `params = []`…), chacun semblait changé
@@ -138,7 +138,8 @@
   carte — devenus facultatifs. Qui peut ouvrir le tableau de bord (`dashboard:<id>`, ce que donne son entrée de menu)
   ou exécuter la fonction (`plugin:<module:fonction>`) les lit ; pour tout autre, la carte ne garde que ses propres
   liens. La licence et la liste autorisée s'appliquent comme pour toute fonction ; un lien qui n'en est pas un est
-  écarté (journalisé) ; une fonction qui échoue le dit sur sa carte et le reste du tableau de bord se charge.
+  écarté (journalisé) ; une fonction qui échoue le dit sur sa carte et le reste du tableau de bord se charge ; une carte
+  à qui la fonction ne donne aucun lien (et qui n'en a pas en propre) est écartée — pas de carte vide.
   *Paramètres → Tableaux de bord* : l'éditeur de la carte de liens a *Liens donnés par une fonction* (le sélecteur de
   fonction partagé) et *Page de Liberty* pour chaque lien.
 

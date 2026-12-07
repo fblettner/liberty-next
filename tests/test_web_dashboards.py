@@ -646,6 +646,10 @@ async def j_links(**_: object) -> dict:
 
 async def j_boom(**_: object) -> dict:
     raise RuntimeError("the store is not reachable")
+
+
+async def j_none(**_: object) -> dict:
+    return {"links": []}
 '''
 
 
@@ -681,6 +685,11 @@ def test_a_links_card_takes_its_links_from_a_function(tmp_path, monkeypatch) -> 
           callable = "dashlinks.links:j_boom"
 
           [[dashboards.app1.home.widgets]]
+          type = "links"
+          label = "Nothing set"
+          callable = "dashlinks.links:j_none"
+
+          [[dashboards.app1.home.widgets]]
           type = "kpi"
           label = "Users"
           connector = "app1"
@@ -710,7 +719,7 @@ def test_a_links_card_takes_its_links_from_a_function(tmp_path, monkeypatch) -> 
     with TestClient(create_app(settings)) as client:
         r = client.get("/api/dashboards/app1.home", headers=_h(client, "reader"))
         assert r.status_code == 200
-        places, broken = r.json()["widgets"]            # the KPI: not this reader's
+        places, broken = r.json()["widgets"]            # the KPI: not this reader's; the card given no link: left out
         assert [x.get("route") or x.get("url") for x in places["links"]] == ["/app/files/browse", "/app/files/browse?space=1&path=reader", "https://example.com"]
         assert places["links"][1]["label"] == "Folder of reader" and "error" not in places
         assert broken["links"] == [] and "the store is not reachable" in broken["error"]

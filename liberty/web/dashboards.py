@@ -196,6 +196,11 @@ async def fill_links(resolved: dict[str, Any], state: Any, principal: Principal,
             except (ValueError, TypeError) as exc:
                 _log.warning("dashboard %s: a link given by %s is left out: %s", resolved.get("id"), ref, exc)
         wd["links"] = links
+    # a card whose function gave nothing (and that holds no link of its own) is left out — an empty "—" card says
+    # nothing; one whose function failed stays, to say so
+    if resolved.get("widgets"):
+        resolved["widgets"] = [wd for wd in resolved["widgets"]
+                               if not (wd.get("type") == "links" and wd.get("callable") and not wd.get("links") and not wd.get("error"))]
 
 
 def _localize(d: dict[str, Any], overrides: dict[str, dict[str, Any]], language: str | None) -> dict[str, Any]:
