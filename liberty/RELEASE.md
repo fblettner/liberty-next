@@ -1,6 +1,6 @@
 # Liberty Next — Release notes
 
-## 7.0.113 — unreleased
+## 7.0.113 — 2026-12-07
 
 - **Saving connectors rewrites only what changed.** The connectors editor (and every save going through it) rewrote the
   whole `connectors.toml` with tomli_w: comments gone, layout changed, a 6 000-line diff for one endpoint. It now edits

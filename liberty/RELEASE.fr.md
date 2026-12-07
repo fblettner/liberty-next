@@ -1,6 +1,6 @@
 # Liberty Next — Notes de version
 
-## 7.0.113 — non publiée
+## 7.0.113 — 2026-12-07
 
 - **Enregistrer les connecteurs ne réécrit que ce qui a changé.** L'éditeur des connecteurs (et tout ce qui enregistre
   par lui) réécrivait tout `connectors.toml` avec tomli_w : commentaires perdus, mise en page changée, un écart de
