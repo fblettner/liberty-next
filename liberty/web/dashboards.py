@@ -3,7 +3,7 @@
 | Route | Permission | Notes |
 |---|---|---|
 | ``GET /api/dashboards`` | authenticated | every dashboard, with widgets the caller can't read filtered out |
-| ``GET /api/dashboards/{id}`` | authenticated | one dashboard, same filtering; 404 when the id doesn't exist |
+| ``GET /api/dashboards/{id}`` | authenticated | one dashboard, same filtering; 404 when the id doesn't exist; the links a card's function gives, for the reader |
 | ``POST /api/dashboards/{id}/export`` | authenticated | the dashboard as the page shows it (filters, period) → xlsx / pdf |
 
 Each widget is permission-gated by the underlying query's ``sql:<connector>:<query>``;
@@ -33,7 +33,10 @@ from liberty.auth.dependencies import CurrentPrincipal
 from liberty.auth.principal import Principal
 from liberty.charts import ChartConfig, ChartsFile
 from liberty.connectors.registry import ConnectorRegistry
-from liberty.dashboards import BarsWidget, PivotWidget, ChartWidget, Dashboard, DashboardsFile, JobsWidget, KpiWidget, ListWidget, StatWidget, TextWidget, LinksWidget, TableWidget
+from liberty.dashboards import (
+    BarsWidget, PivotWidget, ChartWidget, Dashboard, DashboardsFile, JobsWidget, KpiWidget, LinkItem, ListWidget, StatWidget, TextWidget,
+    LinksWidget, TableWidget, is_static,
+)
 from liberty.dashboards.report import PeriodPick, dashboard_sections, resolve_column
 from liberty.screens import ScreensFile
 from liberty.web.deps import get_connectors, get_screens, request_language
@@ -141,12 +144,58 @@ def _resolve_plain_widget(w: StatWidget | ListWidget | BarsWidget | PivotWidget)
 
 def _resolve_static_widget(w: Any, app: str, language: str | None) -> dict[str, Any]:
     """A text or links widget: as configured (no query), the links localised one by one and the
-    dashboard's app attached so the page resolves ``menu`` links in that app's menu tree."""
+    dashboard's app attached so the page resolves ``menu`` links in that app's menu tree. A links
+    widget's ``callable`` travels as it is: :func:`fill_links` adds its links for the reader."""
     d = w.model_dump(mode="json", exclude_none=True, exclude={"l"})
     if getattr(w, "links", None) is not None:
         d["app"] = app
-        d["links"] = [_localize({k: v for k, v in link.model_dump(mode="json", exclude_none=True).items() if k != "l"}, link.l, language) for link in w.links]
+        d["links"] = [_link_wire(link, language) for link in w.links]
     return d
+
+
+def _link_wire(link: LinkItem, language: str | None) -> dict[str, Any]:
+    return _localize({k: v for k, v in link.model_dump(mode="json", exclude_none=True).items() if k != "l"}, link.l, language)
+
+
+def _may_call_links(principal: Principal, dashboard: Dashboard, ref: str) -> bool:
+    """Who reads the links a function gives: who may open the dashboard (``dashboard:<id>`` — what a menu
+    entry to it gives), or run that function (``plugin:<ref>``). The function itself answers for its reader."""
+    return principal.is_superuser or principal.has_permission(f"dashboard:{dashboard.qualified_id}") or principal.has_permission(f"plugin:{ref}")
+
+
+async def fill_links(resolved: dict[str, Any], state: Any, principal: Principal, language: str | None) -> None:
+    """The links of every links card with a ``callable``, asked of that function for *principal* (the licence and
+    the allow-list of :func:`liberty.web.plugins.run_plugin_callable` hold) and added after the card's own. The
+    function answers ``{links: [...]}``, each in the shape of :class:`LinkItem`: one that is not is left out (logged).
+    A function that fails: the card says so (``error``), the rest of the dashboard is there."""
+    from liberty.web.plugins import run_plugin_callable
+
+    for wd in resolved.get("widgets") or []:
+        ref = wd.get("callable") if wd.get("type") == "links" else None
+        if not ref:
+            continue
+        try:
+            result = await run_plugin_callable(state, principal, getattr(state, "connectors", None), ref, {}, permission=False, quiet=True)
+            given = (result.get("extras") or {}).get("links")
+            if given is None:
+                given = []
+            if not isinstance(given, list):
+                raise ValueError("the function did not answer {links: [...]}")
+        except HTTPException as exc:
+            _log.warning("dashboard %s: the links of %s could not be read: %s", resolved.get("id"), ref, exc.detail)
+            wd["error"] = str(exc.detail)
+            continue
+        except Exception as exc:  # noqa: BLE001 — one card's links: said on the card, never the dashboard's failure
+            _log.warning("dashboard %s: the links of %s could not be read: %s", resolved.get("id"), ref, exc)
+            wd["error"] = f"{ref}: {exc}"
+            continue
+        links: list[dict[str, Any]] = list(wd.get("links") or [])
+        for raw in given:
+            try:
+                links.append(_link_wire(LinkItem.model_validate(raw), language))
+            except (ValueError, TypeError) as exc:
+                _log.warning("dashboard %s: a link given by %s is left out: %s", resolved.get("id"), ref, exc)
+        wd["links"] = links
 
 
 def _localize(d: dict[str, Any], overrides: dict[str, dict[str, Any]], language: str | None) -> dict[str, Any]:
@@ -189,14 +238,19 @@ def widget_permissions(dashboard: Dashboard, charts: ChartsFile | None, connecto
     """``(permissions, has_data)`` — what each data widget of *dashboard* needs (a chart through its
     chart definition): ``sql:<connector>:<query>``, or ``api:<connector>:<endpoint>`` on an API
     connector — and whether it has any data widget at all (texts and links are not; the jobs widget
-    is, for superusers only, with no permission to list)."""
+    is, for superusers only, with no permission to list; links a function gives are, through
+    ``plugin:<callable>``)."""
     perms: list[str] = []
     has_data = False
     for w in dashboard.widgets:
-        if isinstance(w, (TextWidget, LinksWidget)):
+        if is_static(w):
             continue
         has_data = True
         if isinstance(w, JobsWidget):
+            continue
+        if isinstance(w, LinksWidget):
+            if (perm := f"plugin:{w.callable}") not in perms:
+                perms.append(perm)
             continue
         if isinstance(w, ChartWidget):
             wd = _resolve_chart_widget(w, charts, dashboard.connector) if charts is not None else None
@@ -268,6 +322,10 @@ def _resolve_dashboard(dashboard: Dashboard, charts: ChartsFile, principal: Prin
         elif isinstance(w, (StatWidget, ListWidget, BarsWidget, PivotWidget)):
             wd = _resolve_plain_widget(w)
         elif isinstance(w, (TextWidget, LinksWidget)):
+            if isinstance(w, LinksWidget) and w.callable and not _may_call_links(principal, dashboard, w.callable):
+                if not w.links:
+                    continue         # its links are the function's, which this reader may not ask
+                w = w.model_copy(update={"callable": None})
             wd = _resolve_static_widget(w, dashboard.connector, language)
         elif isinstance(w, JobsWidget):
             if not principal.is_superuser:
@@ -335,12 +393,14 @@ async def get_dashboard(
     chosen value rebinds each applicable widget's query."""
     # ``dashboard_id`` is the qualified ``<scope>.<id>`` (e.g. ``nomasx1.overview``).
     d = dashboards.find(dashboard_id)
-    resolved = _resolve_dashboard(d, charts, principal, request_language(request),
+    language = request_language(request)
+    resolved = _resolve_dashboard(d, charts, principal, language,
                                   assistant=assistant_offered(request.app.state), connectors=request.app.state.connectors) if d is not None else None
     if resolved is None:
         # Unknown id OR explicitly denied — same 404 either way (don't leak existence to a
         # caller who's been denied the dashboard).
         raise HTTPException(status.HTTP_404_NOT_FOUND, detail=f"Unknown dashboard {dashboard_id!r}")
+    await fill_links(resolved, request.app.state, principal, language)     # the links a function gives, for this reader
     return resolved
 
 
@@ -375,6 +435,7 @@ async def export_dashboard(
     resolved = _resolve_dashboard(d, charts, principal, language, connectors=request.app.state.connectors) if d is not None else None
     if resolved is None or d is None:
         raise HTTPException(status.HTTP_404_NOT_FOUND, detail=f"Unknown dashboard {dashboard_id!r}")
+    await fill_links(resolved, request.app.state, principal, language)
     pool = _request_pool(request)
     pick = PeriodPick(body.period.from_, body.period.to, body.period.basis) if (body.period and resolved.get("period")) else (PeriodPick() if resolved.get("period") else None)
 

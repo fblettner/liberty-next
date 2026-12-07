@@ -1,15 +1,20 @@
 // A card of links — a domain's entry points. A `menu` link points at a menu item of the
 // dashboard's app: resolved in the workspace's permission-pruned, localized tree, so it shows
-// only what the user can open, under the item's own label when the link gives none. A `url`
-// link opens in a new tab.
+// only what the user can open, under the item's own label when the link gives none. A `route`
+// link opens a page of Liberty in a tab (`/app/<app>/<page>?…`: the page opens on what it says). A
+// `url` link opens in a new tab. The server adds the links a card's function gives (`callable`);
+// one that failed is said on the card (`error`).
 import styled from '@emotion/styled'
 import { useNavigate } from 'react-router-dom'
+import { useTranslation } from 'react-i18next'
 import { ArrowRight, ExternalLink, type LucideIcon } from 'lucide-react'
 import { useWorkspace } from '../../workspace/WorkspaceContext'
 import { iconFor } from '../../components/SidebarMenu'
 import { findMenuItem, leafRoute } from '../../services/menuPath'
+import { insideRoute } from '../../services/deepLinks'
 import type { LinksWidgetWire } from '../../types/dashboards'
 import { Card, Empty, Sub, Title } from './cardParts'
+import { Banner } from '../../common'
 import { colors, fontSize, fonts, radius } from '../../theme'
 
 const Grid = styled.div<{ $cols: number }>`
@@ -29,11 +34,18 @@ const Entry = styled.button`
 export function LinksWidget({ widget, natural }: { widget: LinksWidgetWire; natural?: boolean }) {
   const { menus } = useWorkspace()
   const navigate = useNavigate()
+  const { t } = useTranslation()
   interface Entry { key: string; label: string; description: string | null; Icon: LucideIcon; external: string | null; path: string | null }
   const entries: Entry[] = widget.links.flatMap((link): Entry[] => {
     if (link.url) {
       const Icon = iconFor(link.icon ?? undefined) ?? ExternalLink
       return [{ key: link.url, label: link.label ?? link.url, description: link.description ?? null, Icon, external: link.url, path: null }]
+    }
+    if (link.route) {
+      const path = insideRoute(link.route)
+      if (!path) return []                  // not a place inside Liberty: never followed
+      const Icon = iconFor(link.icon ?? undefined) ?? ArrowRight
+      return [{ key: `route:${path}`, label: link.label ?? path, description: link.description ?? null, Icon, external: null, path }]
     }
     const item = link.menu ? findMenuItem(menus, widget.app, link.menu) : undefined
     const path = item ? leafRoute(item, widget.app) : null
@@ -49,7 +61,8 @@ export function LinksWidget({ widget, natural }: { widget: LinksWidgetWire; natu
           {widget.description && <Sub>{widget.description}</Sub>}
         </div>
       )}
-      {entries.length === 0 ? <Empty>—</Empty> : (
+      {widget.error && <Banner $tone="warning" data-links-error>{t('dashboard.linksFailed', { error: widget.error })}</Banner>}
+      {entries.length === 0 ? (widget.error ? null : <Empty>—</Empty>) : (
         <Grid $cols={Math.max(1, widget.columns)} style={natural ? { overflow: 'visible' } : undefined}>
           {entries.map((e) => (
             <Entry key={e.key} type="button" onClick={() => { if (e.external) window.open(e.external, '_blank', 'noreferrer'); else if (e.path) navigate(e.path) }}>

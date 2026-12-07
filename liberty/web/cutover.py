@@ -4,8 +4,11 @@ Who may read an application's plans holds ``cutover:<app>``; who may change them
 — what a menu entry of type page targeting ``/cutover/<app>`` gives with a read grant (``menu:``) and a change grant
 (``edit:``) — :mod:`liberty.web.menu_access`. An application the licence does not cover is refused. The environment is
 the database picked on the page (``X-Liberty-Pool``, :data:`liberty.connectors.api.current_pool`): two environments keep
-their own plans. When a task of a run is over, the owners and contributors of the tasks it frees are told, when they
-are Liberty users, through the notifications dispatcher (the inbox, a mail where it is set up). A plan moves to another installation as a
+their own plans. A plan's RESOURCES are the project's people (read: listed; change: added, changed — a rename reaches
+every task —, removed, taken from the tasks' names) — :mod:`liberty.cutover.resources`. When a task of a run is over,
+the owners and contributors of the tasks it frees are told through the notifications dispatcher: a Liberty user (a
+person linked to one, or a name that is one) in the inbox and by mail where it is set up, a person with an e-mail and
+no user by mail. A plan moves to another installation as a
 file: exported (read), imported as a new plan (change) — :mod:`liberty.cutover.transfer`. Its Excel runbook is
 downloaded (read) and, filled in Excel, brought back into it (change: a preview, then apply) —
 :mod:`liberty.cutover.runbook` / :mod:`liberty.cutover.runbook_import`.
@@ -22,6 +25,7 @@ from fastapi import APIRouter, Body, HTTPException, Request, Response, status
 
 from liberty.auth.dependencies import CurrentPrincipal
 from liberty.cutover import engine as e
+from liberty.cutover import resources as res
 from liberty.cutover.templates import templates_for
 from liberty.cutover.transfer import file_name, plan_from_file, plan_to_file
 
@@ -116,17 +120,21 @@ async def import_plan(app: str, request: Request, principal: CurrentPrincipal, n
     if plan["app"] != app:
         raise HTTPException(status.HTTP_422_UNPROCESSABLE_CONTENT,
                             detail=f"the file holds a plan of the application {plan['app']}, not of {app}: import it in its own application")
+    if plan.get("resources"):                   # a person's Liberty user kept only when this installation has it
+        names = _usernames(await _users(request))
+        for r in plan["resources"]:
+            r["username"] = names.get(res.key(r.get("username"))) if r.get("username") else None
     plan_id = await _do(_store(request).import_plan(app, _env(), principal.username, plan, tasks))
-    return {"id": plan_id, "name": plan["name"], "phases": len(plan["phases"]), "tasks": len(tasks)}
+    return {"id": plan_id, "name": plan["name"], "phases": len(plan["phases"]), "tasks": len(tasks), "resources": len(plan.get("resources") or [])}
 
 
 @router.get("/{app}/plans/{plan_id}/export", summary="Export a cutover plan")
 async def export_plan(app: str, plan_id: int, request: Request, principal: CurrentPrincipal) -> Response:
     """The plan as a file (``<plan name>.cutover.json``) another Liberty installation imports: its phases and tasks —
-    owners, comments, statuses, details — not its runs."""
+    owners, comments, statuses, details — and its people, not its runs."""
     _may(request, principal, app)
     d = await _do(_store(request).plan(app, _env(), plan_id))
-    body = json.dumps(plan_to_file(d["plan"], d["tasks"]), ensure_ascii=False, indent=2)
+    body = json.dumps(plan_to_file(d["plan"], d["tasks"], d["resources"]), ensure_ascii=False, indent=2)
     return Response(body.encode("utf-8"), media_type="application/json", headers=_attachment(file_name(d["plan"]["name"])))
 
 
@@ -314,25 +322,105 @@ async def delete_run(app: str, run_id: int, request: Request, principal: Current
     return {"deleted": run_id}
 
 
+async def _users(request: Request) -> list[dict[str, Any]]:
+    """The active Liberty users: ``{username, name, email}``, by user name."""
+    backend = getattr(request.app.state, "auth_backend", None)
+    if backend is None:
+        return []
+    users = [u for u in await backend.list_users() if getattr(u, "is_active", True)]
+    return sorted(({"username": u.username, "name": getattr(u, "full_name", None) or "", "email": getattr(u, "email", None) or ""} for u in users),
+                  key=lambda x: x["username"].lower())
+
+
+def _usernames(users: list[dict[str, Any]]) -> dict[str, str]:
+    return {res.key(u["username"]): u["username"] for u in users}
+
+
 @router.get("/{app}/people", summary="The users a task may be given to")
 async def people(app: str, request: Request, principal: CurrentPrincipal) -> dict[str, Any]:
     """The active Liberty users: an owner who is one is notified when the task may start."""
     _may(request, principal, app)
-    backend = getattr(request.app.state, "auth_backend", None)
-    if backend is None:
-        return {"people": []}
-    users = [u for u in await backend.list_users() if getattr(u, "is_active", True)]
-    return {"people": sorted(({"username": u.username, "name": getattr(u, "full_name", None) or ""} for u in users), key=lambda x: x["username"].lower())}
+    return {"people": [{"username": u["username"], "name": u["name"]} for u in await _users(request)]}
+
+
+# ── resources: the project's people ─────────────────────────────────────────────────────────────
+
+@router.get("/{app}/plans/{plan_id}/resources", summary="The people of a cutover plan")
+async def list_resources(app: str, plan_id: int, request: Request, principal: CurrentPrincipal) -> dict[str, Any]:
+    """The plan's resources by name, each with its ``uses`` (tasks as ``owner`` / ``referent`` / ``contributor``, the
+    ``tasks``' codes), how it is ``told`` when its task may start (``liberty``: a Liberty user — linked, or its name is a
+    user name —, ``email``: its own address, ``none``) and, unlinked, the Liberty user it may be (``suggestion``: the
+    same e-mail, else the same display name); ``from_tasks`` = how many names of the tasks are no resource yet."""
+    _may(request, principal, app)
+    d = await _do(_store(request).resources(app, _env(), plan_id))
+    users = await _users(request)
+    names = _usernames(users)
+    return {"resources": [{**r, "uses": res.uses(d["tasks"], r["name"]), "told": res.told(r, names), "suggestion": res.suggestion(r, users)}
+                          for r in d["resources"]],
+            "from_tasks": len(res.new_names(d["tasks"], d["resources"]))}
+
+
+async def _known_user(request: Request, body: dict[str, Any]) -> dict[str, Any]:
+    """The body with its ``username`` written as the user's — 422 when it names no active Liberty user."""
+    wanted = str(body.get("username") or "").strip()
+    if not wanted:
+        return {**body, "username": None}
+    names = _usernames(await _users(request))
+    if res.key(wanted) not in names:
+        raise HTTPException(status.HTTP_422_UNPROCESSABLE_CONTENT, detail=f"no Liberty user {wanted}")
+    return {**body, "username": names[res.key(wanted)]}
+
+
+@router.post("/{app}/plans/{plan_id}/resources", summary="Add a person to a cutover plan")
+async def create_resource(app: str, plan_id: int, request: Request, principal: CurrentPrincipal, body: dict[str, Any] = Body(...)) -> dict[str, Any]:
+    _may(request, principal, app, change=True)
+    return await _do(_store(request).save_resource(app, _env(), plan_id, {**await _known_user(request, body), "id": None}))
+
+
+@router.put("/{app}/plans/{plan_id}/resources/{resource_id}", summary="Change a person of a cutover plan")
+async def update_resource(app: str, plan_id: int, resource_id: int, request: Request, principal: CurrentPrincipal,
+                          body: dict[str, Any] = Body(...)) -> dict[str, Any]:
+    """A person changed; renamed, it is renamed in every task of the plan (``renamed`` = the tasks changed)."""
+    _may(request, principal, app, change=True)
+    return await _do(_store(request).save_resource(app, _env(), plan_id, {**await _known_user(request, body), "id": resource_id}))
+
+
+@router.delete("/{app}/plans/{plan_id}/resources/{resource_id}", summary="Remove a person from a cutover plan")
+async def delete_resource(app: str, plan_id: int, resource_id: int, request: Request, principal: CurrentPrincipal, force: bool = False) -> dict[str, Any]:
+    """A person removed — the tasks naming it keep their texts. Used by tasks, refused (409, saying how many) unless
+    ``force=true``: the page asks first. Returns ``{deleted, tasks}`` (the tasks naming it)."""
+    _may(request, principal, app, change=True)
+    done = await _do(_store(request).delete_resource(app, _env(), plan_id, resource_id, force=force))
+    if done["deleted"] is None:
+        raise HTTPException(status.HTTP_409_CONFLICT, detail=f"{done['tasks']} task(s) name this person: confirm to remove it (force=true)")
+    return done
+
+
+@router.get("/{app}/plans/{plan_id}/resources/from-tasks", summary="The names of the tasks that are no person yet")
+async def resources_from_tasks_preview(app: str, plan_id: int, request: Request, principal: CurrentPrincipal) -> dict[str, Any]:
+    _may(request, principal, app)
+    return await _do(_store(request).take_from_tasks(app, _env(), plan_id, []))
+
+
+@router.post("/{app}/plans/{plan_id}/resources/from-tasks", summary="Take the people from the tasks")
+async def resources_from_tasks(app: str, plan_id: int, request: Request, principal: CurrentPrincipal) -> dict[str, Any]:
+    """A person made of every name the tasks hold (owner, referent, contributors) that is none yet, linked to the
+    Liberty user it is (its user name, display name or e-mail). Returns ``{names, created, linked}``."""
+    _may(request, principal, app, change=True)
+    return await _do(_store(request).take_from_tasks(app, _env(), plan_id, await _users(request), apply=True))
 
 
 async def _notify_freed(request: Request, app: str, done: dict[str, Any]) -> list[str]:
-    """Tell the owner and the contributors of each task a status freed — those who are Liberty users, each once per
-    task (an owner also listed among the contributors is told once). Never fails the call."""
+    """Tell the owner and the contributors of each task a status freed, through the plan's resources
+    (:func:`liberty.cutover.resources.recipients`): a person linked to a Liberty user through Liberty (the inbox and an
+    e-mail to the user's address), a person with an e-mail and no user by that e-mail alone, a name that is a Liberty
+    user name as that user; anyone else is not told. Each recipient once per task (an owner also listed among the
+    contributors is told once). Never fails the call."""
     dispatcher = getattr(request.app.state, "notify", None)
-    backend = getattr(request.app.state, "auth_backend", None)
-    if dispatcher is None or backend is None or not done["freed"]:
+    if dispatcher is None or not done["freed"]:
         return []
     from liberty.notify.dispatcher import Message
+    names = _usernames(await _users(request))
     told: list[str] = []
     for t in done["tasks"]:
         if t["code"] not in done["freed"]:
@@ -340,11 +428,10 @@ async def _notify_freed(request: Request, app: str, done: dict[str, Any]) -> lis
         msg = Message(subject=f"{done['plan']['name']} — {t['code']} {t['title']}: may start",
                       body=f"{done['run']['name']}: what task {t['code']} waits for is done. It may start now.\n{t.get('title_fr') or ''}",
                       link=f"/cutover/{app}?run={done['run']['id']}", rule="cutover")
-        for who in dict.fromkeys(e.people_of(t.get("owner")) + e.people_of(t.get("contributors"))):
+        people = e.people_of(t.get("owner")) + e.people_of(t.get("contributors"))
+        for who, to, channels in res.recipients(people, done.get("resources") or [], names):
             try:
-                if await backend.get_by_username(who) is None:
-                    continue
-                await dispatcher.dispatch(msg, channels=["portal", "email"], recipients=[f"user:{who}"])
+                await dispatcher.dispatch(msg, channels=channels, recipients=[to])
                 told.append(f"{who} ({t['code']})")
             except Exception:  # noqa: BLE001 — a notification that fails never stops the run
                 _log.warning("cutover: %s not notified for %s", who, t["code"], exc_info=True)

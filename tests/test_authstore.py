@@ -107,9 +107,11 @@ def test_provision_oidc_user(backend: TomlAuthBackend) -> None:
     u2 = _run(backend.provision_oidc_user({"sub": "abc123", "email": "jane2@corp.test", "name": "Jane R."}))
     assert u2.username == u1.username and u2.email == "jane2@corp.test"
     assert len(load_auth(backend.path).users) == 1
-    # a different sub whose preferred_username collides with u1's username → suffixed
-    u3 = _run(backend.provision_oidc_user({"sub": "different", "preferred_username": u1.username}))
-    assert u3.username.startswith(u1.username) and u3.username != u1.username and u3.provider_subject == "different"
+    # a different sub whose preferred_username is u1's username → refused (u1 is linked to another identity)
+    from liberty.auth.oidc_roles import LINKED_ELSEWHERE, OIDCRefused
+    with pytest.raises(OIDCRefused) as exc:
+        _run(backend.provision_oidc_user({"sub": "different", "preferred_username": u1.username}))
+    assert exc.value.code == LINKED_ELSEWHERE and len(load_auth(backend.path).users) == 1
     with pytest.raises(AuthError, match="missing 'sub'"):
         _run(backend.provision_oidc_user({"email": "no-sub@x.test"}))
 

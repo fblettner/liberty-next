@@ -42,6 +42,8 @@ from typing import Any, Literal
 
 from pydantic import BaseModel, ConfigDict, Field, model_validator
 
+from liberty.auth.oidc_roles import claim_value
+
 _USER_REF = re.compile(r"^#USER\.([A-Za-z_][A-Za-z0-9_]*)#$")
 
 
@@ -128,8 +130,9 @@ def apply_claim_attributes(
     company the IdP no longer asserts must not linger). Other attributes are kept as they are."""
     out: dict[str, Any] = {k: v for k, v in (current or {}).items() if k not in (mapping or {})}
     for attr, claim in (mapping or {}).items():
-        if claim in claims:
-            out[attr] = claims[claim]
+        value = claim_value(claims, claim)        # a nested claim by its dotted path (realm_access.x)
+        if value is not None:
+            out[attr] = value
     return normalize_attributes(out)
 
 

@@ -105,6 +105,13 @@ interface OidcSection {
   frontend_redirect: string
   attribute_claims: Record<string, string>
   session_secret: string
+  // accounts and roles from the identity provider (liberty/auth/oidc_roles.py)
+  auto_create: boolean
+  default_roles: string[]
+  allowed_domains: string[]
+  roles_claim: string
+  role_map: Record<string, string[]>
+  match_role_names: boolean
 }
 interface NotifySection {
   enabled: boolean
@@ -140,6 +147,7 @@ interface Choices {
   connectors: string[]
   models: ModelChoice[]
   pools?: string[]
+  roles?: string[]
 }
 interface AppParsed {
   path: string
@@ -217,6 +225,7 @@ const DEFAULTS: {
     enabled: false, discovery_url: '', client_id: '', client_secret: '',
     scopes: 'openid email profile', username_claim: 'preferred_username',
     email_claim: 'email', name_claim: 'name', redirect_url: '', frontend_redirect: '', attribute_claims: {}, session_secret: '',
+    auto_create: true, default_roles: [], allowed_domains: [], roles_claim: '', role_map: {}, match_role_names: false,
   },
   notify: {
     enabled: true, pool: 'default', smtp_host: '', smtp_port: 587, smtp_user: '', smtp_password: '', smtp_from: '',
@@ -903,6 +912,27 @@ export default function AppBuilder() {
               <PasswordInput value={oidc.session_secret ?? ''} onChange={(e) => setOidc({ ...oidc, session_secret: e.target.value })}
                 style={{ fontFamily: fonts.mono }} />
             </Field>
+
+            <Hint>{t('settings.app.oidcAccounts')}</Hint>
+            <Checkbox label={t('settings.app.oidcAutoCreate')}
+              checked={!!oidc.auto_create} onChange={(c) => setOidc({ ...oidc, auto_create: c })} />
+            <Field label={t('settings.app.oidcDefaultRoles')}>
+              <RolesPicker value={oidc.default_roles ?? []} roles={choices.roles ?? []} placeholder={t('settings.app.oidcRoleMapRole')}
+                onChange={(v) => setOidc({ ...oidc, default_roles: v })} />
+            </Field>
+            <Field label={t('settings.app.oidcAllowedDomains')}>
+              <ChipsInput value={oidc.allowed_domains ?? []} onChange={(v) => setOidc({ ...oidc, allowed_domains: v })} placeholder="corp.com" />
+            </Field>
+            <Field label={t('settings.app.oidcRolesClaim')}>
+              <Input value={oidc.roles_claim ?? ''} onChange={(e) => setOidc({ ...oidc, roles_claim: e.target.value })}
+                placeholder="groups" style={{ fontFamily: fonts.mono }} />
+            </Field>
+            <Checkbox label={t('settings.app.oidcMatchRoleNames')}
+              checked={!!oidc.match_role_names} onChange={(c) => setOidc({ ...oidc, match_role_names: c })} />
+            <Field label={t('settings.app.oidcRoleMap')}>
+              <RoleMapEditor value={oidc.role_map ?? {}} roles={choices.roles ?? []} onChange={(v) => setOidc({ ...oidc, role_map: v })}
+                addLabel={t('settings.app.oidcRoleMapAdd')} rolePlaceholder={t('settings.app.oidcRoleMapRole')} />
+            </Field>
           </>,
         ),
 
@@ -1109,6 +1139,47 @@ function ClaimsEditor({ value, onChange, addLabel, keyPlaceholder = 'company', v
         </RowFlex>
       ))}
       <div><Button $variant="ghost" $size="sm" onClick={() => onChange({ ...value, '': '' })} disabled={'' in value}><Plus size={13} /> {addLabel}</Button></div>
+    </div>
+  )
+}
+
+/** Liberty roles picked among those defined (``[oidc] default_roles`` / a ``role_map`` entry): chips plus a
+ *  SearchSelect of the others; typed when the roles could not be listed. */
+function RolesPicker({ value, roles, onChange, placeholder }: { value: string[]; roles: string[]; onChange: (v: string[]) => void; placeholder: string }) {
+  if (roles.length === 0) return <ChipsInput value={value} onChange={onChange} placeholder={placeholder} />
+  const remaining = roles.filter((r) => !value.includes(r))
+  return (
+    <Chips>
+      {value.map((v) => <Chip key={v} label={v} onRemove={() => onChange(value.filter((x) => x !== v))} />)}
+      {remaining.length > 0 && (
+        <div style={{ minWidth: 160 }}>
+          <SearchSelect sort value="" placeholder={placeholder} options={remaining.map((r) => ({ value: r, label: r, mono: r }))}
+            onChange={(r) => { if (r && !value.includes(r)) onChange([...value, r]) }} />
+        </div>
+      )}
+    </Chips>
+  )
+}
+
+/** ``[oidc] role_map`` — a value the identity provider sends (a group id, a role name) → the Liberty roles it gives. */
+function RoleMapEditor({ value, roles, onChange, addLabel, rolePlaceholder }: {
+  value: Record<string, string[]>; roles: string[]; onChange: (v: Record<string, string[]>) => void; addLabel: string; rolePlaceholder: string
+}) {
+  const rows = Object.entries(value)
+  const setRow = (i: number, k: string, r: string[]) => onChange(Object.fromEntries(rows.map(([rk, rr], j) => (j === i ? [k, r] : [rk, rr]))))
+  return (
+    <div style={{ display: 'flex', flexDirection: 'column', gap: 6 }}>
+      {rows.map(([k, r], i) => (
+        <RowFlex key={i}>
+          <Input value={k} onChange={(e) => setRow(i, e.target.value, r)} placeholder="Liberty-Admins" style={{ width: 220, fontFamily: fonts.mono }} />
+          <span style={{ color: colors.text.muted }}>→</span>
+          <div style={{ flex: 1, minWidth: 200 }}>
+            <RolesPicker value={r} roles={roles} placeholder={rolePlaceholder} onChange={(next) => setRow(i, k, next)} />
+          </div>
+          <Button $variant="ghost" $size="sm" onClick={() => onChange(Object.fromEntries(rows.filter((_, j) => j !== i)))}><X size={13} /></Button>
+        </RowFlex>
+      ))}
+      <div><Button $variant="ghost" $size="sm" onClick={() => onChange({ ...value, '': [] })} disabled={'' in value}><Plus size={13} /> {addLabel}</Button></div>
     </div>
   )
 }

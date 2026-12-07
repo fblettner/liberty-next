@@ -8,6 +8,8 @@ import styled from '@emotion/styled'
 import { X, BarChart3, Hash, Table as TableIcon, List as ListIcon, BarChartHorizontal, FileText, Link2, Plus, Trash2, Workflow, Grid3x3 } from 'lucide-react'
 import { api, ApiError } from '../../api/client'
 import { Banner, Button, Checkbox, Field, Input, LocalizedTexts, SearchSelect, SearchSelectMulti, SpinnerRing, Tag, Textarea, useModals, type LocalizedField, type SearchSelectOption } from '../../common'
+import { CallableSelect } from '../../common/CallableSelect'
+import { insideRoute } from '../../services/deepLinks'
 import { prunedLocalized, type Localized } from '../../services/localized'
 import { apiSources, endpointOptions } from '../../services/interfaces'
 import CardActions from './CardActions'
@@ -125,6 +127,8 @@ export function WidgetEditorModal({
   const [jobTags, setJobTags] = useState<string>(Array.isArray(initial.tags) ? (initial.tags as string[]).join(', ') : '')
   const [links, setLinks] = useState<LinkWire[]>(Array.isArray(initial.links) ? (initial.links as LinkWire[]).map((l) => ({ ...l })) : [])
   const [linkColumns, setLinkColumns] = useState(num(initial.columns, 1))
+  // an application's function that gives links for the reader when the dashboard opens
+  const [linksCallable, setLinksCallable] = useState(str(initial.callable))
   const setLink = (i: number, patch: Partial<LinkWire>) => setLinks((cur) => cur.map((l, j) => (j === i ? { ...l, ...patch } : l)))
   // the app's menu leaves, for a `menu` link (the sidebar's own tree: what this user can see)
   const menuOpts: SearchSelectOption[] = useMemo(() => {
@@ -209,10 +213,14 @@ export function WidgetEditorModal({
       const clean = links.map((l) => ({
         ...(l.label?.trim() ? { label: l.label.trim() } : {}), ...(l.description?.trim() ? { description: l.description.trim() } : {}),
         ...(l.icon ? { icon: l.icon } : {}), ...(l.menu ? { menu: l.menu } : {}), ...(l.url?.trim() ? { url: l.url.trim() } : {}),
+        ...(l.route?.trim() ? { route: l.route.trim() } : {}),
         ...(prunedLocalized(l.l) ? { l: prunedLocalized(l.l) } : {}),
       }))
-      if (!clean.length || clean.some((l) => !!l.menu === !!l.url || (l.url && !l.label))) return setError(t('settings.dash.errLinks'))
-      base.links = clean; base.columns = linkColumns
+      const targets = (l: LinkWire) => [l.menu, l.url, l.route].filter(Boolean).length
+      if ((!clean.length && !linksCallable) || clean.some((l) => targets(l) !== 1 || ((l.url || l.route) && !l.label) || (l.route && !insideRoute(l.route)))) return setError(t('settings.dash.errLinks'))
+      if (clean.length) base.links = clean
+      if (linksCallable) base.callable = linksCallable
+      base.columns = linkColumns
     } else if (kind === 'jobs') {
       const ids = jobIds.split(',').map((s) => s.trim()).filter(Boolean)
       const tags = jobTags.split(',').map((s) => s.trim()).filter(Boolean)
@@ -262,7 +270,7 @@ export function WidgetEditorModal({
   }
 
   // Unsaved-changes guard (Save / Discard / Keep editing) — matches the chart + dashboard editors.
-  const draftKey = JSON.stringify({ texts, kind, label, description, colSpan, rowSpan, refreshSeconds, statCompact, chartMode, savedChartId, spec, connector, query, column, aggregation, comparePrevious, statCompare, columns, maxRows, plain, markdown, links, linkColumns })
+  const draftKey = JSON.stringify({ texts, kind, label, description, colSpan, rowSpan, refreshSeconds, statCompact, chartMode, savedChartId, spec, connector, query, column, aggregation, comparePrevious, statCompare, columns, maxRows, plain, markdown, links, linkColumns, linksCallable })
   const initialKey = useRef<string | null>(null)
   if (initialKey.current === null) initialKey.current = draftKey
   const dirty = draftKey !== initialKey.current
@@ -337,6 +345,7 @@ export function WidgetEditorModal({
   const linksPreview: LinksWidgetWire | null = kind === 'links' && links.length
     ? { type: 'links', label: label || null, description: description || null, col_span: colSpan, row_span: rowSpan, app: scope, columns: linkColumns, links }
     : null
+  const routeOf = (l: LinkWire) => l.route ?? ''
   const tablePreview: TableWidgetWire | null = kind === 'table' && connector && query
     ? { type: 'table', label: label || null, col_span: colSpan, row_span: rowSpan, connector, query, columns, ...(maxRows ? { max_rows: parseInt(maxRows, 10) } : {}) }
     : null
@@ -423,14 +432,23 @@ export function WidgetEditorModal({
                 <Field label={t('settings.dash.linkColumns')}>
                   <Input type="number" min={1} max={4} value={linkColumns} onChange={(e) => setLinkColumns(Math.min(4, Math.max(1, Number(e.target.value) || 1)))} />
                 </Field>
+                <div style={{ gridColumn: 'span 2' }} data-links-callable>
+                  <Field label={t('settings.dash.linksCallable')} help={t('settings.dash.linksCallableHint')}>
+                    <CallableSelect value={linksCallable} onChange={setLinksCallable} clearable />
+                  </Field>
+                </div>
               </Grid3>
               {links.map((l, i) => (
                 <Grid3 key={i} style={{ alignItems: 'end' }}>
                   <Field label={t('settings.dash.linkMenu')}>
-                    <SearchSelect sort value={l.menu ?? ''} onChange={(v) => setLink(i, { menu: v || null, ...(v ? { url: null } : {}) })} options={menuOpts} anyLabel={t('common.none')} />
+                    <SearchSelect sort value={l.menu ?? ''} onChange={(v) => setLink(i, { menu: v || null, ...(v ? { url: null, route: null } : {}) })} options={menuOpts} anyLabel={t('common.none')} />
                   </Field>
                   <Field label={t('settings.dash.linkUrl')}>
-                    <Input value={l.url ?? ''} onChange={(e) => setLink(i, { url: e.target.value, ...(e.target.value ? { menu: null } : {}) })} placeholder="https://…" />
+                    <Input value={l.url ?? ''} onChange={(e) => setLink(i, { url: e.target.value, ...(e.target.value ? { menu: null, route: null } : {}) })} placeholder="https://…" />
+                  </Field>
+                  <Field label={t('settings.dash.linkRoute')}>
+                    <Input value={routeOf(l)} data-link-route={i} style={{ fontFamily: fonts.mono }}
+                      onChange={(e) => setLink(i, { route: e.target.value, ...(e.target.value ? { menu: null, url: null } : {}) })} placeholder={t('settings.dash.linkRouteHint')} />
                   </Field>
                   <Field label={t('settings.dash.linkIcon')}>
                     <SearchSelect value={l.icon ?? ''} onChange={(v) => setLink(i, { icon: v || null })} options={iconOpts} anyLabel={t('common.none')} />
@@ -453,7 +471,8 @@ export function WidgetEditorModal({
               <div><Button $size="sm" $variant="ghost" onClick={() => setLinks((cur) => [...cur, {}])}><Plus size={13} /> {t('settings.dash.addLink')}</Button></div>
               <PreviewWrap>
                 {linksPreview ? <div style={{ flex: 1, minHeight: 0, display: 'flex' }}><LinksWidget widget={linksPreview} /></div>
-                  : <Msg>{t('settings.dash.errLinks')}</Msg>}
+                  : <Msg>{linksCallable ? '' : t('settings.dash.errLinks')}</Msg>}
+                {linksCallable && <Msg style={{ flex: 'none' }}>{t('settings.dash.linksFromCallable', { callable: linksCallable })}</Msg>}
               </PreviewWrap>
             </>
           )}

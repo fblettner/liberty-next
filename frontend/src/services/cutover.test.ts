@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { changesByTask, closed, distinct, duration, fileLink, filterTasks, fromPicker, groups, late, local, peopleOf, planFileName, plus, readPlanFile, runbookProblems, runbookValue, runOf, say, shortAfter, toPicker, when } from './cutover'
+import { changesByTask, closed, distinct, filterResources, nameKey, newPeople, orgRole, renameIn, suggestionFor, toldOf, usesOf, withName, withoutName, duration, fileLink, filterTasks, fromPicker, groups, late, local, peopleOf, planFileName, plus, readPlanFile, runbookProblems, runbookValue, runOf, say, shortAfter, toPicker, when } from './cutover'
 
 describe('cutover: times and durations', () => {
   it('shows minutes as hours, days from two days', () => {
@@ -146,5 +146,52 @@ describe('cutover: a filled runbook brought back', () => {
     ])
     expect(p.blocking.map((x) => x.kind)).toEqual(['status'])
     expect(p.unknown).toEqual(['9.9.99'])
+  })
+})
+
+describe('cutover: a plan\'s people', () => {
+  const tasks = [
+    { code: '1', owner: 'anna', referent: 'Bob', contributors: 'Carl, ANNA' },
+    { code: '2', owner: 'Bob', contributors: 'Dan / anna' },
+    { code: '3', owner: null },
+  ]
+  it('counts where a name is used, whatever its case', () => {
+    const u = usesOf(tasks, 'Anna')
+    expect([u.owner, u.referent, u.contributor, u.tasks.map((x) => x.code)]).toEqual([1, 0, 2, ['1', '2']])
+    expect(usesOf(tasks, ' ').tasks).toEqual([])
+    expect(nameKey('  Anna ')).toBe('anna')
+  })
+  it('renames a name inside a task\'s texts, the separators kept', () => {
+    expect(renameIn('Anna; bob / Carl', 'BOB', 'Robert')).toBe('Anna; Robert / Carl')
+    expect(renameIn('Annabel', 'Anna', 'x')).toBe('Annabel')
+    expect(renameIn(null, 'Anna', 'x')).toBe('')
+  })
+  it('adds and takes out a contributor, once whatever its case', () => {
+    expect(withName('Anna; Bob', 'carl')).toBe('Anna, Bob, carl')
+    expect(withName('Anna, Bob', 'BOB')).toBe('Anna, Bob')
+    expect(withoutName('Anna, Bob / Carl', 'bob')).toBe('Anna, Carl')
+  })
+  it('says how a person is told', () => {
+    expect(toldOf({ name: 'Franck', username: 'fb' }, ['fb'])).toBe('liberty')
+    expect(toldOf({ name: 'ANNA' }, ['anna'])).toBe('liberty')
+    expect(toldOf({ name: 'Gone', username: 'left' }, ['fb'])).toBe('none')
+    expect(toldOf({ name: 'Eve', email: 'e@x.example' }, [])).toBe('email')
+    expect(toldOf({ name: 'Eve', email: ' ' }, [])).toBe('none')
+  })
+  it('suggests the user with the same e-mail, else the same display name', () => {
+    const users = [{ username: 'fb', name: 'Franck B', email: 'fb@x.example' }, { username: 'anna', name: 'Anna Martin' }]
+    expect(suggestionFor({ name: 'Someone', email: 'FB@x.example' }, users)).toBe('fb')
+    expect(suggestionFor({ name: 'anna martin' }, users)).toBe('anna')
+    expect(suggestionFor({ name: 'ANNA' }, users)).toBe('anna')
+    expect(suggestionFor({ name: 'Zoe' }, users)).toBe(null)
+    expect(suggestionFor({ name: 'Franck B', username: 'fb' }, users)).toBe(null)
+  })
+  it('finds the names of a task that are no person yet, and filters the list', () => {
+    expect(newPeople({ owner: 'Anna', referent: 'bob', contributors: 'Carl, anna, Dan' }, [{ name: 'BOB' }, { name: 'Dan' }])).toEqual(['Anna', 'Carl'])
+    const list = [{ name: 'zoe', organisation: 'ACME' }, { name: 'Anna', organisation: 'ACME', role: 'Key user' }, { name: 'Bob', organisation: 'Partner' }]
+    expect(filterResources(list, {}).map((r) => r.name)).toEqual(['Anna', 'Bob', 'zoe'])
+    expect(filterResources(list, { organisation: 'ACME', q: 'key' }).map((r) => r.name)).toEqual(['Anna'])
+    expect(orgRole(list[1])).toBe('ACME · Key user')
+    expect(orgRole({ role: 'PM' })).toBe('PM')
   })
 })

@@ -4,7 +4,9 @@
 * the environment is the database picked (``X-Liberty-Pool``): each keeps its own plans;
 * a plan exported (read) and imported as a new plan (change), in the environment of the request;
 * a run task done tells the owner and the contributors of the task it frees, when Liberty users, through the
-  notifications dispatcher — each once;
+  notifications dispatcher — each once; through the plan's people (resources): a person linked to a user as that user,
+  a person with an e-mail alone by e-mail;
+* a plan's people listed (read), added, changed — a rename reaches the tasks —, removed, taken from the tasks (change);
 * a menu entry of type page targeting ``/cutover/<app>`` gives the read permission with a read grant and the change
   permission with a change grant.
 """
@@ -297,3 +299,86 @@ def test_a_filled_runbook_brought_back(app) -> None:
         assert r.status_code == 422 and "application crm, not of erp" in r.json()["detail"]
         r = client.post(f"/api/cutover/erp/plans/{pid}/runbook/preview", headers=changer, json={})
         assert r.status_code == 422
+
+
+def test_a_plan_s_people(app) -> None:
+    """``…/plans/{id}/resources``: read lists them with their uses, how each is told and the user it may be; change
+    adds, changes (a rename reaches the tasks), removes (asked first while tasks name it), takes them from the tasks."""
+    with TestClient(app) as client:
+        changer, reader = _h(client, "changer"), _h(client, "reader")
+        pid = client.post("/api/cutover/erp/plans", headers=changer, json={"name": "Go-live", "template": "tiny"}).json()["id"]
+        tasks = {t["code"]: t for t in client.get(f"/api/cutover/erp/plans/{pid}", headers=changer).json()["tasks"]}
+        client.post(f"/api/cutover/erp/plans/{pid}/tasks", headers=changer, json={**tasks["1.1.01"], "owner": "Reader", "contributors": "Jean Dupont; Zoe"})
+        client.post(f"/api/cutover/erp/plans/{pid}/tasks", headers=changer, json={**tasks["1.1.02"], "owner": "Jean Dupont", "referent": "nobody"})
+        base = f"/api/cutover/erp/plans/{pid}/resources"
+        assert client.get(f"{base}/from-tasks", headers=reader).json()["names"] == ["Reader", "Jean Dupont", "Zoe", "nobody"]
+        assert client.post(f"{base}/from-tasks", headers=reader).status_code == 403
+        assert client.post(base, headers=reader, json={"name": "x"}).status_code == 403
+        made = client.post(base, headers=changer, json={"name": "Jean Dupont", "organisation": "ACME", "role": "Key user", "email": "jean@acme.example"})
+        assert made.status_code == 200, made.text
+        jean = made.json()["id"]
+        assert client.post(base, headers=changer, json={"name": "jean dupont"}).status_code == 422
+        assert client.post(base, headers=changer, json={"name": "Ghost", "username": "ghost"}).json()["detail"] == "no Liberty user ghost"
+        listed = client.get(base, headers=reader).json()
+        assert listed["from_tasks"] == 3
+        one = listed["resources"][0]
+        assert (one["name"], one["told"], one["uses"]) == ("Jean Dupont", "email", {"owner": 1, "referent": 0, "contributor": 1, "tasks": ["1.1.01", "1.1.02"]})
+        taken = client.post(f"{base}/from-tasks", headers=changer).json()
+        assert (taken["created"], taken["linked"]) == (3, 2)                              # Reader → reader, nobody → nobody
+        people = {r["name"]: r for r in client.get(base, headers=reader).json()["resources"]}
+        assert (people["Reader"]["username"], people["nobody"]["username"], people["Zoe"]["told"], people["Reader"]["told"]) == ("reader", "nobody", "none", "liberty")
+        r = client.put(f"{base}/{jean}", headers=changer, json={"name": "Jean D.", "email": "jean@acme.example", "username": "CHANGER"})
+        assert r.json() == {"id": jean, "renamed": 2}
+        moved = {t["code"]: t for t in client.get(f"/api/cutover/erp/plans/{pid}", headers=changer).json()["tasks"]}
+        assert (moved["1.1.01"]["contributors"], moved["1.1.02"]["owner"]) == ("Jean D.; Zoe", "Jean D.")
+        assert next(r for r in client.get(base, headers=reader).json()["resources"] if r["id"] == jean)["username"] == "changer"
+        zoe = people["Zoe"]["id"]
+        assert client.delete(f"{base}/{zoe}", headers=changer).status_code == 409        # a task names her: asked first
+        assert client.delete(f"{base}/{zoe}?force=true", headers=changer).json() == {"deleted": zoe, "tasks": 1}
+        assert client.delete(f"{base}/{zoe}?force=true", headers=changer).status_code == 404
+
+        data = client.get(f"/api/cutover/erp/plans/{pid}/export", headers=reader).json()   # the people travel with the plan
+        assert [r["name"] for r in data["resources"]] == ["Jean D.", "nobody", "Reader"]          # by name, whatever the case
+        data["resources"].append({"name": "Elsewhere", "username": "someone_else"})
+        made = client.post("/api/cutover/erp/plans/import", headers=_h(client, "changer", "other_db"), json=data)
+        assert made.status_code == 200, made.text
+        assert made.json()["resources"] == 4
+        there = client.get(f"/api/cutover/erp/plans/{made.json()['id']}/resources", headers=_h(client, "reader", "other_db")).json()["resources"]
+        assert {r["name"]: r["username"] for r in there} == {"Elsewhere": None, "Jean D.": "changer", "nobody": "nobody", "Reader": "reader"}
+
+        book = client.get(f"/api/cutover/erp/plans/{pid}/runbook", headers=reader).content    # the runbook lists them, its import ignores them
+        import io
+
+        from openpyxl import load_workbook
+        assert load_workbook(io.BytesIO(book)).sheetnames == ["Runbook", "Summary", "Resources", "Lists"]
+        xlsx = "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"
+        p = client.post(f"/api/cutover/erp/plans/{pid}/runbook/preview", headers=changer, files={"file": ("x.xlsx", _filled(book, {"1.1.01": {"Status": "Done"}}), xlsx)})
+        assert p.status_code == 200 and [(c["code"], c["field"]) for c in p.json()["changes"]][0] == ("1.1.01", "status")
+        assert client.delete(f"/api/cutover/erp/plans/{pid}", headers=changer).status_code == 200
+        assert client.get(base, headers=reader).status_code == 404
+
+
+def test_a_freed_task_tells_its_people_through_the_resources(app) -> None:
+    """A person linked to a user is told as that user; a person with an e-mail and no user, by e-mail alone; a name
+    that is a user name, as that user; anyone else not at all — each recipient once per task."""
+    sent: list = []
+
+    async def dispatch(message, *, channels, recipients):
+        sent.append((recipients, channels))
+
+    with TestClient(app) as client:
+        app.state.notify = SimpleNamespace(dispatch=dispatch)
+        h = _h(client, "changer")
+        pid = client.post("/api/cutover/erp/plans", headers=h, json={"name": "Go-live", "template": "tiny"}).json()["id"]
+        second = next(t for t in client.get(f"/api/cutover/erp/plans/{pid}", headers=h).json()["tasks"] if t["code"] == "1.1.02")
+        body = {**second, "owner": "Jean Dupont", "contributors": "Marie Curie, nobody, Zoe, jean dupont, Readers", "referent": "Anne"}
+        assert client.post(f"/api/cutover/erp/plans/{pid}/tasks", headers=h, json=body).status_code == 200
+        base = f"/api/cutover/erp/plans/{pid}/resources"
+        client.post(base, headers=h, json={"name": "Jean Dupont", "username": "reader", "email": "jean@acme.example"})
+        client.post(base, headers=h, json={"name": "Marie Curie", "email": "marie@acme.example"})
+        client.post(base, headers=h, json={"name": "Anne", "email": "anne@acme.example"})          # a referent: not told
+        run_id = client.post(f"/api/cutover/erp/plans/{pid}/runs", headers=h, json={"kind": "rehearsal"}).json()["id"]
+        first = next(t for t in client.get(f"/api/cutover/erp/runs/{run_id}", headers=h).json()["tasks"] if t["code"] == "1.1.01")
+        r = client.post(f"/api/cutover/erp/runs/{run_id}/tasks/{first['id']}/status", headers=h, json={"status": "done"})
+        assert r.json()["notified"] == ["Jean Dupont (1.1.02)", "Marie Curie (1.1.02)", "nobody (1.1.02)"]
+        assert sent == [(["user:reader"], ["portal", "email"]), (["email:marie@acme.example"], ["email"]), (["user:nobody"], ["portal", "email"])]

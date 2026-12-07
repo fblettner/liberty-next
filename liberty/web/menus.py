@@ -39,7 +39,7 @@ from liberty.auth.dependencies import CurrentPrincipal
 from liberty.auth.principal import Principal
 from liberty.connectors import ConnectorRegistry, UnknownConnectorError
 from liberty.licensing import offered
-from liberty.dashboards import DashboardsFile, LinksWidget, TextWidget
+from liberty.dashboards import DashboardsFile, is_static
 from liberty.menus import AppMenu, MenuItem, MenusFile, build_menu_tree
 from liberty.screens import ScreensFile
 from liberty.web.deps import get_connectors, get_menus, get_screens, request_language
@@ -144,7 +144,7 @@ def _open_to_all(item: MenuItem, dashboards: DashboardsFile, explorer: Any, app:
         return page_permission(item.target) is None
     if item.type == "dashboard":
         d = dashboards.find(item.target or "")
-        return d is not None and not any(not isinstance(w, (TextWidget, LinksWidget)) for w in d.widgets)
+        return d is not None and all(is_static(w) for w in d.widgets)
     return False
 
 

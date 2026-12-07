@@ -13,6 +13,7 @@ column later without touching call sites — they go through :class:`Principal`.
 
 from __future__ import annotations
 
+import secrets
 from datetime import datetime, timezone
 
 from sqlalchemy import Boolean, Column, DateTime, ForeignKey, String, Table
@@ -22,6 +23,11 @@ from sqlalchemy.types import JSON
 
 def _utcnow() -> datetime:
     return datetime.now(timezone.utc)
+
+
+def new_account_key() -> str:
+    """A new account's key (:attr:`User.account_key`) — random, never derived from the name."""
+    return secrets.token_urlsafe(12)
 
 
 class Base(DeclarativeBase):
@@ -78,6 +84,14 @@ class User(Base):
     # A new password is required at the next local sign-in (an account created or reset with a
     # temporary one). Nullable so it can be added to a live table — NULL reads as False.
     must_change_password: Mapped[bool | None] = mapped_column(Boolean, default=False, nullable=True)
+    # The roles the identity provider gave at the last OIDC sign-in ([oidc] roles_claim → role_map): the next
+    # sign-in takes away those it no longer sends, never a role given in Liberty (liberty.auth.oidc_roles).
+    # Nullable JSON so it is forward-added to a live table (schema_sync) — NULL reads as none.
+    idp_roles: Mapped[list[str] | None] = mapped_column(JSON, nullable=True, default=None)
+    # This account, as opposed to another one made later under the same name (or, on SQLite, the same id): set
+    # when the row is inserted, carried by its refresh / personal / reset / OAuth tokens and compared at their use
+    # (liberty.auth.tokens.same_account). NULL: an account made before keys existed — its tokens carry none either.
+    account_key: Mapped[str | None] = mapped_column(String(32), nullable=True, default=new_account_key)
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=_utcnow)
     updated_at: Mapped[datetime] = mapped_column(
         DateTime(timezone=True), default=_utcnow, onupdate=_utcnow

@@ -19,14 +19,17 @@ import os
 import tomllib
 from dataclasses import dataclass, field
 from pathlib import Path
-from collections.abc import Mapping
+from collections.abc import Mapping, Sequence
 from typing import Any, Protocol, runtime_checkable
 
 import tomli_w
 from pydantic import BaseModel, ConfigDict, Field
 
 from liberty.auth.db import AuthDatabase
-from liberty.auth.models import User
+from liberty.auth.models import User, new_account_key
+from liberty.auth.oidc_roles import (
+    DOMAIN_REFUSED, NO_ACCOUNT, OIDCRefused, choose_link, claim_text, creation_refused, sync_roles, verified_email,
+)
 from liberty.auth.password import hash_password, needs_rehash, verify_password
 from liberty.auth.scope import ScopeRule, apply_claim_attributes, merge_attributes, normalize_attributes, resolve_scope
 from liberty.auth.role_templates import effective
@@ -72,6 +75,13 @@ class AuthUser(BaseModel):
     attributes: dict[str, str | list[str]] = Field(default_factory=dict)
     # A new password is required at the next local sign-in (created / reset with a temporary one).
     must_change_password: bool = False
+    # The roles the identity provider gave at the last OIDC sign-in (liberty.auth.oidc_roles.sync_roles): the
+    # next one takes away those it no longer sends — never a role given in Liberty.
+    idp_roles: list[str] = Field(default_factory=list)
+    # This account, as opposed to one made later under the same name: a new user gets one, its tokens carry it
+    # (liberty.auth.tokens.same_account). None — a user of the file made before keys existed, or written by hand:
+    # read as such (load_auth), never filled in, so the tokens it holds keep working.
+    account_key: str | None = Field(default_factory=new_account_key)
 
 
 class AuthFile(BaseModel):
@@ -87,7 +97,11 @@ def load_auth(path: Path | str) -> AuthFile:
     if not path.exists():
         return AuthFile()
     with path.open("rb") as fh:
-        return AuthFile.model_validate(tomllib.load(fh))
+        data = tomllib.load(fh)
+    for user in (data.get("users") or {}).values():
+        if isinstance(user, dict):
+            user.setdefault("account_key", None)      # a user without a key stays without: no new key on reading
+    return AuthFile.model_validate(data)
 
 
 def _strip_none(value: Any) -> Any:
@@ -140,6 +154,11 @@ class UserRecord:
     scope: list[list[dict[str, Any]]] | None = None
     # A new password is required at the next local sign-in.
     must_change_password: bool = False
+    # Among the roles, those the identity provider gave (an OIDC sign-in with [oidc] roles_claim).
+    idp_roles: list[str] = field(default_factory=list)
+    # This account as opposed to one made later under the same name (None: made before keys existed) — what its
+    # tokens carry; never shown (public_dict).
+    account_key: str | None = None
 
     @property
     def role_names(self) -> list[str]:
@@ -151,6 +170,7 @@ class UserRecord:
             "is_active": self.is_active, "is_superuser": self.is_superuser, "provider": self.provider,
             "roles": self.roles, "permissions": self.permissions, "attributes": dict(self.attributes),
             "scope": self.scope, "must_change_password": self.must_change_password,
+            "idp_roles": [r for r in self.idp_roles if r in self.roles],
         }
 
 
@@ -162,7 +182,8 @@ class AuthBackend(Protocol):
     async def provision_oidc_user(
         self, claims: dict, *, username_claim: str = "preferred_username",
         email_claim: str = "email", name_claim: str = "name", default_roles: list[str] | None = None,
-        attribute_claims: Mapping[str, str] | None = None,
+        attribute_claims: Mapping[str, str] | None = None, create: bool = True,
+        allowed_domains: Sequence[str] = (), idp_roles: set[str] | None = None,
     ) -> UserRecord: ...
     async def list_users(self) -> list[UserRecord]: ...
     async def list_roles(self) -> list[tuple[str, list[str], str | None, list[dict]]]: ...  # (name, permissions, description, scope)
@@ -186,6 +207,7 @@ class AuthBackend(Protocol):
         scope: list[ScopeRule] | None = None,
     ) -> tuple[str, list[str], str | None, list[dict]]: ...
     async def set_attributes(self, username: str, attributes: Mapping[str, Any], *, replace: bool = False) -> UserRecord: ...
+    async def delete_user(self, username: str) -> UserRecord: ...  # the account as it was (AuthError: unknown)
     async def ready(self) -> None: ...  # backend-specific "make sure it can be used" (init-db / touch the file)
 
 
@@ -229,6 +251,7 @@ class TomlAuthBackend:
             password_hash=u.password_hash, is_active=u.active, is_superuser=sup,
             provider=u.provider, provider_subject=u.sub, roles=sorted(u.roles), permissions=perms,
             attributes=dict(u.attributes), scope=scope, must_change_password=u.must_change_password,
+            idp_roles=list(u.idp_roles), account_key=u.account_key,
         )
 
     def _get(self, f: AuthFile, username: str) -> AuthUser:
@@ -269,34 +292,52 @@ class TomlAuthBackend:
     async def provision_oidc_user(
         self, claims: dict, *, username_claim: str = "preferred_username",
         email_claim: str = "email", name_claim: str = "name", default_roles: list[str] | None = None,
-        attribute_claims: Mapping[str, str] | None = None,
+        attribute_claims: Mapping[str, str] | None = None, create: bool = True,
+        allowed_domains: Sequence[str] = (), idp_roles: set[str] | None = None,
     ) -> UserRecord:
         sub = claims.get("sub")
         if not sub:
             raise AuthError("OIDC claims missing 'sub'")
-        sub, email, full_name = str(sub), claims.get(email_claim), claims.get(name_claim)
+        sub, email, full_name = str(sub), claim_text(claims, email_claim), claim_text(claims, name_claim)
+        base = claim_text(claims, username_claim) or email or f"oidc:{sub}"
         f = load_auth(self.path)
-        for un, u in f.users.items():
-            if u.provider == "oidc" and u.sub == sub:
-                if email is not None:
-                    u.email = email
-                if full_name is not None:
-                    u.full_name = full_name
-                u.attributes = apply_claim_attributes(u.attributes, claims, attribute_claims)
-                save_auth(self.path, f)
-                return self._record(f, un, u)
-        base = str(claims.get(username_claim) or email or f"oidc:{sub}")
-        cand, n = base, 1
-        while cand in f.users:
-            n += 1
-            cand = f"{base}-{n}"
+        un = next((n for n, u in f.users.items() if u.provider == "oidc" and u.sub == sub), None)
+        if un is None:
+            # never a second account for the same person: the account of that username, else of that verified e-mail
+            mail = verified_email(claims, email)
+            by_email = [n for n, u in f.users.items() if mail and (u.email or "").strip().lower() == mail]
+            un = choose_link(sub, base if base in f.users else None, by_email, lambda n: f.users[n].sub)
+            if un is not None and f.users[un].active:
+                # linked to the SSO: it signs in there only — its local password goes (it could no longer be changed: the
+                # password routes are a local account's), with the must-change flag
+                f.users[un].provider, f.users[un].sub = "oidc", sub
+                f.users[un].password_hash, f.users[un].must_change_password = None, False
+        if un is not None:
+            u = f.users[un]
+            if not u.active:
+                return self._record(f, un, u)          # refused by the caller, left as it is
+            if email is not None:
+                u.email = email
+            if full_name is not None:
+                u.full_name = full_name
+            u.attributes = apply_claim_attributes(u.attributes, claims, attribute_claims)
+            if idp_roles is not None:
+                u.roles, u.idp_roles = sync_roles(u.roles, u.idp_roles, {r for r in idp_roles if r in f.roles})
+            save_auth(self.path, f)
+            return self._record(f, un, u)
+        if not create:
+            raise OIDCRefused(NO_ACCOUNT, f"no Liberty account for {base!r}")
+        why = creation_refused(claims, email, allowed_domains)
+        if why:
+            raise OIDCRefused(DOMAIN_REFUSED, why)
+        roles, given = sync_roles(default_roles or [], [], {r for r in (idp_roles or set()) if r in f.roles})
         u = AuthUser(
-            roles=list(default_roles or []), provider="oidc", sub=sub, email=email, full_name=full_name,
-            attributes=apply_claim_attributes({}, claims, attribute_claims),
+            roles=roles, provider="oidc", sub=sub, email=email, full_name=full_name,
+            attributes=apply_claim_attributes({}, claims, attribute_claims), idp_roles=given,
         )
-        f.users[cand] = u
+        f.users[base] = u
         save_auth(self.path, f)
-        return self._record(f, cand, u)
+        return self._record(f, base, u)
 
     async def list_users(self) -> list[UserRecord]:
         f = load_auth(self.path)
@@ -376,6 +417,13 @@ class TomlAuthBackend:
         save_auth(self.path, f)
         return self._record(f, username, u)
 
+    async def delete_user(self, username: str) -> UserRecord:
+        f = load_auth(self.path)
+        rec = self._record(f, username, self._get(f, username))
+        del f.users[username]
+        save_auth(self.path, f)
+        return rec
+
     async def assign_roles(self, username: str, roles: list[str], *, replace: bool = False) -> UserRecord:
         f = load_auth(self.path)
         u = self._get(f, username)
@@ -446,6 +494,7 @@ class DbAuthBackend:
             password_hash=u.password_hash, is_active=u.is_active, is_superuser=u.is_superuser,
             provider=u.provider, provider_subject=u.provider_subject, roles=u.role_names, permissions=u.permissions,
             attributes=dict(u.attributes or {}), scope=scope, must_change_password=bool(u.must_change_password),
+            idp_roles=list(u.idp_roles or []), account_key=u.account_key,
         )
 
     async def ready(self) -> list:
@@ -473,12 +522,14 @@ class DbAuthBackend:
     async def provision_oidc_user(
         self, claims: dict, *, username_claim: str = "preferred_username",
         email_claim: str = "email", name_claim: str = "name", default_roles: list[str] | None = None,
-        attribute_claims: Mapping[str, str] | None = None,
+        attribute_claims: Mapping[str, str] | None = None, create: bool = True,
+        allowed_domains: Sequence[str] = (), idp_roles: set[str] | None = None,
     ) -> UserRecord:
         async with self.db.session() as s:
             u = await AuthService(s).provision_oidc_user(
                 claims, username_claim=username_claim, email_claim=email_claim, name_claim=name_claim,
-                default_roles=default_roles, attribute_claims=attribute_claims,
+                default_roles=default_roles, attribute_claims=attribute_claims, create=create,
+                allowed_domains=allowed_domains, idp_roles=idp_roles,
             )
             return self._record(u)
 
@@ -565,6 +616,16 @@ class DbAuthBackend:
             await svc.set_attributes(u, attributes, replace=replace)
             return self._record(u)
 
+    async def delete_user(self, username: str) -> UserRecord:
+        async with self.db.session() as s:
+            svc = AuthService(s)
+            u = await svc.get_user_by_username(username)
+            if u is None:
+                raise AuthError(f"unknown user {username!r}")
+            rec = self._record(u)
+            await svc.delete_user(u)
+            return rec
+
     async def assign_roles(self, username: str, roles: list[str], *, replace: bool = False) -> UserRecord:
         async with self.db.session() as s:
             svc = AuthService(s)
@@ -608,6 +669,43 @@ class DbAuthBackend:
                 raise RoleHeld(name, holders)
             await s.delete(role)
             await s.flush()
+
+
+# --------------------------------------------------------------------------- #
+# what both backends share: an account duplicated, the last superuser kept
+# --------------------------------------------------------------------------- #
+
+
+async def duplicate_user(
+    backend: AuthBackend, source: str, username: str, *, password: str | None = None, email: str | None = None,
+    full_name: str | None = None, must_change_password: bool = False,
+) -> UserRecord:
+    """A new account *username* holding what makes the security of *source*: its roles, its data-scope
+    attributes (the accounts on the applications' servers among them) and its superuser flag — the developer's
+    access is a role's permission, it comes with the roles. Not copied: the password (*password*, or none: the
+    account then has no local password, as one added without), the identity at a provider (an SSO subject),
+    the tokens (none is stored), what other stores keep under the name (saved views, notifications). The new
+    account is enabled, whatever the state of *source*. A role *source* names that no longer exists is left out.
+    Raises :class:`AuthError` (unknown *source*, *username* taken)."""
+    src = await backend.get_by_username(source)
+    if src is None:
+        raise AuthError(f"unknown user {source!r}")
+    known = {name for name, *_ in await backend.list_roles()}
+    return await backend.create_user(
+        username, password=password or None, email=email, full_name=full_name, is_superuser=src.is_superuser,
+        is_active=True, roles=[r for r in src.roles if r in known], attributes=dict(src.attributes or {}) or None,
+        must_change_password=must_change_password,
+    )
+
+
+async def is_last_superuser(backend: AuthBackend, username: str) -> bool:
+    """Whether *username* is the only enabled superuser — disabling, demoting or removing it would leave
+    nobody to administer the installation."""
+    users = await backend.list_users()
+    target = next((u for u in users if u.username == username), None)
+    if target is None or not (target.is_superuser and target.is_active):
+        return False
+    return not any(u.is_superuser and u.is_active for u in users if u.username != username)
 
 
 def build_auth_backend(settings, pools) -> AuthBackend:  # settings: liberty.config.Settings

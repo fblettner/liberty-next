@@ -25,6 +25,7 @@ SUPERUSER_ROUTES = {
     ("GET", "/admin/config/theme/parsed"), ("PUT", "/admin/config/theme/parsed"),
     # Administer: Access — users, passwords, roles, what a menu grant gives, the predefined roles, the users' accounts
     ("POST", "/admin/access/users"), ("PATCH", "/admin/access/users/{username}"), ("POST", "/admin/access/users/{username}/password"),
+    ("POST", "/admin/access/users/{username}/duplicate"), ("DELETE", "/admin/access/users/{username}"),
     ("GET", "/admin/access/menu-rules"), ("GET", "/admin/access/user-accounts"), ("GET", "/admin/access/role-templates"),
     ("PUT", "/admin/access/roles/{name}"), ("DELETE", "/admin/access/roles/{name}"),
     # a package APPLIED (imported) — the build is a developer's; a change package applied and its post-apply steps (app.toml)

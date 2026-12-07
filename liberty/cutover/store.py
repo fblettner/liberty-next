@@ -7,6 +7,8 @@ tasks in English and French, each with a team, an owner, a kind, minutes, what i
 the window, a status — and its details: the application it touches, its referent, its contributors, the entity, a file
 (:data:`liberty.cutover.engine.DETAILS`). A RUN (a rehearsal, the go-live) copies the plan's window tasks when it
 starts, so the plan changed afterwards does not change it; its tasks are followed live and every change is logged (``ly2_cutover_event``).
+A plan's RESOURCES are the project's people (``ly2_cutover_resource``, :mod:`liberty.cutover.resources`): who the tasks
+name, with their organisation, role, e-mail, phone and the Liberty user each is — how a task's people are told.
 
 Self-bootstrapping like the other stores: :meth:`CutoverStore.create_schema` (idempotent, forward-adds columns) is
 called from the lifespan. Every method checks the plan or run belongs to the application and environment asked —
@@ -24,6 +26,7 @@ from sqlalchemy.orm import DeclarativeBase, Mapped, mapped_column
 
 from liberty.connectors.db import PoolRegistry
 from liberty.cutover import engine as e
+from liberty.cutover import resources as res
 from liberty.schema_sync import SchemaChange, sync_tables
 
 _PK = BigInteger().with_variant(Integer, "sqlite")
@@ -107,6 +110,25 @@ class CutoverRunTask(_TaskColumns, Base):
     by: Mapped[str | None] = mapped_column(String(128))
 
 
+class CutoverResource(Base):
+    """A person of a plan's project (:mod:`liberty.cutover.resources`): its name unique in the plan whatever its case
+    (checked by the store), the Liberty user it is when it is one."""
+
+    __tablename__ = "ly2_cutover_resource"
+
+    id: Mapped[int] = mapped_column(_PK, primary_key=True, autoincrement=True)
+    plan_id: Mapped[int] = mapped_column(_PK, index=True)
+    name: Mapped[str] = mapped_column(String(128))
+    organisation: Mapped[str | None] = mapped_column(String(120))
+    role: Mapped[str | None] = mapped_column(String(120))
+    email: Mapped[str | None] = mapped_column(String(254))
+    phone: Mapped[str | None] = mapped_column(String(60))
+    username: Mapped[str | None] = mapped_column(String(128))
+    notes: Mapped[str | None] = mapped_column(Text)
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True))
+    updated_at: Mapped[datetime] = mapped_column(DateTime(timezone=True))
+
+
 class CutoverEvent(Base):
     __tablename__ = "ly2_cutover_event"
 
@@ -138,6 +160,10 @@ def _task_row(r: Any, extra: tuple[str, ...] = ("due",)) -> dict[str, Any]:
         if k != "due":
             out[k] = r[k]
     return out
+
+
+def _resource_row(r: Any) -> dict[str, Any]:
+    return {"id": r["id"], **{k: r[k] for k in res.FIELDS}, "created_at": e.iso(r["created_at"]), "updated_at": e.iso(r["updated_at"])}
 
 
 def _run_row(r: Any) -> dict[str, Any]:
@@ -180,6 +206,10 @@ class CutoverStore:
         rows = (await conn.execute(select(CutoverTask.__table__).where(CutoverTask.plan_id == int(plan_id))
                                    .order_by(CutoverTask.seq, CutoverTask.id))).mappings().all()
         return [_task_row(r) for r in rows]
+
+    async def _resources(self, conn: Any, plan_id: int) -> list[dict[str, Any]]:
+        rows = (await conn.execute(select(CutoverResource.__table__).where(CutoverResource.plan_id == int(plan_id)))).mappings().all()
+        return sorted((_resource_row(r) for r in rows), key=lambda r: (res.key(r["name"]), r["id"]))
 
     async def _run(self, conn: Any, app: str, env: str, run_id: int) -> tuple[dict[str, Any], dict[str, Any]]:
         r = (await conn.execute(select(CutoverRun.__table__).where(CutoverRun.id == int(run_id)))).mappings().first()
@@ -251,7 +281,8 @@ class CutoverStore:
 
     async def import_plan(self, app: str, env: str, user: str | None, plan: dict[str, Any], tasks: list[dict[str, Any]]) -> int:
         """A NEW plan of *app* in *env* from a file's plan and tasks (:func:`liberty.cutover.transfer.plan_from_file`,
-        already checked): one transaction, in the file's order. When its tasks were started or finished is not known."""
+        already checked): one transaction, in the file's order, with its resources (``plan["resources"]``, a file
+        without them: none). When its tasks were started or finished is not known."""
         if plan.get("app") != app:
             raise ValueError(f"the file holds a plan of the application {plan.get('app')!r}, not of {app!r}")
         now = e.utcnow()
@@ -267,6 +298,9 @@ class CutoverStore:
                      "owner": t["owner"], "kind": t["kind"], "minutes": t["minutes"], "after": t["after"] or None, "due": t["due"],
                      "status": t["status"], "started_at": None, "finished_at": None, "comments": t["comments"], **e.details_of(t)}
                     for i, t in enumerate(tasks)])
+            if plan.get("resources"):
+                await c.execute(CutoverResource.__table__.insert(), [
+                    {"plan_id": plan_id, **{k: r.get(k) for k in res.FIELDS}, "created_at": now, "updated_at": now} for r in plan["resources"]])
         return plan_id
 
     async def plan(self, app: str, env: str, plan_id: int) -> dict[str, Any]:
@@ -274,12 +308,13 @@ class CutoverStore:
         async with self._engine().connect() as c:
             plan = await self._plan(c, app, env, plan_id)
             tasks = await self._tasks(c, plan_id)
+            resources = await self._resources(c, plan_id)
         e.with_languages(plan, tasks, self._template_of(app, plan.get("template")))
         timeline = e.schedule(e.when(plan["t0"]), e.when(plan["end_by"]), plan["phases"], tasks)
         for t in tasks:
             t["timeline"] = timeline["tasks"].get(t["code"])
         return {"plan": plan, "tasks": tasks, "phases": timeline["phases"], "summary": timeline["summary"], "progress": e.progress(tasks),
-                "teams": sorted({t["team"] for t in tasks if t.get("team")})}
+                "teams": sorted({t["team"] for t in tasks if t.get("team")}), "resources": resources}
 
     async def save_plan(self, app: str, env: str, plan_id: int, values: dict[str, Any]) -> None:
         """Change a plan's name, T0, end, state, notes, phases (as many or more: a phase goes with its tasks, not here).
@@ -327,6 +362,7 @@ class CutoverStore:
                 await c.execute(delete(CutoverRunTask).where(CutoverRunTask.run_id.in_(runs)))
                 await c.execute(delete(CutoverRun).where(CutoverRun.id.in_(runs)))
             await c.execute(delete(CutoverTask).where(CutoverTask.plan_id == int(plan_id)))
+            await c.execute(delete(CutoverResource).where(CutoverResource.plan_id == int(plan_id)))
             await c.execute(delete(CutoverPlan).where(CutoverPlan.id == int(plan_id)))
 
     # ── tasks ───────────────────────────────────────────────────────────────────────────────────
@@ -427,6 +463,89 @@ class CutoverStore:
             await c.execute(delete(CutoverTask).where(CutoverTask.id == gone["id"]))
             await self._touch(c, plan_id)
 
+    # ── resources: the project's people ─────────────────────────────────────────────────────────
+    async def resources(self, app: str, env: str, plan_id: int) -> dict[str, Any]:
+        """A plan's resources (by name) with its tasks — what the routes count the uses on."""
+        async with self._engine().connect() as c:
+            await self._plan(c, app, env, plan_id)
+            return {"resources": await self._resources(c, plan_id), "tasks": await self._tasks(c, plan_id)}
+
+    async def save_resource(self, app: str, env: str, plan_id: int, values: dict[str, Any]) -> dict[str, Any]:
+        """Add (no ``id``) or change a resource (:func:`liberty.cutover.resources.clean`): its name unique in the plan
+        whatever its case, a Liberty user linked to one resource of the plan at most. A resource renamed is renamed in
+        every task of the plan — owner, referent, each name among the contributors — in the same transaction. Returns
+        ``{id, renamed}`` (the tasks changed)."""
+        r = res.clean(values)
+        now = e.utcnow()
+        async with self._engine().begin() as c:
+            await self._plan(c, app, env, plan_id)
+            others = await self._resources(c, plan_id)
+            rid = int(values["id"]) if values.get("id") else None
+            old = next((x for x in others if x["id"] == rid), None) if rid else None
+            if rid and old is None:
+                raise LookupError(f"no resource {rid} in the plan")
+            others = [x for x in others if x["id"] != rid]
+            if any(res.key(x["name"]) == res.key(r["name"]) for x in others):
+                raise ValueError(f"the plan already has a resource named {r['name']}")
+            if r["username"] and any(res.key(x["username"]) == res.key(r["username"]) for x in others):
+                taken = next(x["name"] for x in others if res.key(x["username"]) == res.key(r["username"]))
+                raise ValueError(f"the user {r['username']} is already linked to {taken}")
+            renamed = 0
+            if old is None:
+                rid = (await c.execute(CutoverResource.__table__.insert().values(
+                    plan_id=int(plan_id), **r, created_at=now, updated_at=now).returning(CutoverResource.id))).scalar_one()
+            else:
+                await c.execute(update(CutoverResource).where(CutoverResource.id == rid).values(**r, updated_at=now))
+                if old["name"] != r["name"]:
+                    for t in await self._tasks(c, plan_id):
+                        changed = res.renamed(t, old["name"], r["name"])
+                        if changed:
+                            await c.execute(update(CutoverTask).where(CutoverTask.id == t["id"]).values(**changed))
+                            renamed += 1
+            await self._touch(c, plan_id)
+        return {"id": rid, "renamed": renamed}
+
+    async def delete_resource(self, app: str, env: str, plan_id: int, resource_id: int, *, force: bool = False) -> dict[str, Any]:
+        """Remove a resource. Used by tasks, only with *force* — the tasks' texts stay as they are. Returns
+        ``{deleted, tasks}`` (the tasks naming it); ``{deleted: None, tasks}`` when it is used and *force* is not given."""
+        async with self._engine().begin() as c:
+            await self._plan(c, app, env, plan_id)
+            gone = next((x for x in await self._resources(c, plan_id) if x["id"] == int(resource_id)), None)
+            if gone is None:
+                raise LookupError(f"no resource {resource_id} in the plan")
+            used = len(res.uses(await self._tasks(c, plan_id), gone["name"])["tasks"])
+            if used and not force:
+                return {"deleted": None, "tasks": used}
+            await c.execute(delete(CutoverResource).where(CutoverResource.id == gone["id"]))
+            await self._touch(c, plan_id)
+        return {"deleted": gone["id"], "tasks": used}
+
+    async def take_from_tasks(self, app: str, env: str, plan_id: int, users: list[dict[str, Any]], *, apply: bool = False) -> dict[str, Any]:
+        """The names the plan's tasks hold (owner, referent, contributors) that are not resources yet — made resources
+        with *apply*, each linked to the Liberty user it is (its user name, display name or e-mail —
+        :func:`liberty.cutover.resources.user_for`; *users* = ``{username, name, email}``) unless that user is linked
+        already. Returns ``{names, created, linked}``."""
+        async with self._engine().begin() as c:
+            await self._plan(c, app, env, plan_id)
+            known = await self._resources(c, plan_id)
+            names = res.new_names(await self._tasks(c, plan_id), known)
+            linked = 0
+            if apply and names:
+                now = e.utcnow()
+                taken = {res.key(x["username"]) for x in known if x.get("username")}
+                rows = []
+                for n in names:
+                    user = res.user_for(n, users)
+                    if user and res.key(user) in taken:
+                        user = None
+                    if user:
+                        taken.add(res.key(user))
+                        linked += 1
+                    rows.append({"plan_id": int(plan_id), **dict.fromkeys(res.FIELDS), "name": n, "username": user, "created_at": now, "updated_at": now})
+                await c.execute(CutoverResource.__table__.insert(), rows)
+                await self._touch(c, plan_id)
+        return {"names": names, "created": len(names) if apply else 0, "linked": linked}
+
     # ── runs ────────────────────────────────────────────────────────────────────────────────────
     async def run_start(self, app: str, env: str, user: str | None, plan_id: int, *, kind: str = "rehearsal", name: str = "", target: str = "", t0: Any = None) -> int:
         """Start a run (a rehearsal, the go-live) on *target*, its T0 now or *t0*: the plan's window tasks are copied."""
@@ -506,7 +625,8 @@ class CutoverStore:
                 await self._event(c, run_id, user, "note", old["code"], comments or None)
             old["status"] = status
             freed = [x for x in e.ready(tasks, plan["phases"]) if x not in before]
-        return {"id": old["id"], "status": status, "freed": freed, "plan": plan, "run": run, "tasks": tasks}
+            resources = await self._resources(c, plan["id"]) if freed else []
+        return {"id": old["id"], "status": status, "freed": freed, "plan": plan, "run": run, "tasks": tasks, "resources": resources}
 
     async def run_event(self, app: str, env: str, user: str | None, run_id: int, event: str, detail: str, code: str | None = None) -> None:
         """A line in the run's log: a note (``event = note``), who was notified (``notified``)…"""

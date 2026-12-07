@@ -46,6 +46,7 @@ clicks (a bar click → /sql/<connector>/<query>?...).
 
 from __future__ import annotations
 
+import re
 import tomllib
 from collections.abc import Iterator
 from pathlib import Path
@@ -322,10 +323,25 @@ class TextWidget(WidgetBase):
     markdown: str = Field(description="The text, in Markdown (headings, lists, links, emphasis).")
 
 
+#: a route of the application: a path from its root — never another site (``//host``, ``https:``), never a backslash
+_SCHEME = re.compile(r"^[A-Za-z][A-Za-z0-9+.-]*:")
+
+
+def route_problem(route: str) -> str | None:
+    """Why *route* is not a path inside Liberty (``/app/nomafile/files?space=3``), or ``None`` when it is one: it
+    starts with ``/``, not ``//``; no scheme, no backslash, no control character."""
+    r = str(route or "")
+    if not r.startswith("/"):
+        return "a route starts with '/'"
+    if r.startswith("//") or "\\" in r or _SCHEME.match(r.lstrip("/")) or any(ord(c) < 32 for c in r):
+        return "a route stays inside Liberty: a path such as /app/<app>/<page>?name=value"
+    return None
+
+
 class LinkItem(BaseModel):
     """One entry of a links card: a menu item of the dashboard's app (``menu`` = its id — the
-    link shows only when the user can see that item, and takes its label when none is given)
-    or an external ``url``."""
+    link shows only when the user can see that item, and takes its label when none is given),
+    a ``route`` of Liberty (a page opened in a tab, on what its address says) or an external ``url``."""
 
     model_config = ConfigDict(extra="forbid")
 
@@ -333,25 +349,60 @@ class LinkItem(BaseModel):
     description: str | None = Field(default=None, description="A line under the link.")
     icon: str | None = Field(default=None, description="A lucide icon name the sidebar knows (``users``, ``shield``…); default: the menu item's.")
     menu: str | None = Field(default=None, description="The id of a menu item of the dashboard's app.")
+    route: str | None = Field(
+        default=None,
+        description="A path inside Liberty, opened in a tab (``/app/nomafile/files?space=3&path=invoices``, ``/screen/<app>/<screen>``).",
+    )
     url: str | None = Field(default=None, description="An external address (opens in a new tab).")
     l: dict[str, dict[str, Any]] = Field(default_factory=dict, description="Per-language overrides of ``label`` / ``description``.")
 
     @model_validator(mode="after")
     def _one_target(self) -> LinkItem:
-        if bool(self.menu) == bool(self.url):
-            raise ValueError("a link needs exactly one of `menu` (a menu item id) or `url`")
+        if sum(bool(x) for x in (self.menu, self.route, self.url)) != 1:
+            raise ValueError("a link needs exactly one of `menu` (a menu item id), `route` (a path inside Liberty) or `url`")
         if self.url and not self.label:
             raise ValueError(f"link {self.url!r}: a url link needs a `label`")
+        if self.route:
+            if (problem := route_problem(self.route)) is not None:
+                raise ValueError(f"link {self.route!r}: {problem}")
+            if not self.label:
+                raise ValueError(f"link {self.route!r}: a route link needs a `label`")
         return self
 
 
 class LinksWidget(WidgetBase):
     """A card of links — the entry points of a domain (\"Security Maintenance: users, roles,
     workbench…\"): an overview page's navigation. A ``menu`` link is permission-pruned like the
-    sidebar; a ``url`` link opens in a new tab."""
+    sidebar; a ``route`` link opens a page of Liberty in a tab; a ``url`` link opens in a new tab.
+    With ``callable``, an application's function gives (more) links when the dashboard is read —
+    for the reader: the folders he may open, the places of his own."""
     type: Literal["links"] = "links"
-    links: list[LinkItem] = Field(min_length=1, description="The links, in display order.")
+    links: list[LinkItem] = Field(default_factory=list, description="The links, in display order (after them, the function's).")
+    callable: str | None = Field(
+        default=None,
+        description=(
+            "A function of an application (``module:function``, a ``j_`` function under plugins/) that returns "
+            "``{links: [...]}`` in the shape of ``links`` when the dashboard is opened, for its reader. Read by who may "
+            "open the dashboard (``dashboard:<id>``, what its menu entry gives) or holds ``plugin:<module:function>``."
+        ),
+    )
     columns: int = Field(default=1, ge=1, le=4, description="Links per row inside the card.")
+
+    @model_validator(mode="after")
+    def _some_links(self) -> LinksWidget:
+        if not self.links and not self.callable:
+            raise ValueError("a links widget needs `links`, or a `callable` that gives them")
+        if self.callable is not None:
+            mod, sep, fn = self.callable.partition(":")
+            if not sep or not mod.strip() or not fn.strip():
+                raise ValueError(f"callable {self.callable!r}: write it 'module:function'")
+        return self
+
+
+def is_static(widget: Any) -> bool:
+    """A widget with nothing behind it to permit: a text, or a links card whose links are all written in the
+    file (one given by a function is read for its reader: data)."""
+    return isinstance(widget, TextWidget) or (isinstance(widget, LinksWidget) and not widget.callable)
 
 
 class JobsWidget(WidgetBase):

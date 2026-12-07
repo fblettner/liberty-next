@@ -33,7 +33,9 @@ def _data(t0: str | None = None, end_by: str | None = None) -> dict:
     sc = e.schedule(e.when(t0), e.when(end_by), PHASES, tasks)
     for t in tasks:
         t["timeline"] = sc["tasks"].get(t["code"])
-    return {"plan": plan, "tasks": tasks, "summary": sc["summary"]}
+    resources = [{"name": "anna", "organisation": "ACME", "role": "Key user", "email": "anna@acme.example", "phone": None, "username": "anna"},
+                 {"name": "Carl", "organisation": None, "role": None, "email": None, "phone": "+33 1", "username": None}]
+    return {"plan": plan, "tasks": tasks, "summary": sc["summary"], "resources": resources}
 
 
 def _open(body: bytes):
@@ -46,7 +48,7 @@ def _rows(ws) -> list[list]:
 
 def test_the_runbook_lists_every_task_under_its_phase_and_section() -> None:
     wb = _open(runbook_xlsx(_data(), lang="en", tz="Europe/Paris", now=datetime(2026, 12, 7, 15, 0, tzinfo=UTC)))
-    assert wb.sheetnames == ["Runbook", "Summary", "Lists"] and wb["Lists"].sheet_state == "hidden"
+    assert wb.sheetnames == ["Runbook", "Summary", "Resources", "Lists"] and wb["Lists"].sheet_state == "hidden"
     ws = wb["Runbook"]
     assert ws["A1"].value == "ACME Go-live" and "Exported 2026-12-07 16:00 (Europe/Paris)" in ws["A2"].value
     assert [c.value for c in ws[4]][:5] == ["Code", "Task", "Kind", "Team", "Owner"]
@@ -89,7 +91,7 @@ def test_window_times_from_t0_or_as_offsets() -> None:
 
 def test_in_french_and_the_summary_counts_on_the_runbook() -> None:
     wb = _open(runbook_xlsx(_data("2026-10-02T16:00:00Z", "2026-10-03T16:00:00Z"), lang="fr", tz="UTC"))
-    assert wb.sheetnames == ["Runbook", "Synthèse", "Listes"]
+    assert wb.sheetnames == ["Runbook", "Synthèse", "Ressources", "Listes"]
     ws = wb["Runbook"]
     assert [r[0] for r in _rows(ws)][:2] == ["Préparation", "Project (fr)"]
     assert next(r for r in _rows(ws) if r[0] == "1.1.02")[1] == "Name the owners (fr)"
@@ -101,6 +103,19 @@ def test_in_french_and_the_summary_counts_on_the_runbook() -> None:
     anna = next(r for r in summary if r[0] == "Anna")
     assert anna[1] == "=COUNTIFS('Runbook'!$E$5:$E$12,\"Anna\",'Runbook'!$O$5:$O$12,\"<>\")"
     assert any(r[0] == "(personne)" for r in summary)                              # the tasks without an owner
+
+
+def test_the_resources_sheet_lists_the_people_and_their_tasks() -> None:
+    """The plan's people after the Summary: their details, their Liberty user, how many tasks name them (a name matched
+    whatever its case)."""
+    wb = _open(runbook_xlsx(_data(), lang="en"))
+    rows = [[c.value for c in r] for r in wb["Resources"].iter_rows()]
+    assert rows[0] == ["Name", "Organisation", "Role", "E-mail", "Phone", "Liberty user", "Owner of", "Referent of", "Contributor to"]
+    assert rows[1] == ["anna", "ACME", "Key user", "anna@acme.example", None, "anna", 2, 0, 1]
+    assert rows[2] == ["Carl", None, None, None, "+33 1", None, 0, 0, 0]
+    assert wb["Resources"]["D2"].hyperlink.target == "mailto:anna@acme.example"
+    fr = _open(runbook_xlsx(_data(), lang="fr"))["Ressources"]
+    assert fr["A1"].value == "Nom" and fr["F1"].value == "Utilisateur Liberty"
 
 
 def test_file_link_and_name() -> None:

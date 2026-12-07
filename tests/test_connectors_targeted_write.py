@@ -49,3 +49,40 @@ def test_a_dropped_connector_goes_and_a_new_one_comes(tmp_path: Path) -> None:
     new["connectors"]["crm"] = {"type": "api", "base_url": "https://crm.test"}
     loaded = tomllib.loads(_connectors_text(path, held, new) or "")
     assert set(loaded["connectors"]) == {"erp", "crm"} and loaded["pools"] == held["pools"]
+
+
+SPELLED = """[connectors.api]
+type = "api"
+base_url = "https://example.test"
+auth_token_content_type = "application/json"
+
+[[connectors.api.endpoints]]
+name = "list"
+method = "GET"
+path = "/items"
+timeout = 1800
+params = []
+
+[[connectors.api.endpoints]]
+name = "add"
+method = "POST"
+path = "/items"
+params = [ { name = "BODY", required = false } ]
+"""
+
+
+def test_the_editor_round_trip_rewrites_nothing(tmp_path: Path) -> None:
+    """The editor gets the connectors back without their default values (``model_dump(exclude_defaults=True)``) and sends
+    them so: a file that spells its defaults out (``method = "GET"``, ``params = []``…) is the same configuration —
+    nothing is written; a real change rewrites that connector only (it happened: one endpoint saved, 7 949 lines changed)."""
+    from liberty.connectors.config import ConnectorsFile
+
+    path = tmp_path / "connectors.toml"
+    path.write_text(FILE + "\n" + SPELLED.replace("[connectors.api]", "[connectors.api2]").replace("connectors.api.", "connectors.api2."), encoding="utf-8")
+    held = tomllib.loads(path.read_text(encoding="utf-8"))
+    edited = {n: c.model_dump(exclude_defaults=True) for n, c in ConnectorsFile.model_validate(held).connectors.items()}
+    assert _connectors_text(path, held, {"pools": held["pools"], "connectors": edited}) is None
+    edited["api2"]["endpoints"][0]["path"] = "/things"
+    text = _connectors_text(path, held, {"pools": held["pools"], "connectors": edited}) or ""
+    assert 'path = "/things"' in text and text.startswith(FILE.partition("[connectors.api]")[0])
+    assert tomllib.loads(text)["connectors"]["erp"] == held["connectors"]["erp"]

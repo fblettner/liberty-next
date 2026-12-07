@@ -53,6 +53,21 @@ username_claim = "preferred_username"   # the ID-token claim used as the local u
 email_claim = "email"
 name_claim = "name"
 # attribute_claims = { company = "company", pole = "department" }   # user attributes for the roles' data scope (#USER.company#), refreshed from the ID token at each login
+# Accounts and roles from the provider (Settings → App → OpenID Connect). A person who already has an account is
+# linked to it (the same username, else the same verified e-mail), never given a second one.
+# auto_create = false                   # default true: create the account at the first sign-in (no local password)
+# allowed_domains = ["corp.com"]        # ... only for these e-mail domains (empty = any; an unverified e-mail is refused)
+# default_roles = ["reader"]            # roles given to a created account (without any, it signs in but sees nothing
+#                                       # until a role is given in Access)
+# Roles are DEFINED in Liberty; the provider's values are mapped onto them at every sign-in: those it gave
+# and no longer sends are taken away, the roles given in Liberty are kept. A mapped role Liberty lacks is logged.
+#   Entra ID (groups claim: add "groups" to the token configuration; the values are the groups' object ids):
+# roles_claim = "groups"
+# role_map = { "6f1c2a9e-0000-4c1d-9a63-1d2b3c4d5e6f" = ["admin"], "a2b4c6d8-0000-4e5f-8a7b-9c0d1e2f3a4b" = ["reader"] }
+#   Keycloak (realm roles, a nested claim by its dotted path; a role named like a Liberty role gives it):
+# roles_claim = "realm_access.roles"
+# match_role_names = true
+# role_map = { "liberty-admins" = ["admin"] }
 redirect_url = ""                # override the auto-derived /auth/oidc/callback URL behind a proxy
 session_secret = ""              # falls back to jwt_secret if empty
 

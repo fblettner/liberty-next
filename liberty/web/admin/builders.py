@@ -434,6 +434,22 @@ def _developer_connectors(request: Request, principal: Any, connectors: dict[str
     return out, dropped
 
 
+def _same_connector(held: Any, wanted: Any) -> bool:
+    """Whether two connectors are the same configuration: compared as the runtime reads them, their default values left
+    out — the editor gets them without their defaults (``method = "GET"``, ``params = []``…) and sends them so, while the
+    file may spell them out; compared as written, every such connector looked changed and was rewritten (one endpoint
+    saved, the whole file reformatted). A connector that does not validate is compared as written."""
+    if held == wanted:
+        return True
+    from liberty.connectors.config import ConnectorsFile
+    try:
+        a, b = (ConnectorsFile.model_validate(substitute_env({"connectors": {"x": c}})).connectors["x"].model_dump(exclude_defaults=True)
+                for c in (held, wanted))
+    except (ValidationError, ValueError, TypeError, KeyError):
+        return False
+    return a == b
+
+
 def _connectors_text(path: Path, existing_doc: dict[str, Any], new_doc: dict[str, Any]) -> str | None:
     """The new text of ``connectors.toml``: the file as it is, with only the connectors that differ from what it holds
     replaced, the new ones added and the dropped ones removed (tomlkit — layout and comments of everything else kept);
@@ -443,7 +459,7 @@ def _connectors_text(path: Path, existing_doc: dict[str, Any], new_doc: dict[str
     if not path.exists() or not isinstance(existing_doc.get("connectors"), dict):
         import tomli_w
         return tomli_w.dumps(new_doc)
-    changed = [n for n, c in wanted.items() if held.get(n) != c]
+    changed = [n for n, c in wanted.items() if n not in held or not _same_connector(held[n], c)]
     dropped = [n for n in held if n not in wanted]
     if not changed and not dropped:
         return None

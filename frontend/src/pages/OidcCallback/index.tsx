@@ -21,6 +21,13 @@ export default function OidcCallback() {
     const hash = new URLSearchParams(window.location.hash.replace(/^#/, ''))
     const access = hash.get('access_token')
     const refresh = hash.get('refresh_token')
+    // a sign-in that got no account: the server says why (#error=<code>, liberty/auth/oidc_roles.py)
+    const refused = hash.get('error')
+    if (refused === 'no_account' || refused === 'domain_not_allowed' || refused === 'disabled'
+      || refused === 'linked_elsewhere' || refused === 'ambiguous_account') {
+      setError(t(`oidc.refused.${refused}`))
+      return
+    }
     if (!access || !refresh) {
       setError(t('oidc.noTokens'))
       return

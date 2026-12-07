@@ -361,12 +361,56 @@ class OIDCSettings(BaseModel):
     # ``{attribute: claim}`` — user attributes a role's data scope reads (``#USER.company#``),
     # refreshed from the ID token at every login; a mapped claim that is absent removes the attribute.
     attribute_claims: dict[str, str] = Field(default_factory=dict)
+    # -- accounts and roles from the identity provider (liberty.auth.oidc_roles) --
+    auto_create: bool = Field(default=True, description=(
+        "Create the Liberty account at a person's first sign-in (username from username_claim, name and e-mail from "
+        "their claims, no local password), within allowed_domains. A person who already has an account is linked to "
+        "it — the same username, else the same verified e-mail —, never given a second one. Off: only a person with "
+        "an account signs in."))
+    default_roles: list[str] = Field(default_factory=list, description=(
+        "Liberty roles given to an account created at its first sign-in (kept like roles given by hand). Without "
+        "them and without roles from the provider, a created account has no role: it can sign in but sees nothing "
+        "until a role is given in Access."))
+    allowed_domains: list[str] = Field(default_factory=list, description=(
+        "E-mail domains an account may be created for (corp.com, exact match; empty = any). A person whose e-mail "
+        "is in none of them, absent, or marked unverified by the provider is refused. Existing accounts are not limited."))
+    roles_claim: str = Field(default="", description=(
+        "The claim carrying the person's groups or roles (groups, roles; a nested one as a dotted path: "
+        "realm_access.roles). A list, or a string separated by spaces or commas. Empty: roles are managed in Liberty only."))
+    role_map: dict[str, list[str]] = Field(default_factory=dict, description=(
+        "Provider value → Liberty roles it gives (an Entra ID group id, a Keycloak role…). Roles are defined in "
+        "Liberty: a role it names that does not exist is ignored and logged."))
+    match_role_names: bool = Field(default=False, description=(
+        "A provider value equal to the id of a Liberty role gives that role without a role_map entry."))
     redirect_url: str = ""  # override the auto-derived /auth/oidc/callback URL (proxies)
     # If set, /auth/oidc/callback redirects here with the JWTs in the URL fragment
     # (#access_token=…&refresh_token=…) — for SPAs. Empty → the callback returns JSON.
     frontend_redirect: str = ""
     # Cookie session used by the OAuth state/nonce dance; falls back to jwt_secret.
     session_secret: str = ""
+
+    @field_validator("role_map", mode="before")
+    @classmethod
+    def _one_role_or_many(cls, value: Any) -> Any:
+        """``"Admins" = "admin"`` is read as ``["admin"]``; blank names and blank values are dropped."""
+        if not isinstance(value, Mapping):
+            return value
+        out: dict[str, list[str]] = {}
+        for key, roles in value.items():
+            names = [roles] if isinstance(roles, str) else list(roles or [])
+            names = [str(n).strip() for n in names if str(n).strip()]
+            if str(key).strip() and names:
+                out[str(key).strip()] = names
+        return out
+
+    @field_validator("allowed_domains", "default_roles", mode="before")
+    @classmethod
+    def _clean_names(cls, value: Any) -> Any:
+        if isinstance(value, str):
+            value = [value]
+        if not isinstance(value, list):
+            return value
+        return [str(v).strip() for v in value if str(v).strip()]
 
 
 class AISettings(BaseModel):

@@ -2,6 +2,58 @@
 
 ## 7.0.114 — non publiée
 
+- **Enregistrer les connecteurs ne réécrit plus tout le fichier.** L'éditeur reçoit les connecteurs sans leurs valeurs par
+  défaut et les renvoie ainsi ; comparé à un fichier qui les écrit (`method = "GET"`, `params = []`…), chacun semblait changé
+  et était réécrit — un point d'accès enregistré, des milliers de lignes modifiées. Les connecteurs sont maintenant comparés
+  comme la configuration qu'ils décrivent : seul celui qui a vraiment changé est réécrit, le reste du fichier reste tel quel.
+- **Authentification unique : un seul compte par personne, et les rôles qu'envoie le fournisseur d'identité.**
+  *Administrer → App → OpenID Connect*, tout fournisseur. Une personne qui a déjà un compte Liberty y est désormais
+  **liée** à la première connexion au lieu d'en recevoir un second (`nom-2`) : le compte du même nom d'utilisateur — il se connecte
+  alors par le SSO seulement : son mot de passe local, s'il en avait un, est retiré (il ne pourrait plus être changé) —, sinon le seul compte dont l'e-mail est l'e-mail vérifié du
+  fournisseur (sans tenir compte de la casse ; un e-mail que le fournisseur marque non vérifié n'est pas rapproché). Un
+  compte déjà lié à une autre identité, ou deux comptes avec cet e-mail, sont refusés avec la raison — jamais devinés.
+  Sinon le compte est créé comme avant (**Créer le compte à la première connexion**, `[oidc] auto_create`, activé par
+  défaut ; désactivé : seules les personnes qui ont un compte se connectent) — le nom d'utilisateur depuis la claim du
+  nom d'utilisateur, le nom et l'e-mail depuis les leurs, sans mot de passe local —, désormais borné par les
+  **domaines de messagerie** pour lesquels un compte peut être créé (`allowed_domains` : une personne hors de ces
+  domaines, sans e-mail ou dont le fournisseur marque l'e-mail non vérifié n'en a pas), avec les **rôles donnés à un
+  compte créé** (`default_roles`) et ceux qu'associe le fournisseur ; sans aucun, un compte sans rôle peut se connecter
+  mais ne voit rien tant qu'un rôle ne lui est pas donné dans Accès. **Les rôles du fournisseur** : `roles_claim` nomme la claim (`groups`, `roles`, une
+  claim imbriquée par son chemin à points, `realm_access.roles` ; une liste, ou un texte séparé par des espaces ou des
+  virgules), `role_map` associe chaque valeur à des rôles Liberty (l'identifiant d'un groupe Entra ID → `admin`),
+  `match_role_names` prend une valeur égale à l'identifiant d'un rôle pour ce rôle. Les rôles sont définis dans
+  Liberty, jamais créés depuis un jeton. À chaque connexion, avant que les jetons de la session soient faits, les rôles
+  que donne le fournisseur sont ajoutés, ceux qu'il donnait et n'envoie plus sont retirés, les rôles donnés dans
+  Liberty restent ; un rôle associé que Liberty n'a pas est ignoré et journalisé une fois ; quand Entra ID laisse les
+  groupes hors du jeton (trop nombreux), les rôles restent tels quels. Ce que le fournisseur a donné est gardé sur le
+  compte (`idp_roles` : dans auth.toml, ou une colonne que `liberty-admin init-db` ajoute à `ly2_users` — l'image le
+  lance à chaque démarrage) ; *Accès → Utilisateurs* marque ces rôles et les comptes d'authentification unique *SSO*.
+  Une connexion refusée dit pourquoi sur la page où elle revient, dans la langue de l'utilisateur (ou un 403). Les
+  claims du nom d'utilisateur, de l'e-mail, du nom et des attributs lisent aussi une claim imbriquée par son chemin à
+  points. Exemples (groupes Entra ID, rôles
+  de royaume Keycloak) dans `config/app.toml`.
+- **Un utilisateur se duplique, se désactive et se supprime dans Accès.** Le dialogue d'un utilisateur (*Administrer →
+  Accès → Utilisateurs*) a trois actions à côté de son nom. **Dupliquer** demande le nom d'utilisateur, le nom
+  affiché, l'e-mail et le mot de passe du nouveau compte (aucun : un compte qui se connecte par l'authentification
+  unique, comme à l'ajout) et dit ce qui est copié : les rôles (l'accès développeur avec eux), les attributs de
+  périmètre (les sociétés…, les comptes sur les serveurs des applications) et le statut de superutilisateur ; pas le
+  mot de passe, les jetons ou clients connectés, les vues enregistrées ni les notifications — le nouveau compte est
+  actif. **Désactiver** / **Réactiver** : un compte désactivé ne se connecte plus — le mot de passe, OIDC, un jeton de
+  rafraîchissement, un jeton personnel (MCP) ou d'API et les clients connectés par la connexion OAuth sont tous refusés
+  à leur prochain usage, une session ouverte prend donc fin dans l'heure ; la liste le marque *désactivé* et décocher
+  *Afficher les utilisateurs désactivés* les masque. **Supprimer**, une fois confirmé : le compte part avec les clients qu'il a
+  connectés ; ses vues enregistrées, ses notifications et les tâches de bascule qui le nomment restent. Refusé pour
+  son propre compte et pour le dernier superutilisateur actif (le désactiver ou lui retirer le statut aussi). Routes :
+  `POST /admin/access/users/{username}/duplicate`, `DELETE /admin/access/users/{username}` (superutilisateur),
+  désactiver / réactiver par `PATCH /admin/access/users/{username}` `is_active` ; `liberty-admin duplicate-user
+  <source> <username>`, `disable-user`, `enable-user`, `delete-user`.
+- **Un compte supprimé puis recréé sous le même nom est un autre compte.** Chaque nouveau compte reçoit une clé
+  propre (`account_key` : un champ de l'utilisateur dans auth.toml, une colonne de `ly2_users` ajoutée au prochain
+  démarrage), portée par ses jetons de rafraîchissement, personnels (MCP / API), de réinitialisation du mot de passe
+  et OAuth et comparée à leur usage : les jetons d'une personne supprimée sont refusés par le compte recréé sous son
+  nom (avec le stockage TOML le nom est le sujet du jeton ; sous SQLite un identifiant peut revenir) — la nouvelle
+  personne crée les siens. Les comptes existants restent sans clé, comme leurs jetons : ceux-ci continuent de
+  fonctionner tant que le compte n'est pas supprimé.
 - **Le runbook Excel d'un plan de bascule, pour qui suit la bascule dans Excel.** Le bouton **Runbook Excel** du plan
   télécharge maintenant un classeur construit par le serveur (c'était une liste de colonnes à plat). La feuille
   *Runbook* : chaque tâche sous sa phase et sa section (lignes de titre, groupées — les boutons 1 2 3 d'Excel la
@@ -55,6 +107,40 @@
   plan portent les cinq champs (un fichier sans eux s'importe toujours). Un modèle les pose sur une section ou par une
   table en ligne au bout de la ligne d'une tâche :
   `["DBA", 60, "manual", "Backup", "Sauvegarde", {application = "JDE", entity = "ALL"}]`.
+- **Un plan de bascule a ses Ressources : les personnes du projet, et qui est prévenu.** Un cinquième onglet,
+  **Ressources** : chaque personne du projet avec son organisation, son rôle, son e-mail, son téléphone et
+  l'utilisateur Liberty qu'elle est ; la liste dit combien de tâches la nomment (responsable · référent · contributeur)
+  et comment elle est prévenue quand une de ses tâches peut commencer — *Liberty + e-mail* (liée à un utilisateur, ou
+  son nom est un identifiant), *e-mail seul* (sa propre adresse), *non prévenu*. **Reprendre les noms des tâches
+  (n nouveaux)** crée une ressource pour chaque nom que portent les tâches, liée à l'utilisateur Liberty qu'elle est
+  (son identifiant, son nom affiché ou son e-mail) ; une personne non liée montre l'utilisateur de même e-mail ou de
+  même nom, lié en un clic. Un nom est unique dans le plan quelle que soit sa casse ; renommer une personne la renomme
+  dans toutes les tâches du plan (responsable, référent, chaque contributeur) ; retirer une personne que des tâches
+  nomment demande confirmation et laisse les textes des tâches tels quels. L'éditeur de tâche choisit le responsable,
+  le référent et les contributeurs (des pastilles) parmi les personnes du plan, chacune avec la façon dont elle est
+  prévenue ; un nom saisi qui n'en est pas une le devient à l'*Enregistrement* (un plan encore sans ressources propose
+  toujours les utilisateurs Liberty). Quand une tâche peut commencer, son responsable et ses contributeurs sont
+  prévenus via les ressources : une personne liée à un utilisateur dans la boîte de réception et par e-mail, une
+  personne avec un e-mail et sans utilisateur par e-mail seul (une fois chacun). Le fichier d'un plan porte ses
+  personnes (l'utilisateur Liberty d'une personne gardé là où l'installation l'a ; un fichier plus ancien s'importe
+  comme avant) et le runbook Excel a une feuille *Ressources* après la Synthèse (l'import ne la lit pas). Table
+  `ly2_cutover_resource` (créée au démarrage) ; routes `GET|POST /api/cutover/{app}/plans/{id}/resources`,
+  `PUT|DELETE …/resources/{rid}` (`force=true` tant que des tâches la nomment), `GET|POST …/resources/from-tasks`
+  (lecture pour lister, modification pour écrire).
+
+- **La carte de liens d'un tableau de bord ouvre une page de Liberty sur quelque chose, et une fonction d'une
+  application peut donner ses liens.** Un lien peut être une **route** (`route = "/app/nomafile/files?space=3&path=factures"`) :
+  un chemin dans Liberty, ouvert dans un onglet comme une entrée de menu — la page lit ce que dit son adresse ; seul
+  un chemin depuis la racine de Liberty (jamais `//hôte`, un schéma ou une barre oblique inverse) est accepté, avec un
+  libellé. Une carte de liens peut nommer une **fonction** (`callable = "<module>:<fonction>"`, une fonction `j_`
+  d'une application) : à l'ouverture du tableau de bord, elle est appelée pour le lecteur et répond `{links: [...]}`
+  dans la même forme (menu / route / url, libellé, description, icône, `l.fr`), ajoutés après les liens propres de la
+  carte — devenus facultatifs. Qui peut ouvrir le tableau de bord (`dashboard:<id>`, ce que donne son entrée de menu)
+  ou exécuter la fonction (`plugin:<module:fonction>`) les lit ; pour tout autre, la carte ne garde que ses propres
+  liens. La licence et la liste autorisée s'appliquent comme pour toute fonction ; un lien qui n'en est pas un est
+  écarté (journalisé) ; une fonction qui échoue le dit sur sa carte et le reste du tableau de bord se charge.
+  *Paramètres → Tableaux de bord* : l'éditeur de la carte de liens a *Liens donnés par une fonction* (le sélecteur de
+  fonction partagé) et *Page de Liberty* pour chaque lien.
 
 ## 7.0.113 — 2026-12-07
 

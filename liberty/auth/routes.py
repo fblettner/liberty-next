@@ -30,9 +30,10 @@ from liberty.auth.dependencies import (
     require_permission,
 )
 from liberty.auth.oidc import OIDCClient
+from liberty.auth.oidc_roles import DISABLED, OIDCRefused, known_roles, roles_from_claims
 from liberty.auth.throttle import LoginThrottle, client_ip
 from liberty.auth.principal import Principal
-from liberty.auth.tokens import PERSONAL, REFRESH, RESET, RESET_TTL, TokenError, TokenService
+from liberty.auth.tokens import PERSONAL, REFRESH, RESET, RESET_TTL, TokenError, TokenService, same_account
 
 router = APIRouter(prefix="/auth", tags=["auth"])
 _log = logging.getLogger("liberty.auth")
@@ -100,7 +101,7 @@ def _issue_pair(tokens: TokenService, user: UserRecord) -> TokenPair:
         # a temporary password concerns local accounts only — an SSO session is never asked
         must_change_password=user.must_change_password and user.provider == "local",
     )
-    refresh = tokens.refresh_token(subject=user.id)
+    refresh = tokens.refresh_token(subject=user.id, account_key=user.account_key)
     return TokenPair(
         access_token=access.token,
         refresh_token=refresh.token,
@@ -204,7 +205,8 @@ async def refresh(
             headers={"WWW-Authenticate": "Bearer"},
         ) from exc
     user = await backend.get_by_id(str(subject))
-    if user is None or not user.is_active:
+    # same_account: an account removed and made again under the same name is another one — its tokens are not his
+    if user is None or not user.is_active or not same_account(claims, user.account_key):
         raise HTTPException(status.HTTP_401_UNAUTHORIZED, detail="User is inactive or unknown")
     return _issue_pair(tokens, user)
 
@@ -389,7 +391,8 @@ async def forgot_password(
     if dispatcher is None or not request.app.state.settings.notify.smtp_host:
         _log.warning("password reset asked for %s but SMTP is not configured ([notify] smtp_host)", user.username)
         return ok
-    token = tokens.reset_token(subject=user.id, password_fingerprint=_password_fingerprint(user.password_hash)).token
+    token = tokens.reset_token(subject=user.id, password_fingerprint=_password_fingerprint(user.password_hash),
+                               account_key=user.account_key).token
     link = f"{_public_base(request)}/reset-password?{urlencode({'token': token})}"
     subject, text = _reset_mail(request.headers.get("x-liberty-lang", "en"), user.username, link)
     try:
@@ -427,7 +430,7 @@ async def reset_password(
         raise invalid from exc
     user = await backend.get_by_id(str(claims.get("sub")))
     if (user is None or not user.is_active or user.provider != "local"
-            or claims.get("pwf") != _password_fingerprint(user.password_hash)):
+            or claims.get("pwf") != _password_fingerprint(user.password_hash) or not same_account(claims, user.account_key)):
         throttle.record_failure(ip_key)
         raise invalid
     await backend.set_password(user.username, body.new_password)   # clears "change at next sign-in"
@@ -473,7 +476,7 @@ async def account_for_personal_claims(claims: dict, backend: AuthBackend) -> Use
     account, a password change (the token is bound to the hash it was issued for), a lost
     ``mcp:use`` (``token:api`` for an ``api`` token) apply at the next call. Raises :class:`TokenError`."""
     user = await backend.get_by_id(str(claims.get("sub")))
-    if user is None or not user.is_active:
+    if user is None or not user.is_active or not same_account(claims, user.account_key):
         raise TokenError("the account is inactive or gone")
     if claims.get("pwf") != _password_fingerprint(user.password_hash):
         raise TokenError("the token was ended by a password change")
@@ -536,7 +539,8 @@ async def create_personal_token(
     settings = request.app.state.settings
     cap = (getattr(settings.auth, "api_token_max_days", 366) if body.use == "api" else getattr(settings.ai, "mcp_token_max_days", 366)) or 366
     days = min(body.days, max(1, int(cap)))
-    issued = tokens.personal_token(subject=user.id, password_fingerprint=_password_fingerprint(user.password_hash), ttl=days * 86400, use=body.use)
+    issued = tokens.personal_token(subject=user.id, password_fingerprint=_password_fingerprint(user.password_hash), ttl=days * 86400, use=body.use,
+                                   account_key=user.account_key)
     _log.info("personal access token (%s) issued for %s (%d days)", body.use, user.username, days)
     return PersonalToken(token=issued.token, expires_at=issued.expires_at, days=days)
 
@@ -605,7 +609,10 @@ async def oidc_login(request: Request, oidc: Annotated[OIDCClient, Depends(get_o
     responses={
         303: {"description": "When ``[oidc] frontend_redirect`` is set, redirects there with tokens in the URL fragment."},
         400: {"description": "OAuth error from the provider, or no userinfo claims in the response."},
-        403: {"description": "Account exists locally but is disabled."},
+        403: {"description": "No account: disabled, none for this person (``[oidc] auto_create`` off), an e-mail "
+                            "domain outside ``[oidc] allowed_domains``, the matching account linked to another identity, "
+                            "or two accounts with the e-mail. With ``frontend_redirect``: a 303 there with ``#error="
+                            "disabled|no_account|domain_not_allowed|linked_elsewhere|ambiguous_account``."},
     },
 )
 async def oidc_callback(
@@ -634,15 +641,26 @@ async def oidc_callback(
     if not userinfo:
         raise HTTPException(status.HTTP_400_BAD_REQUEST, detail="OIDC response carried no ID-token claims")
     s = oidc.settings
-    user = await backend.provision_oidc_user(
-        userinfo,
-        username_claim=s.username_claim,
-        email_claim=s.email_claim,
-        name_claim=s.name_claim,
-        attribute_claims=s.attribute_claims or None,
-    )
+    # Roles are defined in Liberty: what the provider sends is mapped onto them (liberty.auth.oidc_roles), before
+    # the tokens are made so that this session has them.
+    known = {name for name, *_ in await backend.list_roles()}
+    try:
+        user = await backend.provision_oidc_user(
+            userinfo,
+            username_claim=s.username_claim,
+            email_claim=s.email_claim,
+            name_claim=s.name_claim,
+            attribute_claims=s.attribute_claims or None,
+            default_roles=known_roles(s.default_roles, known, setting="default_roles") or None,
+            create=s.auto_create,
+            allowed_domains=s.allowed_domains,
+            idp_roles=roles_from_claims(userinfo, s, known),
+        )
+    except OIDCRefused as exc:
+        _log.info("OIDC sign-in refused (%s): %s", exc.code, exc)
+        return _oidc_refused(s.frontend_redirect, exc.code, str(exc))
     if not user.is_active:
-        raise HTTPException(status.HTTP_403_FORBIDDEN, detail="Account is disabled")
+        return _oidc_refused(s.frontend_redirect, DISABLED, "Account is disabled")
     pair = _issue_pair(tokens, user)
     if s.frontend_redirect:
         # SPA flow: hand the tokens back via the URL fragment (never sent to the server).
@@ -654,3 +672,11 @@ async def oidc_callback(
         })
         return RedirectResponse(f"{s.frontend_redirect}#{fragment}", status_code=status.HTTP_303_SEE_OTHER)
     return pair
+
+
+def _oidc_refused(frontend_redirect: str, code: str, detail: str) -> RedirectResponse:
+    """A sign-in that gets no account: back to the SPA with ``#error=<code>`` (it says why in the user's
+    language), else a 403 naming it."""
+    if frontend_redirect:
+        return RedirectResponse(f"{frontend_redirect}#{urlencode({'error': code})}", status_code=status.HTTP_303_SEE_OTHER)
+    raise HTTPException(status.HTTP_403_FORBIDDEN, detail=detail)

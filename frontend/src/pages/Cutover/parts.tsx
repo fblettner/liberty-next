@@ -5,7 +5,7 @@ import styled from '@emotion/styled'
 import { Paperclip } from 'lucide-react'
 import { Card } from '../../common'
 import { colors, fontSize, fonts, radius } from '../../theme'
-import { fileLink, shortAfter, type Task } from '../../services/cutover'
+import { fileLink, shortAfter, TOLD_TONE, type Task, type Told } from '../../services/cutover'
 
 type Tone = 'blue' | 'green' | 'orange' | 'red' | 'purple' | 'muted'
 const main = (tone: string) => ((colors as unknown as Record<string, { main?: string }>)[tone]?.main ?? colors.text.primary)
@@ -67,6 +67,14 @@ export function Details({ x }: { x: Task }) {
       {x.file && <span style={{ minWidth: 0, maxWidth: 260, display: 'inline-flex' }}><FileLink text={x.file} size={11} /></span>}
     </div>
   )
+}
+
+/** A dot of a tone (green, orange, red… of the theme). */
+export const Dot = styled.i<{ $tone: string }>`width: 8px; height: 8px; border-radius: 50%; display: inline-block; flex-shrink: 0; background: ${(p) => main(p.$tone)};`
+
+/** How a person is told when a task of theirs may start: a dot of its tone and its words. */
+export function ToldMark({ told, label }: { told: Told; label: string }) {
+  return <span style={{ display: 'inline-flex', gap: 6, alignItems: 'center', whiteSpace: 'nowrap', fontFamily: fonts.sans }} data-co-told={told}><Dot $tone={TOLD_TONE[told]} />{label}</span>
 }
 
 /** What a task waits for in a row: its first codes and "+n" — the whole list as the tip. */

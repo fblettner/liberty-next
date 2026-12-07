@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { connectorLink, jobValues } from './deepLinks'
+import { connectorLink, insideRoute, jobValues } from './deepLinks'
 
 describe('links that open a page on something', () => {
   it("reads a job's values from its own address only", () => {
@@ -32,5 +32,13 @@ describe('an endpoint of an API connector', () => {
       { name: 'save', rows_field: 'rows', writable: true }, { name: 'documents', rows_field: 'documents' },
     ])).toEqual([{ value: 'documents', label: 'documents', mono: 'documents' }, { value: 'statuses', label: 'Statuses', mono: 'statuses' }])
     expect(rowEndpoints(undefined)).toEqual([])
+  })
+})
+
+describe('a route a link opens inside Liberty', () => {
+  it('keeps a path of the application, refuses another site', () => {
+    expect(insideRoute('/app/nomafile/files?space=3&path=a/b')).toBe('/app/nomafile/files?space=3&path=a/b')
+    expect(insideRoute(' /screen/app/users ')).toBe('/screen/app/users')
+    for (const bad of ['app/x', '//evil.example/x', '/\\evil', 'https://x', '/javascript:alert(1)', '/a\nb', '', null, undefined]) expect(insideRoute(bad)).toBeNull()
   })
 })

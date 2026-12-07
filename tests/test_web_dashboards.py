@@ -628,3 +628,97 @@ def test_the_bar_carries_the_dashboards_own_buttons(tmp_path) -> None:
         assert "actions" not in client.get("/api/dashboards/app1.plain", headers=h).json()
         # the reader without the function's permission is not offered its button
         assert "actions" not in client.get("/api/dashboards/app1.ops", headers=_h(client, "user")).json()
+
+
+_LINKS_MODULE = '''
+from liberty.auth.principal import current_principal
+
+
+async def j_links(**_: object) -> dict:
+    """the links of the reader: a folder of his own, an address, and one that is not a link"""
+    who = current_principal.get().username
+    return {"links": [
+        {"route": f"/app/files/browse?space=1&path={who}", "label": f"Folder of {who}", "l": {"fr": {"label": f"Dossier de {who}"}}},
+        {"url": "https://example.com", "label": "Example", "icon": "globe"},
+        {"route": "//elsewhere.example", "label": "Out"},
+    ]}
+
+
+async def j_boom(**_: object) -> dict:
+    raise RuntimeError("the store is not reachable")
+'''
+
+
+def test_a_links_card_takes_its_links_from_a_function(tmp_path, monkeypatch) -> None:
+    """``callable`` on a links card: the function is asked for the reader when the dashboard is read — its links after
+    the card's own, localised, one that is not a link left out; a function that fails says so on its card and the
+    dashboard still loads. Who may not open the dashboard (nor run the function) does not get the function's links."""
+    (tmp_path / "config").mkdir()
+    pkg = tmp_path / "plugins" / "dashlinks"
+    pkg.mkdir(parents=True)
+    (pkg / "__init__.py").write_text("")
+    (pkg / "links.py").write_text(textwrap.dedent(_LINKS_MODULE))
+    monkeypatch.setenv("LIBERTY_APPS_DIR", str(tmp_path / "config"))
+    db_url = f"sqlite+aiosqlite:///{tmp_path / 'app.db'}"
+    (tmp_path / "connectors.toml").write_text(_connectors_toml(db_url))
+    (tmp_path / "charts.toml").write_text(_charts_toml())
+    (tmp_path / "dashboards.toml").write_text(textwrap.dedent(
+        """
+        [dashboards.app1.home]
+        label = "Home"
+
+          [[dashboards.app1.home.widgets]]
+          type = "links"
+          label = "Places"
+          callable = "dashlinks.links:j_links"
+            [[dashboards.app1.home.widgets.links]]
+            route = "/app/files/browse"
+            label = "All files"
+
+          [[dashboards.app1.home.widgets]]
+          type = "links"
+          label = "Broken"
+          callable = "dashlinks.links:j_boom"
+
+          [[dashboards.app1.home.widgets]]
+          type = "kpi"
+          label = "Users"
+          connector = "app1"
+          query = "users_get"
+          column = "id"
+        """
+    ))
+    _seed(db_url)
+
+    async def reader() -> None:
+        pools = PoolRegistry({"default": PoolConfig(url=db_url)})
+        async with AuthDatabase(pools, "default").session() as s:
+            svc = AuthService(s)
+            await svc.get_or_create_role("home", permissions=["dashboard:app1.home"])
+            await svc.create_user("reader", password="readerpw", roles=["home"])
+        await pools.dispose()
+
+    asyncio.run(reader())
+    settings = Settings(
+        app=AppSettings(static_dir=""),
+        connectors=ConnectorSettings(config_path=Path(tmp_path / "connectors.toml")),
+        charts=ChartSettings(config_path=Path(tmp_path / "charts.toml")),
+        dashboards=DashboardSettings(config_path=Path(tmp_path / "dashboards.toml")),
+        auth=AuthSettings(backend="db", jwt_secret=JWT_SECRET, pool="default"),
+        ai=AISettings(enabled=False),
+    )
+    with TestClient(create_app(settings)) as client:
+        r = client.get("/api/dashboards/app1.home", headers=_h(client, "reader"))
+        assert r.status_code == 200
+        places, broken = r.json()["widgets"]            # the KPI: not this reader's
+        assert [x.get("route") or x.get("url") for x in places["links"]] == ["/app/files/browse", "/app/files/browse?space=1&path=reader", "https://example.com"]
+        assert places["links"][1]["label"] == "Folder of reader" and "error" not in places
+        assert broken["links"] == [] and "the store is not reachable" in broken["error"]
+        fr = client.get("/api/dashboards/app1.home", headers={**_h(client, "admin"), "X-Liberty-Lang": "fr"}).json()["widgets"]
+        assert fr[0]["links"][1] == {"route": "/app/files/browse?space=1&path=admin", "label": "Dossier de admin"} and len(fr) == 3
+        # who may neither open the dashboard nor run the function: the card's own links only, the function's card gone
+        mine = client.get("/api/dashboards/app1.home", headers=_h(client, "user")).json()["widgets"]
+        assert [w["label"] for w in mine] == ["Places", "Users"] and [x["route"] for x in mine[0]["links"]] == ["/app/files/browse"]
+        # the list of dashboards does not ask the functions
+        listed = next(d for d in client.get("/api/dashboards", headers=_h(client, "reader")).json()["dashboards"] if d["id"] == "app1.home")
+        assert [x["route"] for x in listed["widgets"][0]["links"]] == ["/app/files/browse"]

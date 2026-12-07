@@ -9,13 +9,16 @@ objects stay usable after the session closes.
 
 from __future__ import annotations
 
-from collections.abc import Mapping
+from collections.abc import Mapping, Sequence
 from typing import Any
 
 from sqlalchemy import func, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from liberty.auth.models import Role, User
+from liberty.auth.oidc_roles import (
+    DOMAIN_REFUSED, NO_ACCOUNT, OIDCRefused, choose_link, claim_text, creation_refused, sync_roles, verified_email,
+)
 from liberty.auth.scope import ScopeRule, apply_claim_attributes, merge_attributes, normalize_attributes
 from liberty.auth.password import hash_password, needs_rehash, verify_password
 
@@ -136,6 +139,13 @@ class AuthService:
         user.is_superuser = value
         await self.session.flush()
 
+    async def delete_user(self, user: User) -> None:
+        """Remove the account and its role links (the ``ly2_user_roles`` rows go with it)."""
+        user.roles = []
+        await self.session.flush()
+        await self.session.delete(user)
+        await self.session.flush()
+
     async def update_profile(self, user: User, *, full_name: str | None, email: str | None) -> None:
         """Self-service profile edit — display name + email. ``None`` clears the field (an empty
         string from the form is normalised to ``None`` by the caller)."""
@@ -188,34 +198,55 @@ class AuthService:
         name_claim: str = "name",
         default_roles: list[str] | None = None,
         attribute_claims: Mapping[str, str] | None = None,
+        create: bool = True,
+        allowed_domains: Sequence[str] = (),
+        idp_roles: set[str] | None = None,
     ) -> User:
-        """Find the local account for an OIDC ``sub`` (creating it on first login),
-        refresh its profile fields and the attributes mapped from claims, and return it."""
+        """Find the local account for an OIDC ``sub`` — or link the account of that username, else of that verified
+        e-mail (:func:`liberty.auth.oidc_roles.choose_link`), or create it (*create*, within *allowed_domains*;
+        :class:`OIDCRefused` otherwise) —,
+        refresh its profile fields and the attributes mapped from claims, apply the roles the provider gives
+        (*idp_roles*, ``None`` = left as they are: :func:`liberty.auth.oidc_roles.sync_roles`) and return it.
+        A disabled account is returned as it is (the caller refuses it)."""
         subject = claims.get("sub")
         if not subject:
             raise AuthError("OIDC claims missing 'sub'")
         subject = str(subject)
-        email = claims.get(email_claim)
-        full_name = claims.get(name_claim)
-        username = claims.get(username_claim) or email or f"oidc:{subject}"
+        email, full_name = claim_text(claims, email_claim), claim_text(claims, name_claim)
+        username = claim_text(claims, username_claim) or email or f"oidc:{subject}"
 
         user = await self.get_user_by_subject("oidc", subject)
         if user is None:
-            # Avoid colliding with an existing local username.
-            base, candidate, n = username, username, 1
-            while await self.get_user_by_username(candidate) is not None:
-                n += 1
-                candidate = f"{base}-{n}"
+            # never a second account for the same person: the account of that username, else of that verified e-mail
+            mail = verified_email(claims, email)
+            by_email = list((await self.session.execute(
+                select(User).where(func.lower(User.email) == mail))).scalars().all()) if mail else []
+            user = choose_link(subject, await self.get_user_by_username(username), by_email, lambda u: u.provider_subject)
+            if user is not None and user.is_active:
+                # linked to the SSO: it signs in there only — its local password goes (it could no longer be changed: the
+                # password routes are a local account's), with the must-change flag
+                user.provider, user.provider_subject = "oidc", subject
+                user.password_hash, user.must_change_password = None, False
+        if user is not None and not user.is_active:
+            return user
+        if user is None:
+            if not create:
+                raise OIDCRefused(NO_ACCOUNT, f"no Liberty account for {username!r}")
+            why = creation_refused(claims, email, allowed_domains)
+            if why:
+                raise OIDCRefused(DOMAIN_REFUSED, why)
+            roles, given = sync_roles(default_roles or [], [], idp_roles or set())
             user = User(
-                username=candidate,
+                username=username,
                 email=email,
                 full_name=full_name,
                 password_hash=None,
                 provider="oidc",
                 provider_subject=subject,
                 attributes=apply_claim_attributes({}, claims, attribute_claims),
+                idp_roles=given,
             )
-            user.roles = await self._resolve_roles(default_roles) if default_roles else []
+            user.roles = await self._resolve_roles(roles) if roles else []
             self.session.add(user)
         else:
             if email is not None:
@@ -223,6 +254,10 @@ class AuthService:
             if full_name is not None:
                 user.full_name = full_name
             user.attributes = apply_claim_attributes(user.attributes, claims, attribute_claims)
+            if idp_roles is not None:
+                roles, given = sync_roles(user.role_names, user.idp_roles or [], idp_roles)
+                user.roles = await self._resolve_roles(roles)
+                user.idp_roles = given
         await self.session.flush()
         return user
 

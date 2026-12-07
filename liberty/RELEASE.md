@@ -2,6 +2,51 @@
 
 ## 7.0.114 — unreleased
 
+- **Saving the connectors no longer rewrites the whole file.** The editor gets the connectors back without their default
+  values and sends them so; compared with a file that spells them out (`method = "GET"`, `params = []`…) every such connector
+  looked changed and was rewritten — one endpoint saved, thousands of lines changed. Connectors are now compared as the
+  configuration they mean: only the one really changed is rewritten, the rest of the file stays as written.
+- **Single sign-on: one account per person, and the roles the identity provider sends.** *Administer → App → OpenID
+  Connect*, any provider. A person who already has a Liberty account is now **linked to it** at the first sign-in
+  instead of getting a second one (`name-2`): the account of the same username — it then signs in through the SSO only:
+  its local password, if it had one, goes (it could no longer be changed) —, else the one account whose e-mail is the provider's verified e-mail (without case; an e-mail the
+  provider marks unverified is not matched). An account already linked to another identity, or two accounts with that
+  e-mail, are refused with the reason — never guessed. Otherwise the account is created as before (**Create the
+  account at the first sign-in**, `[oidc] auto_create`, on by default; off: only people with an account sign in) — the
+  username from the username claim, the name and e-mail from theirs, no local password —, now bounded by the
+  **e-mail domains** an account may be created for (`allowed_domains`: a person outside them, without an e-mail or
+  with one the provider marks unverified gets none), with the **roles given to a created account** (`default_roles`)
+  and those the provider maps; without any, an account without roles can sign in but sees nothing until a role is
+  given in Access. **Roles from the provider**: `roles_claim` names the claim (`groups`, `roles`, a nested one by its dotted
+  path, `realm_access.roles`; a list, or a string separated by spaces or commas), `role_map` maps each value onto
+  Liberty roles (an Entra ID group id → `admin`), `match_role_names` takes a value equal to a role's id as that role.
+  Roles are defined in Liberty, never created from a token. At every sign-in, before the session's tokens are made,
+  the roles the provider gives are added, those it gave and no longer sends are taken away, the roles given in
+  Liberty stay; a mapped role Liberty lacks is ignored and logged once; when Entra ID leaves the groups out of a token
+  (too many), the roles stay as they are. What the provider gave is kept on the account (`idp_roles`: in auth.toml,
+  or a column `liberty-admin init-db` adds to `ly2_users` — the image runs it at each start); *Access → Users*
+  marks those roles and the single sign-on accounts *SSO*. A refused sign-in says why on the page it comes back to,
+  in the user's language (or a 403). The username, e-mail, name and attribute claims read a nested claim by its
+  dotted path too. Examples (Entra ID groups, Keycloak realm roles) in `config/app.toml`.
+- **A user is duplicated, disabled and removed in Access.** A user's dialog (*Administer → Access → Users*) has three
+  actions beside its name. **Duplicate** asks the new account's user name, display name, e-mail and password (none:
+  an account that signs in through single sign-on, as when adding one) and says what is copied: the roles (the
+  developer's access with them), the data-scope attributes (the companies…, the accounts on the applications'
+  servers) and the superuser flag; not the password, the tokens or connected clients, the saved views or
+  notifications — the new account is enabled. **Disable** / **Enable**: a disabled account signs in no more — the
+  password, OIDC, a refresh token, a personal token (MCP) or an API token and the clients connected through the OAuth
+  sign-in are all refused at their next use, so an open session ends within the hour; the list marks it *disabled*
+  and unticking *Show the disabled users* hides them. **Remove**, once confirmed: the account goes with the clients it connected;
+  its saved views, notifications and the cutover tasks naming it stay. Refused for your own account and for the last
+  enabled superuser (disabling or demoting it too). Routes: `POST /admin/access/users/{username}/duplicate`,
+  `DELETE /admin/access/users/{username}` (superuser), disable / enable through `PATCH /admin/access/users/{username}`
+  `is_active`; `liberty-admin duplicate-user <source> <username>`, `disable-user`, `enable-user`, `delete-user`.
+- **An account removed and made again under the same name is another account.** Each new account gets a key of its
+  own (`account_key`: a field of the user in auth.toml, a column of `ly2_users` added at the next start), carried by
+  its refresh, personal (MCP / API), password-reset and OAuth tokens and compared at their use: the tokens of a
+  removed person are refused by the account made again under their name (with the TOML store the name is the
+  token's subject; on SQLite an id can come back) — the new person makes their own. Accounts made before keep no key,
+  as their tokens: those keep working until the account is removed.
 - **The Excel runbook of a cutover plan, for who follows the cutover in Excel.** The plan's **Excel runbook** button
   now downloads a workbook built by the server (it was a flat list of columns). The *Runbook* sheet: every task under
   its phase and its section (banner rows, grouped — Excel's 1 2 3 buttons fold it to the phases or the sections), with
@@ -48,6 +93,35 @@
   contributors who are Liberty users are told as its owner is (once each). The Excel runbook and a plan's file carry
   the five fields (a file without them still imports). A template sets them on a section or by an inline table ending
   a task's row: `["DBA", 60, "manual", "Backup", "Sauvegarde", {application = "JDE", entity = "ALL"}]`.
+- **A cutover plan has its Resources: the project's people, and who is told.** A fifth tab, **Resources**: each person
+  of the project with their organisation, role, e-mail, phone and the Liberty user they are; the list says how many
+  tasks name them (owner · referent · contributor) and how they are told when a task of theirs may start — *Liberty +
+  e-mail* (linked to a user, or their name is a user name), *e-mail only* (their own address), *not told*. **Take the
+  names from the tasks (n new)** makes a resource of every name the tasks hold, linked to the Liberty user it is (its
+  user name, display name or e-mail); an unlinked person shows the user with the same e-mail or name, linked in one
+  click. A name is unique in the plan whatever its case; renaming a person renames them in every task of the plan
+  (owner, referent, each contributor); removing one that tasks name asks first and leaves the tasks' texts as they are.
+  The task editor picks the owner, the referent and the contributors (chips) among the plan's people, each with how
+  they are told; a name typed that is none becomes one on *Save* (a plan without resources yet still offers the
+  Liberty users). When a task may start, its owner and contributors are told through the resources: a person linked to
+  a user in the inbox and by mail, a person with an e-mail and no user by mail alone (each once). A plan's file
+  carries its people (a person's Liberty user kept where the installation has it; an older file imports as before) and
+  the Excel runbook has a *Resources* sheet after the Summary (the import does not read it). Table
+  `ly2_cutover_resource` (created at start-up); routes `GET|POST /api/cutover/{app}/plans/{id}/resources`,
+  `PUT|DELETE …/resources/{rid}` (`force=true` while tasks name it), `GET|POST …/resources/from-tasks` (read lists,
+  change writes).
+
+- **A dashboard's links card opens a page of Liberty on something, and an application's function may give its
+  links.** A link may be a **route** (`route = "/app/nomafile/files?space=3&path=invoices"`): a path inside Liberty,
+  opened in a tab like a menu entry — the page reads what its address says; only a path from Liberty's root (never
+  `//host`, a scheme or a backslash) is accepted, and needs a label. A links card may name a **function**
+  (`callable = "<module>:<function>"`, an application's `j_` function): when the dashboard is opened, it is asked for
+  the reader and answers `{links: [...]}` in the same shape (menu / route / url, label, description, icon, `l.fr`),
+  added after the card's own links — which are then optional. Who may open the dashboard (`dashboard:<id>`, what its
+  menu entry gives) or run the function (`plugin:<module:function>`) reads them; for anyone else the card keeps its
+  own links only. The licence and the allow-list hold as for any function; a link that is not one is left out
+  (logged); a function that fails says so on its card and the rest of the dashboard loads. *Settings → Dashboards*:
+  the links card's editor has *Links from a function* (the shared function picker) and *Page of Liberty* per link.
 
 ## 7.0.113 — 2026-12-07
 

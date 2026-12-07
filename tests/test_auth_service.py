@@ -126,11 +126,15 @@ async def test_provision_oidc_user_creates_then_updates(auth_db: AuthDatabase) -
 async def test_provision_oidc_username_collision(auth_db: AuthDatabase) -> None:
     async with auth_db.session() as s:
         svc = AuthService(s)
-        await svc.create_user("frank", password="p")  # local user owns the name
+        local = await svc.create_user("frank", password="p")  # local user owns the name
+        local_id = local.id
     async with auth_db.session() as s:
         svc = AuthService(s)
+        # never a second account: the sign-in is linked to it — through the SSO only: its local password goes
         u = await svc.provision_oidc_user({"sub": "kc-9", "preferred_username": "frank"})
-        assert u.username == "frank-2" and u.provider == "oidc"
+        assert u.id == local_id and u.username == "frank" and u.provider == "oidc" and u.provider_subject == "kc-9"
+    async with auth_db.session() as s:
+        assert await AuthService(s).authenticate("frank", "p") is None
 
 
 @pytest.mark.asyncio

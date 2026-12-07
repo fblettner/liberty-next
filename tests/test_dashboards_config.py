@@ -296,6 +296,36 @@ def test_text_and_links_widgets() -> None:
         parse_dashboards({"dashboards": {"x": {"d": {"label": "d", "widgets": [{"type": "links", "links": []}]}}}})
 
 
+def test_links_by_route_and_from_a_function() -> None:
+    """A link may be a route of Liberty (a page opened in a tab) — a path from its root, never another site —
+    and a card may take its links from an application's function (``callable``), its own links then optional."""
+    import pytest as _pytest
+
+    from liberty.dashboards import is_static
+    from liberty.dashboards.config import route_problem
+
+    def card(**w: object) -> object:
+        return parse_dashboards({"dashboards": {"x": {"d": {"label": "d", "widgets": [{"type": "links", **w}]}}}}).dashboards["x"]["d"].widgets[0]
+
+    w = card(links=[{"route": "/app/nomafile/files?space=3&path=a/b", "label": "Invoices"}])
+    assert w.links[0].route == "/app/nomafile/files?space=3&path=a/b" and is_static(w)
+    w = card(callable="nomafile.files:j_links")
+    assert w.callable == "nomafile.files:j_links" and w.links == [] and not is_static(w)
+    for bad in ("app/x", "//evil.example/x", "/\\evil", "https://x", "/javascript:alert(1)", "/a\nb"):
+        assert route_problem(bad) is not None, bad
+    assert route_problem("/screen/app/users?KCO=00001") is None
+    with _pytest.raises(ValueError, match="stays inside Liberty"):
+        card(links=[{"route": "//evil.example", "label": "x"}])
+    with _pytest.raises(ValueError, match="needs a `label`"):
+        card(links=[{"route": "/app/a/b"}])
+    with _pytest.raises(ValueError, match="exactly one of"):
+        card(links=[{"route": "/app/a/b", "url": "https://b", "label": "x"}])
+    with _pytest.raises(ValueError, match="module:function"):
+        card(callable="nomafile_links")
+    with _pytest.raises(ValueError, match="`links`, or a `callable`"):
+        card()
+
+
 def test_a_dashboard_that_reads_itself_again_and_a_live_widget() -> None:
     d = parse_dashboards({"dashboards": {"app": {"it": {"label": "IT", "refresh_seconds": 30, "widgets": [
         {"type": "stat", "connector": "c", "query": "health", "value_column": "VALUE", "tone_column": "TONE"},

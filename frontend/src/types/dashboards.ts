@@ -156,6 +156,8 @@ export interface TextWidgetWire {
 
 export interface LinkWire {
   label?: string | null; description?: string | null; icon?: string | null; menu?: string | null; url?: string | null
+  /** A path inside Liberty (`/app/<app>/<page>?name=value`), opened in a tab. */
+  route?: string | null
   /** The label and the description per language (the builder's draft only: the server answers with the request's language). */
   l?: Record<string, Record<string, unknown>>
 }
@@ -171,6 +173,10 @@ export interface LinksWidgetWire {
   app: string
   columns: number
   links: LinkWire[]
+  /** An application's function (`module:function`) whose links the server adds for the reader. */
+  callable?: string | null
+  /** Why the function's links could not be read (the card says it, the rest of the dashboard is there). */
+  error?: string | null
 }
 
 /** nomaflow jobs with Run / Pause / Resume — superusers only (the server drops it otherwise). */

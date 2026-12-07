@@ -11,6 +11,8 @@ One workbook, written by :func:`runbook_xlsx` from what :meth:`liberty.cutover.s
   landscape, one page wide.
 * **Summary** — the plan's facts and its progress by phase, by team and by owner: formulas on the Runbook, so what is
   typed in the Runbook counts at once.
+* **Resources** — the plan's people: organisation, role, e-mail, phone, the Liberty user each is, how many tasks name
+  them as owner, referent, contributor. The import (:mod:`liberty.cutover.runbook_import`) does not read it.
 * **Lists** (hidden) — the statuses to pick from (their keys beside) and the workbook's :func:`marker`: the filled
   runbook is brought back into the plan by :mod:`liberty.cutover.runbook_import`.
 
@@ -29,7 +31,9 @@ from liberty.cutover import engine as e
 
 _T: dict[str, dict[str, Any]] = {
     "en": {
-        "runbook": "Runbook", "summary": "Summary", "lists": "Lists",
+        "runbook": "Runbook", "summary": "Summary", "lists": "Lists", "resources": "Resources",
+        "people": {"name": "Name", "organisation": "Organisation", "role": "Role", "email": "E-mail", "phone": "Phone",
+                   "username": "Liberty user", "owner": "Owner of", "referent": "Referent of", "contributor": "Contributor to"},
         "cols": {"code": "Code", "title": "Task", "kind": "Kind", "team": "Team", "owner": "Owner", "contributors": "Contributors",
                  "referent": "Referent", "application": "Application", "entity": "Entity", "after": "Waits for",
                  "minutes": "Duration", "start": "Planned start", "end": "Planned end / due", "critical": "Critical path",
@@ -46,7 +50,9 @@ _T: dict[str, dict[str, Any]] = {
         "date": "yyyy-mm-dd", "datetime": "yyyy-mm-dd hh:mm",
     },
     "fr": {
-        "runbook": "Runbook", "summary": "Synthèse", "lists": "Listes",
+        "runbook": "Runbook", "summary": "Synthèse", "lists": "Listes", "resources": "Ressources",
+        "people": {"name": "Nom", "organisation": "Organisation", "role": "Rôle", "email": "E-mail", "phone": "Téléphone",
+                   "username": "Utilisateur Liberty", "owner": "Responsable de", "referent": "Référent de", "contributor": "Contributeur de"},
         "cols": {"code": "Code", "title": "Tâche", "kind": "Nature", "team": "Équipe", "owner": "Responsable", "contributors": "Contributeurs",
                  "referent": "Référent", "application": "Application", "entity": "Entité", "after": "Attend",
                  "minutes": "Durée", "start": "Début prévu", "end": "Fin prévue / échéance", "critical": "Chemin critique",
@@ -69,6 +75,11 @@ _COLS: tuple[tuple[str, float], ...] = (
     ("code", 9), ("title", 58), ("kind", 11), ("team", 13), ("owner", 22), ("contributors", 22), ("referent", 22),
     ("application", 12), ("entity", 12), ("after", 16), ("minutes", 9), ("start", 16), ("end", 16), ("critical", 9),
     ("status", 13), ("started", 16), ("finished", 16), ("actual", 9), ("comments", 50), ("file", 30),
+)
+# the Resources sheet's columns: key, width
+_PEOPLE: tuple[tuple[str, float], ...] = (
+    ("name", 26), ("organisation", 22), ("role", 22), ("email", 30), ("phone", 16), ("username", 16),
+    ("owner", 11), ("referent", 11), ("contributor", 12),
 )
 _HEADER_ROW = 4
 _DURATION = "[h]:mm"
@@ -299,6 +310,7 @@ def runbook_xlsx(data: dict[str, Any], *, lang: str = "en", tz: str | None = Non
     ws.print_title_rows = f"{_HEADER_ROW}:{_HEADER_ROW}"
 
     _summary(wb.create_sheet(T["summary"], 1), T, plan, summary, tasks, phase_rows, ws.title, L, first_task, last_row, t0, end_by, fr)
+    _people(wb.create_sheet(T["resources"], 2), T, data.get("resources") or [], tasks)
     wb.active = 0
     out = io.BytesIO()
     wb.save(out)
@@ -391,6 +403,32 @@ def _summary(ws: Any, T: dict[str, Any], plan: dict[str, Any], summary: dict[str
 
     by("team", T["team"])
     by("owner", T["owner"])
+
+
+def _people(ws: Any, T: dict[str, Any], resources: list[dict[str, Any]], tasks: list[dict[str, Any]]) -> None:
+    """The Resources sheet: the plan's people by name — organisation, role, e-mail, phone, the Liberty user each is and
+    how many tasks name them as owner, referent, contributor (figures of the plan as exported)."""
+    from openpyxl.styles import Alignment, Font, PatternFill
+
+    from liberty.cutover.resources import uses
+    head = (Font(bold=True, color="FFFFFF"), PatternFill("solid", fgColor=_INK))
+    for i, (k, width) in enumerate(_PEOPLE, start=1):
+        c = ws.cell(row=1, column=i, value=T["people"][k])
+        c.font, c.fill = head
+        c.alignment = Alignment(wrap_text=True, vertical="center")
+        ws.column_dimensions[c.column_letter].width = width
+    for n, r in enumerate(resources, start=2):
+        u = uses(tasks, r.get("name") or "")
+        values = {"name": r.get("name"), "organisation": r.get("organisation"), "role": r.get("role"), "email": r.get("email"),
+                  "phone": r.get("phone"), "username": r.get("username"), "owner": u["owner"], "referent": u["referent"],
+                  "contributor": u["contributor"]}
+        for i, (k, _) in enumerate(_PEOPLE, start=1):
+            c = ws.cell(row=n, column=i, value=values[k] if values[k] not in ("", None) else None)
+            if k == "email" and r.get("email"):
+                c.hyperlink = f"mailto:{r['email']}"
+                c.font = Font(color="2563EB", underline="single")
+    ws.freeze_panes = "B2"
+    ws.auto_filter.ref = f"A1:{ws.cell(row=1, column=len(_PEOPLE)).column_letter}{max(len(resources) + 1, 1)}"
 
 
 def _quote(value: str) -> str:

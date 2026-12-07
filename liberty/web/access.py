@@ -9,21 +9,25 @@ same operations to the Liberty Next → Administer → Access UI: list / create 
 
 Works against whichever auth backend is configured (``[auth] backend`` = ``toml`` | ``db``) — both
 implement the same :class:`~liberty.auth.authstore.AuthBackend` protocol. A superuser can't lock
-*itself* out (deactivate / de-superuser its own account) — guarded below.
+*itself* out (deactivate / de-superuser / remove its own account), nor leave the installation without an
+enabled superuser — guarded below. A user is duplicated (a new account with the same roles, data-scope
+attributes and superuser flag), disabled / enabled (``PATCH`` ``is_active``) and removed.
 """
 from __future__ import annotations
 
+import logging
 from typing import Annotated, Any
 
 from fastapi import APIRouter, Depends, HTTPException, Request, status
 from pydantic import BaseModel, Field
 
-from liberty.auth.authstore import AuthBackend, AuthError
+from liberty.auth.authstore import AuthBackend, AuthError, duplicate_user, is_last_superuser
 from liberty.auth.dependencies import CurrentPrincipal, Developer, get_auth_backend, require_superuser
 from liberty.auth.principal import Principal
 from liberty.auth.scope import ScopeRule
 
 router = APIRouter(prefix="/admin/access", tags=["access"])
+_log = logging.getLogger("liberty.auth")
 
 Superuser = Annotated[Principal, Depends(require_superuser)]
 Backend = Annotated[AuthBackend, Depends(get_auth_backend)]
@@ -53,6 +57,16 @@ class UserUpdate(BaseModel):
     is_superuser: bool | None = None
     attributes: dict[str, str | list[str] | None] | None = None   # replaces the user's attributes
     must_change_password: bool | None = None   # ask (or stop asking) for a new password at the next sign-in
+
+
+class UserDuplicate(BaseModel):
+    """The new account of a duplicate: its own name, profile and password — the rest comes from the original."""
+    username: str = Field(min_length=1, max_length=150)
+    # None: no local password (an account that signs in through the identity provider), as when adding one
+    password: str | None = Field(default=None, min_length=8)
+    email: str | None = Field(default=None, max_length=320)
+    full_name: str | None = Field(default=None, max_length=200)
+    must_change_password: bool = False
 
 
 class PasswordSet(BaseModel):
@@ -103,6 +117,8 @@ async def update_user(username: str, body: UserUpdate, principal: CurrentPrincip
             raise HTTPException(status.HTTP_400_BAD_REQUEST, detail="You can't deactivate your own account.")
         if body.is_superuser is False:
             raise HTTPException(status.HTTP_400_BAD_REQUEST, detail="You can't remove your own superuser flag.")
+    if (body.is_active is False or body.is_superuser is False) and await is_last_superuser(backend, username):
+        raise HTTPException(status.HTTP_400_BAD_REQUEST, detail="This is the last enabled superuser: the installation would have none.")
     try:
         if body.email is not None or body.full_name is not None:
             # update_profile sets both; fetch current to preserve the one not being changed.
@@ -135,6 +151,52 @@ async def set_user_password(username: str, body: PasswordSet, _: Superuser, back
     except AuthError as exc:
         raise HTTPException(status.HTTP_404_NOT_FOUND, detail=str(exc)) from exc
     return {"ok": True}
+
+
+@router.post("/users/{username}/duplicate", status_code=status.HTTP_201_CREATED, summary="Duplicate user",
+             responses={404: {"description": "No such user to copy."}, 409: {"description": "The new user name is taken."}})
+async def duplicate_user_route(username: str, body: UserDuplicate, _: Superuser, backend: Backend) -> dict[str, Any]:
+    """A new account with what makes the security of *username*: its roles, its data-scope attributes and its
+    superuser flag (:func:`liberty.auth.authstore.duplicate_user`). Its own name, e-mail, display name and password
+    are the body's; nothing else is copied — no password, token, saved view or notification."""
+    if await backend.get_by_username(username) is None:
+        raise HTTPException(status.HTTP_404_NOT_FOUND, detail=f"unknown user {username!r}")
+    try:
+        u = await duplicate_user(
+            backend, username, body.username.strip(), password=body.password, email=(body.email or "").strip() or None,
+            full_name=(body.full_name or "").strip() or None, must_change_password=body.must_change_password,
+        )
+    except AuthError as exc:
+        raise HTTPException(status.HTTP_409_CONFLICT, detail=str(exc)) from exc
+    _log.info("user %s created as a copy of %s", u.username, username)
+    return u.public_dict()
+
+
+@router.delete("/users/{username}", summary="Delete user",
+               responses={400: {"description": "Your own account, or the last enabled superuser."}, 404: {"description": "No such user."}})
+async def delete_user(username: str, request: Request, principal: CurrentPrincipal, _: Superuser, backend: Backend) -> dict[str, Any]:
+    """Remove an account and what belongs to it alone in the auth store: its roles' links and the clients it
+    connected through the OAuth sign-in (their tokens are refused at the next use; a personal or refresh token
+    names an account that is gone and is refused too). What other stores keep under the name stays: saved views,
+    notifications, the cutover tasks naming the person. Refused for your own account and for the last enabled
+    superuser."""
+    if username == principal.username:
+        raise HTTPException(status.HTTP_400_BAD_REQUEST, detail="You can't remove your own account.")
+    if await is_last_superuser(backend, username):
+        raise HTTPException(status.HTTP_400_BAD_REQUEST, detail="This is the last enabled superuser: the installation would have none.")
+    try:
+        gone = await backend.delete_user(username)
+    except AuthError as exc:
+        raise HTTPException(status.HTTP_404_NOT_FOUND, detail=str(exc)) from exc
+    grants = getattr(request.app.state, "oauth_grants", None)
+    dropped = 0
+    if grants is not None:
+        try:
+            dropped = await grants.forget_user(gone.id)
+        except Exception as exc:  # noqa: BLE001 — the account is gone: a grant left behind names nobody and is refused
+            _log.warning("user %s removed, but its connected clients could not be dropped: %s", username, exc)
+    _log.info("user %s removed by %s (%d connected client(s) dropped)", username, principal.username, dropped)
+    return {"ok": True, "clients": dropped}
 
 
 # ── roles ─────────────────────────────────────────────────────────────────────────────────

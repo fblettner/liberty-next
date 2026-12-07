@@ -6,6 +6,7 @@
 //   /liberty/connectors?connector=<name>&endpoint=<endpoint>  … an API connector's endpoint open in its editor
 //   /liberty/connectors?connector=<name>&create=<generator>&q=<text>
 //                                                           … its "Create from…" open on that generator, the text searched
+//   any route a dashboard's links card names (`route`)     checked by insideRoute before it is opened
 
 /** The values a link to a job's page carries: `?name=value` pairs, when *pathname* is that job's page. */
 export function jobValues(pathname: string, search: string, target: string): Record<string, string> {
@@ -37,4 +38,16 @@ export function rowEndpoints(endpoints: unknown): { value: string; label: string
     .filter((e) => e && typeof e.name === 'string' && e.name && typeof e.rows_field === 'string' && e.rows_field && !e.writable)
     .map((e) => ({ value: String(e.name), label: typeof e.label === 'string' && e.label ? e.label : String(e.name), mono: String(e.name) }))
     .sort((a, b) => a.label.localeCompare(b.label) || a.value.localeCompare(b.value))
+}
+
+/** *route* when it is a path inside Liberty that a link may open in a tab (`/app/nomafile/files?space=3`), else null:
+ *  it starts with `/`, not `//`; no scheme, no backslash, no control character — the server's rule
+ *  (liberty/dashboards/config.py `route_problem`), asked again before a click navigates. */
+export function insideRoute(route: string | null | undefined): string | null {
+  const r = String(route ?? '').trim()
+  if (!r.startsWith('/') || r.startsWith('//') || r.includes('\\')) return null
+  if (/^[A-Za-z][A-Za-z0-9+.-]*:/.test(r.replace(/^\/+/, ''))) return null
+  // eslint-disable-next-line no-control-regex -- refusing control characters is the point
+  if (/[\u0000-\u001f]/.test(r)) return null
+  return r
 }

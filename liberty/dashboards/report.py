@@ -355,7 +355,7 @@ async def dashboard_sections(
             flush()
             fr = (lang or "").lower().startswith("fr")
             out.append(Section(w.get("label") or ("Liens" if fr else "Links"), "table", ["Lien" if fr else "Link", "Description"],
-                               [[link.get("label") or link.get("menu") or link.get("url") or "", link.get("description") or ""] for link in w.get("links") or []]))
+                               [[link.get("label") or link.get("menu") or link.get("route") or link.get("url") or "", link.get("description") or ""] for link in w.get("links") or []]))
             continue
         c, q = w.get("connector"), w.get("query")
         if not c or not q:

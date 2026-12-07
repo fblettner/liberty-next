@@ -99,6 +99,102 @@ export function filterTasks(tasks: Task[], f: TaskFilter): Task[] {
 export const peopleOf = (text: string | null | undefined): string[] =>
   [...new Set((text ?? '').split(/[,;/]+/).map((x) => x.trim()).filter(Boolean))]
 
+/** A plan's resource — a person of the project (liberty/cutover/resources.py): matched in the tasks by its name, whatever
+ *  its case; ``username`` = the Liberty user it is. The list route adds its ``uses``, how it is ``told`` and the user it
+ *  may be (``suggestion``). */
+export type Told = 'liberty' | 'email' | 'none'
+export type Uses = { owner: number; referent: number; contributor: number; tasks: string[] }
+export type Resource = {
+  id?: number; name: string; organisation?: string | null; role?: string | null; email?: string | null; phone?: string | null
+  username?: string | null; notes?: string | null; uses?: Uses; told?: Told; suggestion?: string | null
+}
+export type Person = { username: string; name: string; email?: string | null }
+export const TOLD_TONE: Record<Told, string> = { liberty: 'green', email: 'orange', none: 'red' }
+
+/** A name as it is matched: trimmed, lower case. */
+export const nameKey = (v: string | null | undefined): string => (v ?? '').trim().toLowerCase()
+
+/** How a resource is told when a task of theirs may start (as the server tells it): through Liberty when linked to a
+ *  user (one of *usernames*) or when its name is a user name, by its own e-mail, else not at all. */
+export function toldOf(r: Partial<Resource>, usernames: string[]): Told {
+  const known = new Set(usernames.map(nameKey))
+  if ((r.username && known.has(nameKey(r.username))) || known.has(nameKey(r.name))) return 'liberty'
+  return (r.email ?? '').trim() ? 'email' : 'none'
+}
+
+/** Where a name is used in the tasks: as owner, referent, among the contributors — and the tasks holding it. */
+export function usesOf(tasks: Task[], name: string): { owner: number; referent: number; contributor: number; tasks: Task[] } {
+  const k = nameKey(name)
+  const out = { owner: 0, referent: 0, contributor: 0, tasks: [] as Task[] }
+  if (!k) return out
+  const holds = (v: unknown) => peopleOf(typeof v === 'string' ? v : '').some((x) => nameKey(x) === k)
+  for (const x of tasks) {
+    const o = holds(x.owner), r = holds(x.referent), c = holds(x.contributors)
+    if (o) out.owner++
+    if (r) out.referent++
+    if (c) out.contributor++
+    if (o || r || c) out.tasks.push(x)
+  }
+  return out
+}
+
+/** *text* (an owner, a referent, contributors) with the name *old* (whatever its case) written *now* — the separators and
+ *  spaces kept; the text as it is when it does not hold it. */
+export function renameIn(text: string | null | undefined, old: string, now: string): string {
+  const v = text ?? ''
+  if (!nameKey(old)) return v
+  return v.split(/([,;/]+)/).map((part, i) => {
+    if (i % 2 === 1 || nameKey(part) !== nameKey(old)) return part
+    const lead = part.slice(0, part.length - part.trimStart().length)
+    const trail = part.slice(part.trimEnd().length)
+    return `${lead}${now}${trail}`
+  }).join('')
+}
+
+/** Contributors with *name* added (once, whatever its case) — written ``A, B`` — or taken out. */
+export const withName = (text: string | null | undefined, name: string): string => {
+  const names = peopleOf(text)
+  return (name.trim() && !names.some((x) => nameKey(x) === nameKey(name)) ? [...names, name.trim()] : names).join(', ')
+}
+export const withoutName = (text: string | null | undefined, name: string): string =>
+  peopleOf(text).filter((x) => nameKey(x) !== nameKey(name)).join(', ')
+
+/** The Liberty user an unlinked resource may be: the one with its e-mail, else the one with its name as display name
+ *  (or user name). null when it is linked or none is found. */
+export function suggestionFor(r: Partial<Resource>, users: Person[]): string | null {
+  if (r.username) return null
+  const mail = nameKey(r.email)
+  const byMail = mail ? users.find((u) => nameKey(u.email) === mail) : undefined
+  if (byMail) return byMail.username
+  const k = nameKey(r.name)
+  return (k && (users.find((u) => nameKey(u.name) === k) ?? users.find((u) => nameKey(u.username) === k))?.username) || null
+}
+
+/** The names a task holds (owner, referent, contributors) that are not resources of the plan: made resources when the
+ *  task is saved. */
+export function newPeople(task: Task, resources: Resource[]): string[] {
+  const known = new Set(resources.map((r) => nameKey(r.name)))
+  const seen = new Set<string>()
+  const out: string[] = []
+  for (const n of [...peopleOf(task.owner), ...peopleOf(task.referent), ...peopleOf(task.contributors)]) {
+    if (known.has(nameKey(n)) || seen.has(nameKey(n))) continue
+    seen.add(nameKey(n))
+    out.push(n)
+  }
+  return out
+}
+
+/** The resources the list shows: *q* in their texts, *organisation* ('' = every one); by name. */
+export function filterResources(list: Resource[], f: { q?: string; organisation?: string }): Resource[] {
+  const q = (f.q ?? '').trim().toLowerCase()
+  return list.filter((r) => (!f.organisation || (r.organisation ?? '').trim() === f.organisation)
+    && (!q || [r.name, r.organisation, r.role, r.email, r.phone, r.username].some((v) => String(v ?? '').toLowerCase().includes(q))))
+    .sort((a, b) => a.name.localeCompare(b.name, undefined, { sensitivity: 'base' }))
+}
+
+/** A resource's organisation and role on one line. */
+export const orgRole = (r: Partial<Resource>): string => [r.organisation, r.role].map((x) => (x ?? '').trim()).filter(Boolean).join(' · ')
+
 /** A task's ``file`` shown: its name and, when it holds an http(s) address (``Setup.xlsx (https://…)`` or the address
  *  alone), the link — safe addresses only. The name is the text without the address, else the address's last part. */
 export function fileLink(text: string | null | undefined): { name: string; url: string | null } {
@@ -156,6 +252,16 @@ export function cutoverApi(app: string) {
     endRun: (runId: number, state: 'done' | 'cancelled') => api.post(`${base}/runs/${runId}/end`, { state }),
     deleteRun: (runId: number) => api.del(`${base}/runs/${runId}`),
     people: () => api.get<{ people: { username: string; name: string }[] }>(`${base}/people`),
+    /** A plan's people with their uses, how each is told, the user it may be; ``from_tasks`` = the tasks' names no person yet. */
+    resources: (id: number) => api.get<{ resources: Resource[]; from_tasks: number }>(`${base}/plans/${id}/resources`),
+    addResource: (id: number, r: Partial<Resource>) => api.post<{ id: number; renamed: number }>(`${base}/plans/${id}/resources`, r),
+    /** A person changed; renamed, it is renamed in every task of the plan (``renamed`` = the tasks changed). */
+    saveResource: (id: number, rid: number, r: Partial<Resource>) => api.put<{ id: number; renamed: number }>(`${base}/plans/${id}/resources/${rid}`, r),
+    /** A person removed; *force* = although tasks name it (their texts stay). */
+    deleteResource: (id: number, rid: number, force: boolean) =>
+      api.del<{ deleted: number; tasks: number }>(`${base}/plans/${id}/resources/${rid}?force=${force ? 'true' : 'false'}`),
+    /** A person made of every name the tasks hold that is none yet, linked to the Liberty user it is. */
+    fromTasks: (id: number) => api.post<{ names: string[]; created: number; linked: number }>(`${base}/plans/${id}/resources/from-tasks`),
     /** The plan as a file another installation imports (``<name>.cutover.json``), handed to the browser. */
     exportPlan: (id: number, name: string) => apiDownload(`${base}/plans/${id}/export`, planFileName(name)),
     /** The plan as an Excel runbook (built by the server: phases and sections grouped, a status list, a summary that

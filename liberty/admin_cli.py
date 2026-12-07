@@ -5,6 +5,10 @@
                               [--password … | --password-env VAR] [--role R ...] [--superuser] [--must-change]
     liberty-admin set-password <username> [--password … | --password-env VAR] [--must-change]
     liberty-admin set-active <username> {--active | --inactive}
+    liberty-admin enable-user <username> · disable-user <username>
+    liberty-admin duplicate-user <source> <username> [--email …] [--full-name …] [--must-change]
+                              [--password … | --password-env VAR | --no-password]
+    liberty-admin delete-user <username>
     liberty-admin set-attributes <username> [--attribute k=v ...]
     liberty-admin list-users
     liberty-admin create-role <name> [--permission P ...] [--description …] [--scope RULE ...]
@@ -35,7 +39,7 @@ import sys
 from pathlib import Path
 from typing import Awaitable, Callable
 
-from liberty.auth.authstore import ADMIN_ROLE, build_auth_backend
+from liberty.auth.authstore import ADMIN_ROLE, build_auth_backend, duplicate_user, is_last_superuser
 from liberty.auth.service import AuthError
 from liberty.config import load_settings
 from liberty.connectors import load_connectors
@@ -293,6 +297,49 @@ async def _cmd_set_password(ctx: _Context, args: argparse.Namespace) -> int:
 
 async def _cmd_set_active(ctx: _Context, args: argparse.Namespace) -> int:
     _print({"user": (await ctx.backend.set_active(args.username, args.active)).public_dict()})
+    return 0
+
+
+async def _cmd_enable_user(ctx: _Context, args: argparse.Namespace) -> int:
+    _print({"user": (await ctx.backend.set_active(args.username, True)).public_dict()})
+    return 0
+
+
+async def _cmd_disable_user(ctx: _Context, args: argparse.Namespace) -> int:
+    if await is_last_superuser(ctx.backend, args.username):
+        raise AuthError(f"{args.username!r} is the last enabled superuser: the installation would have none")
+    _print({"user": (await ctx.backend.set_active(args.username, False)).public_dict()})
+    return 0
+
+
+async def _cmd_duplicate_user(ctx: _Context, args: argparse.Namespace) -> int:
+    """A new account with the roles, data-scope attributes and superuser flag of *source*; its own password
+    (``--no-password``: none, an account signing in through the identity provider)."""
+    password, generated = (None, False) if args.no_password else _resolve_password(args)
+    user = await duplicate_user(
+        ctx.backend, args.source, args.username, password=password, email=args.email, full_name=args.full_name,
+        must_change_password=args.must_change,
+    )
+    out = {"user": user.public_dict(), "copied_from": args.source}
+    if generated:
+        out["generated_password"] = password
+    _print(out)
+    return 0
+
+
+async def _cmd_delete_user(ctx: _Context, args: argparse.Namespace) -> int:
+    """Remove an account (refused for the last enabled superuser); its OAuth-connected clients go with it."""
+    if await is_last_superuser(ctx.backend, args.username):
+        raise AuthError(f"{args.username!r} is the last enabled superuser: the installation would have none")
+    gone = await ctx.backend.delete_user(args.username)
+    dropped = 0
+    if ctx.settings.ai.enabled:          # the OAuth sign-in's grants live on the auth pool (liberty.runtime.build_oauth_grants)
+        from liberty.auth.oauth_grants import OAuthGrantStore
+        try:
+            dropped = await OAuthGrantStore(ctx.registry.pools, ctx.settings.auth.pool).forget_user(gone.id)
+        except Exception:  # noqa: BLE001 — no usable pool or no grant table (the sign-in never used): nothing to drop
+            dropped = 0
+    _print({"deleted": gone.username, "clients": dropped})
     return 0
 
 
@@ -865,6 +912,28 @@ def build_parser() -> argparse.ArgumentParser:
     g.add_argument("--active", dest="active", action="store_true")
     g.add_argument("--inactive", dest="active", action="store_false")
     p_sa.set_defaults(func=_cmd_set_active)
+
+    p_en = sub.add_parser("enable-user", help="enable a user (they can sign in again)")
+    p_en.add_argument("username")
+    p_en.set_defaults(func=_cmd_enable_user)
+
+    p_dis = sub.add_parser("disable-user", help="disable a user (no sign-in; their refresh and personal tokens are refused)")
+    p_dis.add_argument("username")
+    p_dis.set_defaults(func=_cmd_disable_user)
+
+    p_du = sub.add_parser("duplicate-user", help="a new user with the roles, data-scope attributes and superuser flag of another")
+    p_du.add_argument("source", help="the user to copy")
+    p_du.add_argument("username", help="the new user")
+    p_du.add_argument("--email")
+    p_du.add_argument("--full-name")
+    p_du.add_argument("--must-change", action="store_true", help="ask for a new password at the first sign-in")
+    p_du.add_argument("--no-password", action="store_true", help="no local password (signs in through the identity provider)")
+    _add_password_args(p_du)
+    p_du.set_defaults(func=_cmd_duplicate_user)
+
+    p_dl = sub.add_parser("delete-user", help="remove a user (refused for the last enabled superuser)")
+    p_dl.add_argument("username")
+    p_dl.set_defaults(func=_cmd_delete_user)
 
     sub.add_parser("list-users", help="list all users").set_defaults(func=_cmd_list_users)
 

@@ -8,23 +8,26 @@
 import { Fragment, useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import styled from '@emotion/styled'
-import { Users, Shield, Plus, Search, UserCheck, X } from 'lucide-react'
+import { Users, Shield, Plus, Search, UserCheck, X, Copy, Ban, Check, Trash2 } from 'lucide-react'
 import { api, ApiError } from '../../api/client'
 import { Banner, Button, Card, Centered, Checkbox, Field, Hint, Input, Overlay, Modal, ModalBody, ModalFooter, PasswordInput, SearchSelect, SpinnerRing, Tag, ViewCards, useModals, type SearchSelectOption } from '../../common'
 import { useWorkspace } from '../../workspace/WorkspaceContext'
+import { useAuth } from '../../auth/AuthContext'
 import { colors, fontSize, fonts, radius } from '../../theme'
 import RoleEditor, { type AppRole, type RoleSeed } from './Access/RoleEditor'
 import CheckUser from './Access/CheckUser'
+import DuplicateUser from './Access/DuplicateUser'
 import { LIBERTY_GROUP, groupRoles, roleTitle } from './Access/roleGroups'
 import { PermChip } from './Access/OtherAccess'
 import { buildMenuForest, type MenuRules, type MenusCatalog } from './Access/permissions'
 import { attributeFromText, attributeKeys, attributeToText, screenColumnNames } from './Access/scopeRules'
 import type { DictionaryDoc, ScreensDoc } from '../../types/config'
 import { BuilderShell as Shell } from '../../common/builderShell'
+import { disabledCount, shownUsers, userBlock, type UserBlock } from '../../services/accessUsers'
 
 /** A predefined role an application ships (`GET /admin/access/role-templates`), in the user's language. */
 interface RoleTemplate { id: string; app: string | null; label: string; description: string | null; permissions: string[]; scope: AppRole['scope']; exists: boolean }
-interface AppUser { username: string; email: string | null; full_name: string | null; is_active: boolean; is_superuser: boolean; roles: string[]; attributes?: Record<string, string | string[]> | null; provider?: string; must_change_password?: boolean }
+interface AppUser { username: string; email: string | null; full_name: string | null; is_active: boolean; is_superuser: boolean; roles: string[]; attributes?: Record<string, string | string[]> | null; provider?: string; must_change_password?: boolean; idp_roles?: string[] }
 
 const Bar = styled.div`display: flex; align-items: center; gap: 10px; flex-shrink: 0;`
 const List = styled(Card)`flex: 1; min-height: 0; overflow-y: auto; padding: 8px; display: flex; flex-direction: column; gap: 6px;`
@@ -41,6 +44,7 @@ const Item = styled.div<{ $selected?: boolean }>`
   & .people { font-size: ${fontSize.micro}; color: ${colors.text.muted}; white-space: nowrap; flex-shrink: 0; }
   & .line { display: block; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
   & .sub { font-size: ${fontSize.micro}; color: ${colors.text.muted}; display: flex; gap: 5px; flex-wrap: wrap; align-items: center; }
+  &[data-disabled] .name { color: ${colors.text.muted}; }
 `
 const Chips = styled.div`display: flex; flex-wrap: wrap; gap: 5px; align-items: center;`
 const Box = styled(Modal)`width: min(620px, 96vw);`
@@ -56,10 +60,14 @@ const Placeholder = styled(Card)`flex: 1; display: flex; align-items: center; ju
 /** an account a user may have on the server an application calls (GET /admin/access/user-accounts) */
 interface UserAccount { attribute: string; label: string; connectors: string[]; fallback: 'username' | 'none' }
 
-function UserModal({ initial, roleNames, attributeNames, accounts, onSaved, onClose }: {
-  initial: AppUser | null; roleNames: string[]; attributeNames: string[]; accounts: UserAccount[]; onSaved: () => void; onClose: () => void
+function UserModal({ initial, roleNames, attributeNames, accounts, block, onDuplicate, onSaved, onClose }: {
+  initial: AppUser | null; roleNames: string[]; attributeNames: string[]; accounts: UserAccount[]
+  /** why this account cannot be disabled or removed (yourself, the last enabled superuser) */
+  block: UserBlock
+  onDuplicate: (u: AppUser) => void; onSaved: () => void; onClose: () => void
 }) {
   const { t } = useTranslation()
+  const modals = useModals()
   const isNew = initial == null
   const [username, setUsername] = useState(initial?.username ?? '')
   const [fullName, setFullName] = useState(initial?.full_name ?? '')
@@ -72,6 +80,8 @@ function UserModal({ initial, roleNames, attributeNames, accounts, onSaved, onCl
   // (as in nomaubl). Local accounts only: an SSO account has no password here.
   const isLocal = (initial?.provider ?? 'local') === 'local'
   const [mustChange, setMustChange] = useState(initial ? !!initial.must_change_password : true)
+  // a new account signing in through the SSO (OIDC) only: no local password — linked at its first sign-in
+  const [sso, setSso] = useState(false)
   // The user's account on each application's server: an attribute of its own, shown by the application's name;
   // empty = his Liberty user name there (or nobody, for a token per user).
   const accountKeys = new Set(accounts.map((a) => a.attribute))
@@ -92,11 +102,11 @@ function UserModal({ initial, roleNames, attributeNames, accounts, onSaved, onCl
   const save = async () => {
     const u = username.trim()
     if (!u) { setError(t('settings.access.errUsername')); return }
-    if (isNew && password.length < 8) { setError(t('profile.passwordTooShort')); return }
+    if (isNew && !sso && password.length < 8) { setError(t('profile.passwordTooShort')); return }
     setBusy(true); setError(null)
     try {
       if (isNew) {
-        await api.post('/admin/access/users', { username: u, password, email: email.trim() || null, full_name: fullName.trim() || null, roles, is_superuser: isSuperuser, is_active: isActive, attributes, must_change_password: mustChange })
+        await api.post('/admin/access/users', { username: u, password: sso ? null : password, email: email.trim() || null, full_name: fullName.trim() || null, roles, is_superuser: isSuperuser, is_active: isActive, attributes, must_change_password: sso ? false : mustChange })
       } else {
         await api.patch(`/admin/access/users/${encodeURIComponent(u)}`, { email: email.trim() || null, full_name: fullName.trim() || null, roles, is_active: isActive, is_superuser: isSuperuser, attributes, ...(isLocal ? { must_change_password: mustChange } : {}) })
         if (password) await api.post(`/admin/access/users/${encodeURIComponent(u)}/password`, { password, must_change: mustChange })
@@ -105,10 +115,54 @@ function UserModal({ initial, roleNames, attributeNames, accounts, onSaved, onCl
     } catch (e) { setError(e instanceof ApiError ? e.message : String(e)) } finally { setBusy(false) }
   }
 
+  // Disable / enable: applied at once (the form's other changes are not saved by it)
+  const setActive = async (active: boolean) => {
+    if (!initial) return
+    setBusy(true); setError(null)
+    try {
+      await api.patch(`/admin/access/users/${encodeURIComponent(initial.username)}`, { is_active: active })
+      onSaved()
+    } catch (e) { setError(e instanceof ApiError ? e.message : String(e)) } finally { setBusy(false) }
+  }
+
+  const remove = async () => {
+    if (!initial) return
+    if (!(await modals.confirm({
+      title: t('settings.access.removeTitle'), message: t('settings.access.removeConfirm', { name: initial.username }), variant: 'danger',
+      confirmLabel: t('settings.access.remove'), cancelLabel: t('common.cancel'),
+    }))) return
+    setBusy(true); setError(null)
+    try {
+      await api.del(`/admin/access/users/${encodeURIComponent(initial.username)}`)
+      onSaved()
+    } catch (e) { setError(e instanceof ApiError ? e.message : String(e)) } finally { setBusy(false) }
+  }
+
+  const blocked = block === 'self' ? t('settings.access.blockSelf') : block === 'lastSuperuser' ? t('settings.access.blockLastSuperuser') : undefined
+
   return (
     <Overlay onClick={onClose}>
       <Box onClick={(e) => e.stopPropagation()}>
-        <Header><Users size={16} color={colors.blue.main} /><span className="title">{isNew ? t('settings.access.addUser') : initial?.username}</span></Header>
+        <Header>
+          <Users size={16} color={colors.blue.main} /><span className="title">{isNew ? t('settings.access.addUser') : initial?.username}</span>
+          {initial && !initial.is_active && <Tag $sans>{t('settings.access.disabled')}</Tag>}
+          <span style={{ flex: 1 }} />
+          {initial && (
+            <>
+              <Button $size="sm" $variant="ghost" data-user-duplicate-open onClick={() => onDuplicate(initial)} disabled={busy}
+                title={t('settings.access.duplicateUserTitle')}><Copy size={13} /> {t('settings.access.duplicate')}</Button>
+              {initial.is_active ? (
+                <Button $size="sm" $variant="ghost" data-user-disable onClick={() => void setActive(false)} disabled={busy || block !== null}
+                  title={blocked ?? t('settings.access.disableTitle')}><Ban size={13} /> {t('settings.access.disable')}</Button>
+              ) : (
+                <Button $size="sm" $variant="ghost" data-user-enable onClick={() => void setActive(true)} disabled={busy}
+                  title={t('settings.access.enableTitle')}><Check size={13} /> {t('settings.access.enable')}</Button>
+              )}
+              <Button $size="sm" $variant="ghost" data-user-remove onClick={() => void remove()} disabled={busy || block !== null}
+                title={blocked}><Trash2 size={13} /> {t('settings.access.remove')}</Button>
+            </>
+          )}
+        </Header>
         <ModalBody>
           {error && <Banner $tone="error">{error}</Banner>}
           <Field label={t('login.username')}>
@@ -161,11 +215,12 @@ function UserModal({ initial, roleNames, attributeNames, accounts, onSaved, onCl
             <Checkbox checked={isActive} onChange={setIsActive} label={t('settings.access.active')} />
             <Checkbox checked={isSuperuser} onChange={setIsSuperuser} label={t('profile.superuser')} />
           </div>
-          <Field label={isNew ? t('login.password') : t('profile.newPassword') + ' (' + t('settings.access.optional') + ')'}>
+          {isNew && <div title={t('settings.access.ssoOnlyHint')}><Checkbox checked={sso} onChange={setSso} label={t('settings.access.ssoOnly')} /></div>}
+          {!(isNew && sso) && <Field label={isNew ? t('login.password') : t('profile.newPassword') + ' (' + t('settings.access.optional') + ')'}>
             <PasswordInput value={password} autoComplete="new-password" onChange={(e) => setPassword(e.target.value)}
               placeholder={isNew ? '' : t('settings.access.leaveBlankKeep')} />
-          </Field>
-          {isLocal && <Checkbox checked={mustChange} onChange={setMustChange} label={t('settings.access.mustChange')} />}
+          </Field>}
+          {isLocal && !(isNew && sso) && <Checkbox checked={mustChange} onChange={setMustChange} label={t('settings.access.mustChange')} />}
         </ModalBody>
         <ModalFooter>
           <Button $size="sm" $variant="ghost" onClick={onClose}>{t('common.cancel')}</Button>
@@ -179,6 +234,7 @@ function UserModal({ initial, roleNames, attributeNames, accounts, onSaved, onCl
 export default function AccessBuilder() {
   const { t } = useTranslation()
   const { screens } = useWorkspace()
+  const { user: me } = useAuth()
   const [tab, setTab] = useState<'users' | 'roles' | 'check'>('users')
   const [roleQuery, setRoleQuery] = useState('')
   const [users, setUsers] = useState<AppUser[] | null>(null)
@@ -190,6 +246,10 @@ export default function AccessBuilder() {
   const [columnNames, setColumnNames] = useState<Record<string, string[]>>({})
   const [error, setError] = useState<string | null>(null)
   const [userEdit, setUserEdit] = useState<AppUser | null | undefined>(undefined)
+  // the user a new account is copied from (Duplicate), else null
+  const [userCopy, setUserCopy] = useState<AppUser | null>(null)
+  // the disabled accounts listed too (on by default: the list is the whole store)
+  const [showDisabled, setShowDisabled] = useState(true)
   // undefined = nothing open; null = a new role; a name = that role (keyed so the editor remounts on switch)
   const [roleEdit, setRoleEdit] = useState<string | null | undefined>(undefined)
   // a new role that starts as a copy of this one (Duplicate), else null
@@ -266,17 +326,27 @@ export default function AccessBuilder() {
           apps={Object.keys(menus).sort().map((id) => ({ id, label: (menus[id] as { label?: string }).label || id }))} />
       ) : tab === 'users' ? (
         <>
-          <Bar><div style={{ flex: 1 }} /><Button $size="sm" $variant="primary" onClick={() => setUserEdit(null)}><Plus size={13} /> {t('settings.access.addUser')}</Button></Bar>
+          <Bar>
+            {disabledCount(users) > 0 && (
+              <Checkbox checked={showDisabled} onChange={setShowDisabled} label={t('settings.access.showDisabled', { count: disabledCount(users) })} />
+            )}
+            <div style={{ flex: 1 }} />
+            <Button $size="sm" $variant="primary" onClick={() => setUserEdit(null)}><Plus size={13} /> {t('settings.access.addUser')}</Button>
+          </Bar>
           <List>
-            {users.map((u) => (
-              <Item key={u.username} onClick={() => setUserEdit(u)}>
+            {shownUsers(users, showDisabled).map((u) => (
+              <Item key={u.username} data-user={u.username} data-disabled={u.is_active ? undefined : ''} onClick={() => setUserEdit(u)}>
                 <Users size={15} color={colors.text.muted} />
                 <span className="text">
                   <span className="name">{u.username}{u.full_name ? ` — ${u.full_name}` : ''}</span>
                   <span className="sub">
-                    {!u.is_active && <Tag $tone="red">{t('settings.access.inactive')}</Tag>}
+                    {!u.is_active && <Tag $sans>{t('settings.access.disabled')}</Tag>}
                     {u.is_superuser && <Tag $tone="orange">{t('profile.superuser')}</Tag>}
-                    {u.roles.map((r) => <Tag key={r} $tone="blue">{r}</Tag>)}
+                    {u.provider === 'oidc' && <Tag $sans>{t('settings.access.sso')}</Tag>}
+                    {/* a role the identity provider gave is reviewed at each sign-in (liberty/auth/oidc_roles.py) */}
+                    {u.roles.map((r) => u.idp_roles?.includes(r)
+                      ? <Tag key={r} $tone="purple" title={t('settings.access.fromIdp')}>{r} · {t('settings.access.sso')}</Tag>
+                      : <Tag key={r} $tone="blue">{r}</Tag>)}
                     {u.roles.length === 0 && !u.is_superuser && <span>{t('profile.noRoles')}</span>}
                     {Object.entries(u.attributes ?? {}).map(([k, v]) => <span key={k} style={{ fontFamily: fonts.mono }}>{k}={attributeToText(v)}</span>)}
                   </span>
@@ -344,8 +414,12 @@ export default function AccessBuilder() {
       )}
 
       {userEdit !== undefined && (
-        <UserModal initial={userEdit} roleNames={roleNames} attributeNames={attributeNames} accounts={accounts} onClose={() => setUserEdit(undefined)} onSaved={() => { setUserEdit(undefined); load() }} />
+        <UserModal initial={userEdit} roleNames={roleNames} attributeNames={attributeNames} accounts={accounts}
+          block={userEdit ? userBlock(userEdit, users, me?.username) : null}
+          onDuplicate={(u) => { setUserEdit(undefined); setUserCopy(u) }}
+          onClose={() => setUserEdit(undefined)} onSaved={() => { setUserEdit(undefined); load() }} />
       )}
+      {userCopy && <DuplicateUser source={userCopy} onClose={() => setUserCopy(null)} onDone={() => { setUserCopy(null); load() }} />}
     </Shell>
   )
 }

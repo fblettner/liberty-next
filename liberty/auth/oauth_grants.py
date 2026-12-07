@@ -112,6 +112,13 @@ class OAuthGrantStore:
             rows = (await s.execute(stmt.order_by(OAuthGrant.last_used_at.desc()))).scalars().all()
         return [r.to_dict() for r in rows]
 
+    async def forget_user(self, user_id: str) -> int:
+        """Drop every grant of *user_id* — the account was removed: its clients' tokens are refused at
+        their next use (their grant is no longer known). Returns how many were dropped."""
+        async with self.session() as s:
+            result = await s.execute(sa_delete(OAuthGrant).where(OAuthGrant.user_id == str(user_id)))
+            return int(result.rowcount or 0)
+
     async def revoke(self, grant_id: str, *, user_id: str | None) -> bool:
         """End the grant — its owner's (*user_id*), or anyone's when None (an administrator).
         False when there is no such standing grant of that user."""

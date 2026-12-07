@@ -44,7 +44,7 @@ from liberty.auth.authstore import AuthBackend, UserRecord
 from liberty.auth.dependencies import CurrentPrincipal, get_auth_backend, get_token_service, require_permission
 from liberty.auth.principal import Principal
 from liberty.auth.routes import PERSONAL_TOKEN_PERMISSION, _password_fingerprint, account_for_personal_claims
-from liberty.auth.tokens import OAUTH_CLIENT, OAUTH_CODE, OAUTH_REFRESH, PERSONAL, TokenError, TokenService
+from liberty.auth.tokens import OAUTH_CLIENT, OAUTH_CODE, OAUTH_REFRESH, PERSONAL, TokenError, TokenService, account_claim
 
 router = APIRouter(tags=["oauth"])
 _log = logging.getLogger("liberty.auth")
@@ -257,7 +257,7 @@ async def approve(
     if user is None or not user.is_active:
         raise HTTPException(status.HTTP_404_NOT_FOUND, detail="User not found")
     code = tokens.mint(OAUTH_CODE, {
-        "sub": user.id, "pwf": _password_fingerprint(user.password_hash), "cid": _client_tag(body.client_id),
+        "sub": user.id, "pwf": _password_fingerprint(user.password_hash), **account_claim(user.account_key), "cid": _client_tag(body.client_id),
         "ru": body.redirect_uri, "cc": body.code_challenge,
     }, CODE_TTL)
     params = {"code": code.token}
@@ -285,8 +285,9 @@ def _grant(request: Request, tokens: TokenService, user: UserRecord, client_tag:
         return _oauth_error("invalid_grant", "the authorization has ended: sign in again")
     fingerprint = _password_fingerprint(user.password_hash)
     gid = {"gid": grant_id} if grant_id else {}
-    access = tokens.mint(PERSONAL, {"sub": user.id, "pwf": fingerprint, **gid}, min(ACCESS_TTL, left))
-    refresh = tokens.mint(OAUTH_REFRESH, {"sub": user.id, "pwf": fingerprint, "cid": client_tag, "dl": deadline, **gid}, left)
+    ak = account_claim(user.account_key)      # the account, not only its name (liberty.auth.tokens.same_account)
+    access = tokens.mint(PERSONAL, {"sub": user.id, "pwf": fingerprint, **ak, **gid}, min(ACCESS_TTL, left))
+    refresh = tokens.mint(OAUTH_REFRESH, {"sub": user.id, "pwf": fingerprint, "cid": client_tag, "dl": deadline, **ak, **gid}, left)
     return JSONResponse({
         "access_token": access.token, "token_type": "Bearer", "expires_in": access.expires_in,
         "refresh_token": refresh.token, "scope": SCOPE,

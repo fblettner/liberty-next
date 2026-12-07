@@ -322,3 +322,82 @@ def test_sample_plans_one_per_template_alive_and_replaced(tmp_path, root, monkey
             await j_sample_plans(app_state=state, app="crm")
 
     asyncio.run(go())
+
+
+def test_resources_pure() -> None:
+    """``liberty.cutover.resources``: a name matched whatever its case, renamed inside a task's texts (the separators
+    kept), counted per role, the Liberty user it is, how it is told and who is notified."""
+    from liberty.cutover import resources as res
+
+    assert res.rename_in("Anna; bob / Carl", "BOB", "Robert") == "Anna; Robert / Carl"
+    assert res.rename_in("Anna", "anna", "Anna M.") == "Anna M." and res.rename_in("Annabel", "Anna", "x") is None
+    tasks = [{"code": "1", "owner": "anna", "referent": "Bob", "contributors": "Carl, ANNA"},
+             {"code": "2", "owner": "Bob", "contributors": "Dan / anna"}, {"code": "3", "owner": None}]
+    assert res.uses(tasks, "Anna") == {"owner": 1, "referent": 0, "contributor": 2, "tasks": ["1", "2"]}
+    assert res.names_in(tasks) == ["anna", "Bob", "Carl", "Dan"]
+    assert res.new_names(tasks, [{"name": "BOB"}]) == ["anna", "Carl", "Dan"]
+    with pytest.raises(ValueError, match="longer than 400"):
+        res.renamed({"code": "1", "contributors": "a, " + "b" * 390}, "a", "x" * 20)
+    users = [{"username": "fb", "name": "Franck B", "email": "fb@x.example"}, {"username": "anna", "name": "Anna Martin", "email": "am@x.example"}]
+    assert (res.user_for("FB", users), res.user_for("anna martin", users), res.user_for("AM@x.example", users), res.user_for("Zoe", users)) == (
+        "fb", "anna", "anna", None)
+    assert res.suggestion({"name": "Someone", "email": "FB@x.example"}, users) == "fb"
+    assert res.suggestion({"name": "Franck B"}, users) == "fb" and res.suggestion({"name": "Franck B", "username": "fb"}, users) is None
+    names = {"fb": "fb", "anna": "anna"}
+    assert res.told({"name": "Franck", "username": "fb"}, names) == "liberty" and res.told({"name": "ANNA"}, names) == "liberty"
+    assert res.told({"name": "Eve", "email": "e@x.example"}, names) == "email" and res.told({"name": "Eve"}, names) == "none"
+    assert res.told({"name": "Gone", "username": "left"}, names) == "none"                  # a user no more
+    resources = [{"name": "Franck", "username": "fb"}, {"name": "Eve", "email": "eve@x.example"}, {"name": "Gone", "username": "left", "email": "g@x.example"}]
+    assert res.recipients(["franck", "Eve", "Anna", "Zoe", "Gone", "fb"], resources, names) == [
+        ("franck", "user:fb", ["portal", "email"]), ("Eve", "email:eve@x.example", ["email"]), ("Anna", "user:anna", ["portal", "email"]),
+        ("Gone", "email:g@x.example", ["email"])]                                            # Zoe: nobody; fb: told once already
+    assert res.clean({"name": " Anna ", "email": " a@x.example ", "role": ""}) == {
+        "name": "Anna", "organisation": None, "role": None, "email": "a@x.example", "phone": None, "username": None, "notes": None}
+    for bad, message in (({"name": ""}, "needs a name"), ({"name": "A/B"}, "cannot hold"), ({"name": "A", "email": "a@"}, "not an e-mail")):
+        with pytest.raises(ValueError, match=message):
+            res.clean(bad)
+
+
+def test_a_plan_s_resources(tmp_path, root) -> None:
+    """Added, unique by name whatever its case, a user linked once; renamed in every task of the plan; removed only when
+    confirmed while tasks name it (their texts kept); taken from the tasks' names, linked to the users they are; gone
+    with the plan."""
+    store = _store(tmp_path, root)
+
+    async def go():
+        pid = await store.create("erp", "", "fb", name="Main", template_id="tiny", t0=T0.isoformat())
+        d = await store.plan("erp", "", pid)
+        by = {t["code"]: t for t in d["tasks"]}
+        await store.save_task("erp", "", pid, {**by["2.1.01"], "owner": "anna", "referent": "Bob", "contributors": "Carl; ANNA / fb"})
+        await store.save_task("erp", "", pid, {**by["2.1.02"], "owner": "Bob", "contributors": "Anna"})
+        assert d["resources"] == []
+        first = await store.save_resource("erp", "", pid, {"name": "Anna", "organisation": "ACME", "email": "anna@acme.example"})
+        assert first["renamed"] == 0
+        with pytest.raises(ValueError, match="already has a resource named"):
+            await store.save_resource("erp", "", pid, {"name": " ANNA "})
+        bob = await store.save_resource("erp", "", pid, {"name": "Bob", "username": "bob"})
+        with pytest.raises(ValueError, match="already linked to Bob"):
+            await store.save_resource("erp", "", pid, {"name": "Robert", "username": "BOB"})
+        with pytest.raises(LookupError):
+            await store.save_resource("erp", "", pid, {"id": 999, "name": "X"})
+        done = await store.save_resource("erp", "", pid, {"id": first["id"], "name": "Anna Martin", "organisation": "ACME", "email": "anna@acme.example"})
+        assert done["renamed"] == 2
+        tasks = {t["code"]: t for t in (await store.plan("erp", "", pid))["tasks"]}
+        assert (tasks["2.1.01"]["owner"], tasks["2.1.01"]["contributors"], tasks["2.1.02"]["contributors"]) == ("Anna Martin", "Carl; Anna Martin / fb", "Anna Martin")
+        assert (await store.delete_resource("erp", "", pid, bob["id"])) == {"deleted": None, "tasks": 2}     # asked first
+        assert (await store.delete_resource("erp", "", pid, bob["id"], force=True)) == {"deleted": bob["id"], "tasks": 2}
+        assert (await store.plan("erp", "", pid))["tasks"][1]["referent"] == "Bob"                         # the texts stay
+
+        users = [{"username": "fb", "name": "Franck", "email": "fb@x.example"}, {"username": "carl", "name": "Carl", "email": None}]
+        preview = await store.take_from_tasks("erp", "", pid, users)
+        assert preview == {"names": ["Bob", "Carl", "fb"], "created": 0, "linked": 0}
+        taken = await store.take_from_tasks("erp", "", pid, users, apply=True)
+        assert taken == {"names": ["Bob", "Carl", "fb"], "created": 3, "linked": 2}
+        rs = {r["name"]: r for r in (await store.resources("erp", "", pid))["resources"]}
+        assert (rs["Carl"]["username"], rs["fb"]["username"], rs["Bob"]["username"]) == ("carl", "fb", None)
+        assert (await store.take_from_tasks("erp", "", pid, users))["names"] == []
+        await store.delete_plan("erp", "", pid)
+        other = await store.create("erp", "", "fb", name="Other")
+        assert (await store.resources("erp", "", other))["resources"] == []
+
+    asyncio.run(go())

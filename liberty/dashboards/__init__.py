@@ -24,6 +24,7 @@ from liberty.dashboards.config import (
     TableWidget,
     Widget,
     WidgetBase,
+    is_static,
     load_dashboards,
     parse_dashboards,
 )
@@ -46,6 +47,7 @@ __all__ = [
     "TableWidget",
     "Widget",
     "WidgetBase",
+    "is_static",
     "load_dashboards",
     "parse_dashboards",
 ]

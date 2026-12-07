@@ -99,6 +99,23 @@ class IssuedToken:
     expires_at: int  # unix epoch seconds
 
 
+#: The claim naming the account a token was made for (its ``account_key``): a removed account made again under
+#: the same name — the same subject for the TOML store — is another account, and the first one's tokens are refused.
+ACCOUNT_KEY_CLAIM = "ak"
+
+
+def account_claim(account_key: str | None) -> dict[str, str]:
+    """The claim to add for an account with *account_key* (none for an account made before keys existed)."""
+    return {ACCOUNT_KEY_CLAIM: account_key} if account_key else {}
+
+
+def same_account(claims: dict, account_key: str | None) -> bool:
+    """Whether a token's *claims* were made for the account holding *account_key* now. An account made before
+    keys existed has none, as its tokens do: they keep working; once an account is removed, the one made again
+    under its name has a new key, and every token of the first one — with or without a key — is refused."""
+    return (claims.get(ACCOUNT_KEY_CLAIM) or None) == (account_key or None)
+
+
 class TokenService:
     """Mints and verifies the two token kinds against one :class:`TokenConfig`."""
 
@@ -160,14 +177,15 @@ class TokenService:
             ACCESS,
         )
 
-    def refresh_token(self, *, subject: str) -> IssuedToken:
-        return self._encode({"sub": subject}, self.config.refresh_ttl, REFRESH)
+    def refresh_token(self, *, subject: str, account_key: str | None = None) -> IssuedToken:
+        return self._encode({"sub": subject, **account_claim(account_key)}, self.config.refresh_ttl, REFRESH)
 
-    def personal_token(self, *, subject: str, password_fingerprint: str, ttl: int, use: str = "mcp") -> IssuedToken:
+    def personal_token(self, *, subject: str, password_fingerprint: str, ttl: int, use: str = "mcp",
+                       account_key: str | None = None) -> IssuedToken:
         """A personal access token valid *ttl* seconds (see :data:`PERSONAL`); *use*: ``mcp`` (the
         MCP endpoint — the claim is left out, as tokens were before) or ``api`` (another system
         calling ``/api``: claim ``use``)."""
-        claims = {"sub": subject, "pwf": password_fingerprint} | ({"use": use} if use != "mcp" else {})
+        claims = {"sub": subject, "pwf": password_fingerprint, **account_claim(account_key)} | ({"use": use} if use != "mcp" else {})
         return self._encode(claims, ttl, PERSONAL)
 
     def mint(self, typ: str, claims: dict, ttl: int) -> IssuedToken:
@@ -175,9 +193,9 @@ class TokenService:
         belong to :mod:`liberty.auth.oauth`."""
         return self._encode(claims, ttl, typ)
 
-    def reset_token(self, *, subject: str, password_fingerprint: str) -> IssuedToken:
+    def reset_token(self, *, subject: str, password_fingerprint: str, account_key: str | None = None) -> IssuedToken:
         """A password-reset link's token (see :data:`RESET`)."""
-        return self._encode({"sub": subject, "pwf": password_fingerprint}, RESET_TTL, RESET)
+        return self._encode({"sub": subject, "pwf": password_fingerprint, **account_claim(account_key)}, RESET_TTL, RESET)
 
     # -- verification ------------------------------------------------------ #
 

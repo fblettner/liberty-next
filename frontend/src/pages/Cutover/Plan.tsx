@@ -1,10 +1,10 @@
-// One plan: its T0, end and state; four tabs — the overview, the tasks, the timeline, the runs — its runbook as an
+// One plan: its T0, end and state; five tabs — the overview, the tasks, the timeline, the runs, its people — its runbook as an
 // Excel file — and, for who may change the plan, that runbook brought back once filled in Excel (ImportRunbook) — and
 // the plan as a file another installation imports (Export). A run opened from the runs tab (or from a notification)
 // shows its live board.
 import { useCallback, useEffect, useState } from 'react'
 import { useTranslation } from 'react-i18next'
-import { BarChart3, LayoutDashboard, Play, Table as TableIcon } from 'lucide-react'
+import { BarChart3, LayoutDashboard, Play, Table as TableIcon, Users } from 'lucide-react'
 import { Banner, Button, Centered, DateTimePicker, SearchSelect, useModals, ViewCards } from '../../common'
 import { colors, fontSize, fonts } from '../../theme'
 import { useAuth } from '../../auth/AuthContext'
@@ -14,14 +14,16 @@ import { errorOf, Lab, Wrap } from './parts'
 import ImportRunbook from './ImportRunbook'
 import Live from './Live'
 import Overview from './Overview'
+import Resources from './Resources'
 import Runs from './Runs'
 import Tasks from './Tasks'
 import Timeline from './Timeline'
 
-type Tab = 'overview' | 'tasks' | 'timeline' | 'runs'
+type Tab = 'overview' | 'tasks' | 'timeline' | 'runs' | 'resources'
 const TAB_KEY = 'liberty.cutover.tab'
-const TAB_ICON = { overview: LayoutDashboard, tasks: TableIcon, timeline: BarChart3, runs: Play }
-const TAB_TONE = { overview: colors.green.main, tasks: colors.blue.main, timeline: colors.purple.main, runs: colors.orange.main }
+const TAB_ICON = { overview: LayoutDashboard, tasks: TableIcon, timeline: BarChart3, runs: Play, resources: Users }
+// the people's tone: the theme's other violet (the assistant's accent), apart from the timeline's purple
+const TAB_TONE = { overview: colors.green.main, tasks: colors.blue.main, timeline: colors.purple.main, runs: colors.orange.main, resources: colors.ai.main }
 
 /* eslint-disable @typescript-eslint/no-explicit-any */
 export default function Plan({ api, fr, id, run, onBack }: { api: CutoverApi; fr: boolean; id: number; run: number | null; onBack: () => void }) {
@@ -81,6 +83,7 @@ export default function Plan({ api, fr, id, run, onBack }: { api: CutoverApi; fr
       {tab === 'tasks' && <Tasks api={api} d={d} fr={fr} people={people} picked={picked} setPicked={setPicked} reload={reload} />}
       {tab === 'timeline' && <Timeline d={d} fr={fr} onTask={(x) => { setPicked(x); pick('tasks') }} />}
       {tab === 'runs' && <Runs api={api} d={d} fr={fr} onOpen={setLive} onPlanChanged={() => reload(picked?.id)} />}
+      {tab === 'resources' && <Resources api={api} d={d} fr={fr} people={people} mayChange={mayChange} reload={() => reload(picked?.id)} onTask={(x) => { setPicked(x); pick('tasks') }} />}
       {importing && <ImportRunbook api={api} id={id} fr={fr} onClose={() => setImporting(false)}
         onApplied={(r) => { setImporting(false); setNotice(t('cutover.runbook.applied', { n: r.tasks })); reload(picked?.id) }} />}
     </Wrap>

@@ -3,13 +3,17 @@
 // a Liberty user is notified when the task may start —, referent, contributors, told too), its Context (application,
 // entity, the file it uses: a link when it holds one) and its Comments. Save / Discard / Remove in the panel's heading;
 // unsaved changes are known to the shell (a tab closed asks first).
-import { useEffect, useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import { useTranslation } from 'react-i18next'
+import { X } from 'lucide-react'
 import { Banner, Button, DateTimePicker, Input, Panel, SearchSelect, useModals } from '../../common'
-import { colors } from '../../theme'
+import { colors, fontSize } from '../../theme'
 import { useDirtyGuard } from '../../tabs/dirtyGuard'
-import { distinct, fileLink, fromPicker, KINDS, local, plus, say, STATUSES, toPicker, type CutoverApi, type Task } from '../../services/cutover'
-import { Area, errorOf, Fields, FileLink, Group, Line } from './parts'
+import {
+  distinct, fileLink, fromPicker, KINDS, local, nameKey, newPeople, orgRole, peopleOf, plus, say, STATUSES, toldOf, toPicker, withName, withoutName,
+  TOLD_TONE, type CutoverApi, type Resource, type Task,
+} from '../../services/cutover'
+import { Area, Dot, errorOf, Fields, FileLink, Group, Line, Tag } from './parts'
 
 /* eslint-disable @typescript-eslint/no-explicit-any */
 export default function TaskPanel({ api, d, fr, people, task, onSaved, onClose }: {
@@ -33,10 +37,24 @@ export default function TaskPanel({ api, d, fr, people, task, onSaved, onClose }
     const known = sections.find((x) => x.section === v)
     setF((x) => (known ? { ...x, section: known.section, section_fr: known.section_fr } : { ...x, section: v ?? '', section_fr: v ?? '' }))
   }
-  const save = () => {
+  const resources = (d.resources ?? []) as Resource[]
+  // the names typed that are no resource yet are made resources first (a plan with resources); those made are kept
+  // here, so a save that fails after them does not make them again
+  const made = useRef<string[]>([])
+  const save = async () => {
     setState({ busy: true, error: null })
-    api.saveTask(d.plan.id, { ...f, due: f.due_local !== undefined ? fromPicker(f.due_local) : f.due })
-      .then((r) => onSaved(r.id)).catch((e) => setState({ busy: false, error: errorOf(e) }))
+    try {
+      if (resources.length > 0) {
+        for (const name of newPeople(f, [...resources, ...made.current.map((n) => ({ name: n }))])) {
+          await api.addResource(d.plan.id, { name })
+          made.current.push(name)
+        }
+      }
+      const r = await api.saveTask(d.plan.id, { ...f, due: f.due_local !== undefined ? fromPicker(f.due_local) : f.due })
+      onSaved(r.id)
+    } catch (e) {
+      setState({ busy: false, error: errorOf(e) })
+    }
   }
   const remove = async () => {
     if (!(await modals.confirm({ title: t('cutover.remove'), message: t('cutover.confirmTask', { code: f.code }), confirmLabel: t('cutover.remove'), variant: 'danger' }))) return
@@ -44,8 +62,16 @@ export default function TaskPanel({ api, d, fr, people, task, onSaved, onClose }
     api.deleteTask(d.plan.id, f.id).then(() => onSaved()).catch((e) => setState({ busy: false, error: errorOf(e) }))
   }
   const titled = !!String(f.title ?? '').trim() || !!String(f.title_fr ?? '').trim()
-  const known = (k: string) => distinct(d.tasks as Task[], k).map((x) => ({ value: x, label: x }))
-  const users = people.map((u) => ({ value: u.username, label: u.name || u.username, mono: u.username }))
+  const values = (k: string) => distinct(d.tasks as Task[], k).map((x) => ({ value: x, label: x }))
+  // who a task's people are picked among: the plan's resources (how each is told: a dot, their organisation · role and
+  // the words beside), else — a plan without resources yet — the Liberty users
+  const usernames = people.map((u) => u.username)
+  const persons = resources.length > 0
+    ? resources.map((r) => { const told = toldOf(r, usernames); return { value: r.name, label: r.name, icon: <Dot $tone={TOLD_TONE[told]} />, cells: [orgRole(r), t(`cutover.res.told.${told}`)] } })
+    : people.map((u) => ({ value: u.username, label: u.name || u.username, mono: u.username }))
+  const personColumns = resources.length > 0 ? [{ label: t('cutover.res.col.org') }, { label: t('cutover.res.col.told') }] : undefined
+  const contributors = peopleOf(f.contributors)
+  const known = (name: string) => resources.find((r) => nameKey(r.name) === nameKey(name))
   const actions = (
     <span style={{ display: 'inline-flex', gap: 6, alignItems: 'center', flexWrap: 'wrap' }}>
       <span style={{ color: colors.text.muted }}>{s.phase(phases[f.phase])}{f.timeline?.critical ? ` · ${t('cutover.critical')}` : ''}</span>
@@ -82,15 +108,34 @@ export default function TaskPanel({ api, d, fr, people, task, onSaved, onClose }
         <Group title={t('cutover.group.people')} tone={colors.green.main} data-co-group="people">
           <Fields>
             <div><label>{t('cutover.t.team')}</label><SearchSelect value={f.team ?? ''} allowCustom clearable options={(d.teams as string[]).map((x) => ({ value: x, label: x }))} onChange={(v) => set('team')(v ?? '')} /></div>
-            <div data-co-f="owner"><label>{t('cutover.t.owner')}</label><SearchSelect value={f.owner ?? ''} allowCustom clearable options={users} onChange={(v) => set('owner')(v ?? '')} /></div>
-            <div data-co-f="referent"><label>{t('cutover.t.referent')}</label><SearchSelect value={f.referent ?? ''} allowCustom clearable options={users} onChange={(v) => set('referent')(v ?? '')} /></div>
-            <div data-co-f="contributors"><label>{t('cutover.t.contributors')}</label><Input value={f.contributors ?? ''} placeholder={t('cutover.t.contributorsHint')} title={t('cutover.t.contributorsTip')} onChange={(e) => set('contributors')(e.target.value)} /></div>
+            <div data-co-f="owner"><label>{t('cutover.t.owner')}</label><SearchSelect value={f.owner ?? ''} allowCustom clearable title={t('cutover.t.owner')} options={persons} cellColumns={personColumns} onChange={(v) => set('owner')(v ?? '')} /></div>
+            <div data-co-f="referent"><label>{t('cutover.t.referent')}</label><SearchSelect value={f.referent ?? ''} allowCustom clearable title={t('cutover.t.referent')} options={persons} cellColumns={personColumns} onChange={(v) => set('referent')(v ?? '')} /></div>
+            <div className="wide" data-co-f="contributors"><label title={t('cutover.t.contributorsTip')}>{t('cutover.t.contributors')}</label>
+              <div style={{ display: 'flex', gap: 6, alignItems: 'center', flexWrap: 'wrap' }}>
+                {contributors.map((n) => {
+                  const r = known(n)
+                  const told = r ? toldOf(r, usernames) : null
+                  return (
+                    <Tag key={n} $tone="muted" data-co-contributor={n} title={told ? t('cutover.res.toldBadge', { told: t(`cutover.res.told.${told}`) }) : undefined}
+                      style={{ display: 'inline-flex', alignItems: 'center', gap: 5, fontSize: fontSize.sm }}>
+                      {told && <Dot $tone={TOLD_TONE[told]} />}{n}
+                      <button type="button" aria-label={`${t('cutover.remove')} ${n}`} onClick={() => set('contributors')(withoutName(f.contributors, n))}
+                        style={{ border: 0, background: 'transparent', color: colors.text.muted, cursor: 'pointer', padding: 0, display: 'inline-flex' }}><X size={12} /></button>
+                    </Tag>)
+                })}
+                <div style={{ flex: 1, minWidth: 200 }} data-co-f="contributor-add">
+                  <SearchSelect value="" allowCustom placeholder={t('cutover.res.addContributor')} title={t('cutover.t.contributors')} cellColumns={personColumns}
+                    options={persons.filter((o) => !contributors.some((n) => nameKey(n) === nameKey(o.value)))}
+                    onChange={(v) => { if (v) set('contributors')(withName(f.contributors, v)) }} />
+                </div>
+              </div>
+            </div>
           </Fields>
         </Group>
         <Group title={t('cutover.group.context')} tone={colors.orange.main} data-co-group="context">
           <Fields>
-            <div data-co-f="application"><label>{t('cutover.t.application')}</label><SearchSelect value={f.application ?? ''} allowCustom clearable options={known('application')} onChange={(v) => set('application')(v ?? '')} /></div>
-            <div data-co-f="entity"><label>{t('cutover.t.entity')}</label><SearchSelect value={f.entity ?? ''} allowCustom clearable options={known('entity')} onChange={(v) => set('entity')(v ?? '')} /></div>
+            <div data-co-f="application"><label>{t('cutover.t.application')}</label><SearchSelect value={f.application ?? ''} allowCustom clearable options={values('application')} onChange={(v) => set('application')(v ?? '')} /></div>
+            <div data-co-f="entity"><label>{t('cutover.t.entity')}</label><SearchSelect value={f.entity ?? ''} allowCustom clearable options={values('entity')} onChange={(v) => set('entity')(v ?? '')} /></div>
             <div className="wide" data-co-f="file"><label>{t('cutover.t.file')}</label><Input value={f.file ?? ''} placeholder={t('cutover.t.fileHint')} title={f.file ?? ''} onChange={(e) => set('file')(e.target.value)} />
               {fileLink(f.file).url && <div style={{ marginTop: 4, minWidth: 0, display: 'flex' }}><FileLink text={f.file} /></div>}</div>
           </Fields>

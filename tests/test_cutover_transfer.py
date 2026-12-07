@@ -183,3 +183,41 @@ def test_file_name() -> None:
     assert file_name('a/b:c*?"<>|') == "a_b_c_.cutover.json"
     assert file_name("  ") == "plan.cutover.json"
     assert file_name("Bascule été") == "Bascule été.cutover.json"
+
+
+def test_the_people_travel_with_the_plan(tmp_path) -> None:
+    """``resources`` in the file: exported with the plan, imported with it (a file without them holds none); each
+    checked — a name, once whatever its case, an e-mail that is one, a Liberty user linked once."""
+    store = _store(tmp_path)
+
+    async def go():
+        pid = await store.create("erp", "", "fb", name="Go-live", template_id="tiny")
+        await store.save_resource("erp", "", pid, {"name": "Anna", "organisation": "ACME", "role": "Key user", "email": "anna@acme.example", "username": "anna"})
+        await store.save_resource("erp", "", pid, {"name": "Bob", "phone": "+33 1"})
+        d = await store.plan("erp", "", pid)
+        data = json.loads(json.dumps(plan_to_file(d["plan"], d["tasks"], d["resources"])))
+        assert data["resources"] == [{"name": "Anna", "organisation": "ACME", "role": "Key user", "email": "anna@acme.example", "phone": None, "username": "anna"},
+                                     {"name": "Bob", "organisation": None, "role": None, "email": None, "phone": "+33 1", "username": None}]
+        plan, tasks = plan_from_file(data)
+        moved = await store.import_plan("erp", "other", "fb", plan, tasks)
+        again = await store.plan("erp", "other", moved)
+        assert [(r["name"], r["organisation"], r["username"]) for r in again["resources"]] == [("Anna", "ACME", "anna"), ("Bob", None, None)]
+        older = {k: v for k, v in data.items() if k != "resources"}
+        assert plan_from_file(older)[0]["resources"] == []
+
+    asyncio.run(go())
+
+
+@pytest.mark.parametrize(("resources", "message"), [
+    ("Anna", r"resources must be a list"),
+    ([{"name": ""}], r"resource at line 1: a resource needs a name"),
+    ([{"name": "Anna"}, {"name": " anna "}], r"resource anna \(line 2\): the name anna is used by another resource"),
+    ([{"name": "Anna", "email": "not an address"}], r"is not an e-mail address"),
+    ([{"name": "Anna, Bob"}], r"cannot hold , ; or /"),
+    ([{"name": "x" * 129}], r"the name is longer than 128 characters"),
+    ([{"name": "Anna", "phone": 33}], r"phone must be a text"),
+    ([{"name": "Anna", "username": "fb"}, {"name": "Bob", "username": "FB"}], r"the Liberty user FB is linked to another resource"),
+])
+def test_people_refused_by_name(resources, message) -> None:
+    with pytest.raises(ValueError, match=message):
+        plan_from_file(_file(resources=resources))

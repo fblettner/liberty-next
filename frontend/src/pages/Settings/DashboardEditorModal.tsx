@@ -110,7 +110,7 @@ function widgetType(w: Raw): Kind {
   const tp = sstr(w.type)
   if (tp === 'chart' || tp === 'kpi' || tp === 'table' || tp === 'stat' || tp === 'list' || tp === 'bars' || tp === 'pivot' || tp === 'text' || tp === 'links' || tp === 'jobs') return tp
   if (typeof w.markdown === 'string') return 'text'
-  if (Array.isArray(w.links)) return 'links'
+  if (Array.isArray(w.links) || typeof w.callable === 'string') return 'links'
   if (w.spec !== undefined || w.chart !== undefined) return 'chart'
   if (Array.isArray(w.dimensions)) return 'pivot'
   if (w.column !== undefined) return 'kpi'
@@ -140,7 +140,8 @@ function toWire(w: Raw, charts: ChartsCatalog, scope: string): DashboardWidget |
   if (kind === 'text') return { type: 'text', ...common, description: sstr(w.description) || null, markdown: sstr(w.markdown) } as TextWidgetWire
   if (kind === 'links') {
     const links = Array.isArray(w.links) ? (w.links as LinkWire[]) : []
-    return { type: 'links', ...common, description: sstr(w.description) || null, app: scope, columns: snum(w.columns, 1), links } as LinksWidgetWire
+    // links a function gives are read when the dashboard opens, for its reader: the canvas shows the card's own
+    return { type: 'links', ...common, description: sstr(w.description) || null, app: scope, columns: snum(w.columns, 1), links, callable: sstr(w.callable) || null } as LinksWidgetWire
   }
   if (kind === 'jobs') return { ...w, type: 'jobs', ...common, description: sstr(w.description) || null } as unknown as JobsWidgetWire
   // table

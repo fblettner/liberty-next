@@ -63,6 +63,7 @@ _OIDC_SAFE_KEYS = {
     "enabled", "discovery_url", "client_id", "scopes",
     "username_claim", "email_claim", "name_claim",
     "redirect_url", "frontend_redirect", "attribute_claims",
+    "auto_create", "default_roles", "allowed_domains", "roles_claim", "role_map", "match_role_names",
     "client_secret", "session_secret",   # sensitive — encrypted on save
 }
 
@@ -133,6 +134,12 @@ async def get_app_parsed(request: Request, _: Superuser) -> dict[str, Any]:
         raise HTTPException(status.HTTP_422_UNPROCESSABLE_CONTENT, detail=f"existing app.toml is invalid: {exc}") from exc
 
     connectors = sorted(request.app.state.connectors.names()) if hasattr(request.app.state, "connectors") else []
+    # the roles Liberty defines: what single sign-on gives (default_roles, role_map) is picked among them
+    backend = getattr(request.app.state, "auth_backend", None)
+    try:
+        roles = sorted(name for name, *_ in await backend.list_roles()) if backend is not None else []
+    except Exception:  # noqa: BLE001 — the accounts store unreachable: the roles are typed instead
+        roles = []
     return {
         "path": str(path),
         "app": _pick(app_model.model_dump(), _APP_SAFE_KEYS),
@@ -152,6 +159,7 @@ async def get_app_parsed(request: Request, _: Superuser) -> dict[str, Any]:
             "connectors": connectors,
             "models": _AI_MODELS,
             "pools": sorted(request.app.state.connectors.pools.names()) if hasattr(request.app.state, "connectors") else [],
+            "roles": roles,
         },
     }
 
