@@ -1,5 +1,6 @@
 // The cutover plans of an application (route /cutover/<app>): the plans of the environment picked, a new one from the
-// application's templates, one plan opened. A notification's link (?run=<id>) opens that run's live board.
+// application's templates, one imported from another installation's file, one plan opened. A notification's link
+// (?run=<id>) opens that run's live board.
 import { useEffect, useMemo, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { CalendarClock } from 'lucide-react'
@@ -8,6 +9,7 @@ import { useWorkspace } from '../../workspace/WorkspaceContext'
 import { cutoverApi, local, runOf } from '../../services/cutover'
 import { errorOf, Line, Scroll, Table, Tag } from './parts'
 import CreatePlan from './CreatePlan'
+import ImportPlan from './ImportPlan'
 import Plan from './Plan'
 
 /* eslint-disable @typescript-eslint/no-explicit-any */
@@ -18,6 +20,7 @@ export default function CutoverPage({ app }: { app: string }) {
   const { currentPool } = useWorkspace()
   const [open, setOpen] = useState<{ plan: number; run: number | null } | null>(null)
   const [creating, setCreating] = useState(false)
+  const [importing, setImporting] = useState(false)
   const [nonce, setNonce] = useState(0)
   const [st, setSt] = useState<{ data: any; error: string | null }>({ data: null, error: null })
   const askedRun = useMemo(() => runOf(window.location.search), [])
@@ -34,6 +37,7 @@ export default function CutoverPage({ app }: { app: string }) {
   return (
     <PageLayout icon={<CalendarClock size={18} />} title={t('cutover.title')} description={t('cutover.description')}
       headerRight={open == null ? <span style={{ display: 'inline-flex', gap: 8 }}><Button $size="sm" $variant="ghost" onClick={() => setNonce((n) => n + 1)}>{t('cutover.refresh')}</Button>
+        <Button $size="sm" $variant="ghost" onClick={() => setImporting(true)} data-co-import-open>{t('cutover.import.open')}</Button>
         <Button $size="sm" onClick={() => setCreating(true)} data-co-new>{t('cutover.newPlan')}</Button></span> : undefined}>
       {open != null ? <Plan api={api} fr={fr} id={open.plan} run={open.run} onBack={() => setOpen(null)} /> : (
         <Scroll>
@@ -51,6 +55,7 @@ export default function CutoverPage({ app }: { app: string }) {
                     </tr>))}</tbody></Table>)}
             </Panel>)}
         </Scroll>)}
+      {importing && <ImportPlan api={api} app={app} onClose={() => setImporting(false)} onMade={(id) => { setImporting(false); setOpen({ plan: id, run: null }) }} />}
       {creating && <CreatePlan api={api} onClose={() => setCreating(false)} onMade={(id) => { setCreating(false); setOpen({ plan: id, run: null }) }} />}
     </PageLayout>
   )

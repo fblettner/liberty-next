@@ -94,7 +94,10 @@ liberty/                  the framework (≈44k lines, 85 test files, 1280+ test
   cutover/                cutover plans (the go-live of an upgrade or a project): engine.py (pure — the window's timeline and
                           critical path, a run's projection / what may start), templates.py (the applications' `plugins/<app>/cutover/*.toml`,
                           a migration section = objects × steps), store.py (ly2_cutover_plan / _task / _run / _run_task / _event on the auth
-                          pool, per application and environment = the database picked); routes web/cutover.py (`/api/cutover/{app}`, perm
+                          pool, per application and environment = the database picked), transfer.py (pure — a plan as a file,
+                          `liberty-cutover-plan` v1 JSON, to move it to another install: `…/plans/{id}/export`, `…/plans/import`), runbook.py (the plan as
+                          an Excel runbook, `…/runbook`; its hidden Lists sheet carries the `liberty-cutover-runbook` v1 marker) + runbook_import.py
+                          (pure — the filled runbook read back, changes / problems by code: `…/runbook/preview` / `…/runbook/apply`); routes web/cutover.py (`/api/cutover/{app}`, perm
                           `cutover:<app>` read, `cutover:<app>:change` change — what a menu page entry `/cutover/<app>` gives), page pages/Cutover
   kept.py                 kept answers: what a page's function answered, stored (ly2_kept_answer, per function + parameters + data scope) so the
                           page opens at once — `kept: use | refresh` on POST /api/plugins/run, `sdk.callKept` (page contract version 7),

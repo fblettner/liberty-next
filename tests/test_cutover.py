@@ -219,6 +219,62 @@ def test_a_run_followed_compared_and_taken(tmp_path, root) -> None:
     asyncio.run(go())
 
 
+DETAILED = """
+id = "detailed"
+label = "Detailed"
+[[phases]]
+label = "W"
+when = "window"
+[[phases.sections]]
+label = "F"
+application = "JDE"
+entity = "ALL"
+tasks = [["CNC", 30, "manual", "stop", "arrêt"],
+         ["DBA", 60, "manual", "backup", "sauvegarde", "with", {entity = "EU01", referent = "Anna", contributors = "fb, bob", file = "setup.xlsx"}]]
+[[phases.sections]]
+label = "Migration"
+objects = [["Items", "Articles", 90, {entity = "EU01"}], ["Customers", "Clients", 40]]
+steps = [["Data", 0, "manual", "Load", "Charger", {application = "LEGACY"}], ["Finance", 15, "check", "Reconcile", "Rapprocher"]]
+"""
+
+
+def test_a_task_s_details_from_its_template(tmp_path, root) -> None:
+    """application / referent / contributors / entity / file: from the section, then an inline table ending the row
+    (a migration's object and step too); kept by the store, copied into a run, changed with the task."""
+    (root / "erp" / "cutover" / "detailed.toml").write_text(textwrap.dedent(DETAILED))
+    t = template_of("erp", "detailed", root)
+    by = {x["code"]: x for x in e.tasks_from_template(t, None)}
+    assert (by["1.1.01"]["application"], by["1.1.01"]["entity"], by["1.1.01"]["referent"]) == ("JDE", "ALL", None)
+    second = by["1.1.02"]
+    assert (second["application"], second["entity"], second["referent"], second["contributors"], second["file"]) == ("JDE", "EU01", "Anna", "fb, bob", "setup.xlsx")
+    assert second["after"] == by["1.1.01"]["after"]                                           # "with" still read before the table
+    assert (by["1.2.01"]["application"], by["1.2.01"]["entity"], by["1.2.02"]["application"], by["1.2.02"]["entity"]) == ("LEGACY", "EU01", None, "EU01")
+    assert by["1.3.01"]["entity"] is None and by["1.3.01"]["minutes"] == 40
+    assert e.template_summary(t)["tasks"] == 6
+    store = _store(tmp_path, root)
+
+    async def go():
+        pid = await store.create("erp", "", "fb", name="D", template_id="detailed", t0=T0.isoformat())
+        d = await store.plan("erp", "", pid)
+        task = next(x for x in d["tasks"] if x["code"] == "1.1.02")
+        assert (task["entity"], task["contributors"], task["file"]) == ("EU01", "fb, bob", "setup.xlsx")
+        await store.save_task("erp", "", pid, {**task, "application": " Excel ", "entity": "", "file": "x" * 5000, "referent": "r" * 300})
+        task = next(x for x in (await store.plan("erp", "", pid))["tasks"] if x["code"] == "1.1.02")
+        assert task["application"] == "Excel" and task["entity"] is None and len(task["file"]) == 5000 and len(task["referent"]) == 200
+        run_id = await store.run_start("erp", "", "fb", pid)
+        copied = next(x for x in (await store.run("erp", "", run_id))["tasks"] if x["code"] == "1.1.02")
+        assert (copied["application"], copied["contributors"]) == ("Excel", "fb, bob")
+
+    asyncio.run(go())
+
+
+def test_people_of_and_details_of() -> None:
+    assert e.people_of("fb, bob; Jean Dupont / fb,,") == ["fb", "bob", "Jean Dupont"]
+    assert e.people_of(None) == [] and e.people_of(" ") == []
+    assert e.details_of({"application": "JDE", "entity": "A"}, {"entity": " B ", "file": ""}, None) == {
+        "application": "JDE", "referent": None, "contributors": None, "entity": "B", "file": None}
+
+
 def test_an_older_plan_gets_both_languages(root) -> None:
     t = template_of("erp", "tiny", root)
     known = e.tasks_from_template(t, None)

@@ -4,8 +4,9 @@ A plan belongs to an APPLICATION and an ENVIRONMENT — the database picked on t
 application's main one): two environments of the same application keep their own plans. A plan is made from one of the
 application's templates (:mod:`liberty.cutover.templates`) or empty, then is its own: phases (``[{label, fr, when}]``),
 tasks in English and French, each with a team, an owner, a kind, minutes, what it waits for, a due date before or after
-the window, a status. A RUN (a rehearsal, the go-live) copies the plan's window tasks when it starts, so the plan changed
-afterwards does not change it; its tasks are followed live and every change is logged (``ly2_cutover_event``).
+the window, a status — and its details: the application it touches, its referent, its contributors, the entity, a file
+(:data:`liberty.cutover.engine.DETAILS`). A RUN (a rehearsal, the go-live) copies the plan's window tasks when it
+starts, so the plan changed afterwards does not change it; its tasks are followed live and every change is logged (``ly2_cutover_event``).
 
 Self-bootstrapping like the other stores: :meth:`CutoverStore.create_schema` (idempotent, forward-adds columns) is
 called from the lifespan. Every method checks the plan or run belongs to the application and environment asked —
@@ -67,6 +68,11 @@ class _TaskColumns:
     started_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
     finished_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
     comments: Mapped[str | None] = mapped_column(Text)
+    application: Mapped[str | None] = mapped_column(String(120))         # the system it touches (JDE, Excel…)
+    referent: Mapped[str | None] = mapped_column(String(200))            # who validates it
+    contributors: Mapped[str | None] = mapped_column(String(400))        # who works on it beside the owner
+    entity: Mapped[str | None] = mapped_column(String(120))              # the company / entity concerned
+    file: Mapped[str | None] = mapped_column(Text)                       # a setup file or script it uses
 
 
 class CutoverTask(_TaskColumns, Base):
@@ -114,7 +120,7 @@ class CutoverEvent(Base):
 
 
 _TASK_FIELDS = ("seq", "code", "phase", "section", "section_fr", "title", "title_fr", "team", "owner", "kind", "minutes", "after",
-                "status", "started_at", "finished_at", "comments")
+                "status", "started_at", "finished_at", "comments", *e.DETAILS)
 
 
 def _plan_row(r: Any) -> dict[str, Any]:
@@ -238,7 +244,28 @@ class CutoverStore:
                 await c.execute(CutoverTask.__table__.insert(), [
                     {"plan_id": plan_id, "seq": (i + 1) * 10, "code": t["code"], "phase": t["phase"], "section": t["section"][:200],
                      "section_fr": (t["section_fr"] or "")[:200], "title": t["title"], "title_fr": t["title_fr"], "team": t["team"], "owner": None,
-                     "kind": t["kind"], "minutes": t["minutes"], "after": t["after"] or None, "due": t["due"], "status": "todo", "comments": None}
+                     "kind": t["kind"], "minutes": t["minutes"], "after": t["after"] or None, "due": t["due"], "status": "todo", "comments": None,
+                     **e.details_of(t)}
+                    for i, t in enumerate(tasks)])
+        return plan_id
+
+    async def import_plan(self, app: str, env: str, user: str | None, plan: dict[str, Any], tasks: list[dict[str, Any]]) -> int:
+        """A NEW plan of *app* in *env* from a file's plan and tasks (:func:`liberty.cutover.transfer.plan_from_file`,
+        already checked): one transaction, in the file's order. When its tasks were started or finished is not known."""
+        if plan.get("app") != app:
+            raise ValueError(f"the file holds a plan of the application {plan.get('app')!r}, not of {app!r}")
+        now = e.utcnow()
+        async with self._engine().begin() as c:
+            plan_id = (await c.execute(CutoverPlan.__table__.insert().values(
+                app=app, environment=env, name=str(plan["name"])[:200], template=plan.get("template") or None, state="draft",
+                t0=plan.get("t0"), end_by=plan.get("end_by"), phases=json.dumps(plan["phases"], ensure_ascii=False), notes=plan.get("notes"),
+                created_by=user, created_at=now, updated_at=now).returning(CutoverPlan.id))).scalar_one()
+            if tasks:
+                await c.execute(CutoverTask.__table__.insert(), [
+                    {"plan_id": plan_id, "seq": (i + 1) * 10, "code": t["code"], "phase": t["phase"], "section": (t["section"] or "")[:200],
+                     "section_fr": (t["section_fr"] or "")[:200] or None, "title": t["title"], "title_fr": t["title_fr"], "team": t["team"],
+                     "owner": t["owner"], "kind": t["kind"], "minutes": t["minutes"], "after": t["after"] or None, "due": t["due"],
+                     "status": t["status"], "started_at": None, "finished_at": None, "comments": t["comments"], **e.details_of(t)}
                     for i, t in enumerate(tasks)])
         return plan_id
 
@@ -326,7 +353,8 @@ class CutoverStore:
             values = {"phase": phase, "section": section, "section_fr": (str(t.get("section_fr") or "").strip()[:200] or section or None),
                       "title": title or title_fr, "title_fr": title_fr or title, "team": (str(t.get("team") or "").strip() or None),
                       "owner": (str(t.get("owner") or "").strip() or None), "kind": t.get("kind") if t.get("kind") in e.KINDS else "manual",
-                      "minutes": max(int(t.get("minutes") or 0), 0), "after": after or None, "due": e.when(t.get("due")), "comments": t.get("comments") or None}
+                      "minutes": max(int(t.get("minutes") or 0), 0), "after": after or None, "due": e.when(t.get("due")), "comments": t.get("comments") or None,
+                      **e.details_of(t)}
             if t.get("id"):
                 old = next((x for x in tasks if x["id"] == int(t["id"])), None)
                 if old is None:
@@ -359,6 +387,29 @@ class CutoverStore:
                 values["comments"] = comments or None
             await c.execute(update(CutoverTask).where(CutoverTask.id == old["id"]).values(**values))
             await self._touch(c, plan_id)
+
+    async def apply_runbook(self, app: str, env: str, plan_id: int, meta: dict[str, Any], rows: list[dict[str, Any]]) -> dict[str, Any]:
+        """A filled Excel runbook's values into the plan (:func:`liberty.cutover.runbook_import.read_runbook`), in one
+        transaction: the changes are worked out on the tasks as they are now, refused whole while a cell cannot be read
+        (a status, a date, a duration, a code twice), each field checked and trimmed to its column. The tasks the
+        workbook does not list, and its codes the plan does not hold, are left out. Returns what
+        :func:`~liberty.cutover.runbook_import.changes` answered."""
+        from liberty.cutover import runbook_import as ri
+        async with self._engine().begin() as c:
+            await self._plan(c, app, env, plan_id)
+            tasks = await self._tasks(c, plan_id)
+            result = ri.changes(tasks, rows, meta)
+            if result["blocking"]:
+                raise ValueError(ri.blocking_message(result["problems"]))
+            per: dict[str, dict[str, Any]] = {}
+            for ch in result["changes"]:
+                per.setdefault(ch["code"], {})[ch["field"]] = ch["after"]
+            ids = {t["code"]: t["id"] for t in tasks}
+            for code, values in per.items():
+                await c.execute(update(CutoverTask).where(CutoverTask.id == ids[code]).values(**ri.stored_values(values)))
+            if per:
+                await self._touch(c, plan_id)
+        return result
 
     async def delete_task(self, app: str, env: str, plan_id: int, task_id: int) -> None:
         """Remove a task; the tasks that waited for it wait for what it waited for."""

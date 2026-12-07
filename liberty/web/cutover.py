@@ -4,23 +4,30 @@ Who may read an application's plans holds ``cutover:<app>``; who may change them
 — what a menu entry of type page targeting ``/cutover/<app>`` gives with a read grant (``menu:``) and a change grant
 (``edit:``) — :mod:`liberty.web.menu_access`. An application the licence does not cover is refused. The environment is
 the database picked on the page (``X-Liberty-Pool``, :data:`liberty.connectors.api.current_pool`): two environments keep
-their own plans. When a task of a run is over, the owners of the tasks it frees are told, when they are Liberty users,
-through the notifications dispatcher (the inbox, a mail where it is set up).
+their own plans. When a task of a run is over, the owners and contributors of the tasks it frees are told, when they
+are Liberty users, through the notifications dispatcher (the inbox, a mail where it is set up). A plan moves to another installation as a
+file: exported (read), imported as a new plan (change) — :mod:`liberty.cutover.transfer`. Its Excel runbook is
+downloaded (read) and, filled in Excel, brought back into it (change: a preview, then apply) —
+:mod:`liberty.cutover.runbook` / :mod:`liberty.cutover.runbook_import`.
 """
 
 from __future__ import annotations
 
+import json
 import logging
 from typing import Any
+from urllib.parse import quote
 
-from fastapi import APIRouter, Body, HTTPException, Request, status
+from fastapi import APIRouter, Body, HTTPException, Request, Response, status
 
 from liberty.auth.dependencies import CurrentPrincipal
 from liberty.cutover import engine as e
 from liberty.cutover.templates import templates_for
+from liberty.cutover.transfer import file_name, plan_from_file, plan_to_file
 
 _log = logging.getLogger(__name__)
 router = APIRouter(prefix="/api/cutover", tags=["cutover"])
+_MAX_FILE = 10 * 1024 * 1024        # a plan's file: a few hundred kB for thousands of tasks
 
 
 def _store(request: Request) -> Any:
@@ -74,6 +81,128 @@ async def create_plan(app: str, request: Request, principal: CurrentPrincipal, b
     plan_id = await _do(_store(request).create(app, _env(), principal.username, name=str(body.get("name") or ""),
                                                template_id=str(body.get("template") or ""), t0=body.get("t0"), end_by=body.get("end_by")))
     return {"id": plan_id}
+
+
+@router.post("/{app}/plans/import", summary="Import a cutover plan")
+async def import_plan(app: str, request: Request, principal: CurrentPrincipal, name: str = "", reset: bool = True) -> dict[str, Any]:
+    """A NEW plan from a plan's file (:mod:`liberty.cutover.transfer`) in this application and the environment of the
+    request: uploaded (multipart, field ``file``; ``name`` / ``reset`` may come as fields too) or as the JSON body.
+    Its name is the file's unless *name* is given; its statuses go back to *to do* unless ``reset=false``; its runs are
+    not carried. A file of another application is refused."""
+    _may(request, principal, app, change=True)
+    raw: bytes
+    if request.headers.get("content-type", "").startswith("multipart/form-data"):
+        from starlette.datastructures import UploadFile
+        form = await request.form()
+        upload = form.get("file")
+        if not isinstance(upload, UploadFile):
+            raise HTTPException(status.HTTP_422_UNPROCESSABLE_CONTENT, detail="no file sent (field 'file')")
+        raw = await upload.read(_MAX_FILE + 1)
+        name = str(form.get("name") or name)
+        if form.get("reset") is not None:
+            reset = str(form.get("reset")).strip().lower() not in ("0", "false", "no", "off")
+    else:
+        raw = await request.body()
+    if len(raw) > _MAX_FILE:
+        raise HTTPException(status.HTTP_413_CONTENT_TOO_LARGE, detail=f"the file is over {_MAX_FILE // (1024 * 1024)} MB")
+    try:
+        data = json.loads(raw.decode("utf-8-sig"))
+    except (UnicodeDecodeError, ValueError) as exc:
+        raise HTTPException(status.HTTP_422_UNPROCESSABLE_CONTENT, detail=f"the file is not JSON: {exc}") from exc
+    try:
+        plan, tasks = plan_from_file(data, name=name, reset_status=reset)
+    except ValueError as exc:
+        raise HTTPException(status.HTTP_422_UNPROCESSABLE_CONTENT, detail=str(exc)) from exc
+    if plan["app"] != app:
+        raise HTTPException(status.HTTP_422_UNPROCESSABLE_CONTENT,
+                            detail=f"the file holds a plan of the application {plan['app']}, not of {app}: import it in its own application")
+    plan_id = await _do(_store(request).import_plan(app, _env(), principal.username, plan, tasks))
+    return {"id": plan_id, "name": plan["name"], "phases": len(plan["phases"]), "tasks": len(tasks)}
+
+
+@router.get("/{app}/plans/{plan_id}/export", summary="Export a cutover plan")
+async def export_plan(app: str, plan_id: int, request: Request, principal: CurrentPrincipal) -> Response:
+    """The plan as a file (``<plan name>.cutover.json``) another Liberty installation imports: its phases and tasks —
+    owners, comments, statuses, details — not its runs."""
+    _may(request, principal, app)
+    d = await _do(_store(request).plan(app, _env(), plan_id))
+    body = json.dumps(plan_to_file(d["plan"], d["tasks"]), ensure_ascii=False, indent=2)
+    return Response(body.encode("utf-8"), media_type="application/json", headers=_attachment(file_name(d["plan"]["name"])))
+
+
+@router.get("/{app}/plans/{plan_id}/runbook", summary="A cutover plan as an Excel runbook")
+async def runbook(app: str, plan_id: int, request: Request, principal: CurrentPrincipal, lang: str = "en", tz: str = "UTC") -> Response:
+    """The plan as a workbook for who follows the cutover in Excel (:mod:`liberty.cutover.runbook`): the Runbook — every
+    task under its phase and section, a status to pick, its start and finish to type — and a Summary counting as it is
+    filled. Texts in *lang*, times in the reader's time zone *tz* (an IANA name)."""
+    _may(request, principal, app)
+    from liberty.cutover.runbook import runbook_name, runbook_xlsx
+    d = await _do(_store(request).plan(app, _env(), plan_id))
+    body = runbook_xlsx(d, lang=lang, tz=tz, by=principal.username)
+    return Response(body, media_type="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
+                    headers=_attachment(runbook_name(d["plan"]["name"])))
+
+
+async def _runbook_upload(request: Request, app: str) -> tuple[dict[str, Any], list[dict[str, Any]], Any]:
+    """The workbook uploaded (multipart, field ``file``, at most 10 MB) read as a runbook of *app*: its marker, its
+    rows, the form (its other fields)."""
+    if not request.headers.get("content-type", "").startswith("multipart/form-data"):
+        raise HTTPException(status.HTTP_422_UNPROCESSABLE_CONTENT, detail="send the runbook as a file (multipart, field 'file')")
+    from starlette.datastructures import UploadFile
+
+    from liberty.cutover.runbook_import import check_app, read_runbook
+    form = await request.form()
+    upload = form.get("file")
+    if not isinstance(upload, UploadFile):
+        raise HTTPException(status.HTTP_422_UNPROCESSABLE_CONTENT, detail="no file sent (field 'file')")
+    raw = await upload.read(_MAX_FILE + 1)
+    if len(raw) > _MAX_FILE:
+        raise HTTPException(status.HTTP_413_CONTENT_TOO_LARGE, detail=f"the file is over {_MAX_FILE // (1024 * 1024)} MB")
+    try:
+        meta, rows = read_runbook(raw)
+        check_app(meta, app)
+    except ValueError as exc:
+        raise HTTPException(status.HTTP_422_UNPROCESSABLE_CONTENT, detail=str(exc)) from exc
+    return meta, rows, form
+
+
+def _public(meta: dict[str, Any]) -> dict[str, Any]:
+    return {k: v for k, v in meta.items() if k != "statuses"}
+
+
+@router.post("/{app}/plans/{plan_id}/runbook/preview", summary="What a filled runbook changes")
+async def runbook_preview(app: str, plan_id: int, request: Request, principal: CurrentPrincipal) -> dict[str, Any]:
+    """A filled Excel runbook (multipart, field ``file``) read against the plan, nothing written
+    (:mod:`liberty.cutover.runbook_import`): its marker (``meta``), whether it was downloaded from another plan
+    (``other_plan``), each change (``code``, ``field``, ``before``, ``after``), each problem (``blocking`` or not), the
+    rows without a code ignored, the task rows read and the tasks changed. A runbook of another application is refused."""
+    _may(request, principal, app, change=True)
+    from liberty.cutover.runbook_import import changes, other_plan
+    meta, rows, _ = await _runbook_upload(request, app)
+    d = await _do(_store(request).plan(app, _env(), plan_id))
+    return {"meta": _public(meta), "other_plan": other_plan(meta, plan_id), **changes(d["tasks"], rows, meta)}
+
+
+@router.post("/{app}/plans/{plan_id}/runbook/apply", summary="Import a filled runbook")
+async def runbook_apply(app: str, plan_id: int, request: Request, principal: CurrentPrincipal) -> dict[str, Any]:
+    """The filled runbook's values written into the plan, in one transaction — refused while a cell cannot be read; a
+    runbook downloaded from another plan of the application only with the form field ``other=true``. Returns how many
+    tasks and fields changed, the rows ignored, the codes not in the plan."""
+    _may(request, principal, app, change=True)
+    from liberty.cutover.runbook_import import other_plan
+    meta, rows, form = await _runbook_upload(request, app)
+    confirmed = str(form.get("other") or "").strip().lower() in ("1", "true", "yes", "on")
+    if other_plan(meta, plan_id) and not confirmed:
+        raise HTTPException(status.HTTP_422_UNPROCESSABLE_CONTENT,
+                            detail=f"this runbook was downloaded from another plan ({meta['name'] or meta['plan']}): confirm to apply it to this one")
+    done = await _do(_store(request).apply_runbook(app, _env(), plan_id, meta, rows))
+    return {"tasks": done["tasks"], "changes": len(done["changes"]), "rows": done["rows"], "ignored": done["ignored"], "unknown": done["unknown"]}
+
+
+def _attachment(fname: str) -> dict[str, str]:
+    """A download's headers: the file's name (UTF-8, an ASCII fallback), never cached."""
+    ascii_name = fname.encode("ascii", "replace").decode("ascii").replace("?", "_")
+    return {"Content-Disposition": f"attachment; filename=\"{ascii_name}\"; filename*=UTF-8''{quote(fname)}", "Cache-Control": "no-store"}
 
 
 @router.get("/{app}/plans/{plan_id}", summary="A cutover plan")
@@ -197,7 +326,8 @@ async def people(app: str, request: Request, principal: CurrentPrincipal) -> dic
 
 
 async def _notify_freed(request: Request, app: str, done: dict[str, Any]) -> list[str]:
-    """Tell the owners of the tasks a status freed — those who are Liberty users. Never fails the call."""
+    """Tell the owner and the contributors of each task a status freed — those who are Liberty users, each once per
+    task (an owner also listed among the contributors is told once). Never fails the call."""
     dispatcher = getattr(request.app.state, "notify", None)
     backend = getattr(request.app.state, "auth_backend", None)
     if dispatcher is None or backend is None or not done["freed"]:
@@ -205,17 +335,17 @@ async def _notify_freed(request: Request, app: str, done: dict[str, Any]) -> lis
     from liberty.notify.dispatcher import Message
     told: list[str] = []
     for t in done["tasks"]:
-        owner = (t.get("owner") or "").strip()
-        if t["code"] not in done["freed"] or not owner:
+        if t["code"] not in done["freed"]:
             continue
-        try:
-            if await backend.get_by_username(owner) is None:
-                continue
-            msg = Message(subject=f"{done['plan']['name']} — {t['code']} {t['title']}: may start",
-                          body=f"{done['run']['name']}: what task {t['code']} waits for is done. It may start now.\n{t.get('title_fr') or ''}",
-                          link=f"/cutover/{app}?run={done['run']['id']}", rule="cutover")
-            await dispatcher.dispatch(msg, channels=["portal", "email"], recipients=[f"user:{owner}"])
-            told.append(f"{owner} ({t['code']})")
-        except Exception:  # noqa: BLE001 — a notification that fails never stops the run
-            _log.warning("cutover: %s not notified for %s", owner, t["code"], exc_info=True)
+        msg = Message(subject=f"{done['plan']['name']} — {t['code']} {t['title']}: may start",
+                      body=f"{done['run']['name']}: what task {t['code']} waits for is done. It may start now.\n{t.get('title_fr') or ''}",
+                      link=f"/cutover/{app}?run={done['run']['id']}", rule="cutover")
+        for who in dict.fromkeys(e.people_of(t.get("owner")) + e.people_of(t.get("contributors"))):
+            try:
+                if await backend.get_by_username(who) is None:
+                    continue
+                await dispatcher.dispatch(msg, channels=["portal", "email"], recipients=[f"user:{who}"])
+                told.append(f"{who} ({t['code']})")
+            except Exception:  # noqa: BLE001 — a notification that fails never stops the run
+                _log.warning("cutover: %s not notified for %s", who, t["code"], exc_info=True)
     return told

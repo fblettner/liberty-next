@@ -1,13 +1,13 @@
 // A run, live: the clock since T0, ahead or behind the plan, the end expected; what runs, what waits on a decision,
-// what may start — Start / Done / Failed / Review / Skip —; every task of the run; notes and the log. Refreshed every
-// 30 seconds while it runs.
+// what may start — Start / Done / Failed / Review / Skip —; every task of the run; notes and the log. The lists may be
+// narrowed to an application or an entity (the figures stay the whole run's). Refreshed every 30 seconds while it runs.
 import { useCallback, useEffect, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { Pencil } from 'lucide-react'
 import { Banner, Button, Centered, Input, Panel, SearchSelect, Stat, Stats, useModals } from '../../common'
 import { colors, fontSize, fonts } from '../../theme'
-import { alerted, closed, duration, local, plus, say, STATUS_TONE, STATUSES, type CutoverApi, type Task } from '../../services/cutover'
-import { Box, errorOf, Lab, Line, Scroll, Table, Tag, Wrap } from './parts'
+import { alerted, closed, distinct, duration, filterTasks, local, plus, say, STATUS_TONE, STATUSES, type CutoverApi, type Task } from '../../services/cutover'
+import { Box, Details, errorOf, Lab, Line, Scroll, Table, Tag, Wrap } from './parts'
 
 const ORDER = ['failed', 'review', 'in_progress', 'todo']
 const EVENTS = ['run_started', 'run_ended', 'note', 'notified']
@@ -20,6 +20,8 @@ export default function Live({ api, fr, id, onBack }: { api: CutoverApi; fr: boo
   const [st, setSt] = useState<{ data: any; error: string | null }>({ data: null, error: null })
   const [note, setNote] = useState('')
   const [busy, setBusy] = useState(false)
+  const [application, setApplication] = useState('')
+  const [entity, setEntity] = useState('')
   const load = useCallback(() => { api.run(id).then((data) => setSt({ data, error: null })).catch((e) => setSt((x) => ({ ...x, error: errorOf(e) }))) }, [api, id])
   useEffect(() => { load() }, [load])
   const running = st.data?.run?.state === 'running'
@@ -56,12 +58,15 @@ export default function Live({ api, fr, id, onBack }: { api: CutoverApi; fr: boo
     api.deleteRun(id).then(onBack).catch(fail)
   }
   const tasks = d.tasks as Task[]
+  const applications = distinct(tasks, 'application')
+  const entities = distinct(tasks, 'entity')
+  const view = filterTasks(tasks, { application, entity })
   const pj = d.projection
   const ready = new Set(d.ready as string[])
   const counts = { done: tasks.filter(closed).length, running: tasks.filter((x) => x.status === 'in_progress').length, review: tasks.filter(alerted).length, ready: ready.size }
   const pct = pj.expected ? Math.min(100, (100 * pj.elapsed) / pj.expected) : 0
   const plannedPct = pj.expected ? Math.min(100, (100 * pj.planned) / pj.expected) : 0
-  const now = tasks.filter((x) => x.status === 'in_progress' || alerted(x) || ready.has(x.code)).sort((a, b) => ORDER.indexOf(a.status) - ORDER.indexOf(b.status) || a.seq - b.seq)
+  const now = view.filter((x) => x.status === 'in_progress' || alerted(x) || ready.has(x.code)).sort((a, b) => ORDER.indexOf(a.status) - ORDER.indexOf(b.status) || a.seq - b.seq)
   const actions = (x: Task) => (x.status === 'todo' ? ['in_progress', 'done', 'skipped'] : x.status === 'in_progress' ? ['done', 'failed', 'review'] : alerted(x) ? ['in_progress', 'done', 'skipped'] : ['todo'])
   const phases = d.plan.phases as any[]
   const at = (m: number) => local(new Date(new Date(d.run.t0).getTime() + m * 60000).toISOString())
@@ -99,13 +104,19 @@ export default function Live({ api, fr, id, onBack }: { api: CutoverApi; fr: boo
             <Stat tone="neutral" value={tasks.length - counts.done - counts.running - counts.review} label={t('cutover.run.fig.todo')} />
           </Stats>
         </div>
+        {(applications.length > 0 || entities.length > 0 || application || entity) && (
+          <div style={{ display: 'flex', gap: 8, alignItems: 'center', flexWrap: 'wrap' }} data-co-run-filters>
+            {(applications.length > 0 || application) && <div style={{ minWidth: 190 }} data-co-filter="application"><SearchSelect value={application} clearable placeholder={t('cutover.allApplications')} options={applications.map((x) => ({ value: x, label: x }))} onChange={(v) => setApplication(v ?? '')} /></div>}
+            {(entities.length > 0 || entity) && <div style={{ minWidth: 190 }} data-co-filter="entity"><SearchSelect value={entity} clearable placeholder={t('cutover.allEntities')} options={entities.map((x) => ({ value: x, label: x }))} onChange={(v) => setEntity(v ?? '')} /></div>}
+            {(application || entity) && <span style={{ color: colors.text.muted, fontSize: fontSize.sm, fontFamily: fonts.sans }}>{view.length} / {tasks.length}</span>}
+          </div>)}
         <div style={{ display: 'grid', gridTemplateColumns: 'minmax(0, 1.5fr) minmax(0, 1fr)', gap: 12, alignItems: 'start' }}>
           <Panel data-co-now title={t('cutover.run.now')} badge={t('cutover.run.nowDesc')} wide flush>
             {now.length === 0 ? <div style={{ padding: 14 }}><Line>{t('cutover.run.nothingNow')}</Line></div> : (
               <Table><tbody>{now.map((x) => (
                 <tr key={x.id} data-co-now-task={x.code}>
                   <td className={`mono${x.timeline?.critical ? ' crit' : ''}`}>{x.code}</td>
-                  <td><div>{s.title(x)}</div><div className="muted" style={{ fontSize: fontSize.micro }}>{x.team}{x.owner ? ` · ${x.owner}` : ''} · {duration(x.minutes, fr)}{x.started_at ? ` · ${t('cutover.t.started')} ${local(x.started_at)}` : ''}</div></td>
+                  <td><div>{s.title(x)}</div><Details x={x} /><div className="muted" style={{ fontSize: fontSize.micro }}>{x.team}{x.owner ? ` · ${x.owner}` : ''} · {duration(x.minutes, fr)}{x.started_at ? ` · ${t('cutover.t.started')} ${local(x.started_at)}` : ''}</div></td>
                   <td><Tag $tone={ready.has(x.code) ? 'purple' : STATUS_TONE[x.status] ?? 'muted'}>{ready.has(x.code) ? t('cutover.run.fig.ready') : t(`cutover.status.${x.status}`)}</Tag></td>
                   <td style={{ whiteSpace: 'nowrap', textAlign: 'right' }}>{running && actions(x).map((a) => (
                     <Button key={a} $size="sm" $variant={a === 'done' || a === 'in_progress' ? undefined : 'ghost'} disabled={busy} style={{ marginLeft: 4 }} onClick={() => setStatus(x, a)} data-co-act={`${x.code}:${a}`}>{t(`cutover.run.act.${a}`)}</Button>))}</td>
@@ -120,10 +131,10 @@ export default function Live({ api, fr, id, onBack }: { api: CutoverApi; fr: boo
                 <td>{(STATUSES as readonly string[]).includes(e.event) ? t(`cutover.status.${e.event}`) : (EVENTS.includes(e.event) ? t(`cutover.run.ev.${e.event}`) : e.event)}{e.detail ? ` — ${e.detail}` : ''}</td><td className="muted">{e.user ?? ''}</td></tr>))}</tbody></Table></div>
           </Panel>
         </div>
-        <Panel data-co-run-all title={t('cutover.run.all')} badge={tasks.length} wide flush>
+        <Panel data-co-run-all title={t('cutover.run.all')} badge={view.length} wide flush>
           <Table><thead><tr><th>{t('cutover.t.code')}</th><th>{t('cutover.t.title')}</th><th>{t('cutover.t.team')}</th><th className="num">{t('cutover.t.minutes')}</th><th className="num">{t('cutover.run.col.took')}</th><th>{t('cutover.t.started')}</th><th>{t('cutover.t.status')}</th><th>{t('cutover.t.comments')}</th></tr></thead>
-            <tbody>{tasks.map((x) => (
-              <tr key={x.id}><td className={`mono${x.timeline?.critical ? ' crit' : ''}`}>{x.code}</td><td>{s.title(x)}<div className="muted" style={{ fontSize: fontSize.micro }}>{s.phase(phases[x.phase])} — {s.section(x)}</div></td>
+            <tbody>{view.map((x) => (
+              <tr key={x.id}><td className={`mono${x.timeline?.critical ? ' crit' : ''}`}>{x.code}</td><td>{s.title(x)}<Details x={x} /><div className="muted" style={{ fontSize: fontSize.micro }}>{s.phase(phases[x.phase])} — {s.section(x)}</div></td>
                 <td className="muted">{x.team}{x.owner ? ` · ${x.owner}` : ''}</td><td className="num muted">{duration(x.minutes, fr)}</td>
                 <td className={`num${x.actual != null && x.actual > x.minutes * 1.1 ? ' late' : ''}`}>{x.actual != null ? duration(x.actual, fr) : ''}</td>
                 <td className="muted" style={{ whiteSpace: 'nowrap' }}>{local(x.started_at)}</td>

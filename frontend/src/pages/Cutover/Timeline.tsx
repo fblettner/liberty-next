@@ -101,7 +101,7 @@ export default function Timeline({ d, fr, onTask }: { d: any; fr: boolean; onTas
   const height = y
 
   const tip = (r: Task) => [`${r.code} ${s.title(r)}`, `${plus(r.timeline.start)} → ${plus(r.timeline.end)} · ${duration(r.timeline.end - r.timeline.start, fr)}`,
-    r.timeline.start_at ? `${local(r.timeline.start_at)} → ${local(r.timeline.end_at)}` : '', [r.team, r.owner].filter(Boolean).join(' · '),
+    r.timeline.start_at ? `${local(r.timeline.start_at)} → ${local(r.timeline.end_at)}` : '', [r.team, r.owner, r.application, r.entity].filter(Boolean).join(' · '),
     r.after ? `${t('cutover.gantt.waitsFor')} ${r.after}` : '', t(`cutover.status.${r.status}`) + (r.timeline.critical ? ` · ${t('cutover.critical')}` : '')].filter(Boolean).join('\n')
 
   const lane = (r: GanttRow) => {

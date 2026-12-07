@@ -3,9 +3,13 @@
 An application ships its templates as ``plugins/<app>/cutover/<id>.toml`` (the plugins folder of
 :func:`plugins_root`, where its pages and functions are). A template names its phases (``when`` =
 before | window | after), their sections (a section before or after the window has ``days`` from T0) and their tasks:
-``[team, minutes, kind, "English", "Français"(, "with")]`` — ``with`` = at the same time as the task before. A section
+``[team, minutes, kind, "English", "Français"(, "with")]`` — ``with`` = at the same time as the task before. A task's
+details (:data:`liberty.cutover.engine.DETAILS`: ``application``, ``referent``, ``contributors``, ``entity``, ``file``)
+are set on its section (for all its tasks) or by an inline table ending its row, which wins:
+``["DBA", 60, "manual", "backup", "sauvegarde", {application = "JDE", entity = "ALL"}]``. A section
 with ``objects`` and ``steps`` is detailed object by object (a data migration): each object becomes its own section,
-one task per step; a step's minutes of 0 take the object's own. ``order`` sets a template's place in the list.
+one task per step; a step's minutes of 0 take the object's own; an object ``["Items", "Articles", 90, {entity = "EU01"}]``
+and a step may end with their details too (the step's win). ``order`` sets a template's place in the list.
 
 Read on each use, kept while the file does not change (its modification time).
 """

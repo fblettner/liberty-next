@@ -1,5 +1,54 @@
 # Liberty Next — Release notes
 
+## 7.0.114 — unreleased
+
+- **The Excel runbook of a cutover plan, for who follows the cutover in Excel.** The plan's **Excel runbook** button
+  now downloads a workbook built by the server (it was a flat list of columns). The *Runbook* sheet: every task under
+  its phase and its section (banner rows, grouped — Excel's 1 2 3 buttons fold it to the phases or the sections), with
+  its owner, contributors, referent, application, entity, what it waits for, its duration, its planned start and end
+  (dates from T0, or `T0+h:mm` while T0 is not set; a task before or after the window shows its due date), whether it
+  is on the critical path (its code in red), its status picked from a list, the start and the finish to type and the
+  time it took (a formula, red when over the plan), its comments and its file as a link; the header and the first two
+  columns stay in view, a filter on every column, the done / in progress / failed rows coloured, printed on A3
+  landscape one page wide. The *Summary* sheet: the plan's facts (T0, end, window, margin, critical tasks, notes) and
+  its progress by phase, team and owner — formulas on the Runbook, so what is typed there counts at once. In the
+  page's language, the times in the reader's time zone. Route: `GET /api/cutover/{app}/plans/{id}/runbook?lang=&tz=` (read).
+- **The Excel runbook comes back into the plan once filled.** A plan's page has **Import the runbook** (who may change
+  the plan): the runbook downloaded with **Excel runbook**, filled in Excel — statuses picked from the list, start and
+  finish typed, durations, comments, owners, contributors, referent, application, entity — is read by the server and
+  the dialog shows what it changes, task by task, each field *before → after*, before anything is written; **Apply**
+  writes it in one transaction. Tasks are matched by their code; the plan's tasks the workbook does not list stay as
+  they are, a row without a code is ignored (counted), a code that is not in the plan is named and left out. A blank
+  cell clears the value; a column removed from the workbook changes nothing. The times are read in the time zone the
+  runbook was written in and stored in UTC; a duration as `[h]:mm`, a fraction of a day or typed (`1:30`, `1 h 30`,
+  minutes). A status that is not in the list, a date or a duration that cannot be read, a task twice: the import is
+  refused, each cell named by its row, until the workbook is fixed. The workbook describes itself (a marker in its
+  hidden Lists sheet: `liberty-cutover-runbook` v1, the application, the plan, its language, its time zone, the column
+  keys): a header reworded or a column inserted does not lose a column; a file that is not a runbook, or a runbook of
+  another application, is refused; one downloaded from another plan of the application is applied only once
+  confirmed. Not taken: the code, the title, the kind, what it waits for, the planned dates, the critical path, the
+  time it took and the file. Routes: `POST /api/cutover/{app}/plans/{id}/runbook/preview` and `…/runbook/apply`
+  (change; the workbook uploaded, field `file`, at most 10 MB; `other=true` for another plan's runbook).
+- **A cutover plan moves to another Liberty installation.** A plan's page has an **Export** button: the plan as a file
+  (`<plan name>.cutover.json`) — its window, notes, phases and tasks in plan order, each with its team, owner, kind,
+  minutes, what it waits for, status, comments, due date; not its runs, nor when its tasks were started or finished.
+  The plans list has **Import a plan**: the file picked, the dialog says what it holds (phases, tasks, owners) and
+  makes a new plan of it in the application and the environment picked, under the file's name or another one. Its
+  statuses go back to *To do* by default — a plan moved to another platform starts afresh; a tick keeps them. The
+  file is checked whole before anything is written and every problem is named with its task (an unknown phase, kind
+  or status, a wait for a code that is not in the file, a code used twice, negative minutes, a text too long, a wrong
+  date); a file of another application is refused. Routes: `GET /api/cutover/{app}/plans/{id}/export` (read),
+  `POST /api/cutover/{app}/plans/import` (change; the file uploaded or as the JSON body, `name`, `reset`).
+- **A cutover task says the application it touches, its referent, its contributors, the entity and its file.** Five
+  optional fields beside the team and the owner, no longer buried in the comments: *Application* (JDE, Excel…),
+  *Referent* (who validates it), *Contributors* (who works on it with the owner, separated by commas), *Entity* (ALL,
+  a company…) and *File* (a setup file or script: a name, a path or a link — shown as a link that opens in a new tab,
+  under its name). The tasks list and the run's board filter on the application and the entity and show them on each
+  row; a long list of codes a task waits for stays on one line (its first codes and *+n*). When a task may start, its
+  contributors who are Liberty users are told as its owner is (once each). The Excel runbook and a plan's file carry
+  the five fields (a file without them still imports). A template sets them on a section or by an inline table ending
+  a task's row: `["DBA", 60, "manual", "Backup", "Sauvegarde", {application = "JDE", entity = "ALL"}]`.
+
 ## 7.0.113 — 2026-12-07
 
 - **Saving connectors rewrites only what changed.** The connectors editor (and every save going through it) rewrote the

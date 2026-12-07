@@ -1,5 +1,61 @@
 # Liberty Next — Notes de version
 
+## 7.0.114 — non publiée
+
+- **Le runbook Excel d'un plan de bascule, pour qui suit la bascule dans Excel.** Le bouton **Runbook Excel** du plan
+  télécharge maintenant un classeur construit par le serveur (c'était une liste de colonnes à plat). La feuille
+  *Runbook* : chaque tâche sous sa phase et sa section (lignes de titre, groupées — les boutons 1 2 3 d'Excel la
+  replient sur les phases ou les sections), avec son responsable, ses contributeurs, son référent, son application,
+  son entité, ce qu'elle attend, sa durée, son début et sa fin prévus (des dates depuis T0, ou `T0+h:mm` tant que T0
+  n'est pas fixé ; une tâche avant ou après la fenêtre montre son échéance), si elle est sur le chemin critique (son
+  code en rouge), son statut choisi dans une liste, le début et la fin à taper et le temps qu'elle a pris (une formule,
+  en rouge au-delà du prévu), ses commentaires et son fichier en lien ; l'en-tête et les deux premières colonnes
+  restent visibles, un filtre sur chaque colonne, les lignes faites / en cours / en échec colorées, imprimé en A3
+  paysage sur une page de large. La feuille *Synthèse* : les faits du plan (T0, fin, fenêtre, marge, tâches critiques,
+  notes) et son avancement par phase, équipe et responsable — des formules sur le Runbook, ce qui y est tapé compte
+  aussitôt. Dans la langue de la page, les heures dans le fuseau du lecteur. Route :
+  `GET /api/cutover/{app}/plans/{id}/runbook?lang=&tz=` (lecture).
+- **Le runbook Excel revient dans le plan une fois rempli.** La page d'un plan a **Importer le runbook** (pour qui
+  peut modifier le plan) : le runbook téléchargé avec **Runbook Excel**, rempli dans Excel — statuts choisis dans la
+  liste, début et fin tapés, durées, commentaires, responsables, contributeurs, référent, application, entité — est lu
+  par le serveur et la boîte de dialogue montre ce qu'il change, tâche par tâche, chaque champ *avant → après*, avant
+  que rien ne soit écrit ; **Appliquer** l'écrit en une transaction. Les tâches sont reconnues par leur code ; celles du
+  plan que le classeur ne liste pas restent telles quelles, une ligne sans code est ignorée (comptée), un code absent
+  du plan est nommé et laissé de côté. Une cellule vide efface la valeur ; une colonne retirée du classeur ne change
+  rien. Les heures sont lues dans le fuseau où le runbook a été écrit et gardées en UTC ; une durée en `[h]:mm`, en
+  fraction de jour ou tapée (`1:30`, `1 h 30`, des minutes). Un statut hors de la liste, une date ou une durée
+  illisible, une tâche deux fois : l'import est refusé, chaque cellule nommée par sa ligne, jusqu'à ce que le classeur
+  soit corrigé. Le classeur se décrit lui-même (un marqueur dans sa feuille cachée Listes : `liberty-cutover-runbook`
+  v1, l'application, le plan, sa langue, son fuseau, les clés des colonnes) : un en-tête reformulé ou une colonne
+  insérée ne fait pas perdre une colonne ; un fichier qui n'est pas un runbook, ou le runbook d'une autre application,
+  est refusé ; celui d'un autre plan de l'application n'est appliqué qu'une fois confirmé. Non repris : le code, le
+  titre, le type, ce qu'elle attend, les dates prévues, le chemin critique, le temps passé et le fichier. Routes :
+  `POST /api/cutover/{app}/plans/{id}/runbook/preview` et `…/runbook/apply` (modification ; le classeur envoyé, champ
+  `file`, 10 Mo au plus ; `other=true` pour le runbook d'un autre plan).
+- **Un plan de bascule passe sur une autre installation de Liberty.** La page d'un plan a un bouton **Exporter** : le
+  plan en fichier (`<nom du plan>.cutover.json`) — sa fenêtre, ses notes, ses phases et ses tâches dans l'ordre du
+  plan, chacune avec son équipe, son responsable, son type, ses minutes, ce qu'elle attend, son statut, ses
+  commentaires, son échéance ; pas ses exécutions, ni quand ses tâches ont commencé ou fini. La liste des plans a
+  **Importer un plan** : le fichier choisi, la boîte dit ce qu'il contient (phases, tâches, responsables) et en fait
+  un nouveau plan dans l'application et l'environnement choisis, sous le nom du fichier ou un autre. Ses statuts
+  repassent *À faire* par défaut — un plan déplacé sur une autre plateforme repart de zéro ; une case les garde. Le
+  fichier est vérifié en entier avant toute écriture et chaque problème est nommé avec sa tâche (phase, type ou statut
+  inconnu, une attente d'un code absent du fichier, un code utilisé deux fois, des minutes négatives, un texte trop
+  long, une date fausse) ; le fichier d'une autre application est refusé. Routes :
+  `GET /api/cutover/{app}/plans/{id}/export` (lecture), `POST /api/cutover/{app}/plans/import` (modification ; le
+  fichier envoyé ou en corps JSON, `name`, `reset`).
+- **Une tâche de bascule dit l'application qu'elle touche, son référent, ses contributeurs, l'entité et son fichier.**
+  Cinq champs facultatifs à côté de l'équipe et du responsable, plus enfouis dans les commentaires : *Application*
+  (JDE, Excel…), *Référent* (qui la valide), *Contributeurs* (qui y travaille avec le responsable, séparés par des
+  virgules), *Entité* (ALL, une société…) et *Fichier* (un fichier de paramétrage ou un script : un nom, un chemin ou
+  un lien — montré comme un lien qui s'ouvre dans un nouvel onglet, sous son nom). La liste des tâches et le tableau
+  de l'exécution filtrent sur l'application et l'entité et les montrent sur chaque ligne ; une longue liste de codes
+  attendus tient sur une ligne (ses premiers codes et *+n*). Quand une tâche peut commencer, ses contributeurs qui
+  sont utilisateurs Liberty sont prévenus comme son responsable (une fois chacun). Le runbook Excel et le fichier d'un
+  plan portent les cinq champs (un fichier sans eux s'importe toujours). Un modèle les pose sur une section ou par une
+  table en ligne au bout de la ligne d'une tâche :
+  `["DBA", 60, "manual", "Backup", "Sauvegarde", {application = "JDE", entity = "ALL"}]`.
+
 ## 7.0.113 — 2026-12-07
 
 - **Enregistrer les connecteurs ne réécrit que ce qui a changé.** L'éditeur des connecteurs (et tout ce qui enregistre

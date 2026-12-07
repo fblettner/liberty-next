@@ -2,8 +2,10 @@
 
 A plan has phases ``before`` the go-live (its tasks have due dates), in its ``window`` (tasks have durations and wait for
 others: the timeline is computed from T0) or ``after`` it. A task's kind says how it is done (``manual``, ``check``,
-``job``, ``decision``); its status is followed. :func:`schedule` lays the window out — a task starts when the tasks it
-waits for (``after``) are over, a task that waits for none when the window phases before its own are — and finds the
+``job``, ``decision``); its status is followed. Beside its team and owner, a task may say the system it touches
+(``application``), who validates it (``referent``), who works on it with the owner (``contributors``), the company or
+entity concerned (``entity``) and the setup file or script it uses (``file``) — :data:`DETAILS`. :func:`schedule` lays
+the window out — a task starts when the tasks it waits for (``after``) are over, a task that waits for none when the window phases before its own are — and finds the
 chain that sets the end, the critical path. A RUN of the plan (a rehearsal, the go-live) is measured against it:
 :func:`actual_minutes`, :func:`ready`, :func:`projection`, :func:`phase_spans`. The store (:mod:`liberty.cutover.store`)
 keeps plans and runs; the templates a plan starts from are the applications' (:mod:`liberty.cutover.templates`).
@@ -22,6 +24,27 @@ STATES = ("draft", "planned", "running", "done", "cancelled")
 WHEN = ("before", "window", "after")
 RUN_KINDS = ("rehearsal", "golive")
 RUN_STATES = ("running", "done", "cancelled")
+# a task's optional details, with their columns' sizes (None: a text without limit)
+DETAILS: dict[str, int | None] = {"application": 120, "referent": 200, "contributors": 400, "entity": 120, "file": None}
+
+
+def details_of(*sources: Any) -> dict[str, str | None]:
+    """A task's :data:`DETAILS` from dicts (a template's section, then its task: the last one given wins), each a text
+    trimmed to its column — None when none gives it."""
+    out: dict[str, str | None] = dict.fromkeys(DETAILS)
+    for src in sources:
+        if not isinstance(src, dict):
+            continue
+        for k, size in DETAILS.items():
+            v = src.get(k)
+            if v is not None and str(v).strip():
+                out[k] = str(v).strip()[:size] if size else str(v).strip()
+    return out
+
+
+def people_of(text: str | None) -> list[str]:
+    """The names in a task's ``contributors`` (or owner): separated by commas, semicolons or slashes, each once."""
+    return list(dict.fromkeys(x.strip() for x in re.split(r"[,;/]+", text or "") if x.strip()))
 
 
 def text_in(item: dict[str, Any], lang: str, key: str = "label") -> str:
@@ -36,9 +59,16 @@ def expand_sections(phase: dict[str, Any]) -> list[dict[str, Any]]:
     out: list[dict[str, Any]] = []
     for s in phase.get("sections") or []:
         if s.get("objects"):
-            for en, fr, minutes in s["objects"]:
-                tasks = [[team, mins or minutes, kind, f"{t_en} — {en}", f"{t_fr} — {fr}"] for team, mins, kind, t_en, t_fr in s.get("steps") or []]
-                out.append({"label": f"{s['label']} — {en}", "fr": f"{s.get('fr') or s['label']} — {fr}", "days": s.get("days"), "tasks": tasks})
+            for obj in s["objects"]:
+                en, fr, minutes = obj[:3]
+                own = obj[3] if len(obj) > 3 and isinstance(obj[3], dict) else {}       # an object's details: its steps'
+                tasks = []
+                for step in s.get("steps") or []:
+                    row, extra = _split_row(step)
+                    team, mins, kind, t_en, t_fr = row[:5]
+                    tasks.append([team, mins or minutes, kind, f"{t_en} — {en}", f"{t_fr} — {fr}", *row[5:], {**own, **extra}])
+                out.append({"label": f"{s['label']} — {en}", "fr": f"{s.get('fr') or s['label']} — {fr}", "days": s.get("days"), "tasks": tasks,
+                            **{k: s[k] for k in DETAILS if k in s}})
         else:
             out.append(s)
     return out
@@ -56,22 +86,33 @@ def template_summary(t: dict[str, Any], lang: str = "en") -> dict[str, Any]:
             "sections": list(dict.fromkeys(re.sub(r" — .*", "", s) for s in sections))[:6]}   # a migration's objects: its name once
 
 
+def _split_row(row: Any) -> tuple[list[Any], dict[str, Any]]:
+    """A template's task row and its details: an inline table at its end (``{application = "JDE", entity = "ALL"}``)."""
+    items = list(row)
+    if items and isinstance(items[-1], dict):
+        return items[:-1], items[-1]
+    return items, {}
+
+
 def tasks_from_template(t: dict[str, Any], t0: datetime | None) -> list[dict[str, Any]]:
     """A new plan's tasks from template *t*, in English and French (``title`` / ``title_fr``, ``section`` / ``section_fr``):
     numbered ``phase.section.task``; in the window, each task waits
     for the one before it (a task marked ``with`` runs at the same time as the one before: it waits for what that one
-    waits for); before and after the window, a task's due date is its section's ``days`` from *t0*."""
+    waits for); before and after the window, a task's due date is its section's ``days`` from *t0*. A task's details
+    (:data:`DETAILS`) come from its section, then from an inline table ending its row."""
     out: list[dict[str, Any]] = []
     previous: dict[str, Any] | None = None             # the last task of the window, across its phases
     for pi, p in enumerate(t.get("phases") or []):
         window = p.get("when") == "window"
         for si, s in enumerate(p["sections"]):
-            for ti, row in enumerate(s.get("tasks") or []):
+            for ti, raw in enumerate(s.get("tasks") or []):
+                row, extra = _split_row(raw)
                 team, minutes, kind, en, fr = row[:5]
                 parallel = len(row) > 5 and row[5] == "with"
                 code = f"{pi + 1}.{si + 1}.{ti + 1:02d}"
                 task = {"code": code, "phase": pi, "section": text_in(s, "en"), "section_fr": text_in(s, "fr"), "title": en, "title_fr": fr,
-                        "team": team, "kind": kind if kind in KINDS else "manual", "minutes": int(minutes or 0), "after": "", "due": None}
+                        "team": team, "kind": kind if kind in KINDS else "manual", "minutes": int(minutes or 0), "after": "", "due": None,
+                        **details_of(s, extra)}
                 if window:
                     if previous is not None:
                         task["after"] = previous["after"] if parallel else previous["code"]
