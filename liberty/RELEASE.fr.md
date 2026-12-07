@@ -1,6 +1,6 @@
 # Liberty Next — Notes de version
 
-## 7.0.115 — non publiée
+## 7.0.115 — 2026-12-07
 
 - **nomadoc est toujours soumis à la licence**, comme nomasx1 et nomajde : son connecteur ne se charge qu'avec une clé
   de licence qui le couvre, quoi que dise son indicateur `licensed` sur disque. Les contrôles du framework tournent

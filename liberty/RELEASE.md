@@ -1,6 +1,6 @@
 # Liberty Next — Release notes
 
-## 7.0.115 — unreleased
+## 7.0.115 — 2026-12-07
 
 - **nomadoc is always licence-gated**, like nomasx1 and nomajde: its connector loads only with a licence key that covers
   it, whatever its `licensed` flag says on disk. The framework's checks also run on a pull request to `develop`.
