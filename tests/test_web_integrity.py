@@ -483,3 +483,23 @@ def test_a_dashboard_widget_may_read_an_api_endpoint_that_returns_rows() -> None
         "dashboard overview · widget → endpoint 'sm.restart' is not an endpoint that returns rows (no rows field)",
         "dashboard overview · widget → query 'sm.gone' does not exist",
     ]
+
+
+def test_a_date_variable_without_a_date_format_is_warned() -> None:
+    """An endpoint with a variable of type date on a connector that neither writes a date format nor detects one:
+    the ISO date is sent as given — JD Edwards refused it ("Date - Order/Transaction is invalid")."""
+    from liberty.connectors.config import ApiConnectorConfig, ConnectorsFile, EndpointDef, ParamDef
+    from liberty.connectors.registry import ConnectorRegistry
+
+    def ep(name: str, *types: str) -> EndpointDef:
+        return EndpointDef(name=name, method="POST", path="/x", params=[ParamDef(name=f"P{i}", type=t) for i, t in enumerate(types)])
+
+    reg = ConnectorRegistry(ConnectorsFile(connectors={
+        "plain": ApiConnectorConfig(type="api", base_url="https://a", endpoints=[ep("add", "date", "text", "date"), ep("read", "text")]),
+        "written": ApiConnectorConfig(type="api", base_url="https://b", date_format="MM/dd/yyyy", endpoints=[ep("add", "date")]),
+        "detected": ApiConnectorConfig(type="api", base_url="https://c", date_format_from="app.mod:j_fmt", endpoints=[ep("add", "date")]),
+    }))
+    state = SimpleNamespace(ai_config=None, connectors=reg, screens=None, menus=None, dashboards=None, charts=None, actions=None)
+    found = [i for i in check_integrity(state) if i.category == "Date format not set"]
+    assert [(i.severity, i.deep_link) for i in found] == [("warning", {"editor": "connectors", "connector": "plain", "query": "add"})]
+    assert found[0].message.startswith("endpoint 'plain.add' has date variables (P0, P2) and its connector has no date format")

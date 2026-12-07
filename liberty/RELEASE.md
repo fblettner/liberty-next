@@ -1,6 +1,68 @@
 # Liberty Next — Release notes
 
-## 7.0.112 — unreleased
+## 7.0.113 — unreleased
+
+- **Saving connectors rewrites only what changed.** The connectors editor (and every save going through it) rewrote the
+  whole `connectors.toml` with tomli_w: comments gone, layout changed, a 6 000-line diff for one endpoint. It now edits
+  the file with tomlkit and replaces only the connectors that differ — the others, the pools, the comments stay as
+  written (~0.3 s on a 600 kB file); a save that changes nothing writes nothing.
+- The assistant runs an API endpoint that changes data with the write tools on, as it writes through a screen: `api_run`
+  proposes a card the user applies (the endpoint's own `api:` permission), and `list_connectors` lists the API endpoints
+  for it — it no longer needs `[ai] api_tool`, which now only adds `api_call` (reading an endpoint). Before, with
+  `api_tool` off, the assistant said it had no tool to run an endpoint that was not behind a screen.
+- **A JD Edwards form reads the dates Liberty sends it.** The assistant's sales order was refused — *Date -
+  Order/Transaction is invalid; Date - Requested is invalid*: the AIS connector's date format was blank, so the date
+  went as `2026-12-07` while a JDE form reads a date only in the format of the account the calls are made as. A blank
+  **Date format** is now detected on the server: an API connector's new **Date format detected by**
+  (`date_format_from`) names the application's function that asks it — called once per environment (per user when
+  each call is made as the signed-in user), kept until the next reload, asked again a minute after a failure. A
+  date format written in the connector always wins. The connector editor says what was detected under the blank field
+  (*detected: MM/dd/yyyy*, asked again on demand), and the Test tab writes the dates the same way.
+- **A date the server refuses is explained.** When a call is refused and the refusal speaks of a date, the error
+  adds how each date was sent (as given, or in which format, written or detected) and the setting that decides it —
+  in the user's language. The assistant's tools return that text, so it explains instead of trying again.
+- **Never missed again:** the integrity check warns on an API endpoint with a date variable whose connector neither
+  writes nor detects a date format (*Date format not set*), and the endpoint editor says the same above its
+  variables.
+- **Saving the menus no longer writes every default.** The menu builder wrote `applications = []`, `screens = []`,
+  `params = {}`, `override = false`, `roles = []` and an empty translations table into every entry: the file now
+  keeps what each entry says, as the other sections do — an unchanged menu is written back as it was.
+- **An application's assistant tool may change something — through a card.** A tool of `ai.toml` marked **writes**
+  (`[ai.<app>.tools.<id>] writes = true`, the tick *Changes something* in Liberty Next → Logic → AI) has a function
+  that takes `apply`: in the chat it is called with `apply = false` to check and say what it would do, and its answer
+  becomes a card (its `summary`, its `notes`); nothing is done until the user applies it — `POST /ai/app-tool` calls
+  the function again with the card's arguments and `apply = true`, every permission checked again, the change kept in
+  the AI usage record. Over MCP (changes allowed) it is done at once. Offered only with `[ai] write_tools` on and to
+  who holds `ai:write` besides the tool's own permission; the permission `liberty:develop` makes a tool a developer's,
+  as the builders' pages are. A function's own card (files to download) is passed on as it is; its function may be
+  handed the application's state (`app_state`). Saving `ai.toml` no longer writes `writes = false` on every tool.
+  Such a function adds endpoints to an API connector as an applied `api_build` card does
+  (`liberty.web.admin.assistant.add_endpoints`) or replaces one in place (`replace_endpoint`: only that endpoint
+  rewritten in `connectors.toml`, validated, snapshotted, then reloaded) — a developer's.
+
+- **The assistant's change of an endpoint is made — and a card that changes nothing says so.** The assistant built
+  `form_P4210_W4210A_add_row` again with a branch/plant input, the user applied the card, and the endpoint was left as
+  it was: `create_from_server`'s card KEPT an endpoint of the same name already on the connector (the scaffold's
+  `existing_endpoints = "keep"`), and the apply answered "applied" with the card's own summary. Now an endpoint built
+  again that differs from the one there is refused with what would change, unless `replace_existing = true`: the card
+  then REPLACES it (said on the card: variables added / removed, body, path, labels). `change_endpoint` changes more
+  than names: `set` (path, body, method, headers, labels…), `params` (a variable added or changed), `remove_params`,
+  besides `rename_variables` (two names merged into one); applied, the endpoint is replaced by its changed self in
+  `connectors.toml` as it is written — only that endpoint rewritten through tomlkit, the comments, the other
+  connectors and the pools as they were, validated, snapshotted, reloaded —, and the answer says what changed. Every
+  card applied through `POST /admin/config/apply-proposal` is compared with the configuration before it (the files
+  as they load): one that changed nothing answers `applied = false`, "Nothing changed — …" with the reason, the card
+  shows it as not applied and the assistant is told to say so. The scaffold route says which endpoints it added,
+  replaced or kept (`kept_endpoints`, `replaced_endpoints`) and no longer rewrites `connectors.toml` when it keeps them
+  all.
+- **The assistant deletes an endpoint nothing uses.** `delete_endpoint` proposes a card deleting an API connector's
+  endpoint; it is refused while anything uses it — what *Find usages* finds (a screen reading or saving through it, an
+  action, a lookup, a notification rule, a playbook) and the application's test suites calling it —, the refusal
+  listing them. Checked again when the card is applied, then removed from `connectors.toml` as it is written
+  (snapshotted first). A developer's tool (`liberty:develop`) for who also holds `ai:write`, in the chat only (a card),
+  as the other scaffold tools.
+
+## 7.0.112 — 2026-12-04
 
 - **A dashboard or a chart can be deleted again.** Deleting one rewrote the whole file from what was loaded, dropping
   every value equal to its default — a widget's `type` with it when it was its kind's own — and the file it left no

@@ -110,6 +110,7 @@ DEVELOPER_ROUTES = {
     ("POST", "/admin/config/api/test"),
     ("POST", "/admin/config/api/generate"),
     ("POST", "/admin/config/api/export"),
+    ("POST", "/admin/config/api/date-format"),
     ("GET", "/admin/studio/services"),
     ("GET", "/admin/studio/overview"),
     ("GET", "/admin/studio/map"),

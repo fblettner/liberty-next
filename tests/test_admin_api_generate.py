@@ -406,3 +406,226 @@ def test_the_assistant_exports_an_endpoint_as_a_card_that_downloads_the_files(en
         assert proposal["kind"] == "files" and proposal["target_path"] == "Folder/ping.txt, b.bin"
         assert proposal["payload"]["files"][0]["content"] == "/ping" and proposal["notes"] == ["import Folder first"]
         assert "downloads them" in card["message"]
+
+
+# ── what exists, changed or deleted by the assistant — and an apply that changes nothing says so ──────
+
+
+_FORM_ENDPOINT = '''
+# hand-written: kept when another endpoint is changed
+[[connectors.remote.endpoints]]
+name = "form_add"
+method = "POST"
+writable = true
+path = "/formservice"
+body = '{"a": "{{ALKY}}", "m": "{{MCU}}", "m2": "{{MCU_2}}", "x": "{{OLD}}"}'
+params = [
+    { name = "ALKY", label = "Sold To" },
+    { name = "MCU", label = "Branch" },
+    { name = "MCU_2", label = "Branch again" },
+    { name = "OLD" },
+]
+label = "Add a row"
+'''
+
+
+def _tools(st):
+    from liberty.ai.scaffold_tools import build_scaffold_tools
+    return {t.name: t for t in build_scaffold_tools(st.connectors, settings=lambda: st.settings, state=lambda: st)}
+
+
+def _as_admin():
+    from liberty.auth.principal import Principal, current_principal
+    return current_principal.set(Principal(id="1", username="admin", is_superuser=True))
+
+
+def _apply(client: TestClient, card: dict, headers: dict | None = None):
+    return client.post("/admin/config/apply-proposal", headers=headers or _h(client, "admin"), json=card)
+
+
+def test_an_endpoint_built_again_replaces_the_one_there_only_when_asked(env) -> None:
+    """The operator's case: the assistant built a form endpoint again with one more input and the card, applied,
+    kept the endpoint already there — nothing changed while the card said "applied"."""
+    import asyncio
+
+    from liberty.auth.principal import current_principal
+
+    with TestClient(env) as client:
+        st = client.app.state
+        # the tools as the assistant has them after each reload (built on the registry of the moment)
+        run = lambda **kw: asyncio.run(_tools(st)["create_from_server"].func(step="build", connector="remote", generator="thing", candidate="T1", **kw))  # noqa: E731
+        token = _as_admin()
+        try:
+            first = run(options={"fields": ["a"]})["proposal"]
+        finally:
+            current_principal.reset(token)
+        r = _apply(client, first)
+        assert r.status_code == 200 and r.json()["applied"] is True and "added thing_T1" in r.json()["summary"], r.text
+
+        token = _as_admin()
+        try:
+            # built again with another input: refused without replace_existing, saying what would change
+            with pytest.raises(Exception, match=r"already on remote.*variable\(s\) added: B.*replace_existing=true"):
+                run(options={"fields": ["a", "b"]})
+            again = run(options={"fields": ["a", "b"]}, replace_existing=True)["proposal"]
+            with pytest.raises(Exception, match="exactly as this build makes it"):
+                run(options={"fields": ["a"]})
+        finally:
+            current_principal.reset(token)
+        assert again["payload"]["existing_endpoints"] == "replace" and "replace thing_T1" in again["summary"]
+        assert any("REPLACED" in n and "variable(s) added: B" in n for n in again["notes"])
+        r = _apply(client, again)
+        assert r.status_code == 200 and r.json()["applied"] is True and "replaced thing_T1" in r.json()["summary"], r.text
+        ep = next(e for e in st.connectors.get("remote").config.endpoints if e.name == "thing_T1")
+        assert [p.name for p in ep.params] == ["A", "B"] and ep.body == '{"a": "{{A}}", "b": "{{B}}"}'
+
+        # a card that keeps the endpoint there (what was applied in the operator's case): never "applied"
+        kept = {**first, "payload": {**first["payload"], "endpoints": [{**first["payload"]["endpoints"][0], "label": "other"}]}}
+        r = _apply(client, kept)
+        assert r.status_code == 200 and r.json()["applied"] is False and r.json()["changed"] is False
+        assert r.json()["summary"].startswith("Nothing changed") and "KEPT" in r.json()["summary"]
+        assert next(e for e in st.connectors.get("remote").config.endpoints if e.name == "thing_T1").label is None
+
+
+def test_an_endpoint_change_replaces_it_in_the_file_as_written(env, tmp_path) -> None:
+    from liberty.auth.principal import current_principal
+
+    conn_toml = tmp_path / "connectors.toml"
+    conn_toml.write_text(conn_toml.read_text() + _FORM_ENDPOINT)
+    with TestClient(env) as client:
+        st = client.app.state
+        tools = _tools(st)
+        token = _as_admin()
+        try:
+            card = tools["change_endpoint"].func(
+                connector="remote", endpoint="form_add", rename_variables={"MCU_2": "MCU"},
+                params={"LNTY": {"label": "Line type"}, "ALKY": {"help": "The customer"}}, remove_params=["OLD"],
+                set={"body": '{"a": "{{ALKY}}", "m": "{{MCU}}", "m2": "{{MCU}}", "t": "{{LNTY}}"}', "label": "Add a sales line"})["proposal"]
+            with pytest.raises(Exception, match="no variable 'GHOST' to remove"):
+                tools["change_endpoint"].func(connector="remote", endpoint="form_add", remove_params=["GHOST"])
+            with pytest.raises(Exception, match="nothing would change"):
+                tools["change_endpoint"].func(connector="remote", endpoint="form_add", set={"label": "Add a row"})
+            with pytest.raises(Exception, match="'name' is not changed"):
+                tools["change_endpoint"].func(connector="remote", endpoint="form_add", set={"name": "x"})
+        finally:
+            current_principal.reset(token)
+        assert card["kind"] == "endpoint_change"
+        assert "variable(s) added: LNTY" in card["summary"] and "variable(s) removed: MCU_2, OLD" in card["summary"]
+        assert "variable(s) changed: ALKY" in card["summary"] and "label: 'Add a row' → 'Add a sales line'" in card["summary"]
+
+        r = _apply(client, card)
+        assert r.status_code == 200, r.text
+        assert r.json()["applied"] is True and r.json()["files"] == ["connectors.toml"] and "variable(s) added: LNTY" in r.json()["summary"]
+        # the file: only that endpoint rewritten — the comment, the other endpoints and the inline variables kept
+        text = conn_toml.read_text()
+        assert "# hand-written: kept when another endpoint is changed" in text and '[[connectors.remote.endpoints]]\nname = "ping"' in text
+        assert '{name = "LNTY", label = "Line type"}' in text and "MCU_2" not in text and "OLD" not in text
+        import tomllib
+        written = next(e for e in tomllib.loads(text)["connectors"]["remote"]["endpoints"] if e["name"] == "form_add")
+        assert [p["name"] for p in written["params"]] == ["ALKY", "MCU", "LNTY"] and written["params"][0]["help"] == "The customer"
+        assert written["body"] == '{"a": "{{ALKY}}", "m": "{{MCU}}", "m2": "{{MCU}}", "t": "{{LNTY}}"}'
+        # live after the reload, and kept in the configuration's history
+        live = next(e for e in st.connectors.get("remote").config.endpoints if e.name == "form_add")
+        assert [p.name for p in live.params] == ["ALKY", "MCU", "LNTY"] and live.label == "Add a sales line"
+        if st.config_versions is not None:
+            assert any("MCU_2" in (st.config_versions.content(v.id) or b"").decode() for v in st.config_versions.list_versions(conn_toml))
+
+        # the same card again: its variables are gone — refused, nothing written
+        assert _apply(client, card).status_code == 422
+        # a change already made: said, never "applied"
+        same = {**card, "payload": {"connector": "remote", "endpoint": "form_add", "set": {"label": "Add a sales line"}}}
+        r = _apply(client, same)
+        assert r.status_code == 200 and r.json()["applied"] is False and "already reads so" in r.json()["summary"]
+
+
+def test_a_screen_change_that_changes_nothing_says_so(env) -> None:
+    import asyncio
+
+    from liberty.auth.principal import current_principal
+
+    with TestClient(env) as client:
+        st = client.app.state
+        tools = _tools(st)
+        token = _as_admin()
+        try:
+            card = asyncio.run(tools["create_from_server"].func(step="build", connector="remote", generator="screen", candidate="T1",
+                                                                screen_id="things", label="Things"))["proposal"]
+        finally:
+            current_principal.reset(token)
+        assert _apply(client, card).json()["applied"] is True
+        tools = _tools(st)
+        token = _as_admin()
+        try:
+            relabel = tools["change_screen"].func(app="remote", screen_id="things", set={"label": "Things"})["proposal"]
+        finally:
+            current_principal.reset(token)
+        r = _apply(client, relabel)
+        assert r.status_code == 200 and r.json() == {"applied": False, "changed": False, "kind": "screen_change",
+                                                     "summary": "Nothing changed — the configuration reads as it did: changed the screen remote.things"}
+
+
+def test_the_assistant_deletes_an_endpoint_nothing_uses(env, tmp_path) -> None:
+    import asyncio
+
+    from liberty.ai.tools import ToolRegistry
+    from liberty.auth.principal import Principal, current_principal
+
+    conn_toml = tmp_path / "connectors.toml"
+    conn_toml.write_text(conn_toml.read_text() + _FORM_ENDPOINT)
+    (tmp_path / "tests").mkdir()
+    suite = tmp_path / "tests" / "smoke.toml"
+    suite.write_text('connector = "remote"\n\n[[case]]\nid = "c1"\n\n[[case.steps]]\nname = "s1"\nendpoint = "form_add"\n')
+    with TestClient(env) as client:
+        st = client.app.state
+        tools = _tools(st)
+        token = _as_admin()
+        try:
+            card = asyncio.run(tools["create_from_server"].func(step="build", connector="remote", generator="screen", candidate="T1",
+                                                                screen_id="things", label="Things"))["proposal"]
+        finally:
+            current_principal.reset(token)
+        assert _apply(client, card).json()["applied"] is True
+        tools = _tools(st)
+        delete = tools["delete_endpoint"].func
+        token = _as_admin()
+        try:
+            # used: refused, with what uses it
+            with pytest.raises(Exception, match=r"remote\.T1_rows is not deleted: it is used by remote\.things · read"):
+                delete(connector="remote", endpoint="T1_rows")
+            with pytest.raises(Exception, match="used by test suite smoke · case c1"):
+                delete(connector="remote", endpoint="form_add")
+            with pytest.raises(Exception, match="has no endpoint 'ghost'"):
+                delete(connector="remote", endpoint="ghost")
+            suite.unlink()
+            proposal = delete(connector="remote", endpoint="form_add")["proposal"]
+            used = delete(connector="remote", endpoint="ping")["proposal"]             # unused now…
+        finally:
+            current_principal.reset(token)
+        assert proposal["kind"] == "endpoint_delete" and proposal["summary"] == "Delete the endpoint form_add of remote (Add a row)"
+        assert proposal["payload"] == {"connector": "remote", "endpoint": "form_add"}
+
+        # permissions: a developer's tool that needs ai:write too; the apply checks ai:write as well
+        registry = ToolRegistry().add(tools["delete_endpoint"])
+        dev = Principal(id="7", username="dev", permissions=("liberty:develop",))
+        assert registry.offered(dev) == [] and registry.offered(Principal(id="8", username="u", permissions=("ai:write",))) == []
+        assert [t.name for t in registry.offered(Principal(id="9", username="w", permissions=("liberty:develop", "ai:write")))] == ["delete_endpoint"]
+        token = current_principal.set(dev)
+        try:
+            out, failed = asyncio.run(registry.execute("delete_endpoint", {"connector": "remote", "endpoint": "form_add"}))
+        finally:
+            current_principal.reset(token)
+        assert failed and "missing ai:write" in out
+        dev_h = {"Authorization": "Bearer " + st.token_service.access_token(subject="77", username="dev", permissions=["liberty:develop"], is_superuser=False).token}
+        refused = _apply(client, proposal, dev_h)
+        assert refused.status_code == 403 and "ai:write" in refused.json()["detail"]
+
+        # … used since the card was made (a test suite calls it): checked again when applied, refused
+        suite.write_text('connector = "remote"\n\n[[case]]\nid = "c2"\n\n[[case.steps]]\nname = "s1"\nendpoint = "ping"\n')
+        r = _apply(client, used)
+        assert r.status_code == 409 and "test suite smoke · case c2" in r.json()["detail"]
+        r = _apply(client, proposal)
+        assert r.status_code == 200 and r.json()["applied"] is True and r.json()["summary"] == "deleted the endpoint remote.form_add", r.text
+        text = conn_toml.read_text()
+        assert "form_add" not in text and '[[connectors.remote.endpoints]]\nname = "ping"' in text and "[pools.default]" in text
+        assert "form_add" not in {e.name for e in st.connectors.get("remote").config.endpoints}
+        assert _apply(client, proposal).status_code == 404                                  # gone: nothing more to delete

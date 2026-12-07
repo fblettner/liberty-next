@@ -24,6 +24,7 @@ by Python's ``json`` module. Features:
 
 from __future__ import annotations
 
+import asyncio
 import base64
 import json
 import logging
@@ -49,6 +50,13 @@ _log = logging.getLogger("liberty.connectors")
 # hands out the matching target of an API connector — so an action, a plugin or a step calling
 # AIS reaches the environment whose data is on screen without naming it.
 current_pool: ContextVar[str | None] = ContextVar("liberty_current_pool", default=None)
+# The language of the request (``X-Liberty-Lang``), set by the auth dependency beside the pool: what a call's
+# explanation of a refused date is written in (none — a job: English).
+current_language: ContextVar[str | None] = ContextVar("liberty_current_language", default=None)
+# set while a connector asks its server how it reads a date: the calls made for that never ask again
+_detecting_dates: ContextVar[bool] = ContextVar("liberty_detecting_dates", default=False)
+#: how long a failed date-format detection is left before it is asked again (seconds)
+DATE_DETECT_RETRY_S = 60.0
 
 
 def is_file_type(content_type: str) -> bool:
@@ -131,6 +139,60 @@ def server_date(value: Any, pattern: str) -> Any:
     y, mo, d = m.groups()
     parts = {"yyyy": y, "yy": y[2:], "MM": mo, "M": str(int(mo)), "dd": d, "d": str(int(d))}
     return _DATE_TOKEN.sub(lambda t: parts[t.group(0)], pattern)
+
+
+_PATTERN_RUN = re.compile(r"y+|M+|d+|[^A-Za-z0-9]+|.")
+
+
+def valid_date_pattern(pattern: Any) -> bool:
+    """Whether *pattern* is a date pattern :func:`server_date` writes whole: one year (yyyy / yy), one month
+    (MM / M) and one day (dd / d), between separators — ``MMM`` (a month's name) or a time is not one."""
+    runs = _PATTERN_RUN.findall(str(pattern or ""))
+    fields = [r for r in runs if r[0].isalnum()]
+    return (all(r in ("yyyy", "yy", "MM", "M", "dd", "d") for r in fields)
+            and sorted(r[0] for r in fields) == ["M", "d", "y"])
+
+
+# what a server's refusal says when it is about a date: "Date - Order/Transaction is invalid", "Datum ungültig"…
+_DATE_WORDS = re.compile(r"\bdat(?:e|es|um)\b|\bfecha\b", re.IGNORECASE)
+
+
+def date_refusal_hint(error: str, sent: list[tuple[str, str | None, str]], *, connector: str, pattern: str | None,
+                      detected: bool = False, problem: str | None = None, language: str | None = None) -> str | None:
+    """What to add to a refusal that is about a date, in *language* (French when it starts with ``fr``): how each
+    date was sent and which setting decides it. *sent* = ``(variable, label, value sent)`` for each date variable given;
+    *pattern* the format they were written in (``None``: as given), *detected* when it came from ``date_format_from``,
+    *problem* why the detection failed. ``None`` when *error* says nothing of a date nor of one of those variables."""
+    if not sent or not error:
+        return None
+    low = error.lower()
+    named = any(re.search(rf"\b{re.escape(n)}\b", error, re.IGNORECASE) or (lab and lab.lower() in low) for n, lab, _v in sent)
+    if not named and not _DATE_WORDS.search(error):
+        return None
+    from liberty.connectors.config import ApiConnectorConfig
+    from liberty.field_labels import is_french, title_of
+
+    fr = is_french(language)
+    setting = title_of(ApiConnectorConfig, "date_format", language) or "date_format"
+    finder = title_of(ApiConnectorConfig, "date_format_from", language) or "date_format_from"
+    listed = ", ".join(f"{name} = {value}" for name, _lab, value in sent)
+    if pattern is None:
+        text = (f"Les dates ont été envoyées telles quelles ({listed}) : ce serveur ne lit une date que dans son propre format "
+                f"(JD Edwards : le format de date du compte qui fait les appels). Renseignez le « {setting} » du connecteur "
+                f"« {connector} » (par ex. MM/dd/yyyy) ou « {finder} »." if fr else
+                f"The dates were sent as given ({listed}): this server reads a date only in its own format (JD Edwards: the "
+                f"date format of the account the calls are made as). Set the \"{setting}\" of the connector '{connector}' "
+                f"(e.g. MM/dd/yyyy) or its \"{finder}\".")
+        if problem:
+            text += (f" La détection du format a échoué : {problem}." if fr else f" The format could not be detected: {problem}.")
+        return text
+    source = (("détecté sur le serveur" if detected else "le format de date du connecteur") if fr else
+              ("detected from the server" if detected else "the connector's date format"))
+    return (f"Les dates ont été envoyées au format {pattern} ({source}) : {listed}. Si le serveur en lit un autre "
+            f"(JD Edwards : le format de date du compte qui fait les appels), renseignez le « {setting} » du connecteur « {connector} »."
+            if fr else
+            f"The dates were sent in the format {pattern} ({source}): {listed}. If the server reads another one (JD Edwards: "
+            f"the date format of the account the calls are made as), set the \"{setting}\" of the connector '{connector}'.")
 
 
 _PLACEHOLDER = re.compile(r"\{\{([^{}]+)\}\}")
@@ -383,6 +445,13 @@ class APIConnector:
         # the pool a call is for when none is picked: the main database of the SQL connectors of these environments
         # (set by the registry) — the server must be the one of the database the screens then read
         self.main_pool: str | None = None
+        # the date format ``date_format_from`` detected (per user when each call is made as the signed-in user; this
+        # connector is one environment's — a target has its own), kept until the next reload; a failure is asked again
+        # :data:`DATE_DETECT_RETRY_S` later, said in ``date_format_problem``
+        self._dates_detected: dict[str, str] = {}
+        self._dates_failed: dict[str, float] = {}
+        self._dates_lock: asyncio.Lock | None = None
+        self.date_format_problem: str | None = None
 
     @staticmethod
     def _for_target(name: str, config: ApiConnectorConfig, pool: str, target: ApiTargetConfig, *,
@@ -498,6 +567,7 @@ class APIConnector:
         return self.config.base_url.rstrip("/") + "/" + path_or_url.lstrip("/")
 
     def _merge_params(self, endpoint: EndpointDef, params: dict[str, Any] | None) -> dict[str, Any]:
+        dates = self.date_pattern()
         # ``{{username}}`` / ``{{password}}`` are the connector's own credentials (a token request's
         # body) — unless the endpoint DECLARES a parameter of that name: then it is the endpoint's, and
         # left blank it is blank. (A user filter called ``username`` was sent as the connector's login,
@@ -519,9 +589,118 @@ class APIConnector:
                 if str(value).lower() not in known:
                     raise ApiParamError(f"parameter {p.name!r}: {str(value)!r} is not one of {', '.join(p.choices)}")
                 merged[p.name] = known[str(value).lower()]
-            if p.type == "date" and value not in (None, "") and self.config.date_format:
-                merged[p.name] = server_date(merged[p.name], self.config.date_format)
+            if p.type == "date" and value not in (None, "") and dates:
+                merged[p.name] = server_date(merged[p.name], dates)
         return merged
+
+    # -- dates ------------------------------------------------------------- #
+
+    def date_pattern(self) -> str | None:
+        """How this server reads a date: the connector's ``date_format``, else the one ``date_format_from`` detected
+        (already asked — :meth:`detect_date_format`), else ``None`` (a date is sent as given)."""
+        return self.config.date_format or self._dates_detected.get(self._dates_key())
+
+    def _dates_key(self) -> str:
+        """Whose date format: the signed-in user's when each call is made as him (``user_jwt``), else the connector's
+        own account (one per connector — a target being its own connector)."""
+        if self.config.auth_type == "user_jwt":
+            return self.acting_user() or ""
+        return ""
+
+    def _asks_dates(self, endpoint: EndpointDef) -> bool:
+        return (not self.config.date_format and bool(self.config.date_format_from) and not _detecting_dates.get()
+                and any(p.type == "date" for p in endpoint.params))
+
+    async def detect_date_format(self, *, force: bool = False) -> str | None:
+        """The date format ``date_format_from`` answers for this server (and user), asked once and kept until the next
+        reload — *force* asks again. ``None`` when there is no function, or it failed (then asked again
+        :data:`DATE_DETECT_RETRY_S` later; why in ``date_format_problem``). Never raises."""
+        ref = (self.config.date_format_from or "").strip()
+        if not ref:
+            return None
+        key = self._dates_key()
+
+        def kept() -> tuple[bool, str | None]:
+            if key in self._dates_detected:
+                return True, self._dates_detected[key]
+            failed = self._dates_failed.get(key)
+            return (failed is not None and time.monotonic() - failed < DATE_DETECT_RETRY_S), None
+
+        if not force:
+            done, pattern = kept()
+            if done:
+                return pattern
+        if self._dates_lock is None:
+            self._dates_lock = asyncio.Lock()
+        async with self._dates_lock:
+            if not force:
+                done, pattern = kept()                          # asked by a call that waited on the lock
+                if done:
+                    return pattern
+            asking = _detecting_dates.set(True)
+            # the function's ``connectors.api(connector)`` must reach THIS server: the pool it is for
+            pinned = current_pool.set(self.config.pool) if self.config.pool else None
+            try:
+                pattern = await asyncio.wait_for(self._ask_date_format(ref), timeout=max(5.0, float(self.config.timeout)) + 5.0)
+            except Exception as exc:  # noqa: BLE001 — the function's failure (server down, refused) leaves the dates as given
+                problem = f"{ref}: {str(exc) or type(exc).__name__}"
+                if problem != self.date_format_problem:
+                    _log.warning("API connector %r: its date format could not be detected (%s) — dates are sent as given", self.name, problem)
+                self.date_format_problem = problem
+                self._dates_failed[key] = time.monotonic()
+                self._dates_detected.pop(key, None)
+                return None
+            finally:
+                if pinned is not None:
+                    current_pool.reset(pinned)
+                _detecting_dates.reset(asking)
+            if len(self._dates_detected) > 5000:                # a long-lived process, many users: start again
+                self._dates_detected.clear()
+            self._dates_detected[key] = pattern
+            self._dates_failed.pop(key, None)
+            self.date_format_problem = None
+            _log.info("API connector %r (%s): the server reads a date as %s", self.name, self.config.pool or "its server", pattern)
+            return pattern
+
+    async def _ask_date_format(self, ref: str) -> str:
+        """Call the ``date_format_from`` function (a plugin entry point) — its answer, a pattern checked
+        (:func:`valid_date_pattern`). Raises on a failure or an answer that is not one."""
+        from liberty.jobs.discover import discover_callables
+        from liberty.plugins.invoke import build_kwargs, call_target, plugins_root, resolve_callable
+
+        if self.registry is None:
+            raise RuntimeError("no connector registry to ask the server with")
+        if ref not in {c.callable for c in discover_callables(plugins_root())}:
+            raise RuntimeError("not a function of an installed plugin")
+        target = resolve_callable(ref)
+        raw = await call_target(target, build_kwargs(target, {}, injections=(
+            ("connectors", self.registry), ("connector", self.name), ("pool", self.config.pool),
+            ("settings", getattr(self.registry, "settings", None)))))
+        pattern = raw.get("date_format") if isinstance(raw, dict) else raw
+        pattern = str(pattern or "").strip()
+        if not valid_date_pattern(pattern):
+            raise ValueError(f"answered {pattern!r}, not a date pattern (MM/dd/yyyy…)")
+        return pattern
+
+    def _dates_sent(self, endpoint: EndpointDef, params: dict[str, Any] | None) -> list[tuple[str, str | None, str]]:
+        """Each date variable the caller gave, as it is sent: ``(name, label, value)``."""
+        given = params or {}
+        dated = [p for p in endpoint.params if p.type == "date" and given.get(p.name) not in (None, "")]
+        if not dated:
+            return []
+        try:
+            merged = self._merge_params(endpoint, params)
+        except ApiParamError:
+            return []
+        return [(p.name, p.label, str(merged.get(p.name))) for p in dated]
+
+    def explain_dates(self, endpoint: EndpointDef, params: dict[str, Any] | None, error: str) -> str:
+        """*error* with, when it is about a date, how the dates were sent and the setting that decides it
+        (:func:`date_refusal_hint`, in the request's language)."""
+        hint = date_refusal_hint(error, self._dates_sent(endpoint, params), connector=self.name, pattern=self.date_pattern(),
+                                 detected=not self.config.date_format, problem=self.date_format_problem,
+                                 language=current_language.get())
+        return f"{error} — {hint}" if hint else error
 
     # -- auth -------------------------------------------------------------- #
 
@@ -794,6 +973,16 @@ class APIConnector:
         HTTP route, a screen action, the assistant…) and not from server-side code: a file part
         may then only send a file of the folder the endpoint names (:func:`file_part_path`)."""
         endpoint = self.get_endpoint(endpoint_name)
+        if self._asks_dates(endpoint):
+            await self.detect_date_format()                      # once: how this server reads the dates it is sent
+        result = await self._call(endpoint, params, untrusted=untrusted)
+        if not result.success and result.error:
+            # a date the server refused: how it was sent, and the setting that decides it
+            result.error = self.explain_dates(endpoint, params, result.error)
+        return result
+
+    async def _call(self, endpoint: EndpointDef, params: dict[str, Any] | None, *, untrusted: bool) -> ApiResult:
+        endpoint_name = endpoint.name
         try:
             # checked before anything is sent (a token request included)
             merged = self._merge_params(endpoint, params)

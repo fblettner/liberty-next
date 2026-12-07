@@ -1,6 +1,78 @@
 # Liberty Next — Notes de version
 
-## 7.0.112 — non publiée
+## 7.0.113 — non publiée
+
+- **Enregistrer les connecteurs ne réécrit que ce qui a changé.** L'éditeur des connecteurs (et tout ce qui enregistre
+  par lui) réécrivait tout `connectors.toml` avec tomli_w : commentaires perdus, mise en page changée, un écart de
+  6 000 lignes pour un point d'accès. Il modifie maintenant le fichier avec tomlkit et ne remplace que les connecteurs
+  qui diffèrent — les autres, les pools, les commentaires restent tels qu'écrits (~0,3 s sur 600 ko) ; un
+  enregistrement qui ne change rien n'écrit rien.
+- L'assistant appelle un point d'accès API qui modifie des données dès que ses outils d'écriture sont actifs, comme il
+  écrit par un écran : `api_run` propose une carte que l'utilisateur applique (avec la permission `api:` du point
+  d'accès), et `list_connectors` lui liste les points d'accès API — sans plus demander `[ai] api_tool`, qui n'ajoute
+  plus que `api_call` (lire un point d'accès). Avant, sans `api_tool`, l'assistant disait n'avoir aucun outil pour un
+  point d'accès hors d'un écran.
+- **Un écran JD Edwards lit les dates que Liberty lui envoie.** La commande client de l'assistant était refusée —
+  *Date - Order/Transaction is invalid; Date - Requested is invalid* : le format de date du connecteur AIS était
+  vide, la date partait donc en `2026-12-07` alors qu'un écran JDE ne lit une date que dans le format du compte qui
+  fait les appels. Un **Format de date** vide est désormais détecté sur le serveur : le nouveau réglage **Format de
+  date détecté par** (`date_format_from`) d'un connecteur API nomme la fonction de l'application qui le demande —
+  appelée une fois par environnement (par utilisateur quand chaque appel est fait en son nom), conservée jusqu'au
+  rechargement suivant, redemandée une minute après un échec. Un format écrit dans le connecteur l'emporte toujours.
+  L'éditeur du connecteur indique sous le champ vide ce qui a été détecté (*détecté : MM/dd/yyyy*, redemandé à la
+  demande), et l'onglet Test écrit les dates de la même façon.
+- **Une date refusée par le serveur est expliquée.** Quand un appel est refusé et que le refus parle d'une date,
+  l'erreur ajoute comment chaque date a été envoyée (telle quelle, ou dans quel format, écrit ou détecté) et le
+  réglage qui en décide — dans la langue de l'utilisateur. Les outils de l'assistant renvoient ce texte : il
+  explique au lieu de réessayer.
+- **Plus jamais manqué :** le contrôle d'intégrité signale un point d'accès API ayant une variable date dont le
+  connecteur n'écrit ni ne détecte de format de date (*Date format not set*), et l'éditeur du point d'accès le dit
+  au-dessus de ses variables.
+- **Enregistrer les menus n'écrit plus toutes les valeurs par défaut.** Le constructeur de menus écrivait
+  `applications = []`, `screens = []`, `params = {}`, `override = false`, `roles = []` et une table de traductions
+  vide dans chaque entrée : le fichier garde désormais ce que dit chaque entrée, comme les autres sections — un menu
+  inchangé est réécrit tel qu'il était.
+- **Un outil d'assistant d'une application peut modifier quelque chose — par une carte.** Un outil de `ai.toml`
+  marqué **writes** (`[ai.<app>.tools.<id>] writes = true`, la case *Modifie quelque chose* dans Liberty Next →
+  Logique → IA) a une fonction qui reçoit `apply` : dans la conversation elle est appelée avec `apply = false` pour
+  vérifier et dire ce qu'elle ferait, et sa réponse devient une carte (son `summary`, ses `notes`) ; rien n'est fait
+  avant que l'utilisateur l'applique — `POST /ai/app-tool` rappelle la fonction avec les arguments de la carte et
+  `apply = true`, chaque permission vérifiée de nouveau, la modification gardée dans le relevé d'usage de l'IA. Par
+  MCP (modifications permises) c'est fait aussitôt. Proposé seulement quand `[ai] write_tools` est actif et à qui
+  détient `ai:write` en plus de la permission de l'outil ; la permission `liberty:develop` en fait un outil de
+  développeur, comme les pages de construction. La carte propre d'une fonction (des fichiers à télécharger) passe
+  telle quelle ; sa fonction peut recevoir l'état de l'application (`app_state`). Enregistrer `ai.toml` n'écrit plus
+  `writes = false` sur chaque outil. Une telle fonction ajoute des points d'accès à un connecteur API comme une
+  carte `api_build` appliquée (`liberty.web.admin.assistant.add_endpoints`) ou en remplace un sur place
+  (`replace_endpoint` : seul ce point d'accès réécrit dans `connectors.toml`, validé, archivé, puis rechargé) — un
+  développeur.
+
+- **La modification d'un point d'accès par l'assistant est faite — et une carte qui ne change rien le dit.**
+  L'assistant avait reconstruit `form_P4210_W4210A_add_row` avec une entrée établissement (branch/plant),
+  l'utilisateur avait appliqué la carte, et le point d'accès était resté tel quel : la carte de `create_from_server`
+  CONSERVAIT un point d'accès du même nom déjà sur le connecteur (`existing_endpoints = "keep"` de l'assistant de
+  création), et l'application répondait « appliquée » avec le résumé de la carte. Désormais un point d'accès
+  reconstruit qui diffère de celui en place est refusé en disant ce qui changerait, sauf avec
+  `replace_existing = true` : la carte le REMPLACE alors (dit sur la carte : variables ajoutées / retirées, corps,
+  chemin, libellés). `change_endpoint` change plus que des noms : `set` (chemin, corps, méthode, en-têtes,
+  libellés…), `params` (une variable ajoutée ou modifiée), `remove_params`, en plus de `rename_variables` (deux noms
+  fusionnés en un) ; appliqué, le point d'accès est remplacé par sa version modifiée dans `connectors.toml` tel qu'il
+  est écrit — seul ce point d'accès réécrit par tomlkit, les commentaires, les autres connecteurs et les pools
+  inchangés, validé, versionné, rechargé —, et la réponse dit ce qui a changé. Toute carte appliquée par
+  `POST /admin/config/apply-proposal` est comparée à la configuration d'avant (les fichiers tels qu'ils se chargent) :
+  une carte qui n'a rien changé répond `applied = false`, « Nothing changed — … » avec la raison, la carte l'affiche
+  comme non appliquée et l'assistant doit le dire. La route de création dit quels points d'accès elle a ajoutés,
+  remplacés ou conservés (`kept_endpoints`, `replaced_endpoints`) et ne réécrit plus `connectors.toml` quand elle les
+  conserve tous.
+- **L'assistant supprime un point d'accès que rien n'utilise.** `delete_endpoint` propose une carte qui supprime un
+  point d'accès d'un connecteur API ; elle est refusée tant que quelque chose l'utilise — ce que trouve *Rechercher
+  les utilisations* (un écran qui lit ou enregistre par lui, une action, une liste de valeurs, une règle de
+  notification, un guide) et les suites de tests de l'application qui l'appellent —, le refus les listant. Vérifié de
+  nouveau quand la carte est appliquée, puis retiré de `connectors.toml` tel qu'il est écrit (versionné d'abord). Un
+  outil de développeur (`liberty:develop`) pour qui détient aussi `ai:write`, dans le chat seulement (une carte),
+  comme les autres outils de construction.
+
+## 7.0.112 — 2026-12-04
 
 - **Un tableau de bord ou un graphique peut de nouveau être supprimé.** La suppression réécrivait tout le fichier à
   partir de ce qui était chargé, en retirant chaque valeur égale à sa valeur par défaut — le `type` d'un widget avec,

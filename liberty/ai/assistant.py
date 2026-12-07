@@ -183,8 +183,12 @@ DEFAULT_SYSTEM_PROMPT = (
     "connectors can create, and from what), then \"search\", \"options\" (tell the user what it found and what "
     "matters to answer), then \"build\", which proposes the endpoints, the screen and its menu entry in ONE card. "
     "To change what exists, propose the change itself: change_screen (a screen's add / change / delete "
-    "endpoint, its columns — everything else kept) and change_endpoint (an endpoint's variables renamed to the "
-    "screen's column names: a screen gives each variable the value of the column of the same name). Never tell "
+    "endpoint, its columns — everything else kept) and change_endpoint (an endpoint's variables renamed — to the "
+    "screen's column names: a screen gives each variable the value of the column of the same name —, added, "
+    "changed or removed, its path / body / labels set). An endpoint built from the server is changed by building "
+    "it again with create_from_server and replace_existing=true (an endpoint of the same name is otherwise KEPT: "
+    "the card would change nothing). delete_endpoint proposes deleting an endpoint nothing uses. A card applied "
+    "that changed nothing says so: never tell the user it was done then. Never tell "
     "the user to make in an editor a change these tools can propose. "
     "An endpoint wanted in ANOTHER tool (a JD Edwards orchestration for the Orchestrator Studio…) is written "
     "with export_endpoint: step \"exports\", then \"options\" (tell the user what matters — for a JDE edit form, "
@@ -722,6 +726,7 @@ def build_assistant(
             connectors,
             allowed=settings.allowed_connectors or None,
             include_api=settings.api_tool,
+            include_api_writes=settings.write_tools,
             max_rows=settings.sql_max_rows,
             screens=(lambda: getattr(state(), "screens", None)) if state is not None else None,
             hide_sensitive=(lambda: hides_sensitive(state())) if state is not None else None,
@@ -732,6 +737,7 @@ def build_assistant(
             allowed=settings.allowed_connectors or None,
             protected=(lambda: protected_pools(state())) if state is not None else None,
             settings=(lambda: getattr(state(), "settings", None)) if state is not None else None,
+            state=state,
         ))
     if state is not None:
         registry.add(*build_instance_tools(state, allowed=settings.allowed_connectors or None))
@@ -740,9 +746,9 @@ def build_assistant(
         if settings.ops_tools:
             registry.add(*build_ops_tools(state))
         if settings.write_tools:
-            # api_run (an endpoint that changes data) goes with the API tool: without it the assistant
-            # does not see the endpoints at all
-            registry.add(*build_write_tools(state, include_api=settings.api_tool))
+            # api_run (an endpoint that changes data) goes with the write tools, as screen_write does: a card the
+            # user applies, the endpoint's own api: permission — list_connectors then lists the API endpoints too
+            registry.add(*build_write_tools(state, include_api=True))
         if settings.app_tools:
             # read at call time: a reload of ai.toml is seen without rebuilding the assistant
             registry.provider = app_tools_provider(state, allowed=settings.allowed_connectors or None)

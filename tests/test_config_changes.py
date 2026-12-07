@@ -55,3 +55,24 @@ def test_variables_renamed_refuses_unknown_and_bad_names() -> None:
         rename_variables(ENDPOINT, {"NOPE": "X"})
     with pytest.raises(ChangeError, match="not a variable name"):
         rename_variables(ENDPOINT, {"ALKY": "AN 8"})
+
+
+def test_an_endpoint_changed_adds_changes_merges_and_removes_variables() -> None:
+    from liberty.config_changes import change_endpoint, describe_endpoint_change, placeholders
+
+    out = change_endpoint(ENDPOINT, rename={"MCU_2": "MCU"}, params={"LNTY": {"label": "Line type"}, "ALKY": {"label": None, "help": "h"}},
+                          remove_params=["ALKY_20"], set={"label": "Add", "path": None})
+    assert [p["name"] for p in out["params"]] == ["ALKY", "ALKY_2", "MCU", "LNTY"]
+    assert out["params"][0] == {"name": "ALKY", "help": "h"} and out["label"] == "Add" and "path" not in out
+    assert '"mcu2": "{{MCU}}"' in out["body"] and ENDPOINT["params"][3]["name"] == "MCU_2"            # the given endpoint untouched
+    said = describe_endpoint_change(ENDPOINT, out)
+    assert said[:3] == ["variable(s) added: LNTY", "variable(s) removed: MCU_2, ALKY_20", "variable(s) changed: ALKY"]
+    assert "body changed" in said and "label set to 'Add'" in said and "path removed" in said
+    assert describe_endpoint_change(ENDPOINT, ENDPOINT) == []
+    assert placeholders(out) == {"ALKY", "ALKY_2", "MCU", "ALKY_20"}                  # what the body still writes; not the source
+    with pytest.raises(ChangeError, match="use `params`"):
+        change_endpoint(ENDPOINT, set={"params": []})
+    with pytest.raises(ChangeError, match="no variable 'NOPE' to remove"):
+        change_endpoint(ENDPOINT, remove_params=["NOPE"])
+    with pytest.raises(ChangeError, match="not a variable name"):
+        change_endpoint(ENDPOINT, params={"A B": {}})

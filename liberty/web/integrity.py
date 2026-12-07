@@ -499,6 +499,28 @@ def _check_api_targets(state: Any, idx: _Index, out: list[Issue]) -> None:
                                  f"connector '{name}' environment '{pool}' is not a defined pool", _connector_deep_link(name)))
 
 
+def _check_api_dates(state: Any, idx: _Index, out: list[Issue]) -> None:
+    """An API endpoint with a variable of type date, on a connector that neither says how its server reads a date
+    (``date_format``) nor asks it (``date_format_from``): the ISO date Liberty's fields and the assistant give is sent
+    as is — a server that reads its own format only (a JD Edwards form) refuses it. A warning: the call may work
+    when the caller types the date the server's way."""
+    connectors = getattr(state, "connectors", None)
+    if connectors is None:
+        return
+    for name in connectors.names():
+        cfg = getattr(connectors.get(name), "config", None)
+        if cfg is None or getattr(cfg, "type", None) != "api" or cfg.date_format or getattr(cfg, "date_format_from", None):
+            continue
+        for ep in cfg.endpoints or []:
+            dated = [p.name for p in ep.params if getattr(p, "type", "text") == "date"]
+            if dated:
+                out.append(Issue("warning", "Date format not set",
+                                 f"endpoint '{name}.{ep.name}' has date variables ({', '.join(dated)}) and its connector has no date "
+                                 "format nor a function detecting it — a date is sent as given (2026-12-07), which a server reading "
+                                 "its own format (JD Edwards: the account's) refuses; set the connector's Date format",
+                                 _connector_query_deep_link(name, ep.name)))
+
+
 # "query `list_runs`", "Query `nomaflow.list_runs`", "queries `a`" — the wording of a step that tells the
 # assistant to run a query
 _PLAYBOOK_QUERY = re.compile(r"\bquer(?:y|ies)\s+(`[^`\n]+`)", re.IGNORECASE)
@@ -751,6 +773,7 @@ def check_integrity(state: Any) -> list[Issue]:
     _check_dashboards_charts(state, idx, out)
     _check_homes(state, idx, out)
     _check_api_targets(state, idx, out)
+    _check_api_dates(state, idx, out)
     _check_generated_endpoints(state, idx, out)
     _check_playbooks(state, idx, out)
     _check_unused_connectors(state, idx, out)

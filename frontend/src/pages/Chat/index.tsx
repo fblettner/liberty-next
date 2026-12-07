@@ -652,6 +652,24 @@ export default function Chat({ onClose, mode, onMode, onMinimize, onDragStart, o
       }
       return
     }
+    if (proposal.kind === 'app_tool') {
+      // What an application's tool that changes something proposed: the server calls its function again with the
+      // card's arguments, this time to do it. An answer that says ok: false stays on the card as an error.
+      try {
+        const p = proposal.payload as { tool?: string; arguments?: Record<string, unknown> }
+        const r = await api.post<Record<string, unknown>>('/ai/app-tool', { tool: p.tool, arguments: p.arguments ?? {} })
+        const failed = r.ok === false ? String(r.error ?? '') : ''
+        updateProposal(proposal, failed ? { state: 'error', error: failed } : { state: 'applied' })
+        const answer = JSON.stringify(r)
+        const outcome = failed
+          ? 'NOT DONE: ' + failed + '. Answer: ' + (answer.length > 1500 ? answer.slice(0, 1500) + '…' : answer) + ' Tell the user exactly this.'
+          : 'done. Answer: ' + (answer.length > 1500 ? answer.slice(0, 1500) + '…' : answer)
+        await runTurn('Applied: ' + toolName + ' (' + proposal.summary + ') — ' + outcome + ' Continue with the next step.', false)
+      } catch (e) {
+        updateProposal(proposal, { state: 'error', error: e instanceof ApiError ? e.message : String(e) })
+      }
+      return
+    }
     if (proposal.kind === 'screen_write_many') {
       // Several records of one screen on one card: all checked again, then written in order. A list
       // that stops part-way stays on the card as an error, and the assistant is told how far it went.
@@ -708,15 +726,21 @@ export default function Chat({ onClose, mode, onMode, onMinimize, onDragStart, o
       return
     }
     try {
-      const r = await api.post<{ applied: boolean; kind: string; summary: string }>(
+      const r = await api.post<{ applied: boolean; changed?: boolean; kind: string; summary: string }>(
         '/admin/config/apply-proposal',
         {
           kind: proposal.kind, summary: proposal.summary, target_path: proposal.target_path,
           payload: proposal.payload, app: proposal.app, connector: proposal.connector,
         },
       )
+      if (r.applied === false) {
+        // The configuration reads as it did: never shown as applied — the card says so, and so does the assistant.
+        updateProposal(proposal, { state: 'error', error: r.summary })
+        await runTurn(`NOT APPLIED: ${toolName} — ${r.summary}. Tell the user exactly this: nothing was changed.`, false)
+        return
+      }
       updateProposal(proposal, { state: 'applied' })
-      // Tell the assistant the apply landed so it moves to the next step in the chain.
+      // Tell the assistant the apply landed (what it did, in the server's words) so it moves to the next step in the chain.
       await runTurn(`Applied: ${toolName} (${r.summary}). Continue with the next step.`, false)
     } catch (e) {
       const msg = e instanceof ApiError ? e.message : String(e)

@@ -292,7 +292,7 @@ export interface ExplorerDoc {
 export interface ScreenAiBody { starters?: string[]; groups?: { label: string; starters?: string[] }[] }
 export interface PlaybookBody { title: string; description?: string | null; body: string }
 /** A tool the app ships for the assistant: a plugin function, offered to the model as `<app>_<id>`. */
-export interface AiToolBody { callable: string; description: string; permission?: string | null }
+export interface AiToolBody { callable: string; description: string; permission?: string | null; writes?: boolean }
 /** Starter questions under a heading: the chat shows the headings, then the picked heading's questions. */
 export interface StarterGroupBody { label: string; starters?: string[] }
 /** The questions of one application in one language (`l.<language>`): each list given replaces its counterpart. */

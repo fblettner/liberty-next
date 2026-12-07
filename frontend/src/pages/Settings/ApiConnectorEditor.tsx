@@ -44,6 +44,8 @@ import ApiEnvironmentsTab from './ApiEnvironmentsTab'
 import { useServerPools } from './serverPools'
 import type { ApiTarget, SqlPools } from '../../services/apiTargets'
 import { actingValue, endpointActs } from '../../services/actingUser'
+import { datesSentAsGiven } from '../../services/apiDates'
+import { ApiDateFormat } from './ApiDateFormat'
 
 // ── shape of a parsed [connectors.<name>] dict for type=api ────────────────────────────────
 //
@@ -120,6 +122,8 @@ export type ApiConnector = {
   verify_ssl?: boolean | string
   /** How the server reads a date (MM/dd/yyyy…): the variables of type date are written so. */
   date_format?: string | null
+  /** Blank date format: the application's function that asks the server how it reads a date. */
+  date_format_from?: string | null
   default_headers?: Record<string, string>
   auth_type?: 'none' | 'basic' | 'bearer' | 'api_key' | 'oauth2' | 'user_jwt'
   auth_username?: string | null
@@ -308,7 +312,7 @@ export default function ApiConnectorEditor({ name, value, hasMenu, licenceLocked
         { id: 'webhooks', tone: 'orange', icon: <Bell size={15} />, title: t('settings.api.tab.webhooks'), what: t('settings.api.stage.notYet') },
         { id: 'test', tone: 'orange', icon: <Play size={15} />, title: t('settings.api.tab.test'), what: t('settings.api.stage.tryIt') },
       ]} />
-      {tab === 'connection' && <ConnectionTab value={value} patch={patch} hasMenu={hasMenu} licenceLocked={licenceLocked} />}
+      {tab === 'connection' && <ConnectionTab connectorName={name} value={value} patch={patch} hasMenu={hasMenu} licenceLocked={licenceLocked} />}
       {tab === 'auth' && <AuthTab value={value} patch={patch} />}
       {tab === 'environments' && <ApiEnvironmentsTab value={value} patch={patch} sqlConnectors={sqlConnectors ?? []} />}
       {tab === 'endpoints' && <EndpointsTab connectorName={name} value={value} patch={patch} openGenerator={openGenerator} openEndpoint={openEndpoint} />}
@@ -320,8 +324,8 @@ export default function ApiConnectorEditor({ name, value, hasMenu, licenceLocked
 
 // ── Connection tab ─────────────────────────────────────────────────────────────────────────
 function ConnectionTab({
-  value, patch, hasMenu, licenceLocked,
-}: { value: ApiConnector; patch: (p: Partial<ApiConnector>) => void; hasMenu?: boolean; licenceLocked?: boolean }) {
+  connectorName, value, patch, hasMenu, licenceLocked,
+}: { connectorName: string; value: ApiConnector; patch: (p: Partial<ApiConnector>) => void; hasMenu?: boolean; licenceLocked?: boolean }) {
   const { t } = useTranslation()
   // Timeout displayed in milliseconds (nomaubl convention) — Pydantic stores seconds. Round
   // on display so a fractional second doesn't surprise the operator.
@@ -432,15 +436,8 @@ function ConnectionTab({
           }}
         />
       </FieldRow>
-      <FieldRow>
-        <label>{t('settings.api.connection.dateFormat')}</label>
-        <Input
-          value={value.date_format ?? ''}
-          placeholder="MM/dd/yyyy"
-          title={t('settings.api.connection.dateFormatHint')}
-          onChange={(e) => patch({ date_format: e.target.value.trim() ? e.target.value : undefined })}
-        />
-      </FieldRow>
+      {/* the date format, or the function detecting it (what it detects said under the blank field) */}
+      <ApiDateFormat connectorName={connectorName} dateFormat={value.date_format} dateFormatFrom={value.date_format_from} onChange={patch} />
       {!value.server && (
       <FieldRow>
         <label>{t('settings.api.connection.sslVerify')}</label>
@@ -996,7 +993,7 @@ function EndpointsTab({
   // take their example, else their default
   const tryEndpoint = async (ep: Endpoint): Promise<unknown> => {
     const params = Object.fromEntries((ep.params ?? []).map((p) => [p.name, p.example ?? p.default ?? '']).filter(([, v]) => v !== ''))
-    const r = await api.post<{ success?: boolean; error?: string | null; body?: unknown }>('/admin/config/api/test', { config: value, test_endpoint: ep.name, params })
+    const r = await api.post<{ success?: boolean; error?: string | null; body?: unknown }>('/admin/config/api/test', { config: value, name: connectorName, test_endpoint: ep.name, params })
     if (r.success === false) throw new Error(r.error || 'the call failed')
     return r.body
   }
@@ -1107,6 +1104,7 @@ function EndpointsTab({
                   onExport={exports.length ? () => setExporting(i) : undefined}
                   refreshing={checking}
                   actingAll={actingAll}
+                  dates={value}
                 />
               </EndpointBody>
             )}
@@ -1131,6 +1129,7 @@ function EndpointsTab({
               onExport={exports.length ? () => setExporting(wideIdx) : undefined}
               refreshing={checking}
               actingAll={actingAll}
+              dates={value}
             />
           </EditorModalShell>
         )
@@ -1263,9 +1262,12 @@ const StageCard = styled.button<{ $tone: 'blue' | 'purple' | 'orange' | 'green';
   & .item { font-size: ${fontSize.micro}; color: ${colors.text.muted}; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 `
 
-export function EndpointEditor({ value, onChange, sourceLabel, onRefresh, onModify, onTry, onExport, refreshing, actingAll = false }: {
+export function EndpointEditor({ value, onChange, sourceLabel, onRefresh, onModify, onTry, onExport, refreshing, actingAll = false, dates }: {
   value: Endpoint
   onChange: (v: Endpoint) => void
+  /** How the connector writes a date (its format, or the function detecting it): an endpoint with date variables on a
+   *  connector that does neither is warned — its dates are sent as given. */
+  dates?: { date_format?: string | null; date_format_from?: string | null }
   /** The connector names the signed-in user on every call (``acting_user_all``, with a header): the box then says "no" for this one. */
   actingAll?: boolean
   /** A generated endpoint: what it was created from, and the refresh from the server. */
@@ -1786,6 +1788,9 @@ export function EndpointEditor({ value, onChange, sourceLabel, onRefresh, onModi
       {params.length === 0 && (
         <Hint>{t('settings.api.endpoint.parametersEmpty')}</Hint>
       )}
+      {dates && datesSentAsGiven(dates, params).length > 0 && (
+        <Banner $tone="warning" data-endpoint-dates-as-given>{t('settings.api.endpoint.datesAsGiven', { names: datesSentAsGiven(dates, params).join(', ') })}</Banner>
+      )}
       {params.map((p, i) => {
         const open = openParam === i
         const change = (q: Partial<typeof p>) => { const next = params.slice(); next[i] = { ...p, ...q }; setParams(next) }
@@ -1887,6 +1892,7 @@ function TestTab({ connectorName, value }: { connectorName: string; value: ApiCo
       for (const x of extraParams) if (x.name) params[x.name] = x.value
       const r = await api.post<unknown>('/admin/config/api/test', {
         config: value,
+        name: connectorName,
         test_endpoint: ep.name,
         params,
       })

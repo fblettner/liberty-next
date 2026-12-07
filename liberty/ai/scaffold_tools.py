@@ -14,6 +14,8 @@ Tools:
     create_from_server     — an API connector's generators ("Create from…" in its editor): find what its server
                              has (a JDE application, a form, a report…), what to answer, then propose the
                              endpoints — and a screen on them with its menu entry — as one Apply card
+    change_screen / change_endpoint — a part of an existing screen / API endpoint changed, the rest kept
+    delete_endpoint        — an API endpoint deleted, refused while anything uses it (needs ai:write too)
     export_endpoint        — an API connector's exports (the endpoint's "Export…" in its editor): an endpoint written as
                              files another tool imports (JD Edwards: an Orchestrator Studio orchestration), as a
                              card that downloads them
@@ -33,6 +35,8 @@ from liberty.connectors import ConnectorRegistry, SQLConnector
 from liberty.connectors.base import ConnectorError
 from liberty.connectors.introspect import introspect_pool
 
+WRITE_PERMISSION = "ai:write"     # deleting configuration from the assistant: its writing permission too (liberty.ai.write_tools)
+
 
 def build_scaffold_tools(
     connectors: ConnectorRegistry,
@@ -40,10 +44,12 @@ def build_scaffold_tools(
     allowed: list[str] | None = None,
     protected: Callable[[], Iterable[str]] | None = None,
     settings: Callable[[], Any] | None = None,
+    state: Callable[[], Any] | None = None,
 ) -> list[Tool]:
     """Build the scaffold tool set. ``allowed`` mirrors the connector-tools setting —
     if non-empty, restrict the connectors the assistant can introspect / scaffold against. ``protected``: the pools
-    holding Liberty's own tables (liberty.protected) — a connector on one is a superuser's only."""
+    holding Liberty's own tables (liberty.protected) — a connector on one is a superuser's only. ``state``: the
+    application's state (what uses an endpoint, for ``delete_endpoint``)."""
     allow = set(allowed or [])
 
     def _visible(name: str) -> bool:
@@ -348,6 +354,27 @@ def build_scaffold_tools(
         )
         return wrap(prop, message=f"Proposed menu item for {screen_id}.")
 
+    # -- an API connector's endpoints, as they are ---------------------------------- #
+
+    def _endpoints_of(connector: str) -> dict[str, dict[str, Any]]:
+        """The endpoints of the API connector *connector* as loaded, by name (``{}`` when it is not one)."""
+        try:
+            conn = connectors.api(connector)
+        except Exception:  # noqa: BLE001 — not an API connector: nothing on it
+            return {}
+        return {e.name: e.model_dump(exclude_defaults=True) for e in conn.config.endpoints}
+
+    def _endpoint_diff(existing: dict[str, Any], built: dict[str, Any]) -> list[str]:
+        """What *built* would change on *existing* (both read as the endpoint model) — empty: the same."""
+        from liberty.config_changes import describe_endpoint_change
+        from liberty.connectors.config import EndpointDef
+
+        try:
+            built = EndpointDef.model_validate(built).model_dump(exclude_defaults=True)
+        except ValueError:
+            pass                                             # the apply's validation says what is wrong with it
+        return describe_endpoint_change(existing, built)
+
     # -- an API connector's generators ("Create from…") ------------------------- #
 
     async def create_from_server(
@@ -362,6 +389,7 @@ def build_scaffold_tools(
         label: str | None = None,
         add_to_menu: bool = True,
         menu_parent: str | None = None,
+        replace_existing: bool = False,
     ) -> dict[str, Any]:
         """Create endpoints on an API connector — and a screen on them with its menu entry — from what the
         connector's SERVER describes, the way its editor's "Create from…" does: nothing typed by hand. For
@@ -380,6 +408,10 @@ def build_scaffold_tools(
           4. step="build", connector, generator, candidate, options ({name: value}, a list for a "multi"
              option; leave out what keeps its default): the proposal. When it builds a screen, give `app`
              (the application whose menu gets it), and optionally `screen_id`, `label`, `menu_parent`.
+        An endpoint the build names that is ALREADY on the connector is kept as it is — unless
+        replace_existing=true, which REPLACES it with this build. To change an existing endpoint built from the
+        server (another field, another input: a branch/plant added), build it again with the new options and
+        replace_existing=true, after telling the user what will change (the refusal without it says what).
 
         Args:
             step: generators | search | options | build.
@@ -394,6 +426,8 @@ def build_scaffold_tools(
             label: build: the screen's title (default: the generator's).
             add_to_menu: build: add the screen to the application's menu (default true).
             menu_parent: build: the menu folder to put it in (an existing folder id; omit for the top).
+            replace_existing: build: an endpoint of the same name already on the connector is REPLACED by this
+                build (its variables, body, path, labels…; what was changed on it since is lost). Default false: kept.
         """
         from liberty.connectors.generators import GeneratorError, generators_of, run_generator
 
@@ -413,16 +447,40 @@ def build_scaffold_tools(
             return out
         endpoints = out.get("endpoints") or ([out["endpoint"]] if out.get("endpoint") else [])
         names = [str(e.get("name")) for e in endpoints]
-        payload: dict[str, Any] = {"connector": connector, "endpoints": endpoints, "existing_endpoints": "keep"}
-        notes = [n for n in [out.get("note")] if n] + [
-            "An endpoint of the same name already on the connector is kept as it is.",
-        ]
         screen = out.get("screen")
+        # an endpoint of the same name already on the connector: what this build would change on it
+        on_connector = _endpoints_of(connector)
+        differ = {n: _endpoint_diff(on_connector[n], e) for n, e in zip(names, endpoints, strict=False) if n in on_connector}
+        same = [n for n, d in differ.items() if not d]
+        differ = {n: d for n, d in differ.items() if d}
+        new_names = [n for n in names if n not in on_connector]
+        if differ and not replace_existing and screen is None:
+            raise ConnectorError(
+                f"{', '.join(differ)} is already on {connector} and this build differs from it ("
+                + "; ".join(f"{n}: {', '.join(d)}" for n, d in differ.items())
+                + "). A card adding it would change nothing: an endpoint of the same name is kept. To change it to this build, "
+                  "tell the user what changes, then call step=\"build\" again with the same arguments and replace_existing=true "
+                  "(the endpoint is REPLACED: what was changed on it since — variables renamed, labels — is lost). To only rename "
+                  "its variables, add, change or remove one, use change_endpoint.")
+        if not new_names and not differ and screen is None:
+            raise ConnectorError(f"{', '.join(same)} is already on {connector} exactly as this build makes it: nothing to add or change.")
+        replacing = bool(differ) and replace_existing
+        payload: dict[str, Any] = {"connector": connector, "endpoints": endpoints, "existing_endpoints": "replace" if replacing else "keep"}
+        notes = [n for n in [out.get("note")] if n]
+        if replacing:
+            notes += [f"{n} is REPLACED by this build: {', '.join(d)}." for n, d in differ.items()]
+            notes.append("What was changed on a replaced endpoint since it was built (variables renamed, labels) is lost.")
+        elif differ:
+            notes += [f"{n} is already on the connector and differs from this build ({', '.join(d)}): it is KEPT as it is "
+                      "— replace_existing=true replaces it." for n, d in differ.items()]
+        if same:
+            notes.append(f"{', '.join(same)}: already on the connector as built, kept.")
         if screen is None:
             payload["app"] = app or connector
-            prop = Proposal(kind="api_build", summary=f"Add {len(names)} endpoint(s) to {connector}: {', '.join(names)}",
+            what = ([f"add {', '.join(new_names)}"] if new_names else []) + ([f"replace {', '.join(differ)}"] if replacing else [])
+            prop = Proposal(kind="api_build", summary=f"Endpoints of {connector}: " + "; ".join(what),
                             target_path="connectors.toml", connector=connector, payload=payload, notes=notes)
-            return wrap(prop, message=f"Proposed {len(names)} endpoint(s) on {connector}; the user applies it.")
+            return wrap(prop, message=f"Proposed: {'; '.join(what)} on {connector}; the user applies it.")
         where = app or out.get("app")
         if not where:
             raise ConnectorError("this builds a screen: give `app`, the application whose menu gets it (describe_instance lists them)")
@@ -574,19 +632,35 @@ def build_scaffold_tools(
                         notes=what + ["The rest of the screen is kept as it is."])
         return wrap(prop, message=f"Proposed a change of {app}.{screen_id}; the user applies it.")
 
-    def change_endpoint(connector: str, endpoint: str, rename_variables: dict[str, str]) -> dict[str, Any]:
-        """Propose renaming the variables of an EXISTING API endpoint, the rest kept: each {{OLD}} of its
-        path, body and headers becomes {{NEW}} and its parameter takes the new name. Use it so a screen saves
-        through an endpoint built from another form: give each variable the name of the screen's column that
-        feeds it (a screen gives a variable the value of the column of the same name). Renaming two variables
-        to the same name merges them — one column then fills both places (a branch/plant typed twice).
+    def change_endpoint(connector: str, endpoint: str, rename_variables: dict[str, str] | None = None,
+                        set: dict[str, Any] | None = None,  # noqa: A002 — the tool's word
+                        params: dict[str, dict[str, Any]] | None = None,
+                        remove_params: list[str] | None = None) -> dict[str, Any]:
+        """Propose a change to an EXISTING API endpoint, everything else kept: applied, the endpoint is REPLACED
+        by its changed self in the configuration. Any of:
+          - rename_variables: each {{OLD}} of its path, body and headers becomes {{NEW}} and its parameter takes
+            the new name. Use it so a screen saves through an endpoint built from another form: give each
+            variable the name of the screen's column that feeds it (a screen gives a variable the value of the
+            column of the same name). Renaming two variables to the same name merges them — one column then
+            fills both places (a branch/plant typed twice: {"MCU_2": "MCU"}).
+          - set: the endpoint's fields — path, method, body, headers, query_params, label, description, writable,
+            rows_field, row_map…; null puts one back to its default. Not `name` nor `params`. A new variable is
+            written in the body (or path…) as {{NAME}} AND declared with `params`.
+          - params: per variable NAME, its settings (label, help, default, required, type…; null drops one). A
+            name the endpoint does not have is ADDED.
+          - remove_params: variable names taken out (take their {{NAME}} out of the body too, with `set`).
+        For an endpoint built from the server (JD Edwards), a field or input the FORM has is better added by
+        building it again: create_from_server with the new options and replace_existing=true.
 
         Args:
             connector: the API connector.
             endpoint: the endpoint's name.
             rename_variables: {old variable: new name}, e.g. {"ALKY": "AN8", "ALKY_2": "SHAN", "MCU_2": "MCU"}.
+            set: the endpoint's fields to set (null: back to the default).
+            params: per variable name, the settings to change; a new name is added.
+            remove_params: the variables to take out.
         """
-        from liberty.config_changes import ChangeError, rename_variables as rename
+        from liberty.config_changes import ChangeError, change_endpoint as change, describe_endpoint_change, placeholders
         from liberty.connectors.config import EndpointDef
 
         if not _visible(connector):
@@ -598,27 +672,79 @@ def build_scaffold_tools(
         ep = next((e for e in conn.config.endpoints if e.name == endpoint), None)
         if ep is None:
             raise ConnectorError(f"{connector} has no endpoint {endpoint!r} — list_connectors(connector={connector!r}) gives its names")
-        if not rename_variables:
-            raise ConnectorError("give rename_variables: {old: new}")
+        if not (rename_variables or set or params or remove_params):
+            raise ConnectorError("say what changes: rename_variables, set, params or remove_params")
+        before = ep.model_dump(exclude_defaults=True)
         try:
-            EndpointDef.model_validate(rename(ep.model_dump(exclude_none=True), rename_variables))
+            after = change(before, rename=rename_variables, set=set, params=params, remove_params=remove_params)
+            after = EndpointDef.model_validate(after).model_dump(exclude_defaults=True)
         except ChangeError as exc:
             raise ConnectorError(str(exc)) from exc
         except ValueError as exc:
             raise ConnectorError(f"the endpoint would not be valid: {exc}") from exc
-        pairs = [f"{o} → {n}" for o, n in rename_variables.items() if o != n]
-        prop = Proposal(kind="endpoint_change", summary=f"Rename the variables of {connector}.{endpoint}: {', '.join(pairs)}",
+        said = describe_endpoint_change(before, after)
+        if not said:
+            raise ConnectorError(f"{connector}.{endpoint} already reads so: nothing would change")
+        notes = said + ["The rest of the endpoint is kept as it is; applied, the endpoint is replaced by this one."]
+        declared = {str(p.get("name")) for p in after.get("params") or []}
+        written = placeholders(after)
+        if written - declared:
+            notes.append(f"Written in the endpoint but declared by no variable: {', '.join(sorted(written - declared))}.")
+        if not (after.get("callable") or after.get("action")) and declared - written:
+            notes.append(f"Declared but written nowhere in the endpoint (path, body, headers, query): {', '.join(sorted(declared - written))}.")
+        if ep.source is not None:
+            notes.append("\"Refresh from the server\" in the endpoint editor would build it again as the generator makes it.")
+        prop = Proposal(kind="endpoint_change", summary=f"Change the endpoint {connector}.{endpoint}: " + "; ".join(said)[:300],
                         target_path="connectors.toml", connector=connector,
-                        payload={"connector": connector, "endpoint": endpoint, "rename_variables": rename_variables},
-                        notes=["Every {{variable}} of the endpoint is renamed with it; the rest is kept.",
-                               "\"Refresh from the server\" in the endpoint editor would build it again with the generator's names."])
-        return wrap(prop, message=f"Proposed renaming variables of {connector}.{endpoint}; the user applies it.")
+                        payload={"connector": connector, "endpoint": endpoint, "rename_variables": rename_variables or {},
+                                 "set": set or {}, "params": params or {}, "remove_params": remove_params or []},
+                        notes=notes)
+        return wrap(prop, message=f"Proposed a change of {connector}.{endpoint}; the user applies it.")
+
+    def delete_endpoint(connector: str, endpoint: str) -> dict[str, Any]:
+        """Propose DELETING an endpoint of an API connector (a card the user applies). Refused while anything
+        uses it — a screen reading or saving through it, an action calling it, a lookup, a notification rule, a
+        playbook, a test suite: the refusal lists them; tell the user, and change or remove those first (change_screen
+        points a screen at another endpoint), then ask again. The configuration's history keeps what it was.
+
+        Args:
+            connector: the API connector.
+            endpoint: the endpoint's name (list_connectors gives them).
+        """
+        from liberty.web.usages import endpoint_users
+
+        if not _visible(connector):
+            raise ConnectorError(f"connector {connector!r} is not available to the assistant")
+        try:
+            conn = connectors.api(connector)
+        except ConnectorError as exc:
+            raise ConnectorError(f"{connector}: not an API connector ({exc})") from exc
+        ep = next((e for e in conn.config.endpoints if e.name == endpoint), None)
+        if ep is None:
+            raise ConnectorError(f"{connector} has no endpoint {endpoint!r} — list_connectors(connector={connector!r}) gives its names")
+        st = state() if state is not None else None
+        if st is None:
+            raise ConnectorError("what uses the endpoint cannot be checked here: it is not deleted")
+        users = endpoint_users(st, connector, endpoint)
+        if users:
+            shown = "; ".join(users[:20]) + (f"; and {len(users) - 20} more" if len(users) > 20 else "")
+            raise ConnectorError(f"{connector}.{endpoint} is not deleted: it is used by {shown}. Tell the user; change or remove "
+                                 "those first, then ask again.")
+        prop = Proposal(kind="endpoint_delete",
+                        summary=f"Delete the endpoint {endpoint} of {connector}" + (f" ({ep.label})" if ep.label else ""),
+                        target_path="connectors.toml", connector=connector,
+                        payload={"connector": connector, "endpoint": endpoint},
+                        notes=["Nothing uses it (screens, actions, lookups, notification rules, playbooks, test suites); "
+                               "checked again when applied.",
+                               "The configuration's history keeps what it was (Settings → versions)."])
+        return wrap(prop, message=f"Proposed deleting {connector}.{endpoint}; the user applies it.")
 
     return [
         tool(create_from_server, summary_keys=("step", "connector", "candidate"), developer_only=True, chat_only=True),
         tool(export_endpoint, summary_keys=("step", "connector", "endpoint"), developer_only=True, chat_only=True),
         tool(change_screen, summary_keys=("app", "screen_id"), developer_only=True, chat_only=True),
         tool(change_endpoint, summary_keys=("connector", "endpoint"), developer_only=True, chat_only=True),
+        tool(delete_endpoint, summary_keys=("connector", "endpoint"), developer_only=True, chat_only=True, permission=WRITE_PERMISSION),
         tool(introspect_table, summary_keys=("connector", "table"), developer_only=True, chat_only=True),
         tool(scaffold_crud_queries, summary_keys=("connector", "table"), developer_only=True, chat_only=True),
         tool(scaffold_dict_entries, summary_keys=("scope",), developer_only=True, chat_only=True),

@@ -136,3 +136,21 @@ async def test_in_the_chat_it_is_a_card_and_over_mcp_it_is_the_call() -> None:
         assert is_error and "permission denied" in content and len(sent) == 1
     finally:
         current_principal.reset(who)
+
+
+@pytest.mark.asyncio
+async def test_without_api_call_the_write_tools_still_list_and_run_a_changing_endpoint() -> None:
+    """`[ai] api_tool` off, the write tools on: the endpoints are listed (a changing one through api_run, a card) and
+    api_call is not offered — what the operator's assistant lacked ("no tool can run form_P4210_W4210A_add_row")."""
+    state = _state([])
+    token = current_principal.set(_user("api:erp:*"))
+    try:
+        tools = ToolRegistry().add(*build_connector_tools(state.connectors, include_api=False, include_api_writes=True),
+                                   *build_write_tools(lambda: state, include_api=True))
+        names = set(tools.names())
+        assert "api_run" in names and "api_call" not in names
+        listing = json.loads((await tools.execute("list_connectors", {"connector": "erp"}))[0])
+        block = listing["connectors"][0]
+        assert {e["name"] for e in block["endpoints"]} >= {"submit", "status"} and "api_run" in block["note"]
+    finally:
+        current_principal.reset(token)

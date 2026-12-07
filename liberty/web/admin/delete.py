@@ -198,3 +198,97 @@ async def _delete_connector_queries(request: Request, connector: str, query_name
     path.parent.mkdir(parents=True, exist_ok=True)
     _snapshot_config(request, path)
     path.write_text(tomlkit.dumps(doc), encoding="utf-8")
+
+
+def edit_endpoint_as_written(request: Request, connector: str, name: str,
+                             change: Any) -> tuple[dict[str, Any], dict[str, Any] | None]:
+    """The endpoint *name* of the API connector *connector* changed — ``change(endpoint)`` returns the new one, or
+    ``None`` to remove it — in ``connectors.toml`` AS IT IS WRITTEN: *change* is given the endpoint as the file has it
+    (its ``${VAR}`` references unresolved), and only that endpoint is rewritten, through ``tomlkit`` (connectors.toml is
+    hand-edited: the other connectors, the pools, the comments stay as they are). The endpoint, then the whole file, are
+    validated before anything is written; the file is snapshotted first. Returns ``(before, after)``. Does not reload."""
+    import copy
+
+    from liberty.connectors.config import EndpointDef, parse_connectors
+
+    path = Path(request.app.state.settings.connectors.config_path)
+    text = path.read_text(encoding="utf-8") if path.exists() else ""
+    raw = tomllib.loads(text) if text.strip() else {}
+    conn = (raw.get("connectors") or {}).get(connector)
+    if not isinstance(conn, dict):
+        raise HTTPException(status.HTTP_404_NOT_FOUND, detail=f"connector {connector!r} not found")
+    if conn.get("type") != "api":
+        raise HTTPException(status.HTTP_422_UNPROCESSABLE_CONTENT, detail=f"connector {connector!r} is not an API connector")
+    endpoints = conn.get("endpoints") or []
+    at = next((i for i, e in enumerate(endpoints) if isinstance(e, dict) and e.get("name") == name), None)
+    if at is None:
+        raise HTTPException(status.HTTP_404_NOT_FOUND, detail=f"no endpoint {connector}.{name}")
+    before = endpoints[at]
+    after = change(copy.deepcopy(before))
+    if after is not None:
+        if after.get("name") != name:
+            raise HTTPException(status.HTTP_422_UNPROCESSABLE_CONTENT, detail="an endpoint's name is not changed here")
+        try:
+            EndpointDef.model_validate(substitute_env(copy.deepcopy(after)))
+        except ValidationError as exc:
+            raise HTTPException(status.HTTP_422_UNPROCESSABLE_CONTENT, detail=f"the endpoint {connector}.{name} would not be valid: {exc}") from exc
+    if after == before:
+        return before, after                                 # already so: nothing written
+    doc = tomlkit.parse(text)
+    written = doc["connectors"][connector]["endpoints"]       # type: ignore[index]  — read above through tomllib
+    j = next(i for i, e in enumerate(written) if isinstance(e, dict) and e.get("name") == name)
+    if after is None:
+        del written[j]
+    else:
+        _update_as_written(written[j], before, after)
+    new_text = tomlkit.dumps(doc)
+    try:
+        reread = tomllib.loads(new_text)
+        parse_connectors(copy.deepcopy(reread))
+    except (ValidationError, ValueError) as exc:
+        raise HTTPException(status.HTTP_422_UNPROCESSABLE_CONTENT, detail=f"connectors.toml would not be valid: {exc}") from exc
+    now = [e for e in reread["connectors"][connector].get("endpoints") or [] if e.get("name") == name]
+    if now != ([] if after is None else [after]):            # what is written reads back as meant, or nothing is written
+        raise HTTPException(status.HTTP_500_INTERNAL_SERVER_ERROR, detail=f"the endpoint {connector}.{name} did not write as meant: nothing saved")
+    path.parent.mkdir(parents=True, exist_ok=True)
+    _snapshot_config(request, path)
+    path.write_text(new_text, encoding="utf-8")
+    return before, after
+
+
+def _delete_endpoint(request: Request, connector: str, name: str) -> dict[str, Any]:
+    """Remove the endpoint *name* from the API connector *connector* (:func:`edit_endpoint_as_written`): what it was."""
+    before, _after = edit_endpoint_as_written(request, connector, name, lambda _e: None)
+    return before
+
+
+def _like(old: Any, value: Any) -> Any:
+    """*value* written as *old* was: a list that was an inline array stays one (its records as inline tables)."""
+    if isinstance(value, list) and isinstance(old, tomlkit.items.Array):
+        arr = tomlkit.array()
+        arr.multiline(bool(value))
+        for v in value:
+            if isinstance(v, dict):
+                t = tomlkit.inline_table()
+                t.update(v)
+                arr.append(t)
+            else:
+                arr.append(v)
+        return arr
+    return value
+
+
+def _update_as_written(table: Any, before: dict[str, Any], after: dict[str, Any]) -> None:
+    """The tomlkit *table* (which reads as *before*) made to read as *after*, touching only what differs: an unchanged
+    key keeps its formatting, a changed sub-table is updated the same way."""
+    for key in list(before):
+        if key not in after:
+            del table[key]
+    for key, value in after.items():
+        if key in before and before[key] == value:
+            continue
+        old = table.get(key) if key in before else None
+        if isinstance(value, dict) and isinstance(before.get(key), dict) and isinstance(old, (tomlkit.items.Table, tomlkit.items.InlineTable)):
+            _update_as_written(old, before[key], value)
+            continue
+        table[key] = _like(old, value)

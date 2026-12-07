@@ -131,6 +131,7 @@ def build_connector_tools(
     *,
     allowed: list[str] | None = None,
     include_api: bool = False,
+    include_api_writes: bool = False,
     max_rows: int = DEFAULT_SQL_MAX_ROWS,
     screens: Callable[[], Any] | None = None,
     hide_sensitive: Callable[[], bool] | None = None,
@@ -141,6 +142,8 @@ def build_connector_tools(
         connectors: the live registry.
         allowed: if non-empty, restrict to these connector names.
         include_api: also offer ``api_call`` (API endpoints may have side effects).
+        include_api_writes: the write tools are on — list the API endpoints even without ``api_call``: an
+            endpoint that changes data runs through ``api_run`` (a card the user applies).
         screens: ``() -> ScreensFile`` — ``sql_query`` runs a SELECT through the web layer's
             ``select_events``, the function the screens' own route uses: with the catalogue, a
             query behind a screen gets that screen's column hints and filters.
@@ -185,7 +188,7 @@ def build_connector_tools(
     def _lists_api() -> bool:
         """The API connectors' endpoints are listed with api_call — and, without it, to a developer: who builds
         (create_from_server, change_endpoint, change_screen) needs their names; listing them calls nothing."""
-        if include_api:
+        if include_api or include_api_writes:
             return True
         who = caller()
         return who is not None and who.is_developer
@@ -249,7 +252,10 @@ def build_connector_tools(
         def _block(desc: dict[str, Any], entries: list[dict[str, Any]]) -> dict[str, Any]:
             out = {"name": desc["name"], "type": desc["type"], ("queries" if desc["type"] == "sql" else "endpoints"): entries}
             if desc["type"] == "api" and not include_api:
-                out["note"] = "Listed for building (create_from_server, change_endpoint, change_screen): api_call is off here."
+                out["note"] = ("api_call is off here: an endpoint that changes data (changes_data) runs through api_run, a card "
+                               "the user applies; the others are listed for building (create_from_server, change_endpoint, change_screen)."
+                               if include_api_writes else
+                               "Listed for building (create_from_server, change_endpoint, change_screen): api_call is off here.")
             return out
 
         if search and search.strip():

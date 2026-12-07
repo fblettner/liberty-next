@@ -142,8 +142,13 @@ class Tool:
     superuser_only: bool = False        # operations tools: offered to and run for superusers only
     developer_only: bool = False        # configuration tools (the scaffold): a developer's (liberty:develop) or a superuser's
     permission: str | None = None       # a permission the caller must hold to be offered the tool and to run it
+    permissions: tuple[str, ...] = ()   # more permissions, every one needed too (an application's tool that writes: ai:write)
     chat_only: bool = False             # its result is a card of the Liberty chat (a proposal to apply): not offered over MCP
     read_only: bool = True              # False for a tool that saves something (told to an MCP client as a hint)
+
+    def missing(self, principal: Principal) -> str | None:
+        """The first permission *principal* lacks to use this tool — None when it holds them all."""
+        return next((p for p in (self.permission, *self.permissions) if p is not None and not principal.has_permission(p)), None)
 
     def definition(self) -> dict[str, Any]:
         """The ``tools[]`` entry for the Messages API request."""
@@ -266,7 +271,7 @@ class ToolRegistry:
         if principal is None or principal.is_superuser:
             return tools
         return [t for t in tools if not t.superuser_only and (not t.developer_only or principal.is_developer)
-                and (t.permission is None or principal.has_permission(t.permission))]
+                and t.missing(principal) is None]
 
     def definitions(self, principal: Principal | None = None) -> list[dict[str, Any]]:
         return [t.definition() for t in self.offered(principal)]
@@ -281,8 +286,9 @@ class ToolRegistry:
             return json.dumps({"error": f"permission denied: {name} is for administrators"}), True
         if t.developer_only and who is not None and not who.is_developer:
             return json.dumps({"error": f"permission denied: {name} is for who builds the applications (liberty:develop)"}), True
-        if t.permission is not None and who is not None and not who.has_permission(t.permission):
-            return json.dumps({"error": f"permission denied: the signed-in user may not use {name} (missing {t.permission}). Tell the user."}), True
+        lacking = t.missing(who) if who is not None else None
+        if lacking is not None:
+            return json.dumps({"error": f"permission denied: the signed-in user may not use {name} (missing {lacking}). Tell the user."}), True
         try:
             result = await t.run(arguments)
         except Exception as exc:  # surface to the model so it can adjust

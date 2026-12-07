@@ -39,7 +39,7 @@ from liberty.screens.config import parse_screens
 class ProposalApplyBody(BaseModel):
     """A Proposal envelope as emitted by ``liberty.ai.proposal.Proposal.to_dict()``."""
 
-    kind: str  # dictionary_entries | connector_queries | screen | menu_item
+    kind: str  # dictionary_entries | connector_queries | screen | menu_item | api_build | screen_change | endpoint_change | endpoint_delete
     summary: str | None = None
     target_path: str | None = None
     payload: dict[str, Any]
@@ -221,12 +221,14 @@ def _apply_menu_item(request: Request, payload: dict[str, Any]) -> str:
 
 async def _apply_change(request: Request, kind: str, payload: dict[str, Any], principal: Any) -> str:
     """A part of an existing screen (``screen_change``) or API endpoint (``endpoint_change``) changed, the
-    rest kept (:mod:`liberty.config_changes`), saved through the builders' own PUT routes — validated,
-    snapshotted, the developer's guards included."""
-    from liberty.config_changes import ChangeError, change_screen, rename_variables
-    from liberty.connectors.config import load_connectors_file
+    rest kept (:mod:`liberty.config_changes`). A screen through the Screen Designer's own PUT route (validated,
+    snapshotted, only that screen rewritten); an endpoint REPLACED by its changed self in connectors.toml as it is
+    written (:func:`~liberty.web.admin.delete.edit_endpoint_as_written`: tomlkit, only that endpoint touched,
+    validated, snapshotted). Returns what changed, in words."""
+    from liberty.config_changes import ChangeError, change_endpoint, change_screen, describe_endpoint_change
     from liberty.web.admin._base import _dump_screen
-    from liberty.web.admin.builders import ConnectorsParsedBody, ScreensBody, put_connectors_parsed, put_screens_parsed
+    from liberty.web.admin.builders import ScreensBody, put_screens_parsed
+    from liberty.web.admin.delete import edit_endpoint_as_written
     from liberty.web.protected_guard import refuse_protected_connector
 
     settings = request.app.state.settings
@@ -243,17 +245,89 @@ async def _apply_change(request: Request, kind: str, payload: dict[str, Any], pr
             return f"changed the screen {app}.{sid}"
         connector, name = str(payload.get("connector") or ""), str(payload.get("endpoint") or "")
         refuse_protected_connector(request.app.state, connector, f"an endpoint of {connector!r}")
-        cfile = load_connectors_file(Path(settings.connectors.config_path))
-        conns = {n: c.model_dump(exclude_defaults=True) for n, c in cfile.connectors.items()}
-        endpoints = (conns.get(connector) or {}).get("endpoints") or []
-        at = next((i for i, e in enumerate(endpoints) if e.get("name") == name), None)
-        if at is None:
-            raise HTTPException(status.HTTP_404_NOT_FOUND, detail=f"no endpoint {connector}.{name}")
-        endpoints[at] = rename_variables(endpoints[at], dict(payload.get("rename_variables") or {}))
-        await put_connectors_parsed(ConnectorsParsedBody(connectors=conns), request, principal)
-        return f"renamed variables of {connector}.{name}"
+
+        def change(endpoint: dict[str, Any]) -> dict[str, Any]:
+            return change_endpoint(endpoint, rename=dict(payload.get("rename_variables") or {}), set=payload.get("set") or {},
+                                   params=payload.get("params") or {}, remove_params=list(payload.get("remove_params") or []))
+
+        before, after = edit_endpoint_as_written(request, connector, name, change)
+        said = describe_endpoint_change(before, after or {})
+        return f"changed {connector}.{name}: " + "; ".join(said) if said else f"{connector}.{name} already reads so"
     except ChangeError as exc:
         raise HTTPException(status.HTTP_422_UNPROCESSABLE_CONTENT, detail=str(exc)) from exc
+
+
+async def _apply_endpoint_delete(request: Request, payload: dict[str, Any], principal: Any) -> str:
+    """An API endpoint removed — the assistant's ``delete_endpoint`` card. Checked again here: the endpoint is
+    refused while anything uses it (:func:`liberty.web.usages.endpoint_users`), and the assistant's writing
+    permission (``ai:write``) is needed beside the developer's. Removed from connectors.toml as it is written
+    (:func:`~liberty.web.admin.delete._delete_endpoint`), snapshotted first."""
+    from liberty.web.usages import endpoint_users
+    from liberty.web.admin.delete import _delete_endpoint
+    from liberty.web.protected_guard import refuse_protected_connector
+
+    if not principal.has_permission("ai:write"):
+        raise HTTPException(status.HTTP_403_FORBIDDEN, detail="deleting an endpoint from the assistant needs ai:write")
+    connector, name = str(payload.get("connector") or ""), str(payload.get("endpoint") or "")
+    refuse_protected_connector(request.app.state, connector, f"an endpoint of {connector!r}")
+    users = endpoint_users(request.app.state, connector, name)
+    if users:
+        raise HTTPException(status.HTTP_409_CONFLICT,
+                            detail=f"{connector}.{name} is used by: {'; '.join(users)} — nothing deleted")
+    _delete_endpoint(request, connector, name)
+    return f"deleted the endpoint {connector}.{name}"
+
+
+# ── did an apply change anything? ──────────────────────────────────────────────────────────────────
+# A card applied must never say "applied" when the configuration reads as it did: the files an apply may write are
+# read before it, and compared after it as they LOAD (a file rewritten with only its formatting changed is unchanged).
+
+
+def _config_files(settings: Any) -> dict[str, tuple[Path, Any]]:
+    from liberty.connectors.config import parse_connectors
+
+    return {"connectors.toml": (Path(settings.connectors.config_path), parse_connectors),
+            "dictionary.toml": (_dictionary_path(settings), parse_dictionary),
+            "screens.toml": (Path(settings.screens.config_path), parse_screens),
+            "menus.toml": (Path(settings.menus.config_path), parse_menus)}
+
+
+def _read_config(settings: Any) -> dict[str, str]:
+    return {label: (p.read_text(encoding="utf-8") if p.is_file() else "") for label, (p, _parse) in _config_files(settings).items()}
+
+
+def _changed_files(settings: Any, before: dict[str, str]) -> list[str]:
+    """The configuration files whose content is no longer what *before* (``_read_config``) read."""
+    out: list[str] = []
+    after = _read_config(settings)
+    for label, (_path, parse) in _config_files(settings).items():
+        if after[label] == before[label]:
+            continue
+        try:
+            same = (parse(tomllib.loads(before[label])).model_dump() == parse(tomllib.loads(after[label])).model_dump())
+        except Exception:  # noqa: BLE001 — a side that does not read: it changed
+            same = False
+        if not same:
+            out.append(label)
+    return out
+
+
+def _scaffold_said(made: dict[str, Any], connector: str) -> str:
+    """What an ``api_build`` card did, from what the scaffold route answers."""
+    parts: list[str] = []
+    if made.get("screen"):
+        parts.append(f"created the screen {made['screen']}")
+    added = [n for n in made.get("endpoints") or [] if n not in (made.get("replaced_endpoints") or [])]
+    if added:
+        parts.append(f"added {', '.join(added)} to {connector}")
+    if made.get("replaced_endpoints"):
+        parts.append(f"replaced {', '.join(made['replaced_endpoints'])} on {connector}")
+    if made.get("kept_endpoints"):
+        parts.append(f"{', '.join(made['kept_endpoints'])} already on {connector}: KEPT as it is, not changed "
+                     "(to change it: create_from_server with replace_existing=true, or change_endpoint)")
+    if made.get("menu_item"):
+        parts.append(f"added the menu entry {made['menu_item']}")
+    return "; ".join(parts) or "nothing to write"
 
 
 _APPLY_DISPATCH: dict[str, Any] = {
@@ -268,11 +342,15 @@ _APPLY_DISPATCH: dict[str, Any] = {
 async def apply_proposal(body: ProposalApplyBody, request: Request, _: Developer) -> dict[str, object]:
     """Apply a proposal emitted by the AI assistant's scaffold tools. Dispatches to the
     matching merge/write path based on ``kind``, then runs /admin/reload so the new config is
-    live. Returns ``{applied, kind, summary}``.
+    live. Returns ``{applied, changed, kind, summary}``: ``summary`` says what was done — or, with
+    ``applied`` / ``changed`` false, that NOTHING changed and why (the configuration read the same before
+    and after: an endpoint kept as it was, a change already made…).
 
     All write paths are the same Pydantic-validated + tomli_w / tomlkit serialisers the
     dedicated PUT endpoints use — no fast paths, no skipped validation. A bad proposal lands
     as a 422 with the validation error, same as a hand-edited PUT."""
+    settings = request.app.state.settings
+    before = _read_config(settings)
     if body.kind == "api_build":
         # endpoints (and a screen, its menu entry) built from an API connector's server: the editor's own
         # one-pass route — validated, nothing written unless everything holds; it reloads
@@ -282,18 +360,21 @@ async def apply_proposal(body: ProposalApplyBody, request: Request, _: Developer
         except ValidationError as exc:
             raise HTTPException(status.HTTP_422_UNPROCESSABLE_CONTENT, detail=f"proposal payload: {exc}") from exc
         out = await assistant_scaffold(scaffold, request, _)
-        made = out.get("created") or {}
-        return {"applied": True, "kind": body.kind,
-                "summary": body.summary or f"created {made.get('screen') or ', '.join(made.get('endpoints') or [])}"}
-    if body.kind in ("screen_change", "endpoint_change"):
-        summary = await _apply_change(request, body.kind, body.payload, _)
+        summary = _scaffold_said(out.get("created") or {}, scaffold.connector)
+    elif body.kind in ("screen_change", "endpoint_change", "endpoint_delete"):
+        summary = (await _apply_endpoint_delete(request, body.payload, _) if body.kind == "endpoint_delete"
+                   else await _apply_change(request, body.kind, body.payload, _))
+    else:
+        fn = _APPLY_DISPATCH.get(body.kind)
+        if fn is None:
+            raise HTTPException(status.HTTP_400_BAD_REQUEST, detail=f"unknown proposal kind: {body.kind!r}")
+        summary = fn(request, body.payload)
+    changed = _changed_files(settings, before)
+    if not changed:
+        return {"applied": False, "changed": False, "kind": body.kind,
+                "summary": f"Nothing changed — the configuration reads as it did: {summary}"}
+    if body.kind != "api_build":
+        # Reload the live registries so the new config is in effect for the next chat turn (the
+        # "applied; continue" follow-up the assistant gets needs to see the writes it just made).
         await reload_connectors(request, _)  # type: ignore[arg-type]
-        return {"applied": True, "kind": body.kind, "summary": body.summary or summary}
-    fn = _APPLY_DISPATCH.get(body.kind)
-    if fn is None:
-        raise HTTPException(status.HTTP_400_BAD_REQUEST, detail=f"unknown proposal kind: {body.kind!r}")
-    summary = fn(request, body.payload)
-    # Reload the live registries so the new config is in effect for the next chat turn (the
-    # "applied; continue" follow-up the assistant gets needs to see the writes it just made).
-    await reload_connectors(request, _)  # type: ignore[arg-type]
-    return {"applied": True, "kind": body.kind, "summary": summary}
+    return {"applied": True, "changed": True, "kind": body.kind, "files": changed, "summary": summary}

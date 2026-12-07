@@ -1176,3 +1176,29 @@ def find_usages(state: Any, *, kind: str, name: str, scope: str | None = None) -
     if kind == "action":
         return _find_action_usages(state, name)
     raise ValueError(f"unknown kind: {kind!r}")
+
+
+def endpoint_users(state: Any, connector: str, endpoint: str) -> list[str]:
+    """Everything that uses the API endpoint *endpoint* of *connector*, one line each — what :func:`find_usages`
+    finds (screens reading or saving through it, actions calling it, lookups, notification rules, playbooks…) and the
+    application's TEST suites calling it (``<config>/tests/*.toml``: files read here, the one exception to "never from
+    disk" — a suite is not loaded state). Empty: nothing uses it. What the assistant's ``delete_endpoint`` checks."""
+    out = [u.label for u in find_usages(state, kind="api_endpoint", name=endpoint, scope=connector)]
+    settings = getattr(state, "settings", None)
+    if settings is None:
+        return out
+    from liberty.apptests import store
+
+    try:
+        names = store.suite_names(settings)
+    except Exception:  # noqa: BLE001 — no tests folder that can be read: no suite uses it
+        names = []
+    for name in names:
+        try:
+            suite = store.read_suite(settings, name)
+        except Exception:  # noqa: BLE001 — a suite that does not read is reported by the tests page, not here
+            continue
+        for case in suite.case:
+            if (case.connector or suite.connector) == connector and any(s.endpoint == endpoint for s in case.steps):
+                out.append(f"test suite {name} · case {case.id}")
+    return out

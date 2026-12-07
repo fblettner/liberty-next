@@ -502,6 +502,10 @@ async def _run_api(
         _refuse_read_only_row(screen, slot, params)
     kind = {"insert": "INSERT", "update": "UPDATE", "delete": "DELETE"}.get(slot or "", "CALL")
     columns = _save_columns(connectors, screen, screen_app, connector, endpoint, params) if slot in ("insert", "update", "delete") else None
+    # the language a refusal is explained in (a date the server would not read): the save's — the assistant's
+    # write over MCP has no request to take it from
+    from liberty.connectors.api import current_language
+    said_in = current_language.set(language) if language else None
     try:
         out = await api_write(api_conn, query, params, statement_type=kind, columns=columns)
     except ApiRowsError as exc:
@@ -510,6 +514,9 @@ async def _run_api(
         raise http_for_connector_error(exc) from exc
     except ValueError as exc:            # a value the endpoint's template refuses (ApiParamError), a value not allowed
         raise HTTPException(status.HTTP_400_BAD_REQUEST, detail=str(exc)) from exc
+    finally:
+        if said_in is not None:
+            current_language.reset(said_in)
     if notify_ctx is not None and screen is not None and slot in ("insert", "update", "delete"):
         from liberty.notify.events import fire_screen_event
         rules, dispatcher = notify_ctx

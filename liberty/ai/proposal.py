@@ -25,13 +25,15 @@ ProposalKind = Literal[
     "menu_item",           # append a menu item to a [menus.<app>] tree
     "api_build",           # what an API connector's generator built from its server: endpoints, and a screen + its menu entry — applied by POST /admin/assistant/scaffold
     "screen_change",       # a part of an existing screen changed, the rest kept (liberty.config_changes) — applied by POST /admin/config/apply-proposal
-    "endpoint_change",     # an existing API endpoint's variables renamed (liberty.config_changes) — same route
+    "endpoint_change",     # an existing API endpoint changed — variables renamed / added / removed, fields set — and replaced by it (liberty.config_changes) — same route
+    "endpoint_delete",     # an API endpoint nothing uses, deleted (liberty.ai.scaffold_tools.delete_endpoint) — same route, ai:write too
     "api_run",             # an API endpoint that changes data, called for the user (liberty.ai.write_tools) — applied by POST /ai/api-run
     "job_run",             # a nomaflow job run now for the user (liberty.ai.write_tools) — applied by POST /ai/job-run
     "screen_write_many",   # several records of one screen, one operation (liberty.ai.write_tools) — applied by POST /ai/screen-write-many
     "screen_action",       # one action of a screen run on a record (liberty.ai.write_tools) — applied by POST /ai/screen-action
     "screen_write",        # one record added / changed / deleted through its screen (liberty.ai.write_tools) — applied by POST /ai/screen-write
     "note",                # a note the assistant keeps for the user (their own saved views, kind ai_note) — not configuration
+    "app_tool",            # what an application's tool marked `writes` would do (liberty.ai.app_tools) — applied by POST /ai/app-tool
     "files",               # files written for the user (an endpoint exported for another tool: liberty.connectors.generators.run_export) — downloaded by the browser, nothing applied
 ]
 

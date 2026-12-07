@@ -176,7 +176,7 @@ class ParamDef(BaseModel):
     help: str | None = Field(default=None, description="What to put in it, in a sentence — shown under the field where the parameter is filled, and given to the AI assistant.")
     example: str | None = Field(default=None, description="An example value (for a JSON parameter, an example of the JSON) — shown with the help and offered as a starting point.")
     choices: list[str] = Field(default_factory=list, description="The only values allowed, when there are a few (table, view) — a dropdown where the parameter is filled. For an endpoint the value is checked: another one is refused, and its letter case is corrected (VIEW → view).")
-    type: Literal["text", "date"] = Field(default="text", description="date: a date given in ISO form (2026-12-04 — as Liberty's date fields and the AI assistant give it) is sent in the API connector's `date_format`; a value in another form is sent as given. For an API endpoint.")
+    type: Literal["text", "date"] = Field(default="text", description="date: a date given in ISO form (2026-12-04 — as Liberty's date fields and the AI assistant give it) is sent in the API connector's `date_format` (or the one its `date_format_from` detects); a value in another form is sent as given. For an API endpoint.")
     required: bool = Field(default=False, description="A call without a value for it (and without a default) is refused before anything is sent — for a value the server would otherwise take as blank and act on (the key of the record a form changes).")
     lookup: str | None = Field(default=None, description="A lookup of the dictionary: where the parameter is filled, its value is picked in that list — code, label, the lookup's display fields and its filters — instead of typed. Another value may still be typed (a `{{captured}}` value in a test).")
     lookup_connector: str | None = Field(default=None, description="The connector the lookup belongs to (its dictionary scope, and where its query runs when the lookup names none). Blank: this parameter's own connector — to give for an API connector.", json_schema_extra={"x_enum_ref": "CONNECTOR_NAMES"})
@@ -1302,6 +1302,14 @@ class ApiConnectorConfig(BaseModel):
             raise ValueError(f"date_format {v!r}: a pattern with the year (yyyy or yy), the month (MM) and the day (dd) — e.g. MM/dd/yyyy")
         return v
 
+    @field_validator("date_format_from")
+    @classmethod
+    def _date_function(cls, v: str | None) -> str | None:
+        v = (v or "").strip() or None
+        if v is not None and not re.fullmatch(r"[\w.]+:\w+", v):
+            raise ValueError(f"date_format_from {v!r}: a plugin function, module:function — e.g. nomajde.ais_steps:j_date_format")
+        return v
+
     type: Literal["api"]
     licensed: bool = Field(default=False, description="Gate this connector behind a valid [license] key — without one (the open framework) it isn't loaded.")
     applications: list[str] = Field(
@@ -1499,7 +1507,16 @@ class ApiConnectorConfig(BaseModel):
         default=None, json_schema_extra={"x_group": "Transport"},
         description=("How this server reads a date: a pattern of yyyy, yy, MM, M, dd, d and separators (MM/dd/yyyy, "
                      "dd.MM.yyyy…). An endpoint's variables of type date are written so. JD Edwards: the date format of the "
-                     "account the calls are made as. Blank: a date is sent as given."),
+                     "account the calls are made as. Blank: the format ``date_format_from`` detects, else a date is sent as given."),
+    )
+    date_format_from: str | None = Field(
+        default=None, json_schema_extra={"x_group": "Transport", "x_enum_ref": "PLUGIN_CALLABLES"},
+        description=("When ``date_format`` is blank: the plugin function (``module:function``, a ``j_`` entry point under "
+                     "plugins/) that asks the server how it reads a date — it receives ``connectors``, ``connector`` (this "
+                     "connector's name) and ``pool``, and answers the pattern (``MM/dd/yyyy``) or ``{\"date_format\": …}``. "
+                     "Asked once per environment (and per user when each call is made as the signed-in user), kept until the "
+                     "next reload; a failure is asked again a minute later, the dates then sent as given. JD Edwards: "
+                     "``nomajde.ais_steps:j_date_format`` (the account's date format and separator, from AIS)."),
     )
     generators: list[EndpointGenerator] = Field(default_factory=list, json_schema_extra={"x_group": "Endpoints"}, description="Ways to create an endpoint from what the server describes — the editor's \"Create from…\" (see EndpointGenerator).")
     exports: list[EndpointExport] = Field(default_factory=list, json_schema_extra={"x_group": "Endpoints"}, description="Ways to write an endpoint as files another tool imports — the endpoint's \"Export…\" (see EndpointExport).")

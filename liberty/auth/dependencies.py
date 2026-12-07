@@ -27,7 +27,7 @@ from liberty.auth.principal import DEVELOP, Principal
 from liberty.auth.principal import current_principal
 from liberty.auth.scope import current_scope, current_username
 from liberty.auth.tokens import ACCESS, PERSONAL, TokenError, TokenService
-from liberty.connectors.api import current_pool
+from liberty.connectors.api import current_language, current_pool
 
 _bearer = HTTPBearer(auto_error=False, description="Liberty access token")
 _BearerDep = Annotated[HTTPAuthorizationCredentials | None, Depends(_bearer)]
@@ -132,6 +132,9 @@ async def get_current_principal(
     # The environment picked for the screen (the app switcher's pool) — an API connector with
     # per-pool targets (AIS per JDE environment) calls that environment's server.
     current_pool.set((request.headers.get("x-liberty-pool") or "").strip() or None)
+    # …and the language the user reads: what a call explains a refusal in (a date the server would not read)
+    from liberty.web.deps import request_language
+    current_language.set(request_language(request))
     return principal
 
 

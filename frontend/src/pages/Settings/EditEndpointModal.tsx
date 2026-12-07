@@ -66,7 +66,8 @@ export function EditEndpointModal({ connector, endpointName, onClose, onSaved }:
       {error && <Banner $tone="error">{error}</Banner>}
       {conns == null ? <Centered /> : endpoint == null
         ? <Banner $tone="info">{t('settings.editQuery.notFound', { q: endpointName, c: connector })}</Banner>
-        : <EndpointEditor value={endpoint} onChange={update} actingAll={!!conns[connector]?.acting_user_header && conns[connector]?.acting_user_all === true} />}
+        : <EndpointEditor value={endpoint} onChange={update} actingAll={!!conns[connector]?.acting_user_header && conns[connector]?.acting_user_all === true}
+          dates={(conns[connector] ?? {}) as { date_format?: string | null; date_format_from?: string | null }} />}
     </EditorModalShell>
   )
 }

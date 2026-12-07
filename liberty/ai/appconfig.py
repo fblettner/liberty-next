@@ -63,16 +63,19 @@ class Playbook(BaseModel):
 class AiTool(BaseModel):
     """A tool the application ships for the assistant: a function of its plugins the model can
     call for the application's own subject (``[ai.<app>.tools.<id>]``, offered as ``<app>_<id>``).
-    Read-only by contract: the function must not change anything — the assistant has no write
-    path. Its arguments are the function's parameters (types from the hints, descriptions from
-    the docstring's ``Args:``), minus what the framework injects (``connectors``, ``settings``,
-    ``ctx``)."""
+    Read-only by contract unless it says ``writes``: then the function takes ``apply: bool`` and
+    the Liberty chat PROPOSES — the function is called with ``apply = false`` to check and say
+    what it would do, the user applies the card (``POST /ai/app-tool``), which calls it again
+    with ``apply = true`` (:mod:`liberty.ai.app_tools`). Its arguments are the function's
+    parameters (types from the hints, descriptions from the docstring's ``Args:``), minus what
+    the framework injects (``connectors``, ``settings``, ``ctx``, ``app_state``, ``apply``)."""
 
     model_config = ConfigDict(extra="forbid")
 
     callable: str = Field(pattern=r"^[A-Za-z_][\w.]*:[A-Za-z_]\w*$", description="The function, as `module:function` — one of the plugins' `j_` entry points.")
     description: str = Field(min_length=1, description="What the tool answers and when to use it — the model picks a tool by it.")
-    permission: str | None = Field(default=None, description="The permission the user needs; default `plugin:<callable>`.")
+    permission: str | None = Field(default=None, description="The permission the user needs; default `plugin:<callable>`. `liberty:develop`: who builds the applications (a developer or a superuser), as the builders' routes ask.")
+    writes: bool = Field(default=False, description="The function changes something (it takes `apply: bool`): in the chat it proposes a card the user applies, over MCP it acts. Offered only with `[ai] write_tools` and to who also holds `ai:write`.")
 
     def required_permission(self) -> str:
         return self.permission or f"plugin:{self.callable}"

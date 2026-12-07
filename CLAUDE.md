@@ -173,7 +173,9 @@ liberty/                  the framework (≈44k lines, 85 test files, 1280+ test
                           through its screen via screens/save.py, one of its actions via screens/actions.py; proposes a card in the chat
                           (`POST /ai/screen-write` / `/ai/screen-action` apply it), does it over MCP — `tools.current_channel`),
                           app_tools.py (the tools the APPS ship: `[ai.<app>.tools.<id>]` = a plugin `j_` function offered as `<app>_<id>`,
-                          allow-listed like call_plugin, permission `plugin:<callable>`, framework objects injected; a ToolRegistry provider read at call time),
+                          allow-listed like call_plugin, permission `plugin:<callable>` (`liberty:develop` = a developer's), framework objects injected; a ToolRegistry provider read at call time;
+                          `writes = true`: the function takes `apply` — in the chat called with false, its answer a card (kind `app_tool`) that
+                          `POST /ai/app-tool` applies (`applying`), over MCP done at once; needs `[ai] write_tools` and `ai:write`),
                           usage.py (the audit and usage record: ly2_ai_call, one row per turn — who, model, tokens, tools, never the question /
                           answer / rows; TurnRecorder fed by the chat route; read by web/ai_usage.py = /admin/ai-usage, Monitoring → AI usage),
                           mcp_server.py (the /mcp endpoint, `[ai] mcp_enabled`: the official `mcp` package's low-level server + stateless Streamable HTTP manager

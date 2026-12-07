@@ -122,6 +122,11 @@ async def assistant_scaffold(body: ScaffoldBody, request: Request, principal: De
                 slots.append(slot)
         tables.append(table_entry)
 
+    # what becomes of each endpoint sent: added, written again in place (replace), or left as it is (keep) — said in
+    # the answer, so a caller never reports as written an endpoint that was kept
+    added: list[str] = []
+    replaced: list[str] = []
+    kept: list[str] = []
     if body.endpoints:
         if target.get("type") != "api":
             raise HTTPException(status.HTTP_422_UNPROCESSABLE_CONTENT, detail=f"{body.connector!r} is not an API connector: it takes no endpoint")
@@ -135,6 +140,10 @@ async def assistant_scaffold(body: ScaffoldBody, request: Request, principal: De
             # in place: the endpoint keeps its position in the list
             sent = {str(e.get("name")): e for e in body.endpoints}
             existing[:] = [sent.get(str(e.get("name")), e) if isinstance(e, dict) else e for e in existing]
+            replaced = clash
+        else:
+            kept = clash
+        added = [str(e.get("name")) for e in body.endpoints if str(e.get("name")) not in taken]
         existing.extend(e for e in body.endpoints if str(e.get("name")) not in taken)
 
     # ── dictionary.toml: merge entries (shared or per-connector scope) ───────────────────────
@@ -201,7 +210,7 @@ async def assistant_scaffold(body: ScaffoldBody, request: Request, principal: De
 
     # ── write through the existing validated PUT paths (each snapshots its file); reload once ─
     _snapshot_all_config(request)
-    if body.table is not None or body.endpoints:
+    if body.table is not None or added or replaced:          # every endpoint kept: connectors.toml is left as it is
         await put_connectors_parsed(ConnectorsParsedBody(connectors=conns), request, principal)
     if writes_dictionary:
         await put_dictionary_parsed(DictionaryBody(dictionary=ddict), request, principal)
@@ -216,13 +225,50 @@ async def assistant_scaffold(body: ScaffoldBody, request: Request, principal: De
             "connector": body.connector,
             "table": body.table.name if body.table is not None else None,
             "queries": [f"{body.table.name}_{s}" for s in slots] if body.table is not None else [],
-            "endpoints": [str(e.get("name")) for e in body.endpoints],
+            "endpoints": added + replaced,                  # the endpoints written
+            "kept_endpoints": kept,                         # already on the connector, left as they are (existing_endpoints = keep)
+            "replaced_endpoints": replaced,                 # already on the connector, written again in place (replace)
             "dictionary_entries": created_dd,
             "screen": f"{body.app}.{sid}" if sid else None,
             "menu_item": body.menu.id if body.menu is not None else None,
         },
         "reload": reload_result,
     }
+
+
+async def add_endpoints(state: Any, principal: Any, *, connector: str, endpoints: list[dict[str, Any]], app: str) -> dict[str, Any]:
+    """*endpoints* added to the API connector *connector* the way an ``api_build`` card adds them (the route
+    above: an endpoint of the same name already there is kept as it is, everything validated before anything
+    is written, the configuration snapshotted, written and reloaded) — for an application's function that
+    builds one, called without a request (a writing assistant tool, :mod:`liberty.ai.app_tools`). A
+    developer's or a superuser's, as the route is."""
+    from types import SimpleNamespace
+
+    if principal is None or not principal.is_developer:
+        raise HTTPException(status.HTTP_403_FORBIDDEN, detail="Developer or superuser required")
+    request = SimpleNamespace(app=SimpleNamespace(state=state), headers={})
+    body = ScaffoldBody(connector=connector, app=app, endpoints=endpoints, existing_endpoints="keep")
+    return await assistant_scaffold(body, request, principal)  # type: ignore[arg-type]  — what the route reads of a request
+
+
+async def replace_endpoint(state: Any, principal: Any, *, connector: str, name: str, change: Any) -> dict[str, Any]:
+    """The endpoint *name* of the API connector *connector* replaced by ``change(endpoint)`` — the endpoint as
+    ``connectors.toml`` writes it in, the new one out — through
+    :func:`liberty.web.admin.delete.edit_endpoint_as_written` (only that endpoint rewritten, validated, the file
+    snapshotted), then the runtime reloaded when something changed. For an application's function without a request,
+    as :func:`add_endpoints`. ``{"before", "after", "changed"}``; a developer's or a superuser's."""
+    from types import SimpleNamespace
+
+    from liberty.web.admin.delete import edit_endpoint_as_written
+
+    if principal is None or not principal.is_developer:
+        raise HTTPException(status.HTTP_403_FORBIDDEN, detail="Developer or superuser required")
+    request = SimpleNamespace(app=SimpleNamespace(state=state), headers={})
+    before, after = edit_endpoint_as_written(request, connector, name, change)  # type: ignore[arg-type]
+    changed = after != before
+    if changed:
+        await reload_connectors(request, principal)  # type: ignore[arg-type]
+    return {"before": before, "after": after, "changed": changed}
 
 
 @router.get("/assistant/presets", summary="List screen-assistant table presets")

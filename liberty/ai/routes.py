@@ -429,6 +429,61 @@ async def screen_write(
     return out
 
 
+class AppToolRequest(BaseModel):
+    """What an application's writing tool proposed — what the chat's card applies."""
+
+    tool: str = Field(min_length=1)                                  # <app>_<id>
+    arguments: dict[str, Any] = Field(default_factory=dict)
+
+
+@router.post(
+    "/app-tool",
+    summary="Apply an application's tool",
+    responses={
+        403: {"description": "Caller lacks ``ai:write`` or the tool's own permission."},
+        404: {"description": "The write tools or the applications' tools are off, or no such tool changes anything."},
+        409: {"description": "The application's function refused or failed: its reason."},
+    },
+)
+async def app_tool(
+    body: AppToolRequest,
+    request: Request,
+    principal: Annotated[Principal, Depends(require_permission("ai:write"))],
+) -> dict[str, Any]:
+    """Apply what an application's tool marked ``writes`` (``ai.toml``) proposed in the chat: its
+    function is called again with the card's arguments and ``apply = true`` — every permission
+    of the tool checked again (``ai:write``, its own). The answer is the function's; one that
+    says ``ok: false`` did not go through (``error``)."""
+    from liberty.ai.app_tools import applying, writing_tool
+
+    _write_context(request, principal)          # the switch ([ai] write_tools)
+    assistant = _assistant(request)
+    if not assistant.settings.app_tools or writing_tool(assistant.tools, body.tool) is None:
+        raise HTTPException(status.HTTP_404_NOT_FOUND, detail=f"no application tool {body.tool!r} that changes something")
+    cfg = getattr(request.app.state, "ai_config", None)
+    app = next((a for a, tid, _spec in (cfg.tools() if cfg is not None else []) if f"{a}_{tid}" == body.tool), None)
+    token = applying.set(True)
+    try:
+        content, is_error = await assistant.tools.execute(body.tool, dict(body.arguments))
+    finally:
+        applying.reset(token)
+    try:
+        out: Any = json.loads(content)
+    except ValueError:
+        out = {"result": content}
+    what = f"tool={body.tool} arguments={body.arguments}"
+    if is_error:
+        text = str(out.get("error") if isinstance(out, dict) else content)
+        text = text.split(": ", 1)[1] if text.split(": ", 1)[0].endswith("Error") and ": " in text else text
+        await _record_applied(request, principal, body.tool, app, what, False, error=text)
+        raise HTTPException(status.HTTP_403_FORBIDDEN if text.startswith("permission denied") else status.HTTP_409_CONFLICT, detail=text)
+    if not isinstance(out, dict):
+        out = {"result": out}
+    failed = None if out.get("ok", True) is not False else str(out.get("error") or "not done")
+    await _record_applied(request, principal, body.tool, app, what, False, error=failed)
+    return out
+
+
 def _allowed_models(assistant: AiAssistant) -> list[str]:
     out = [assistant.settings.model]
     for m in assistant.settings.allowed_models:

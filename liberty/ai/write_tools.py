@@ -313,6 +313,8 @@ async def perform_api_run(
     if unknown:
         raise ScreenWriteError(f"{', '.join(unknown)}: not a parameter of {connector}.{endpoint} — its parameters: "
                                + (", ".join(p.name for p in ep.params) or "none"))
+    if not conn.config.date_format and conn.config.date_format_from and any(p.type == "date" for p in ep.params):
+        await conn.detect_date_format()             # the card shows the dates as the server will be sent them
     try:
         preview = conn.preview(endpoint, values)
     except ApiParamError as exc:

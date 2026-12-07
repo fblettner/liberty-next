@@ -2,6 +2,7 @@ from __future__ import annotations
 
 import asyncio
 import textwrap
+import tomllib
 from pathlib import Path
 
 import pytest
@@ -479,6 +480,64 @@ def test_config_menus_parsed_get_and_put(env) -> None:
         assert [it["id"] for it in after["nomasx1"]["items"]] == ["security", "users", "roles"]
         # Reload picks it up — the app's menu count goes from 0 to 1
         assert client.post("/admin/reload", headers=h).json()["menu_apps"] == ["nomasx1"]
+
+
+_MENUS_AS_WRITTEN = """
+[menus.nomajde]
+label = "NomaJDE"
+order = 2
+
+[menus.nomajde.l]
+fr = "NomaJDE FR"
+
+[[menus.nomajde.items]]
+id = "orders"
+label = "Sales orders"
+icon = "shopping-cart"
+
+[[menus.nomajde.items]]
+id = "p4210"
+parent = "orders"
+label = "Sales order entry"
+type = "query"
+target = "p4210_sales_orders"
+roles = ["SALES"]
+
+[menus.nomajde.items.l]
+fr = "Saisie des commandes"
+
+[[menus.nomajde.items]]
+id = "board"
+parent = "orders"
+label = "Board"
+type = "page"
+target = "/app/nomajde/board"
+screens = ["p4210_sales_orders"]
+override = true
+"""
+
+
+def test_saving_unchanged_menus_writes_them_back_without_defaults(env) -> None:
+    """The menu builder saves what it read: the file comes back with the same content — no
+    ``applications = []`` / ``screens = []`` / ``params = {}`` / ``override = false`` / ``roles = []`` nor an empty
+    ``[menus.<app>.l]`` added to every entry (nothing shipped looked untouched to the next upgrade)."""
+    app, conn_toml, _ = env
+    menus_toml = conn_toml.parent / "menus.toml"
+    menus_toml.write_text(_MENUS_AS_WRITTEN, encoding="utf-8")
+    with TestClient(app) as client:
+        h = _h(client, "admin")
+        read = client.get("/admin/config/menus/parsed", headers=h).json()["menus"]
+        assert client.put("/admin/config/menus/parsed", json={"menus": read}, headers=h).status_code == 200
+        text = menus_toml.read_text(encoding="utf-8")
+        assert tomllib.loads(text) == tomllib.loads(_MENUS_AS_WRITTEN)
+        for noise in ("applications = []", "screens = []", "params = {}", "override = false", "roles = []", "l = {}"):
+            assert noise not in text
+        # what the builder sends with its defaults spelled out is written without them all the same
+        loud = {app_id: {**m, "l": m.get("l", {}), "items": [{"applications": [], "params": {}, "override": False, "roles": [],
+                                                              "screens": [], "l": {}, **it} for it in m["items"]]}
+                for app_id, m in read.items()}
+        assert client.put("/admin/config/menus/parsed", json={"menus": loud}, headers=h).status_code == 200
+        assert tomllib.loads(menus_toml.read_text(encoding="utf-8")) == tomllib.loads(_MENUS_AS_WRITTEN)
 
 
 def test_config_screens_parsed_get_and_put(env) -> None:

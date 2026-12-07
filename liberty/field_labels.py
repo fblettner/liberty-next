@@ -1390,6 +1390,8 @@ LABELS.update({
         "acting_user_all": ("Every call as the signed-in user", "Name the signed-in user on every endpoint, not only those marked; a job stays the connector's."),
         "acting_user_skip_roles": ("Never named: these roles", "Their holders' calls go as the connector's own account, on every endpoint (the server's administrators)."),
         "acting_user_skip_superusers": ("Never named: superusers", "Liberty superusers' calls go as the connector's own account too."),
+        "date_format": ("Date format", "How the server reads a date (MM/dd/yyyy…): the variables marked Date are written so."),
+        "date_format_from": ("Date format detected by", "Blank date format: the application's function that asks the server how it reads a date."),
     },
 })
 LABELS_FR.update({
@@ -1397,6 +1399,8 @@ LABELS_FR.update({
         "acting_user_all": ("Tout appel au nom de l’utilisateur", "Nommer l’utilisateur connecté sur chaque point d’accès, pas seulement ceux marqués ; une tâche reste le connecteur."),
         "acting_user_skip_roles": ("Jamais nommés : ces rôles", "Les appels de leurs titulaires passent par le compte du connecteur, sur chaque point d’accès (les administrateurs du serveur)."),
         "acting_user_skip_superusers": ("Jamais nommés : superutilisateurs", "Les appels des superutilisateurs de Liberty passent aussi par le compte du connecteur."),
+        "date_format": ("Format de date", "Comment le serveur lit une date (MM/dd/yyyy…) : les variables marquées Date sont écrites ainsi."),
+        "date_format_from": ("Format de date détecté par", "Format de date vide : la fonction de l’application qui demande au serveur comment il lit une date."),
     },
 })
 

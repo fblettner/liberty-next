@@ -271,19 +271,22 @@ def test_saving_the_ai_config_keeps_the_tools_and_the_languages(tmp_path, monkey
         doc = {"nomajde": {
             "starters": ["Who has no role?"],
             "tools": {"object_access": {"callable": "nomajde.lookup:j_object_access", "description": "Who can run an object."},
-                      "udc": {"callable": "nomajde.lookup:j_udc", "description": "The values of a UDC.", "permission": "sql:jdedwards:*"}},
+                      "udc": {"callable": "nomajde.lookup:j_udc", "description": "The values of a UDC.", "permission": "sql:jdedwards:*"},
+                      "close": {"callable": "nomajde.lookup:j_close", "description": "Close it.", "writes": True}},
             "l": {"fr": {"starters": ["Qui n'a pas de rôle ?"], "screens": {"f0092": {"starters": ["Jamais connectés"]}}}},
         }}
         assert client.put("/admin/config/ai/parsed", json={"ai": doc}, headers=h).status_code == 200
         back = client.get("/admin/config/ai/parsed", headers=h).json()["ai"]["nomajde"]
-        assert back["tools"] == {"object_access": {"callable": "nomajde.lookup:j_object_access", "description": "Who can run an object.", "permission": None},
-                                 "udc": {"callable": "nomajde.lookup:j_udc", "description": "The values of a UDC.", "permission": "sql:jdedwards:*"}}
+        assert back["tools"] == {"object_access": {"callable": "nomajde.lookup:j_object_access", "description": "Who can run an object.", "permission": None, "writes": False},
+                                 "udc": {"callable": "nomajde.lookup:j_udc", "description": "The values of a UDC.", "permission": "sql:jdedwards:*", "writes": False},
+                                 "close": {"callable": "nomajde.lookup:j_close", "description": "Close it.", "permission": None, "writes": True}}
         assert back["l"]["fr"]["starters"] == ["Qui n'a pas de rôle ?"] and back["l"]["fr"]["screens"]["f0092"]["starters"] == ["Jamais connectés"]
         # what the editor sends back (the whole document it read) is stable
         assert client.put("/admin/config/ai/parsed", json={"ai": {"nomajde": back}}, headers=h).status_code == 200
         assert client.get("/admin/config/ai/parsed", headers=h).json()["ai"]["nomajde"] == back
         text = (tmp_path / "ai.toml").read_text()
         assert "[ai.nomajde.tools.object_access]" in text and "[ai.nomajde.l.fr]" in text
+        assert text.count("writes = ") == 1 and "writes = true" in text           # only what is not the default is written
         bad = {"nomajde": {"tools": {"Bad-Id": {"callable": "a:b", "description": "x"}}}}
         assert client.put("/admin/config/ai/parsed", json={"ai": bad}, headers=h).status_code == 422
 

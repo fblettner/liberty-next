@@ -27,7 +27,7 @@ export interface ChatEvent {
 /** What a scaffold tool proposes — rendered as an Apply card in the chat. The kinds match
  *  liberty.ai.proposal.ProposalKind; the apply endpoint dispatches by `kind`. */
 export interface Proposal {
-  kind: 'dictionary_entries' | 'connector_queries' | 'screen' | 'menu_item' | 'api_build' | 'screen_change' | 'endpoint_change' | 'note' | 'screen_write' | 'screen_write_many' | 'screen_action' | 'job_run' | 'api_run' | 'files'
+  kind: 'dictionary_entries' | 'connector_queries' | 'screen' | 'menu_item' | 'api_build' | 'screen_change' | 'endpoint_change' | 'endpoint_delete' | 'note' | 'screen_write' | 'screen_write_many' | 'screen_action' | 'job_run' | 'api_run' | 'app_tool' | 'files'
   summary: string
   target_path: string
   payload: Record<string, unknown>

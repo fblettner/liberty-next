@@ -34,6 +34,9 @@ class ApiTestBody(BaseModel):
     config: dict[str, Any]                                       # one ApiConnectorConfig dict
     test_endpoint: str | None = None                             # optional: name of an endpoint to fire as a smoke call
     params: dict[str, Any] | None = None                         # placeholder values forwarded to the smoke call
+    # the connector's saved name, when it has one: a date format left blank is then detected as it runs
+    # (``date_format_from`` asks the server through the saved connectors)
+    name: str | None = None
 
 
 @router.post("/config/api/test", summary="Test API connector")
@@ -65,10 +68,13 @@ async def test_api_connector(body: ApiTestBody, request: Request, _: Developer) 
     cfg, problem = with_servers(cfg, getattr(getattr(live, "pools", None), "_configs", {}) or {})  # noqa: SLF001 — the framework's own registry
     if problem:
         return {"kind": "server", "success": False, "error": problem}
+    saved = bool(body.name and live is not None and body.name in live)
     conn = APIConnector(
-        "__test__", cfg,
+        body.name if saved and body.name else "__test__", cfg,
         master_key=settings.crypto.master_key,
     )
+    if saved:
+        conn.registry = live                                  # what ``date_format_from`` asks the server with
     try:
         if cfg.auth_type == "oauth2":
             # Force a fresh fetch — the cache is per-connector-instance + we just made it,
@@ -102,6 +108,9 @@ async def test_api_connector(body: ApiTestBody, request: Request, _: Developer) 
                 "duration_ms": result.duration_ms,
                 "error": result.error,
                 "warnings": result.warnings,
+                # how the dates were written (the connector's format, or the one detected): said beside the answer
+                "date_format": conn.date_pattern(),
+                "date_format_problem": conn.date_format_problem,
                 "extracted": result.extracted,
                 "mapped": result.mapped,
                 "body": result.body[:4000] if isinstance(result.body, str) else result.body,
@@ -114,6 +123,44 @@ async def test_api_connector(body: ApiTestBody, request: Request, _: Developer) 
         }
     finally:
         await conn.aclose()
+
+
+# ── How the server reads a date ─────────────────────────────────────────────────────────────
+
+
+class DateFormatBody(BaseModel):
+    """The API connector editor asks, beside a blank "Date format", what the connector's ``date_format_from`` detects."""
+
+    connector: str                                               # a saved API connector
+    refresh: bool = False                                        # ask the server again (else the format kept)
+
+
+@router.post("/config/api/date-format", summary="Detect an API connector's date format")
+async def detect_api_date_format(body: DateFormatBody, request: Request, _: Developer) -> dict[str, Any]:
+    """How the **saved** connector *connector* writes a date for the environment picked (``X-Liberty-Pool``):
+
+    * ``configured`` — its ``date_format`` (it always wins);
+    * ``detected`` — the format its ``date_format_from`` function answers (asked now when not yet kept, or with
+      ``refresh``), ``problem`` when it failed;
+    * ``from`` — that function, ``None`` when there is none (a blank format then sends the dates as given)."""
+    from liberty.connectors.base import ConnectorError
+
+    live = getattr(request.app.state, "connectors", None)
+    try:
+        conn = live.api(body.connector) if live is not None else None
+    except ConnectorError as exc:
+        raise HTTPException(404, detail=f"{body.connector}: not a saved API connector — save it first ({exc})") from exc
+    if conn is None:
+        raise HTTPException(404, detail=f"{body.connector}: not a saved API connector — save it first")
+    detected = await conn.detect_date_format(force=body.refresh) if conn.config.date_format_from else None
+    return {
+        "connector": body.connector,
+        "pool": conn.config.pool,
+        "configured": conn.config.date_format,
+        "from": conn.config.date_format_from,
+        "detected": detected,
+        "problem": conn.date_format_problem if conn.config.date_format_from and detected is None else None,
+    }
 
 
 # ── Create an endpoint from what the server describes ───────────────────────────────────────
