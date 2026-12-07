@@ -606,9 +606,10 @@ async def test_audit_mirrors_writes_into_aud_table(pools: PoolRegistry) -> None:
     assert rows[0]["aud_action"] == "INSERT" and rows[0]["aud_user"] == "bob"
     assert rows[0]["id"] == 100 and rows[0]["name"] == "alpha" and rows[0]["status"] == "on"
     assert rows[0]["aud_date"] is not None
-    # UPDATE audit row — only NAME was in the new-value params; ID_ORIGINAL is skipped.
+    # UPDATE audit row — the new NAME, and the key the statement found the row by (``WHERE id =
+    # :ID_ORIGINAL`` → id): the statement says which column each bind fills.
     assert rows[1]["aud_action"] == "UPDATE" and rows[1]["aud_user"] == "alice"
-    assert rows[1]["name"] == "alpha-2" and rows[1]["id"] is None  # ID wasn't in the params (only ID_ORIGINAL)
+    assert rows[1]["name"] == "alpha-2" and rows[1]["id"] == 100
 
 
 @pytest.mark.asyncio
@@ -725,18 +726,12 @@ async def test_audit_probe_uses_metadata_table_not_select_against_missing_table(
 
 
 @pytest.mark.asyncio
-async def test_audit_failure_rolls_back_the_main_write(pools: PoolRegistry) -> None:
-    """A misconfigured audit table — one that exists but has the wrong schema — rolls back
-    the main write. The audit INSERT runs in the same transaction. Loud rather than silently
-    dropped, so an operator notices their AUD table needs fixing.
-
-    (Note: a *missing* audit table no longer triggers this path — :meth:`_ensure_audit_table`
-    auto-creates it now. This test covers the post-auto-create failure modes: schema drift
-    where the source table grew a new column but the audit table didn't.)"""
+async def test_audit_skips_a_value_with_no_column(pools: PoolRegistry, caplog: pytest.LogCaptureFixture) -> None:
+    """Schema drift — the source table grew columns the audit table lacks: the save goes through,
+    the audit row records the columns it has, and each value with no column is skipped with ONE
+    warning per (query, bind) — never a failed save because of a column."""
     from liberty.connectors.sql import reset_audit_table_cache
     reset_audit_table_cache()
-    # Create an audit table whose columns *don't* match the source (missing the `status` column
-    # that the source table has + the migration would copy in). The audit INSERT will fail.
     async with pools.engine("test").begin() as c:
         await c.execute(text("DROP TABLE IF EXISTS aud_wrong_shape"))
         await c.execute(text(
@@ -748,8 +743,38 @@ async def test_audit_failure_rolls_back_the_main_write(pools: PoolRegistry) -> N
         QueryDef(name="count", sql="SELECT COUNT(*) AS n FROM item"),
     )
     before = (await conn.execute("count")).rows[0]["n"]
-    with pytest.raises(Exception):  # the audit INSERT references columns the audit table doesn't have
+    with caplog.at_level("WARNING", logger="liberty.connectors.sql"):
         await conn.execute("ins", {"ID": 600, "NAME": "z", "STATUS": "on"}, user="x", audit_table="aud_wrong_shape")
+        await conn.execute("ins", {"ID": 601, "NAME": "y", "STATUS": "on"}, user="x", audit_table="aud_wrong_shape")
+    assert (await conn.execute("count")).rows[0]["n"] == before + 2
+    async with pools.engine("test").connect() as c:
+        rows = (await c.execute(text("SELECT id, aud_action FROM aud_wrong_shape ORDER BY id"))).mappings().all()
+    assert [(r["id"], r["aud_action"]) for r in rows] == [(600, "INSERT"), (601, "INSERT")]
+    skipped = [r.getMessage() for r in caplog.records if "it is not recorded" in r.getMessage()]
+    assert len(skipped) == 2 and any(":NAME" in m for m in skipped) and any(":STATUS" in m for m in skipped)
+
+
+@pytest.mark.asyncio
+async def test_audit_failure_rolls_back_the_main_write(pools: PoolRegistry) -> None:
+    """An audit table that cannot say who and when (no ``AUD_USER``) is misconfigured: the audit
+    INSERT fails and, in the same transaction, the main write rolls back with it — loud rather
+    than silently dropped, so an operator notices their AUD table needs fixing.
+
+    (A *missing* audit table is auto-created by :meth:`_ensure_audit_table`; a data column the
+    audit table lacks is skipped — see the test above.)"""
+    from liberty.connectors.sql import reset_audit_table_cache
+    reset_audit_table_cache()
+    async with pools.engine("test").begin() as c:
+        await c.execute(text("DROP TABLE IF EXISTS aud_no_user"))
+        await c.execute(text("CREATE TABLE aud_no_user (id INTEGER, aud_action TEXT, aud_date TIMESTAMP)"))
+    conn = _connector(
+        pools,
+        QueryDef(name="ins", writable=True, sql="INSERT INTO item (id, name, status) VALUES (:ID, :NAME, :STATUS)"),
+        QueryDef(name="count", sql="SELECT COUNT(*) AS n FROM item"),
+    )
+    before = (await conn.execute("count")).rows[0]["n"]
+    with pytest.raises(Exception):  # the audit INSERT names AUD_USER, which the audit table doesn't have
+        await conn.execute("ins", {"ID": 600, "NAME": "z", "STATUS": "on"}, user="x", audit_table="aud_no_user")
     assert (await conn.execute("count")).rows[0]["n"] == before  # the main write rolled back too
 
 
@@ -770,6 +795,229 @@ async def test_audit_anonymous_when_no_user(pools: PoolRegistry) -> None:
                 ColumnHint(name="ID", label="Identifier"),       # hint upper, result upper — fine
                 ColumnHint(name="status", hidden=True),          # hint lower, result "STATUS"
             ])).rows == [{"aud_user": "anonymous"}]
+
+
+def test_audit_shape_reads_which_column_each_bind_fills() -> None:
+    """The audit's statement reader: plain ``:BIND`` values map to their column — qualified, quoted,
+    any case, on several lines with comments; an expression is not a bind; a shape it does not know
+    answers None (the caller falls back to "a bind fills the column of its name")."""
+    from liberty.connectors.sqltext import _audit_column_binds, _audit_shape, _split_table_name
+
+    up = _audit_shape(
+        "update nomadoc.ticket t\n"
+        "   set t.type = :TICKET_TYPE, -- the kind\n"
+        '       "Title" = :TITLE, updated_at = now(), note = :A || :B, n = :N::int\n'
+        " where t.id = :TICKET_ID_ORIGINAL and :ACCOUNT_ID_ORIGINAL = account_id\n"
+        " returning id"
+    )
+    assert up is not None and up.kind == "UPDATE" and up.table == "nomadoc.ticket" and up.alias == "t"
+    assert up.values == {"TYPE": "TICKET_TYPE", "TITLE": "TITLE"}
+    assert up.keys == {"ID": "TICKET_ID_ORIGINAL", "ACCOUNT_ID": "ACCOUNT_ID_ORIGINAL"}
+
+    ins = _audit_shape(
+        "INSERT /*+ APPEND */ INTO PRODDTA.F0101 (ABAN8, \"ABALPH\", ABUPMJ, ABDC)\n"
+        "VALUES (:AN8, :NAME, :__tok_1, coalesce(:DC, 'a:b'))"
+    )
+    assert ins is not None and ins.values == {"ABAN8": "AN8", "ABALPH": "NAME", "ABUPMJ": "__tok_1"}
+
+    dl = _audit_shape("DELETE proddta.F0101 WHERE ABAN8 = :AN8 AND ABAT1 IN ('C', 'V');")
+    assert dl is not None and dl.kind == "DELETE" and dl.table == "proddta.F0101" and dl.alias is None
+    assert dl.keys == {"ABAN8": "AN8"} and dl.where == "ABAN8 = :AN8 AND ABAT1 IN ('C', 'V')"
+
+    for unknown in (
+        "INSERT INTO t (a) SELECT :A FROM dual",                    # INSERT … SELECT
+        "INSERT INTO t (a, b) VALUES (:A, :B), (:C, :D)",           # several rows
+        "INSERT INTO t VALUES (:A, :B)",                            # no column list
+        "UPDATE t SET a = :A FROM u WHERE t.id = u.id",             # a join
+        "DELETE FROM t USING u WHERE t.id = u.id",
+        "DELETE FROM t",                                            # no WHERE
+        "UPDATE t SET a = :A; DELETE FROM t WHERE id = :ID",        # two statements
+        "WITH x AS (SELECT 1) UPDATE t SET a = :A",
+    ):
+        assert _audit_shape(unknown) is None, unknown
+
+    # UPDATE: SET wins over the WHERE key; then the v1 rule for the other upper-case binds
+    cols, parsed = _audit_column_binds(
+        "UPDATE t SET id = :NEW_ID, total = :QTY * 2 WHERE id = :ID_ORIGINAL", "UPDATE", ["NEW_ID", "QTY", "ID_ORIGINAL"],
+    )
+    assert parsed and cols == {"ID": "NEW_ID", "QTY": "QTY"}
+    cols, parsed = _audit_column_binds("MERGE INTO t USING …", "UPDATE", ["ID", "NAME_ORIGINAL", "lower"])
+    assert not parsed and cols == {"ID": "ID"}
+
+    assert _split_table_name("nomadoc.ticket") == ("nomadoc", "ticket")
+    assert _split_table_name('"Nomadoc"."Ticket"') == ("Nomadoc", "Ticket")
+    assert _split_table_name("AUD_TICKET") == (None, "aud_ticket")
+
+
+async def _ticket_table(pools: PoolRegistry) -> None:
+    from liberty.connectors.sql import reset_audit_table_cache
+    reset_audit_table_cache()
+    async with pools.engine("test").begin() as c:
+        await c.execute(text(
+            "CREATE TABLE ticket (id INTEGER, account_id INTEGER, type TEXT, title TEXT, updated_at TIMESTAMP, "
+            "PRIMARY KEY (id, account_id))"
+        ))
+
+
+def _ticket_connector(pools: PoolRegistry) -> SQLConnector:
+    return _connector(
+        pools,
+        QueryDef(name="ins", writable=True, sql=(
+            "INSERT INTO main.ticket (id, account_id, type, title, updated_at)\n"
+            "VALUES (:TICKET_ID, :ACCOUNT_ID, :TICKET_TYPE, :TITLE, CURRENT_TIMESTAMP)"
+        )),
+        QueryDef(name="upd", writable=True, sql=(
+            "UPDATE main.ticket\n"
+            '   SET type = :TICKET_TYPE, "title" = :TITLE, updated_at = CURRENT_TIMESTAMP\n'
+            " WHERE id = :TICKET_ID_ORIGINAL AND account_id = :ACCOUNT_ID_ORIGINAL"
+        )),
+        QueryDef(name="del", writable=True, sql=(
+            "DELETE FROM main.ticket WHERE id = :TICKET_ID_ORIGINAL AND account_id = :ACCOUNT_ID_ORIGINAL"
+        )),
+    )
+
+
+async def _audit_rows(pools: PoolRegistry, table: str = "AUD_TICKET") -> list[dict]:
+    async with pools.engine("test").connect() as c:
+        rows = (await c.execute(text(
+            f"SELECT id, account_id, type, title, AUD_ACTION AS aud_action, AUD_USER AS aud_user FROM {table} ORDER BY rowid"
+        ))).mappings().all()
+    return [dict(r) for r in rows]
+
+
+@pytest.mark.asyncio
+async def test_audit_maps_binds_named_otherwise(pools: PoolRegistry) -> None:
+    """A query whose binds are not named after its columns (``SET type = :TICKET_TYPE``, ``WHERE id =
+    :TICKET_ID_ORIGINAL``) is audited: each value lands in the column the statement fills with it —
+    where the old rule (bind name = column name) failed the audit INSERT and rolled the save back."""
+    await _ticket_table(pools)
+    conn = _ticket_connector(pools)
+    await conn.execute("ins", {"TICKET_ID": 1, "ACCOUNT_ID": 7, "TICKET_TYPE": "bug", "TITLE": "Crash"},
+                       user="bob", audit_table="AUD_TICKET")
+    r = await conn.execute(
+        "upd", {"TICKET_TYPE": "question", "TITLE": "Crash?", "TICKET_ID_ORIGINAL": 1, "ACCOUNT_ID_ORIGINAL": 7},
+        user="alice", audit_table="AUD_TICKET",
+    )
+    assert r.rowcount == 1
+    assert await _audit_rows(pools) == [
+        {"id": 1, "account_id": 7, "type": "bug", "title": "Crash", "aud_action": "INSERT", "aud_user": "bob"},
+        {"id": 1, "account_id": 7, "type": "question", "title": "Crash?", "aud_action": "UPDATE", "aud_user": "alice"},
+    ]
+
+
+@pytest.mark.asyncio
+async def test_audit_delete_copies_the_whole_row(pools: PoolRegistry) -> None:
+    """A DELETE's audit copies the row as it was, BEFORE the delete, in the same transaction — not
+    only the keys the statement was given; a dry run leaves neither the delete nor the copy."""
+    await _ticket_table(pools)
+    conn = _ticket_connector(pools)
+    await conn.execute("ins", {"TICKET_ID": 2, "ACCOUNT_ID": 7, "TICKET_TYPE": "bug", "TITLE": "Gone soon"},
+                       user="bob", audit_table="AUD_TICKET")
+    keys = {"TICKET_ID_ORIGINAL": 2, "ACCOUNT_ID_ORIGINAL": 7}
+    await conn.execute("del", keys, user="carol", audit_table="AUD_TICKET", dry_run=True)
+    assert len(await _audit_rows(pools)) == 1                       # the dry run rolled the copy back too
+    r = await conn.execute("del", keys, user="carol", audit_table="AUD_TICKET")
+    assert r.rowcount == 1
+    rows = await _audit_rows(pools)
+    assert rows[-1] == {"id": 2, "account_id": 7, "type": "bug", "title": "Gone soon",
+                        "aud_action": "DELETE", "aud_user": "carol"}
+    async with pools.engine("test").connect() as c:
+        assert (await c.execute(text("SELECT COUNT(*) FROM ticket"))).scalar() == 0
+
+
+@pytest.mark.asyncio
+async def test_audit_delete_first_on_a_fresh_audit_table(pools: PoolRegistry) -> None:
+    """The first write of a screen may be a DELETE: the audit table is created, then the row copied."""
+    await _ticket_table(pools)
+    async with pools.engine("test").begin() as c:
+        await c.execute(text("INSERT INTO ticket (id, account_id, type, title) VALUES (3, 8, 'doc', 'Old')"))
+    conn = _ticket_connector(pools)
+    await conn.execute("del", {"TICKET_ID_ORIGINAL": 3, "ACCOUNT_ID_ORIGINAL": 8}, user="dan", audit_table="AUD_TICKET")
+    assert await _audit_rows(pools) == [
+        {"id": 3, "account_id": 8, "type": "doc", "title": "Old", "aud_action": "DELETE", "aud_user": "dan"},
+    ]
+
+
+@pytest.mark.asyncio
+async def test_audit_old_convention_and_unread_statement_fall_back(pools: PoolRegistry) -> None:
+    """The v1 convention (bind = column) records the same row as before; a statement the reader does
+    not know (an INSERT … SELECT) falls back to that rule."""
+    from liberty.connectors.sql import reset_audit_table_cache
+    reset_audit_table_cache()
+    async with pools.engine("test").begin() as c:
+        await c.execute(text(
+            "CREATE TABLE aud_conv (id INTEGER, name TEXT, status TEXT, aud_action TEXT, aud_user TEXT, aud_date TIMESTAMP)"
+        ))
+    conn = _connector(
+        pools,
+        QueryDef(name="ins", writable=True, sql="INSERT INTO item (id, name, status) VALUES (:ID, :NAME, :STATUS)"),
+        QueryDef(name="ins_sel", writable=True, sql="INSERT INTO item (id, name) SELECT :ID, :NAME"),
+        QueryDef(name="del", writable=True, sql="DELETE FROM item WHERE id = :ID"),
+    )
+    await conn.execute("ins", {"ID": 40, "NAME": "conv", "STATUS": "on"}, user="u", audit_table="aud_conv")
+    await conn.execute("ins_sel", {"ID": 41, "NAME": "sel"}, user="u", audit_table="aud_conv")
+    await conn.execute("del", {"ID": 1}, user="u", audit_table="aud_conv")      # fixture row (1, 'a', 'on')
+    async with pools.engine("test").connect() as c:
+        rows = (await c.execute(text("SELECT id, name, status, aud_action FROM aud_conv ORDER BY rowid"))).mappings().all()
+    assert [dict(r) for r in rows] == [
+        {"id": 40, "name": "conv", "status": "on", "aud_action": "INSERT"},
+        {"id": 41, "name": "sel", "status": None, "aud_action": "INSERT"},
+        {"id": 1, "name": "a", "status": "on", "aud_action": "DELETE"},
+    ]
+
+
+@pytest.mark.asyncio
+@pytest.mark.skipif(not __import__("os").environ.get("LIBERTY_TEST_PG_URL"),
+                    reason="LIBERTY_TEST_PG_URL (a throwaway PostgreSQL, postgresql+asyncpg://…) not set")
+async def test_audit_on_postgres_schema_qualified() -> None:
+    """PostgreSQL: a schema-qualified source and audit table, binds named otherwise, a DELETE copied."""
+    import os
+    from liberty.connectors.sql import reset_audit_table_cache
+    reset_audit_table_cache()
+    engine = create_async_engine(os.environ["LIBERTY_TEST_PG_URL"])
+    try:
+        async with engine.begin() as c:
+            await c.execute(text("DROP SCHEMA IF EXISTS lib_audit_test CASCADE"))
+            await c.execute(text("CREATE SCHEMA lib_audit_test"))
+            await c.execute(text(
+                "CREATE TABLE lib_audit_test.ticket (id integer, account_id integer, type text, title text, "
+                "updated_at timestamp, PRIMARY KEY (id, account_id))"
+            ))
+        pools = PoolRegistry()
+        pools.register_engine("test", engine)
+        cfg = SqlConnectorConfig(type="sql", pool="test", queries=[
+            QueryDef(name="ins", writable=True, sql=(
+                "INSERT INTO lib_audit_test.ticket (id, account_id, type, title, updated_at) "
+                "VALUES (:TICKET_ID, :ACCOUNT_ID, :TICKET_TYPE, :TITLE, now())"
+            )),
+            QueryDef(name="upd", writable=True, sql=(
+                "UPDATE lib_audit_test.ticket SET type = :TICKET_TYPE, title = :TITLE, updated_at = now() "
+                "WHERE id = :TICKET_ID_ORIGINAL AND account_id = :ACCOUNT_ID_ORIGINAL"
+            )),
+            QueryDef(name="del", writable=True, sql=(
+                "DELETE FROM lib_audit_test.ticket t WHERE t.id = :TICKET_ID_ORIGINAL AND t.account_id = :ACCOUNT_ID_ORIGINAL"
+            )),
+        ])
+        conn = SQLConnector("db", cfg, pools)
+        aud = "lib_audit_test.AUD_TICKET"
+        await conn.execute("ins", {"TICKET_ID": 1, "ACCOUNT_ID": 7, "TICKET_TYPE": "bug", "TITLE": "Crash", "EXTRA": 1},
+                           user="bob", audit_table=aud)
+        await conn.execute("upd", {"TICKET_TYPE": "q", "TITLE": "Crash?", "TICKET_ID_ORIGINAL": 1, "ACCOUNT_ID_ORIGINAL": 7},
+                           user="alice", audit_table=aud)
+        await conn.execute("del", {"TICKET_ID_ORIGINAL": 1, "ACCOUNT_ID_ORIGINAL": 7}, user="carol", audit_table=aud)
+        async with engine.connect() as c:
+            rows = (await c.execute(text(
+                "SELECT id, account_id, type, title, aud_action, aud_user FROM lib_audit_test.aud_ticket ORDER BY aud_date, aud_action DESC"
+            ))).mappings().all()
+        assert [tuple(r.values()) for r in rows] == [
+            (1, 7, "bug", "Crash", "INSERT", "bob"),
+            (1, 7, "q", "Crash?", "UPDATE", "alice"),
+            (1, 7, "q", "Crash?", "DELETE", "carol"),
+        ]
+    finally:
+        async with engine.begin() as c:
+            await c.execute(text("DROP SCHEMA IF EXISTS lib_audit_test CASCADE"))
+        await engine.dispose()
 
 
 @pytest.mark.asyncio

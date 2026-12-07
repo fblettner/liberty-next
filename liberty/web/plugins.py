@@ -55,15 +55,18 @@ def _plugins_root() -> Path:
 
 @router.get("/callables", summary="List plugin callables")
 async def list_plugin_callables(principal: CurrentPrincipal, connectors: Connectors) -> dict[str, Any]:
-    """The ``j_*`` callables discovered under ``plugins/`` — the catalog the call_plugin action's
-    picker reads. Readable by any authenticated user (the picker only SUGGESTS; running one still
-    needs the ``plugin:<callable>`` permission)."""
+    """The ``j_*`` callables discovered under ``plugins/`` — the catalog the builders' function picker reads. A
+    developer (or a superuser) gets every function the licence offers, and where the plugins live; anyone else only
+    the functions they may run (``plugin:<callable>``, a menu grant on a page included) and not the server's path — a
+    signed-in customer used to read every application's functions, their docstrings and the code's place."""
     root = _plugins_root()
     catalog = discover_callables(root)
+    builder = principal.is_developer
     return {
-        "plugins_root": str(root.resolve()) if root.is_dir() else None,
+        "plugins_root": (str(root.resolve()) if root.is_dir() else None) if builder else None,
         # with the framework's own (a job step may name them: liberty.kept:j_keep)
-        "callables": [c.to_dict() for c in [*catalog, *framework_callables()] if offered(connectors, application_of(c.callable))],
+        "callables": [c.to_dict() for c in [*catalog, *framework_callables()]
+                      if offered(connectors, application_of(c.callable)) and (builder or principal.has_permission(f"plugin:{c.callable}"))],
     }
 
 

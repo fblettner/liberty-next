@@ -172,6 +172,48 @@ def test_seed_default_pool_skips_when_encpw_decrypts(tmp_path, monkeypatch) -> N
     assert pw_ciphertext in conn_toml.read_text()
 
 
+@pytest.mark.parametrize("shipped_url", ['""', '"${LIBERTY_DB_URL}"'])
+def test_seed_default_pool_follows_pools_path(tmp_path, monkeypatch, capsys, shipped_url: str) -> None:
+    """``[connectors] pools_path`` (a local file whose pools replace connectors.toml's) holds the
+    default pool: the shipped connectors.toml's empty (or unset ``${LIBERTY_DB_URL}``) default is not
+    what runs, so init-db must not write a default pool into connectors.toml — and runs on the
+    pools_path database. ``set-default-pool`` (force) says where the pool really is and writes nothing."""
+    from liberty.admin_cli import _seed_default_pool
+
+    monkeypatch.chdir(tmp_path)                  # a seeded ``./liberty.db`` (the bug) lands here, not in the repo
+    monkeypatch.delenv("LIBERTY_DB_URL", raising=False)
+    monkeypatch.delenv("POSTGRES_PASSWORD", raising=False)
+    key = "pools-path-master-key-0123456789abcdef0123"
+    conn_toml = tmp_path / "connectors.toml"
+    shipped = f"# shipped by the applications\n[pools.default]\nurl = {shipped_url}\n"
+    conn_toml.write_text(shipped)
+    local_db = tmp_path / "local.db"
+    pools_toml = tmp_path / "pools.toml"
+    pools_toml.write_text(f'[pools.default]\nurl = "sqlite+aiosqlite:///{local_db}"\n')
+    app_toml = tmp_path / "app.toml"
+    app_toml.write_text(
+        '[auth]\nbackend = "db"\npool = "default"\n'
+        f'[crypto]\nmaster_key = "{key}"\n'
+        f'[connectors]\nconfig_path = "{conn_toml}"\npools_path = "{pools_toml}"\n'
+    )
+    base = ["--config-app", str(app_toml), "--config-connectors", str(conn_toml)]
+    assert main([*base, "init-db", "--password", "pw-pools-path-1"]) == 0
+    capsys.readouterr()
+    assert conn_toml.read_text() == shipped                      # connectors.toml untouched
+    assert local_db.exists()                                     # the accounts went to the pools_path database
+    assert _authenticate(f"sqlite+aiosqlite:///{local_db}", "admin", "pw-pools-path-1") is not None
+
+    import argparse
+    from liberty.admin_cli import _Context
+    ctx = _Context(argparse.Namespace(config_app=str(app_toml), config_connectors=str(conn_toml)))
+    try:
+        assert asyncio.run(_seed_default_pool(ctx, force=True)) is False
+    finally:
+        asyncio.run(ctx.aclose())
+    assert "pools_path" in capsys.readouterr().err
+    assert conn_toml.read_text() == shipped
+
+
 def test_init_db_on_a_pipx_install_without_app_toml_nor_apps(tmp_path, monkeypatch, capsys) -> None:
     """A pip / pipx install: no app.toml, no applications — the environment alone. init-db creates
     connectors.toml with the default pool, then the accounts in the database (the store bound to

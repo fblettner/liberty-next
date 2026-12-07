@@ -1,5 +1,30 @@
 # Liberty Next — Notes de version
 
+## 7.0.115 — non publiée
+
+- **nomadoc est toujours soumis à la licence**, comme nomasx1 et nomajde : son connecteur ne se charge qu'avec une clé
+  de licence qui le couvre, quoi que dise son indicateur `licensed` sur disque. Les contrôles du framework tournent
+  aussi sur une pull request vers `develop`.
+- **Sécurité — ce qu'un utilisateur connecté apprend de l'installation.** `GET /api/plugins/callables` donnait à tout
+  utilisateur connecté — un client d'une application compris — les fonctions de toutes les applications, leurs
+  descriptions et le chemin du code sur le serveur : un développeur (ou un superutilisateur) les reçoit toujours toutes,
+  les autres seulement celles qu'ils peuvent exécuter, sans le chemin. `GET /api/license` donnait à tous le nom et
+  l'e-mail du titulaire de la licence, l'offre, les applications et l'échéance : ils sont réservés au superutilisateur
+  (le tableau de bord technique les montre) ; chacun garde si les applications sous licence tournent et, sinon,
+  pourquoi (le bandeau).
+- **L'audit d'un écran fonctionne quel que soit le nom que la requête donne à ses valeurs.** La table d'audit
+  (`audit_table = "AUD_<table>"`) prenait chaque valeur pour la colonne du même nom : une requête écrite
+  `SET type = :TICKET_TYPE … WHERE id = :TICKET_ID_ORIGINAL` faisait échouer son audit, et l'enregistrement avec. L'instruction
+  dit maintenant quelle colonne chaque valeur remplit (les colonnes et valeurs d'une insertion, le `SET` d'une mise à jour
+  et les clés de son `WHERE`) ; une instruction qu'elle ne sait pas lire garde l'ancienne règle. Une valeur sans colonne
+  dans la table d'audit est ignorée (un avertissement dans le journal du serveur) : l'enregistrement n'échoue jamais à
+  cause de l'audit. **Une suppression garde la ligne supprimée** — toute la ligne, copiée juste avant qu'elle parte — et
+  plus seulement ses clés.
+- **`liberty-admin init-db` ne touche plus connectors.toml quand `[connectors] pools_path` contient le pool par défaut.**
+  Il ne regardait que connectors.toml : son pool par défaut vide (ou un `${LIBERTY_DB_URL}` non défini), il y écrivait un
+  pool par défaut — alors que celui du fichier de pools local est celui qui tourne — puis créait les comptes dans cette
+  nouvelle base. `set-default-pool` dit où le pool par défaut est défini et n'écrit rien.
+
 ## 7.0.114 — 2026-12-07
 
 - **Enregistrer les connecteurs ne réécrit plus tout le fichier.** L'éditeur reçoit les connecteurs sans leurs valeurs par

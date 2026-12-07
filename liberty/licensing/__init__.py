@@ -41,7 +41,7 @@ _cached_key: RSAPublicKey | None = None
 # :func:`liberty.connectors.registry.load_connectors`); the admin PUT endpoint
 # rewrites ``licensed = true`` for these names on save. Add a name here when a
 # new vendor-licensed connector ships.
-ALWAYS_LICENSED_CONNECTORS: frozenset[str] = frozenset({"nomasx1", "nomajde"})
+ALWAYS_LICENSED_CONNECTORS: frozenset[str] = frozenset({"nomasx1", "nomajde", "nomadoc"})
 
 
 @dataclass(frozen=True, slots=True)

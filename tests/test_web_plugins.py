@@ -168,13 +168,17 @@ CALLABLE = "plg.merge:j_echo_merge"
 
 
 # ── GET /api/plugins/callables ────────────────────────────────────────────────────────────────
-def test_callables_listed_for_authenticated_user(env) -> None:
+def test_callables_listed_for_who_may_run_them(env) -> None:
+    """A developer (or superuser) gets every function and where the plugins live; anyone else only the functions
+    they may run, and never the server's path — a signed-in customer used to read every application's functions."""
     with TestClient(env) as client:
         assert client.get("/api/plugins/callables").status_code == 401   # unauthenticated
         r = client.get("/api/plugins/callables", headers=_h(client, "reader"))
-        assert r.status_code == 200   # the picker is readable by any authed user
-        names = {c["callable"] for c in r.json()["callables"]}
-        assert CALLABLE in names
+        assert r.status_code == 200 and r.json() == {"plugins_root": None, "callables": []}    # holds no plugin: permission
+        merger = client.get("/api/plugins/callables", headers=_h(client, "merger")).json()
+        assert CALLABLE in {c["callable"] for c in merger["callables"]} and merger["plugins_root"] is None
+        admin = client.get("/api/plugins/callables", headers=_h(client, "admin")).json()
+        assert CALLABLE in {c["callable"] for c in admin["callables"]} and admin["plugins_root"]
 
 
 # ── POST /api/plugins/run ─────────────────────────────────────────────────────────────────────
@@ -404,3 +408,17 @@ def test_a_function_pointed_at_another_connector_asks_that_connectors_grant(env)
         assert run("merger", {"CONNECTOR": "other"}).status_code == 403
         assert run("pointer", {"connector": "other"}).json()["extras"] == {"connector": "other"}
         assert run("admin", {"connector": "other"}).status_code == 200
+
+
+def test_the_licence_details_are_a_superuser_s(env) -> None:
+    """``GET /api/license``: whether the licensed applications run is everyone's (the banner); who holds the licence,
+    its e-mail, plan, applications and expiry are a superuser's — a signed-in customer used to read them."""
+    from liberty.licensing import LicenseResult
+
+    with TestClient(env) as client:
+        client.app.state.license = LicenseResult(mode="full", customer="Acme", email="it@acme.test", plan="pro", apps=["plg"], expires_at=2_000_000_000)
+        assert client.get("/api/license", headers=_h(client, "reader")).json() == {"mode": "full", "valid": True}
+        full = client.get("/api/license", headers=_h(client, "admin")).json()
+        assert (full["customer"], full["email"], full["plan"], full["apps"], full["expires_at"]) == ("Acme", "it@acme.test", "pro", ["plg"], 2_000_000_000)
+        client.app.state.license = LicenseResult(mode="restricted", error="License key expired")
+        assert client.get("/api/license", headers=_h(client, "reader")).json() == {"mode": "restricted", "valid": False, "error": "License key expired"}

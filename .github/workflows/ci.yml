@@ -19,7 +19,8 @@ on:
   push:
     branches: [develop]
   pull_request:
-    branches: [main]
+    # a pull request to develop runs the checks too (a developer's branch is checked before it is merged)
+    branches: [main, develop]
   workflow_call:
 
 permissions:

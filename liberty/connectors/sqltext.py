@@ -369,3 +369,287 @@ def _apply_dblink_placeholders(sql: str, dblinks: dict[str, str], *, connector: 
         return value
 
     return _DBLINK_PLACEHOLDER.sub(_sub, sql)
+
+
+# ── the audit mirror: which column each bind of a write fills ─────────────────────────────────────
+# A screen's ``audit_table`` copies each save into ``AUD_<table>``. The values are the statement's binds,
+# but a query may name its binds otherwise than its columns (``SET type = :TICKET_TYPE``,
+# ``WHERE id = :TICKET_ID_ORIGINAL``): the statement itself says which column each one fills.
+
+_AUDIT_IDENT = r'(?:"[^"]*"|`[^`]*`|\[[^\]]*\]|[A-Za-z_][\w$#]*)'
+_AUDIT_NAME = rf"{_AUDIT_IDENT}(?:\s*\.\s*{_AUDIT_IDENT})*"
+_AUDIT_BIND = re.compile(r":([A-Za-z_]\w*)")
+_AUDIT_HEAD = re.compile(rf"\s*(?P<verb>INSERT\s+INTO|UPDATE|DELETE(?:\s+FROM)?)\s+(?P<table>{_AUDIT_NAME})", re.IGNORECASE)
+_AUDIT_ALIAS = re.compile(r"\s+(?:AS\s+)?(?P<alias>[A-Za-z_]\w*)", re.IGNORECASE)
+_AUDIT_NOT_ALIAS = {"SET", "WHERE", "USING", "RETURNING", "FROM", "VALUES", "SELECT", "DEFAULT"}
+_AUDIT_EQ_BIND = re.compile(rf"(?P<col>{_AUDIT_NAME})\s*=\s*:(?P<bind>[A-Za-z_]\w*)", re.IGNORECASE)
+_AUDIT_BIND_EQ = re.compile(rf":(?P<bind>[A-Za-z_]\w*)\s*=\s*(?P<col>{_AUDIT_NAME})", re.IGNORECASE)
+
+
+class AuditShape:
+    """What :func:`_audit_shape` read from a write statement.
+
+    * ``kind`` — ``INSERT`` / ``UPDATE`` / ``DELETE``;
+    * ``table`` / ``alias`` — the target as written (the DELETE copy selects from it);
+    * ``values`` — ``COLUMN`` (upper case, unquoted) → bind, from ``INSERT (…) VALUES (…)`` or ``UPDATE … SET``;
+    * ``keys`` — ``COLUMN`` → bind, from the WHERE's ``col = :BIND`` equalities (top-level, joined by AND);
+    * ``where`` — the WHERE condition as written (no keyword), or None."""
+
+    __slots__ = ("kind", "table", "alias", "values", "keys", "where")
+
+    def __init__(
+        self, kind: str, table: str, alias: str | None, values: dict[str, str], keys: dict[str, str],
+        where: str | None,
+    ) -> None:
+        self.kind = kind
+        self.table = table
+        self.alias = alias
+        self.values = values
+        self.keys = keys
+        self.where = where
+
+
+def _mask_sql(sql: str) -> tuple[str, str]:
+    """``(clean, masked)``, both as long as *sql*: *clean* has its comments blanked; *masked* also has the
+    inside of its string literals and quoted identifiers replaced by ``_`` — so a keyword, a comma or a
+    parenthesis found in *masked* is one of the statement's, and the text at the same place in *clean* is
+    what the author wrote."""
+    clean = list(sql)
+    masked = list(sql)
+    i, n = 0, len(sql)
+    while i < n:
+        c = sql[i]
+        if c == "-" and i + 1 < n and sql[i + 1] == "-":
+            end = sql.find("\n", i)
+            end = n if end < 0 else end
+            for k in range(i, end):
+                clean[k] = masked[k] = " "
+            i = end
+            continue
+        if c == "/" and i + 1 < n and sql[i + 1] == "*":
+            end = sql.find("*/", i + 2)
+            end = n if end < 0 else end + 2
+            for k in range(i, end):
+                clean[k] = masked[k] = " "
+            i = end
+            continue
+        if c == "'":
+            j = i + 1
+            while j < n:
+                if sql[j] == "'":
+                    if j + 1 < n and sql[j + 1] == "'":
+                        j += 2
+                        continue
+                    break
+                j += 1
+            for k in range(i + 1, min(j, n)):
+                masked[k] = "_"
+            i = j + 1
+            continue
+        if c in '"`[':
+            close = {'"': '"', "`": "`", "[": "]"}[c]
+            j = sql.find(close, i + 1)
+            j = n if j < 0 else j
+            for k in range(i + 1, j):
+                masked[k] = "_"
+            i = j + 1
+            continue
+        i += 1
+    return "".join(clean), "".join(masked)
+
+
+def _paren_depths(masked: str) -> list[int]:
+    """``depth[i]`` = the parentheses open before position *i* (a top-level character has 0)."""
+    out: list[int] = []
+    d = 0
+    for ch in masked:
+        out.append(d)
+        if ch == "(":
+            d += 1
+        elif ch == ")":
+            d -= 1
+    return out
+
+
+def _closing_paren(masked: str, depths: list[int], i: int) -> int:
+    """The ``)`` closing the ``(`` at *i*, or -1."""
+    for j in range(i + 1, len(masked)):
+        if masked[j] == ")" and depths[j] == depths[i] + 1:
+            return j
+    return -1
+
+
+def _split_at(masked: str, depths: list[int], start: int, end: int, sep: re.Pattern[str]) -> list[tuple[int, int]]:
+    """The spans of ``masked[start:end]`` between the matches of *sep* at the region's own depth."""
+    base = depths[start] if start < len(depths) else 0
+    spans: list[tuple[int, int]] = []
+    cur = start
+    for m in sep.finditer(masked, start, end):
+        if depths[m.start()] == base:
+            spans.append((cur, m.start()))
+            cur = m.end()
+    spans.append((cur, end))
+    return spans
+
+
+def _top_keyword(masked: str, depths: list[int], start: int, end: int, words: str) -> re.Match[str] | None:
+    """The first of *words* (a regex alternation) at depth 0 in ``masked[start:end]``."""
+    for m in re.compile(rf"\b(?:{words})\b", re.IGNORECASE).finditer(masked, start, end):
+        if depths[m.start()] == 0:
+            return m
+    return None
+
+
+def _ident_name(text: str) -> str:
+    """The column / table name a (possibly qualified, possibly quoted) identifier ends with, upper-cased."""
+    parts = re.findall(_AUDIT_IDENT, text)
+    last = parts[-1] if parts else text
+    if last[:1] in '"`[':
+        last = last[1:-1]
+    return last.upper()
+
+
+def _equalities(clean: str, masked: str, depths: list[int], start: int, end: int) -> dict[str, str]:
+    """``COLUMN`` → bind for each top-level ``col = :BIND`` (or ``:BIND = col``) conjunct of a WHERE."""
+    out: dict[str, str] = {}
+    for a, b in _split_at(masked, depths, start, end, re.compile(r"\bAND\b", re.IGNORECASE)):
+        piece = clean[a:b].strip()
+        m = _AUDIT_EQ_BIND.fullmatch(piece) or _AUDIT_BIND_EQ.fullmatch(piece)
+        if m:
+            out.setdefault(_ident_name(m.group("col")), m.group("bind"))
+    return out
+
+
+def _audit_shape(sql: str) -> AuditShape | None:
+    """Read a single INSERT / UPDATE / DELETE for the audit mirror, or None when its shape is not one
+    this reader knows (an INSERT … SELECT, several rows, an ``UPDATE … FROM``, a ``DELETE … USING``,
+    several statements…) — the caller then falls back to "a bind fills the column of its name".
+
+    Only a plain ``:BIND`` value maps to its column: an expression (``now()``, ``:A || :B``, ``:B::int``)
+    fills its column with something no bind holds. Identifiers may be quoted or qualified (``t.col``,
+    ``"Col"``), keywords any case, the statement on several lines with comments."""
+    if not sql:
+        return None
+    clean, masked = _mask_sql(sql)
+    end = len(masked.rstrip(" \t\r\n;"))
+    if ";" in masked[:end]:
+        return None                                    # several statements
+    depths = _paren_depths(masked)
+    head = _AUDIT_HEAD.match(masked, 0, end)
+    if head is None:
+        return None
+    verb = head.group("verb").split()[0].upper()
+    table = clean[head.start("table"):head.end("table")].strip()
+    pos = head.end()
+
+    if verb == "INSERT":
+        m = re.compile(r"\s*\(").match(masked, pos, end)
+        if m is None:
+            return None                                # no column list
+        open_cols = m.end() - 1
+        close_cols = _closing_paren(masked, depths, open_cols)
+        if close_cols < 0:
+            return None
+        m = re.compile(r"\s*VALUES\s*\(", re.IGNORECASE).match(masked, close_cols + 1, end)
+        if m is None:
+            return None                                # INSERT … SELECT
+        open_vals = m.end() - 1
+        close_vals = _closing_paren(masked, depths, open_vals)
+        if close_vals < 0 or masked[close_vals + 1:end].lstrip().startswith(","):
+            return None                                # several rows
+        cols = _split_at(masked, depths, open_cols + 1, close_cols, re.compile(","))
+        vals = _split_at(masked, depths, open_vals + 1, close_vals, re.compile(","))
+        if len(cols) != len(vals):
+            return None
+        values: dict[str, str] = {}
+        for (ca, cb), (va, vb) in zip(cols, vals, strict=True):
+            col, val = clean[ca:cb].strip(), clean[va:vb].strip()
+            if not re.fullmatch(_AUDIT_NAME, col):
+                return None
+            bm = _AUDIT_BIND.fullmatch(val)
+            if bm:
+                values.setdefault(_ident_name(col), bm.group(1))
+        return AuditShape("INSERT", table, None, values, {}, None)
+
+    alias: str | None = None
+    am = _AUDIT_ALIAS.match(masked, pos, end)
+    if am and am.group("alias").upper() not in _AUDIT_NOT_ALIAS:
+        alias = clean[am.start("alias"):am.end("alias")]
+        pos = am.end()
+
+    if verb == "UPDATE":
+        m = re.compile(r"\s+SET\s+", re.IGNORECASE).match(masked, pos, end)
+        if m is None:
+            return None
+        set_start = m.end()
+        stop = _top_keyword(masked, depths, set_start, end, "WHERE|FROM|RETURNING")
+        if stop is not None and stop.group(0).upper() == "FROM":
+            return None                                # UPDATE … FROM (a join)
+        set_end = stop.start() if stop is not None else end
+        values = {}
+        for a, b in _split_at(masked, depths, set_start, set_end, re.compile(",")):
+            em = _AUDIT_EQ_BIND.fullmatch(clean[a:b].strip())
+            if em:
+                values.setdefault(_ident_name(em.group("col")), em.group("bind"))
+        keys: dict[str, str] = {}
+        where: str | None = None
+        if stop is not None and stop.group(0).upper() == "WHERE":
+            ret = _top_keyword(masked, depths, stop.end(), end, "RETURNING")
+            w_end = ret.start() if ret is not None else end
+            keys = _equalities(clean, masked, depths, stop.end(), w_end)
+            where = clean[stop.end():w_end].strip() or None
+        return AuditShape("UPDATE", table, alias, values, keys, where)
+
+    # DELETE
+    m = re.compile(r"\s+WHERE\b", re.IGNORECASE).match(masked, pos, end)
+    if m is None:
+        return None                                    # no WHERE, USING, a DB link…
+    ret = _top_keyword(masked, depths, m.end(), end, "RETURNING")
+    w_end = ret.start() if ret is not None else end
+    where = clean[m.end():w_end].strip()
+    if not where:
+        return None
+    keys = _equalities(clean, masked, depths, m.end(), w_end)
+    return AuditShape("DELETE", table, alias, {}, keys, where)
+
+
+def _audit_column_binds(sql: str | None, stmt_type: str, binds: list[str]) -> tuple[dict[str, str], bool]:
+    """``COLUMN`` (upper case) → the bind that holds its value, for the audit row of *stmt_type*, and
+    whether the statement was read.
+
+    Read: an INSERT's VALUES; an UPDATE's SET, the WHERE's keys for the columns SET does not give (a
+    key keeps its value: ``WHERE id = :ID_ORIGINAL`` records ``id``); a DELETE's WHERE keys. Then, as
+    before, any other upper-case bind of *binds* (not an ``_ORIGINAL`` rebind) for the column of its own
+    name. Not read: only that last rule (a bind named after its column — the v1 convention)."""
+    shape = _audit_shape(sql) if sql else None
+    out: dict[str, str] = {}
+    parsed = shape is not None and shape.kind == stmt_type
+    if parsed and shape is not None:
+        if stmt_type == "UPDATE":
+            out.update(shape.keys)
+            out.update(shape.values)
+        elif stmt_type == "INSERT":
+            out.update(shape.values)
+        else:
+            out.update(shape.keys)
+    used = {b.upper() for b in out.values()}
+    for b in binds:
+        if not b or not b.isupper() or b.endswith("_ORIGINAL") or b.upper() in used:
+            continue
+        out.setdefault(b.upper(), b)
+    return out, parsed
+
+
+def _split_table_name(name: str) -> tuple[str | None, str]:
+    """``schema.table`` (each part maybe quoted) → ``(schema, table)`` as SQLAlchemy's inspector takes
+    them: a quoted part exactly as written, an unquoted one in lower case (its case-insensitive form)."""
+    parts = re.findall(_AUDIT_IDENT, name.strip())
+
+    def _norm(p: str) -> str:
+        return p[1:-1] if p[:1] in '"`[' else p.lower()
+
+    if not parts:
+        return None, name
+    if len(parts) == 1:
+        return None, _norm(parts[0])
+    return ".".join(_norm(p) for p in parts[:-1]), _norm(parts[-1])

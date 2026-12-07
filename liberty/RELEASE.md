@@ -1,5 +1,26 @@
 # Liberty Next — Release notes
 
+## 7.0.115 — unreleased
+
+- **nomadoc is always licence-gated**, like nomasx1 and nomajde: its connector loads only with a licence key that covers
+  it, whatever its `licensed` flag says on disk. The framework's checks also run on a pull request to `develop`.
+- **Security — what a signed-in user learns of the installation.** `GET /api/plugins/callables` gave any signed-in user — a
+  customer of an application included — every application's functions, their descriptions and the server's path to the
+  code: a developer (or a superuser) still gets them all, anyone else only the functions they may run, without the path.
+  `GET /api/license` gave everyone the licence holder's name and e-mail, the plan, the applications and the expiry: they
+  are a superuser's now (the Technical dashboard shows them); everyone keeps whether the licensed applications run and,
+  when they do not, why (the banner).
+- **A screen's audit works whatever the query names its values.** The audit table (`audit_table = "AUD_<table>"`) took each
+  value for the column of the same name, so a query written `SET type = :TICKET_TYPE … WHERE id = :TICKET_ID_ORIGINAL`
+  failed its audit and the save with it. The statement now says which column each value fills (an insert's columns and
+  values, an update's `SET` and the keys of its `WHERE`); a statement it cannot read keeps the old rule. A value with no
+  column in the audit table is skipped (one warning in the server log): the save never fails because of the audit. A
+  **deletion keeps the deleted row** — the whole row, copied just before it goes — instead of its keys only.
+- **`liberty-admin init-db` leaves connectors.toml alone when `[connectors] pools_path` holds the default pool.** It looked
+  at connectors.toml only: with its default pool empty (or an unset `${LIBERTY_DB_URL}`) it wrote a default pool there —
+  although the local pools file's is the one that runs — and then created the accounts in that new database instead.
+  `set-default-pool` says where the default pool is set and writes nothing.
+
 ## 7.0.114 — 2026-12-07
 
 - **Saving the connectors no longer rewrites the whole file.** The editor gets the connectors back without their default

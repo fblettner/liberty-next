@@ -108,7 +108,8 @@ async def _seed_default_pool(ctx: _Context, *, force: bool = False) -> bool:
       - POSTGRES_PASSWORD set → postgres url + password encrypted with LIBERTY_MASTER_KEY
       - POSTGRES_PASSWORD unset → sqlite (pipx / dev)
     Preserves operator-set values (does NOT overwrite a non-empty url) — unless *force*
-    (``set-default-pool``: the database moved, the environment says where).
+    (``set-default-pool``: the database moved, the environment says where). Never writes when
+    ``[connectors] pools_path`` holds the default pool (that one runs, connectors.toml's does not).
     Returns True if it wrote anything (caller reloads the registry).
     """
     import tomlkit
@@ -127,6 +128,23 @@ async def _seed_default_pool(ctx: _Context, *, force: bool = False) -> bool:
     # decision matches what the registry will actually see.
     import tomllib  # noqa: WPS433  — local import to keep module top tidy
     from liberty.config import substitute_env
+    from liberty.connectors.config import read_raw_pools
+
+    # ``[connectors] pools_path``: a local file whose pools replace connectors.toml's. When it holds
+    # the default pool, that one runs — connectors.toml's (an empty url, an unset ${LIBERTY_DB_URL})
+    # never does, so writing a block there would change nothing but the shipped file: never write it.
+    pools_path = ctx.settings.connectors.pools_path
+    local_default = read_raw_pools(pools_path).get("default")
+    if local_default is not None:
+        local_url = (substitute_env(dict(local_default)).get("url") or "").strip()
+        if force or not local_url:
+            print(
+                f"[init-db] [pools.default] comes from the pools_path file {pools_path} "
+                f"({'its url is empty' if not local_url else 'it wins over connectors.toml'}) — "
+                f"{config_path} is not written; set the default pool in {pools_path}.",
+                file=sys.stderr,
+            )
+        return False
 
     raw_doc = tomllib.loads(config_path.read_text())
     resolved = substitute_env(raw_doc)
@@ -197,8 +215,12 @@ async def _seed_default_pool(ctx: _Context, *, force: bool = False) -> bool:
     # encrypted with this key; without it, the registry would feed the literal "ENC:..."
     # string to asyncpg and pg would reject auth.
     from liberty.connectors import load_connectors
+    # The same load as the context's (licence, the pools_path overlay of the other pools).
     await ctx.registry.aclose()
-    ctx.registry = load_connectors(config_path, master_key=ctx.settings.crypto.master_key)
+    ctx.registry = load_connectors(
+        config_path, master_key=ctx.settings.crypto.master_key, license=ctx.license,
+        pools_path=ctx.settings.connectors.pools_path,
+    )
     # The accounts store held the registry just closed: bind it to the new one.
     ctx.backend = build_auth_backend(ctx.settings, ctx.registry.pools)
     return True

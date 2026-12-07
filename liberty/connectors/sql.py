@@ -68,11 +68,21 @@ def reset_oracle_column_cache() -> None:
 # audit table; once verified we skip it for every subsequent write. Cleared by
 # ``reset_audit_table_cache`` on hot-reload (a swapped pool may target a different DB).
 _AUDIT_TABLES_VERIFIED: set[tuple[str, str]] = set()
+# The columns of an audit table (and of the table a DELETE copies from), read once per
+# (pool, database, table): ``{UPPER name: identifier quoted as stored}``. The database's URL is in
+# the key so two databases behind one pool name (a reload, the tests) never share an answer.
+_AUDIT_COLUMNS: dict[tuple[str, str, str], dict[str, str]] = {}
+# (connector, query, audit table, bind) already warned about: a bind with no column in the audit table.
+_AUDIT_SKIP_WARNED: set[tuple[str, str, str, str]] = set()
+# The audit table's own columns, filled by the audit itself.
+_AUD_OWN_COLUMNS = ("AUD_ACTION", "AUD_USER", "AUD_DATE")
 
 
 def reset_audit_table_cache() -> None:
-    """Drop the audit-table existence cache. Called by ``ConnectorRegistry.aclose``."""
+    """Drop the audit-table caches (existence, columns, warnings). Called by ``ConnectorRegistry.aclose``."""
     _AUDIT_TABLES_VERIFIED.clear()
+    _AUDIT_COLUMNS.clear()
+    _AUDIT_SKIP_WARNED.clear()
 
 
 # Fixed-width CHAR family — Oracle space-pads stored values to the column's declared length.
@@ -741,6 +751,7 @@ def _apply_dynamic_justify(
     return out
 
 
+from sqlalchemy import inspect as sa_inspect
 from sqlalchemy import text
 from sqlalchemy.ext.asyncio import AsyncEngine
 
@@ -774,6 +785,8 @@ from liberty.connectors.sqltext import (  # noqa: F401 — re-exported: callers 
     _apply_aggregate_wrap,
     _apply_dblink_placeholders,
     _apply_schema_placeholders,
+    _audit_column_binds,
+    _audit_shape,
     _bucket_expr,
     _build_filter_predicate,
     _dim_ref,
@@ -782,6 +795,7 @@ from liberty.connectors.sqltext import (  # noqa: F401 — re-exported: callers 
     _oracle_target_table,
     _remove_set_assignment,
     _split_order_by,
+    _split_table_name,
     _validate_agg_column,
     _where_bind_columns,
 )
@@ -2637,6 +2651,13 @@ class SQLConnector:
                 and not k.upper().endswith("_ORIGINAL")
             }
             self._debug_log_sql(query_name, stmt_type, sql_text, bound)
+            # A DELETE's audit copies the rows it is about to delete — so BEFORE it, same
+            # transaction; when that copy cannot be made, the keys are recorded after it (below).
+            audit_done = False
+            if audit_table and stmt_type == "DELETE":
+                audit_done = await self._audit_delete_copy(
+                    conn, qdef, bound, user, audit_table=audit_table, main_sql=sql_text,
+                )
             result = await conn.execute(stmt, bound)
             rowcount = result.rowcount
             # 0-row write watch — a successful SQL execute that didn't touch any row is almost
@@ -2659,7 +2680,7 @@ class SQLConnector:
             # AUD table is loud, not silently dropped. Pass the *coerced/resolved* bound params
             # (post LOGIN/SYSDATE/PASSWORD/SEQUENCE) so the audit mirror matches what actually
             # hit the DB.
-            if audit_table:
+            if audit_table and not audit_done:
                 await self._write_audit(
                     conn, qdef, stmt_type, bound, user, audit_table=audit_table, main_sql=sql_text,
                 )
@@ -3101,34 +3122,106 @@ class SQLConnector:
                 "will surface the underlying error", audit_name, qualified_source, self.pool_name, exc,
             )
 
+    async def _table_columns(self, conn, name: str) -> dict[str, str] | None:
+        """The columns of table *name* (``schema.table`` allowed, parts maybe quoted) as
+        ``{UPPER name: identifier quoted as stored}``, read once through SQLAlchemy's inspector in the
+        write's own transaction and kept per (pool, database, table). None when the table cannot be
+        read (missing, a synonym or a DB link the inspector does not follow, no catalogue access): the
+        caller then writes as before, unchecked."""
+        try:
+            url = conn.engine.url.render_as_string(hide_password=True)
+        except Exception:  # noqa: BLE001 — a test double without an engine
+            url = ""
+        key = (self.pool_name, url, name.strip().upper())
+        known = _AUDIT_COLUMNS.get(key)
+        if known is not None:
+            return known
+        schema, table = _split_table_name(name)
+
+        def _read(sync_conn: Any) -> list[dict[str, Any]]:
+            return list(sa_inspect(sync_conn).get_columns(table, schema=schema))
+
+        try:
+            found = await conn.run_sync(_read)
+        except Exception as e:  # noqa: BLE001 — no such table / no catalogue access: write unchecked
+            _log.debug("audit: columns of %s on pool %r not read: %s", name, self.pool_name, e)
+            return None
+        if not found:
+            return None
+        dialect = conn.dialect
+        prep = dialect.identifier_preparer
+        out: dict[str, str] = {}
+        for col in found:
+            stored = str(col["name"])
+            # Oracle / Db2 answer an upper-case (case-insensitive) name in lower case: back to its stored form
+            if getattr(dialect, "requires_name_normalize", False):
+                stored = dialect.denormalize_name(stored) or stored
+            out.setdefault(stored.upper(), prep.quote_identifier(stored))
+        _AUDIT_COLUMNS[key] = out
+        return out
+
+    async def _audit_delete_copy(
+        self, conn, qdef: QueryDef, params: dict[str, Any], user: str | None,
+        *, audit_table: str, main_sql: str,
+    ) -> bool:
+        """A DELETE's audit: the rows it is about to delete, copied whole into *audit_table* —
+        ``INSERT INTO <aud> (cols…, AUD_ACTION, AUD_USER, AUD_DATE) SELECT cols…, 'DELETE', :user,
+        :date FROM <source> WHERE <the DELETE's own WHERE>`` with the DELETE's binds — run BEFORE
+        the DELETE, in its transaction. The columns are those the audit table and the source share.
+        False (nothing done) when the statement, the source or the audit table cannot be read: the
+        caller then records the keys after the DELETE, as before."""
+        shape = _audit_shape(main_sql)
+        if shape is None or shape.kind != "DELETE" or not shape.where:
+            return False
+        await self._ensure_audit_table(conn, audit_table, main_sql)
+        aud = await self._table_columns(conn, audit_table)
+        src = await self._table_columns(conn, shape.table)
+        if not aud or not src:
+            return False
+        cols = [c for c in aud if c in src and c not in _AUD_OWN_COLUMNS]
+        if not cols:
+            return False
+        target = ", ".join([aud[c] for c in cols] + [aud.get(a, a) for a in _AUD_OWN_COLUMNS])
+        picked = ", ".join([src[c] for c in cols] + [":_aud_action", ":_aud_user", ":_aud_date"])
+        source = f"{shape.table} {shape.alias}" if shape.alias else shape.table
+        copy_sql = f"INSERT INTO {audit_table} ({target}) SELECT {picked} FROM {source} WHERE {shape.where}"
+        await conn.execute(_text(copy_sql), {
+            **(params or {}),
+            "_aud_action": "DELETE",
+            "_aud_user": user or "anonymous",
+            "_aud_date": datetime.now(),
+        })
+        return True
+
     async def _write_audit(
         self, conn, qdef: QueryDef, stmt_type: str, params: dict[str, Any], user: str | None,
         *, audit_table: str, main_sql: str | None = None,
     ) -> None:
         """Mirror a writable execute into *audit_table* (v1's AUD_<table> pattern). Phase 3 —
         the audit table name is threaded in by the route layer from the matching
-        :class:`Screen.audit_table` (was ``QueryDef.audit`` pre-Phase-3). Logs the bound
-        row's *uppercase* params (the v1 convention — the migrated _put/_post/_delete SQLs
-        bind columns as ``:USR_ID`` etc.) and three audit columns:
+        :class:`Screen.audit_table` (was ``QueryDef.audit`` pre-Phase-3). Records the values the
+        statement wrote and three audit columns:
 
         * ``AUD_ACTION`` — the statement type (``INSERT`` / ``UPDATE`` / ``DELETE``)
         * ``AUD_USER`` — the caller's username (or ``"anonymous"`` if the call wasn't authenticated)
         * ``AUD_DATE`` — local server-time timestamp captured server-side
 
-        Columns are taken from ``params`` (uppercase keys, not ending in ``_ORIGINAL`` — those are
-        only WHERE rebinds for the main UPDATE). The AUD table is auto-created from the source
-        table's schema on first write (v1 parity — operators never ran DDL to set up audit, the
-        framework did it lazily) via :meth:`_ensure_audit_table`; *main_sql* identifies the
-        source table for that step."""
-        cols: dict[str, Any] = {}
-        for k, v in (params or {}).items():
-            if not k or not k.isupper() or k.endswith("_ORIGINAL"):
-                continue
-            cols.setdefault(k, v)
-        if not cols and stmt_type != "DELETE":
+        Which column each bind fills is read from *main_sql* (:func:`_audit_column_binds`): an
+        INSERT's ``(cols) VALUES (:binds)``, an UPDATE's ``SET col = :BIND`` (and its WHERE keys,
+        ``id = :ID_ORIGINAL`` → ``id``), a DELETE's WHERE keys — so ``SET type = :TICKET_TYPE``
+        lands in ``type``; a statement that cannot be read falls back to the v1 convention (an
+        upper-case bind, not an ``_ORIGINAL`` rebind, fills the column of its name). Only the
+        columns the audit table has are written: a bind with no column is skipped, with one warning
+        per (query, bind) — the audit never fails a save over a column. The AUD table is
+        auto-created from the source table's schema on first write (v1 parity — operators never
+        ran DDL to set up audit, the framework did it lazily) via :meth:`_ensure_audit_table`;
+        *main_sql* identifies the source table for that step."""
+        params = params or {}
+        col_binds, _parsed = _audit_column_binds(main_sql, stmt_type, list(params))
+        if not col_binds and stmt_type != "DELETE":
             # nothing to audit — leave a footprint so an operator who expected audit knows why nothing landed
             _log.warning(
-                "audit: %s.%s — no uppercase params to log into %s; skipping the audit row",
+                "audit: %s.%s — no value of the statement to log into %s; skipping the audit row",
                 self.name, qdef.name, audit_table,
             )
             return
@@ -3136,10 +3229,29 @@ class SQLConnector:
         # exist yet. Runs in the same write transaction as the main statement so a failure
         # rolls everything back together.
         await self._ensure_audit_table(conn, audit_table, main_sql)
-        # Build `INSERT INTO <audit> (col1, col2, …, AUD_ACTION, AUD_USER, AUD_DATE)
-        #                    VALUES (:col1, :col2, …, :_AUD_ACTION, :_AUD_USER, :_AUD_DATE)`
-        # Reserved bind names start with `_aud_` so they can't collide with the row's columns.
-        col_list = list(cols)
+        aud = await self._table_columns(conn, audit_table)
+        by_upper = {k.upper(): k for k in params}
+        col_sql: list[str] = []
+        val_sql: list[str] = []
+        bind_params: dict[str, Any] = {}
+        for col, bind in col_binds.items():
+            if col in _AUD_OWN_COLUMNS:
+                continue
+            if aud is not None and col not in aud:
+                warn_key = (self.name, qdef.name, audit_table.upper(), bind)
+                if warn_key not in _AUDIT_SKIP_WARNED:
+                    _AUDIT_SKIP_WARNED.add(warn_key)
+                    _log.warning(
+                        "audit: %s.%s — %s has no column %s for the value :%s; it is not recorded",
+                        self.name, qdef.name, audit_table, col, bind,
+                    )
+                continue
+            name = bind if bind in params else by_upper.get(bind.upper())
+            # Reserved bind names start with `_aud_` so they can't collide with the row's own.
+            slot = f"_aud_v{len(val_sql)}"
+            col_sql.append(aud[col] if aud is not None else col)
+            val_sql.append(f":{slot}")
+            bind_params[slot] = params.get(name) if name is not None else None
         # ``_aud_date`` is naive **local** server time: the audit column is ``TIMESTAMP``
         # (without time zone) — matches the auto-create DDL above and what v1's AUD_<table>s
         # used. ``datetime.now()`` is naive (no tzinfo) so it binds cleanly against the
@@ -3147,15 +3259,18 @@ class SQLConnector:
         # and offset-aware datetimes" and rolls the whole audited write back — auto-create +
         # main + audit are one transaction). Local, not UTC, so it agrees with the SYSDATE
         # rule in ``_apply_form_rules`` and reads consistently next to UPMJ/UPMT in the DB.
-        bind_params = {
-            **cols,
+        bind_params.update({
             "_aud_action": stmt_type,
             "_aud_user": user or "anonymous",
             "_aud_date": datetime.now(),
-        }
-        col_sql = ", ".join([*col_list, "AUD_ACTION", "AUD_USER", "AUD_DATE"])
-        val_sql = ", ".join([f":{c}" for c in col_list] + [":_aud_action", ":_aud_user", ":_aud_date"])
-        audit_sql = f"INSERT INTO {audit_table} ({col_sql}) VALUES ({val_sql})"
+        })
+        # The audit's own columns stay required: an audit table that cannot say who and when is
+        # misconfigured, and that one fails the save loudly (same transaction).
+        own = [(aud or {}).get(a, a) for a in _AUD_OWN_COLUMNS]
+        audit_sql = (
+            f"INSERT INTO {audit_table} ({', '.join([*col_sql, *own])}) "
+            f"VALUES ({', '.join([*val_sql, ':_aud_action', ':_aud_user', ':_aud_date'])})"
+        )
         await conn.execute(text(audit_sql), bind_params)
 
 
