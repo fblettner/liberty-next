@@ -1,6 +1,6 @@
 # Liberty Next — Notes de version
 
-## 7.0.117 — non publiée
+## 7.0.117 — 2026-12-08
 
 - **Une publication plus rapide, la même image.** L'image est construite et analysée pendant que les contrôles
   tournent ; seul ce qui ne peut être défait — ses étiquettes de version et `latest`, l'étiquette git, PyPI, la

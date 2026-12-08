@@ -1,6 +1,6 @@
 # Liberty Next — Release notes
 
-## 7.0.117 — unreleased
+## 7.0.117 — 2026-12-08
 
 - **A faster release, the same image.** The image is built and scanned while the checks run; only what cannot be
   undone — its version and `latest` tags, the git tag, PyPI, the GitHub release — waits for them. The image keeps its
