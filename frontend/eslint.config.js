@@ -1,8 +1,8 @@
-// ESLint baseline (A5, 2026-10-26) — chosen from a measurement, not aspiration: the code
-// passes this config with zero errors; the accessibility rules that currently flag ~36
-// sites (clickable rows / chips / cards without a keyboard path, autofocus in dialogs) are
-// WARNINGS until the keyboard pass (liberty-apps docs/work/PLAN.md, C10), as is react-hooks/exhaustive-deps
-// (32 sites, each to be judged — a wrong "fix" there causes real re-render loops).
+// ESLint baseline (A5, 2026-10-26; ESLint 10 on 2026-12-08) — the code passes it with zero errors and zero warnings.
+// The keyboard rules (clickable rows / chips / cards without a keyboard path) are off until the keyboard pass
+// (liberty-apps docs/work/PLAN.md, C10); autofocus in dialogs is deliberate. react-hooks/exhaustive-deps stays a
+// warning: each site is judged — a wrong "fix" there causes real re-render loops — and a dependency left out on
+// purpose says why in an eslint-disable-next-line comment.
 // `npm run lint` is the command; CI runs it with --max-warnings unlimited but zero errors.
 import js from "@eslint/js";
 import tseslint from "typescript-eslint";
@@ -20,16 +20,20 @@ export default tseslint.config(
     languageOptions: { globals: { ...globals.browser } },
     linterOptions: { reportUnusedDisableDirectives: "error" },
     rules: {
-      ...reactHooks.configs.recommended.rules,
+      // the two classic hook rules, as before react-hooks 7 — its `recommended` set now also carries the React
+      // Compiler's rules (purity, refs, setState in effects…), a review of their own, not a version bump
+      "react-hooks/rules-of-hooks": "error",
       ...jsxA11y.configs.recommended.rules,
       // `cond ? set.delete(x) : set.add(x)` / `ok && fn()` statements are idiomatic here.
       "@typescript-eslint/no-unused-expressions": ["error", { allowShortCircuit: true, allowTernary: true }],
       // `_name` marks an intentionally unused binding (destructuring away a prop, a loop slot).
       "@typescript-eslint/no-unused-vars": ["error", { argsIgnorePattern: "^_", varsIgnorePattern: "^_", caughtErrorsIgnorePattern: "^_" }],
-      // Accessibility backlog — warnings until the keyboard pass lands (PLAN C10).
-      "jsx-a11y/click-events-have-key-events": "warn",
-      "jsx-a11y/no-static-element-interactions": "warn",
-      "jsx-a11y/no-autofocus": "warn",
+      // Keyboard access is not a priority today (decided 2026-12-08): clickable rows / chips / cards without a
+      // keyboard path are not reported — turn these two back on for the keyboard pass (PLAN C10).
+      "jsx-a11y/click-events-have-key-events": "off",
+      "jsx-a11y/no-static-element-interactions": "off",
+      // A dialog puts the cursor in its first field on purpose (type at once): deliberate, not reported.
+      "jsx-a11y/no-autofocus": "off",
       "react-hooks/exhaustive-deps": "warn",
       // Every UI string lives in locales/en.ts + fr.ts (C10): a t('key', 'Default') call hides a
       // key the French file never gets. Template-literal defaults (a handful of computed

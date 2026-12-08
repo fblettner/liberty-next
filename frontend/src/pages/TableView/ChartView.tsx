@@ -71,7 +71,7 @@ export function ChartView({ result, connector, query, screen }: ChartViewProps) 
   }, [chartsReloadKey])
   // Charts in THIS query's connector scope — what the linked-chart lookup and the Load picker draw
   // from. Charts under other connectors are simply out of scope here.
-  const scopeCharts = allSavedCharts[connector] ?? {}
+  const scopeCharts = useMemo(() => allSavedCharts[connector] ?? {}, [allSavedCharts, connector])
   const linkedChartSpec = useMemo<ChartSpec | null>(() => {
     if (!linkedChartId) return null
     const entry = scopeCharts[linkedChartId]

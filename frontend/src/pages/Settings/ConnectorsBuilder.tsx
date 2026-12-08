@@ -203,6 +203,7 @@ export default function ConnectorsBuilder() {
       })
       .catch((e) => setError(e instanceof ApiError ? (e.status === 403 ? t('settings.superuserRequired') : e.message) : String(e)))
   }
+  // eslint-disable-next-line react-hooks/exhaustive-deps -- loaded on open (and a language change): the workspace's app only picks the first selection — following it would reload the editor and lose unsaved edits
   useEffect(load, [t])
 
   // reset table selection + search when switching connectors — unless a problem of a refused save

@@ -101,6 +101,7 @@ export function EditQueryModal({ connector, queryName, onClose, onSaved, seed, s
         setError(e instanceof ApiError ? e.message : String(e))
       })
     return () => { cancelled = true }
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- loaded once, with the query the dialog was opened on
   }, [])
 
   // The matching query (case-sensitive — Connector queries are dict-keyed by exact name).

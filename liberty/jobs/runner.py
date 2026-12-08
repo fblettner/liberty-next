@@ -140,6 +140,9 @@ class JobRunner:
         # run_id → why it was cancelled, when the canceller said (the server's shutdown); recorded as the run's
         # error instead of "cancelled mid-run".
         self._cancel_reasons: dict[str, str] = {}
+        # the background tasks started for a run (a run started by hand), from their creation: a run is in
+        # ``_active_runs`` only once its task started and marked it RUNNING — a stop in between must see it too
+        self._spawned: set[asyncio.Task] = set()
         # run_id → effective overrides (log_level + params_override) for that
         # in-flight run. Populated when execute_run starts; consumed by the
         # :class:`CallJobExecutor` via :meth:`read_parent_overrides` so a
@@ -503,24 +506,38 @@ class JobRunner:
             task.cancel()
         return True
 
+    def track(self, task: asyncio.Task) -> None:
+        """A background task started for a run: :meth:`stop_runs` waits for it (or cancels it) even before the run
+        is registered as in flight."""
+        self._spawned.add(task)
+        task.add_done_callback(self._spawned.discard)
+
     async def stop_runs(self, *, wait: float, reason: str = "stopped: server shutdown") -> dict[str, int]:
         """The server is stopping: the runs in flight are given *wait* seconds to finish, then the others are
         cancelled — recorded CANCELED with *reason*, their connections given back — and their cancellation is
-        waited for (a few seconds at most). Returns ``{"finished": n, "cancelled": n}``."""
-        tasks = {rid: t for rid, t in self._active_runs.items() if not t.done()}
+        waited for (a few seconds at most). A task cancelled before its run started leaves it QUEUED: the start-up
+        recovery records it. Returns ``{"finished": n, "cancelled": n}``."""
+        by_task = {t: rid for rid, t in self._active_runs.items() if not t.done()}
+        tasks = set(by_task) | {t for t in self._spawned if not t.done()}
         if not tasks:
             return {"finished": 0, "cancelled": 0}
-        pending: set[asyncio.Task] = set(tasks.values())
+        pending: set[asyncio.Task] = set(tasks)
         if wait > 0:
             _log.info("nomaflow.runner shutdown: %d run(s) in flight, waiting up to %g s", len(tasks), wait)
             _, pending = await asyncio.wait(pending, timeout=wait)
-        late = [rid for rid, t in tasks.items() if t in pending]
-        for rid in late:
-            self.cancel(rid, reason=reason)
+        late = []
+        for t in pending:
+            rid = by_task.get(t) or next((r for r, a in self._active_runs.items() if a is t), None)
+            if rid is not None:
+                self.cancel(rid, reason=reason)
+                late.append(rid)
+            else:
+                t.cancel()
+                late.append("(not started)")
         if pending:
             await asyncio.wait(pending, timeout=10)          # each records its CANCELED state on the way out
             _log.warning("nomaflow.runner shutdown: %d run(s) cancelled (%s): %s", len(late), reason, ", ".join(late))
-        return {"finished": len(tasks) - len(late), "cancelled": len(late)}
+        return {"finished": len(tasks) - len(pending), "cancelled": len(pending)}
 
     @property
     def active_run_ids(self) -> frozenset[str]:

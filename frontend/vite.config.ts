@@ -18,33 +18,33 @@ export default defineConfig({
   build: {
     outDir: "dist",
     emptyOutDir: true,
-    // Vendor split (same groups as nomaubl): the heavy libraries get their own long-cached
-    // chunks instead of riding whichever page chunk imports them first. Monaco is loaded only
-    // by the SQL editor (lazy — see common/SchemaForm.tsx); the two locale files leave the
-    // entry too. `chunkSizeWarningLimit` is set so the warning stays honest for real regressions.
-    chunkSizeWarningLimit: 700,
-    rollupOptions: {
+    // Vendor split (same groups as nomaubl): the heavy libraries get their own long-cached chunks instead of riding
+    // whichever page chunk imports them first. Monaco is loaded only by the SQL editor (lazy — see
+    // common/SchemaForm.tsx); the two locale files leave the entry too. The size limit sits just above Monaco
+    // (2.3 MB, lazy): below it the warning fired at every build for that one chunk. What matters is what the first
+    // page loads (≈ 440 kB gzip: react, locales, table, socket and the entry) — measure it after a change here.
+    chunkSizeWarningLimit: 2400,
+    // Rolldown (Vite 8): the vendor groups as `codeSplitting` groups — `manualChunks` is deprecated there, and its
+    // compatibility layer no longer pinned Vite's helpers: `\0vite/preload-helper` (the dynamic-import helper nearly
+    // every chunk imports) landed in `monaco`, which made the 2.3 MB editor a STATIC dependency of the entry again.
+    // The highest priority wins; the helpers are pinned to the always-loaded `react` chunk.
+    rolldownOptions: {
       output: {
-        manualChunks(id) {
-          // Vite's virtual helper modules (the `__vitePreload` dynamic-import helper, the
-          // CommonJS shims) are imported by nearly every chunk. Left to Rollup they land in
-          // whichever manual chunk is processed first — on the first attempt that was
-          // `monaco`, which made the 2.3 MB editor a STATIC dependency of the entry again.
-          // Pin them to the always-loaded vendor chunk.
-          if (id.startsWith("\0") || id.includes("vite/preload-helper") || id.includes("commonjsHelpers")) return "react";
-          if (id.includes("node_modules/monaco-editor") || id.includes("node_modules/@monaco-editor")) return "monaco";
-          if (id.includes("node_modules/recharts") || id.includes("node_modules/d3-")) return "recharts";
-          if (id.includes("node_modules/xlsx")) return "xlsx";
-          if (id.includes("node_modules/@tanstack")) return "table";
-          if (id.includes("node_modules/socket.io") || id.includes("node_modules/engine.io")) return "socket";
-          if (id.includes("node_modules/react-markdown") || id.includes("node_modules/remark") ||
-              id.includes("node_modules/micromark") || id.includes("node_modules/mdast") ||
-              id.includes("node_modules/unified") || id.includes("node_modules/hast")) return "markdown";
-          if (id.includes("node_modules/react") || id.includes("node_modules/scheduler") ||
-              id.includes("node_modules/@emotion") || id.includes("node_modules/i18next") ||
-              id.includes("node_modules/react-i18next")) return "react";
-          if (id.includes("/src/locales/")) return "locales";
-          return undefined;
+        codeSplitting: {
+          // The highest priority wins a module. React (and the helpers) first: a library's group takes its own
+          // dependencies with it, so React must be claimed before @monaco-editor/react or recharts would take it.
+          groups: [
+            { name: "react", test: /^\0|vite\/preload-helper|commonjsHelpers/, priority: 110 },
+            // named one by one: a `react*` pattern would take react-redux too (recharts' own), and with it redux
+            { name: "react", test: /node_modules[\\/](react|react-dom|react-router|react-router-dom|react-is|scheduler|@emotion[\\/][^\\/]+|i18next|react-i18next|hoist-non-react-statics)[\\/]/, priority: 100 },
+            { name: "monaco", test: /node_modules[\\/](monaco-editor|@monaco-editor)[\\/]/, priority: 90 },
+            { name: "recharts", test: /node_modules[\\/](recharts|d3-[^\\/]+)[\\/]/, priority: 80 },
+            { name: "xlsx", test: /node_modules[\\/]xlsx[\\/]/, priority: 70 },
+            { name: "table", test: /node_modules[\\/]@tanstack[\\/]/, priority: 60 },
+            { name: "socket", test: /node_modules[\\/](socket\.io[^\\/]*|engine\.io[^\\/]*)[\\/]/, priority: 50 },
+            { name: "markdown", test: /node_modules[\\/](react-markdown|remark[^\\/]*|micromark[^\\/]*|mdast[^\\/]*|unified|hast[^\\/]*)[\\/]/, priority: 40 },
+            { name: "locales", test: /[\\/]src[\\/]locales[\\/]/, priority: 20 },
+          ],
         },
       },
     },

@@ -15,6 +15,20 @@
     expression régulière ralentie par un fichier piégé).
   - **i18next 27 et react-i18next 18** (les textes en anglais et en français) : un déni de service corrigé ; les
     traductions se comportent comme avant.
+- **Les outils de l'interface à leurs versions actuelles :** Vite 8 (Rolldown : l'interface se construit en une
+  demi-seconde ; les bibliothèques restent séparées, la première page charge les mêmes 440 ko — l'éditeur, les
+  graphiques, Excel et Markdown seulement à l'usage), Vitest 5 et jsdom 31 (les 4 dernières vulnérabilités connues
+  corrigées : il n'en reste aucune), ESLint 10 et TypeScript 6. TypeScript 7 attend son outil de vérification.
+- **Une vérification du code sans avertissement :** sur les 90, les règles d'accès au clavier sont coupées jusqu'au
+  chantier clavier (pas une priorité aujourd'hui), le curseur d'une boîte de dialogue dans son premier champ est
+  voulu ; chaque liste de dépendances React a été revue — une visionneuse qui gardait la mise en forme du fichier
+  précédent, une exécution d'écran qui nommait l'écran précédent, l'enregistrement du formulaire qui lit le
+  formulaire du moment, des valeurs calculées une fois au lieu de chaque affichage ; celles voulues disent pourquoi.
+  Les 5 restantes sont dans la grille de données, revues avec sa bibliothèque de tableau.
+- **Un rechargement ou un arrêt ne laisse rien d'ouvert :** la purge périodique (notifications, paquets de
+  changements, usage de l'IA) et un rechargement de la configuration s'attendent ; les notifications en cours
+  d'envoi se terminent (10 s au plus) avant la fermeture des pools ; un traitement lancé à la main est attendu à
+  l'arrêt même dans son premier instant.
 - **Node 26** (la version long terme actuelle) construit l'interface dans l'image et les contrôles : Node 20 n'est plus
   maintenu depuis avril 2026. Les tests de l'interface tournent sous toutes les versions de Node.
 

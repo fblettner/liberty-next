@@ -138,6 +138,7 @@ export function GenerateQueryModal({ kind, connector, record, existingQueryNames
     sql += `\nORDER BY\n    ${labelAlias.toUpperCase()}`
     return sql
     // colMap is read through the closures above — list it so the SQL regenerates on each mapping change.
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- colOrAlias / selectItem are new at every render; colMap, what they read, is listed
   }, [picked, isSequence, ddId, seqParams, valueAlias, labelAlias, keyAliases, colMap])
   const effectiveSql = sqlOverride != null ? sqlOverride : generatedSql
 

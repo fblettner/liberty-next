@@ -876,3 +876,16 @@ async def test_a_cancel_without_a_reason_keeps_its_message(jobs_db, tmp_path) ->
         await task
     (run,) = await _runs(jobs_db)
     assert (run.state, run.error_message) == (RunState.CANCELED.value, "cancelled mid-run")
+
+
+@pytest.mark.asyncio
+async def test_shutdown_also_stops_a_run_task_not_started_yet(jobs_db) -> None:
+    """A run started by hand is registered once its task marked it RUNNING: a task created just before the stop
+    is waited for, then cancelled, all the same (its run stays QUEUED for the start-up recovery)."""
+    runner = JobRunner(jobs_db, {}, sleep=_noop_sleep)
+    finished = asyncio.create_task(asyncio.sleep(0.05))
+    stuck = asyncio.create_task(asyncio.sleep(60))
+    runner.track(finished)
+    runner.track(stuck)
+    assert await runner.stop_runs(wait=0.5) == {"finished": 1, "cancelled": 1}
+    assert stuck.cancelled() and finished.done() and not finished.cancelled()

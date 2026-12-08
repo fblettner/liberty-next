@@ -274,6 +274,7 @@ export default function ScreensBuilder({ embedded, onDone }: { embedded?: { app:
       })
       .catch((e) => setError(e instanceof ApiError ? (e.status === 403 ? t('settings.superuserRequired') : e.message) : String(e)))
   }
+  // eslint-disable-next-line react-hooks/exhaustive-deps -- loaded on open (and a language change): the workspace's app only picks the first selection — following it would reload the editor and lose unsaved edits
   useEffect(load, [t])
 
   // Drop the search ONLY when switching apps — not when ``doc`` changes. ``doc`` is rewritten on

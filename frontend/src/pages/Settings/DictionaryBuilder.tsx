@@ -191,6 +191,7 @@ export default function DictionaryBuilder() {
       })
       .catch((e) => setError(e instanceof ApiError ? (e.status === 403 ? t('settings.superuserRequired') : e.message) : String(e)))
   }
+  // eslint-disable-next-line react-hooks/exhaustive-deps -- loaded on open (and a language change): the workspace's app only picks the first selection — following it would reload the editor and lose unsaved edits
   useEffect(load, [t])
   // Re-fetch ONLY the connectors doc (refreshes the query dropdowns) without reloading the dict —
   // used after the Generate flow creates a query, so the unsaved ``query`` set on the record survives.

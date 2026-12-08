@@ -210,7 +210,7 @@ function normalize(states: Record<string, NodeState>, full: boolean, forest: Men
   const walk = (n: MenuNode, inherited: NodeState | null) => {
     const own = out[n.key] ?? null
     if (own && own === inherited) delete out[n.key]
-    const eff = (out[n.key] ?? null) ?? inherited
+    const eff = out[n.key] ?? inherited
     n.children.forEach((c) => walk(c, eff))
   }
   for (const [app, roots] of Object.entries(forest)) {

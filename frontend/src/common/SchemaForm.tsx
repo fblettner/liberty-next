@@ -775,6 +775,7 @@ export function SchemaForm({ schema, value, onChange, defs, onNavigate, onEditQu
   useEffect(() => {
     const remembered = tabByModel.current.get(resolvedSchema.title ?? '')
     setTab(remembered && groupNames.includes(remembered) ? remembered : groupNames[0])
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- on a change of model only (groupNames is a new list at every render)
   }, [resolvedSchema.title])
   const activeProps = groups.get(tab) ?? groups.get(groupNames[0]) ?? []
   const enums = useContext(FrameworkEnumsContext)

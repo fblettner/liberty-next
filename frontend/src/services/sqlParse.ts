@@ -375,7 +375,7 @@ export function parseTableSpec(text: string): ParsedTable | null {
   const tm = t.match(/^(#SCHEMA(?:\.[A-Za-z0-9_]+)?#\.[A-Za-z_]\w*|[A-Za-z_][\w$.]*)\s*([\s\S]*)$/i)
   if (!tm) return null
   const tok = tm[1]
-  let schema: string | null = null
+  let schema: string | null
   let name: string
   const sm = tok.match(/^(#SCHEMA(?:\.[A-Za-z0-9_]+)?#)\.([A-Za-z_]\w*)$/i)
   if (sm) { schema = sm[1]; name = sm[2] }

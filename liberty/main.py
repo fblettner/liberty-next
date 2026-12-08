@@ -367,26 +367,33 @@ def create_app(settings: Settings | None = None) -> FastAPI:
         async def _notify_retention_loop() -> None:
             # [notify] retention_days: read notifications older than that are dropped — once now,
             # then every six hours. Best-effort: a failure is logged and retried next round.
+            from liberty.runtime import runtime_lock
+
+            async def _purge() -> None:
+                cdays = int(getattr(app.state.settings.changesets, "retention_days", 0) or 0)
+                if cdays > 0 and getattr(app.state, "changesets_db", None) is not None:
+                    from liberty.retention_center import purge_change_packages
+                    res = await purge_change_packages(app.state.changesets_db, cdays)
+                    if res["packages"] or res["import_logs"]:
+                        _log.info("change packages: %s older than %d days dropped", res, cdays)
+                usage = getattr(app.state, "ai_usage", None)
+                udays = int(getattr(app.state.settings.ai, "usage_retention_days", 0) or 0)
+                if usage is not None and udays > 0:
+                    n = await usage.delete_older_than(udays)
+                    if n:
+                        _log.info("AI usage: %d turn(s) older than %d days dropped", n, udays)
+                store = getattr(app.state, "notifications", None)
+                days = int(getattr(app.state.settings.notify, "retention_days", 0) or 0)
+                if store is not None and days > 0:
+                    n = await store.delete_older_than(days)
+                    if n:
+                        _log.info("notifications: %d read notification(s) older than %d days dropped", n, days)
+
             while True:
                 try:
-                    cdays = int(getattr(app.state.settings.changesets, "retention_days", 0) or 0)
-                    if cdays > 0 and getattr(app.state, "changesets_db", None) is not None:
-                        from liberty.retention_center import purge_change_packages
-                        res = await purge_change_packages(app.state.changesets_db, cdays)
-                        if res["packages"] or res["import_logs"]:
-                            _log.info("change packages: %s older than %d days dropped", res, cdays)
-                    usage = getattr(app.state, "ai_usage", None)
-                    udays = int(getattr(app.state.settings.ai, "usage_retention_days", 0) or 0)
-                    if usage is not None and udays > 0:
-                        n = await usage.delete_older_than(udays)
-                        if n:
-                            _log.info("AI usage: %d turn(s) older than %d days dropped", n, udays)
-                    store = getattr(app.state, "notifications", None)
-                    days = int(getattr(app.state.settings.notify, "retention_days", 0) or 0)
-                    if store is not None and days > 0:
-                        n = await store.delete_older_than(days)
-                        if n:
-                            _log.info("notifications: %d read notification(s) older than %d days dropped", n, days)
+                    # under the runtime lock: a reload (which closes the old pools) waits for the pass to end
+                    async with runtime_lock(app):
+                        await _purge()
                 except asyncio.CancelledError:
                     raise
                 except Exception as exc:  # noqa: BLE001
@@ -431,6 +438,9 @@ def create_app(settings: Settings | None = None) -> FastAPI:
             except (asyncio.CancelledError, Exception):  # noqa: BLE001 — best-effort
                 pass
             await shutdown_nomaflow(app.state.jobs, wait=app.state.settings.jobs.shutdown_wait)
+            # the notifications still being sent (a job that just ended tells its people) finish before the pools close
+            from liberty.notify.events import drain as drain_notifications
+            await drain_notifications(timeout=10)
             await sio_layer.stop()
             if app.state.ai is not None:
                 await app.state.ai.aclose()

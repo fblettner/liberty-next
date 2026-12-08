@@ -329,7 +329,8 @@ const readBool = (key: string): boolean => {
 export default function ScreenVisualBuilder({ app, value, schema, onChange }: ScreenVisualBuilderProps) {
   const { t } = useTranslation()
   const modals = useModals()
-  const defs = (schema.$defs ?? {}) as Record<string, JsonSchema>
+  // one object, not a new {} at every render (the memos below depend on it)
+  const defs = useMemo(() => (schema.$defs ?? {}) as Record<string, JsonSchema>, [schema.$defs])
 
   // ── panel layout state ──────────────────────────────────────────────────────────────
   // Three flexible columns: palette (left), canvas (center, grows), inspector (right).
@@ -702,7 +703,7 @@ export default function ScreenVisualBuilder({ app, value, schema, onChange }: Sc
       .filter((n) => !n.endsWith('_op'))
       .sort()
       .map((n) => ({ value: n, label: n, mono: n }))
-  }, [tabType, selTab, wsScreens, wsConnectors, connector, app, nestedTargetScreenColumns])
+  }, [tabType, selTab, wsScreens, wsConnectors, app, nestedTargetScreenColumns])
   const updateFields = useCallback((nextFields: Row[]) => updateTab(tabIdx, { fields: nextFields }), [tabIdx, updateTab])
   // Add a field to the current tab. A field is just a ``{ name }`` reference; ALL its behaviour
   // lives on the matching ``Screen.columns`` entry — so we ALSO ensure that column exists (creating
@@ -866,7 +867,7 @@ export default function ScreenVisualBuilder({ app, value, schema, onChange }: Sc
   }, [screenColumns, readColumns])
   // The palette's Columns source — the parent screen's read-query columns + any group-only columns.
   // (nested_form / nested_table tabs have no own field grid, so the palette only matters for form tabs.)
-  const paletteColumns: Column[] = [...(readColumns ?? []), ...groupConfigColumns]
+  const paletteColumns: Column[] = useMemo(() => [...(readColumns ?? []), ...groupConfigColumns], [readColumns, groupConfigColumns])
   const colItems = useMemo(() => {
     if (!paletteColumns) return [] as Column[]
     const needle = paletteQ.trim().toLowerCase()

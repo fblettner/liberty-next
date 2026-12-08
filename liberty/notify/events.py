@@ -44,10 +44,19 @@ def _spawn(coro: Any) -> asyncio.Task:
     return task
 
 
-async def drain() -> None:
-    """Wait for every in-flight dispatch (tests, shutdown)."""
-    if _pending:
-        await asyncio.gather(*list(_pending), return_exceptions=True)
+async def drain(timeout: float | None = None) -> None:
+    """Wait for every in-flight dispatch (tests, the server's shutdown, a reload before it closes the old pools) — at
+    most *timeout* seconds when given: what is still sending after it is left to finish on its own."""
+    if not _pending:
+        return
+    gathered = asyncio.gather(*list(_pending), return_exceptions=True)
+    if timeout is None:
+        await gathered
+        return
+    try:
+        await asyncio.wait_for(asyncio.shield(gathered), timeout)
+    except asyncio.TimeoutError:
+        _log.warning("notify: %d notification(s) still sending after %g s", len(_pending), timeout)
 
 
 def fire_screen_event(

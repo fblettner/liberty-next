@@ -295,6 +295,7 @@ export default function MenusBuilder({ app: openOn }: { app?: string | null } = 
       })
       .catch((e) => setError(e instanceof ApiError ? (e.status === 403 ? t('settings.superuserRequired') : e.message) : String(e)))
   }
+  // eslint-disable-next-line react-hooks/exhaustive-deps -- loaded on open (and a language change): the workspace's app only picks the first selection — following it would reload the editor and lose unsaved edits
   useEffect(load, [t])
   useEffect(() => {
     // another application: nothing picked — unless a problem of a refused save asked for one of its entries

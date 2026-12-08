@@ -84,7 +84,7 @@ export function useApproveJob(): (jobId: string) => Promise<boolean> {
     try {
       await approveJob(jobId, pending.digest)
     } catch (e) {
-      if (e instanceof ApiError && e.status === 409) throw new Error(t('nomaflow.approval.changedSince'))
+      if (e instanceof ApiError && e.status === 409) throw new Error(t('nomaflow.approval.changedSince'), { cause: e })
       throw e
     }
     return true

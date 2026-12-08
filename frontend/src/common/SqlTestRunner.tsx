@@ -90,6 +90,7 @@ export function SqlTestRunner({ connector, sql, onClose }: SqlTestRunnerProps) {
       for (const b of binds) if (b in cur) next[b] = cur[b]
       return next
     })
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- when the SET of binds changes, not at every keystroke of the SQL
   }, [binds.join('|')])
 
   async function run(dryRun: boolean) {

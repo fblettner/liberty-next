@@ -153,6 +153,7 @@ export function FindDependenciesModal({
       .catch((e) => { if (!cancelled) setError(e instanceof ApiError ? e.message : String(e)) })
       .finally(() => { if (!cancelled) setLoading(false) })
     return () => { cancelled = true }
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- on a change of the seeds' content, not of the list's identity
   }, [JSON.stringify(seeds)])
 
   const groups = useMemo(() => {

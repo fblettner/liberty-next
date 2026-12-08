@@ -191,7 +191,7 @@ function TreeViewInner({ result, cfg }: { result: QueryResult; cfg: ScreenTreevi
     tops.sort(compare)
     tops.forEach(sort)
     return { roots: tops, totalNodes: byId.size, orphans: orphanCount }
-  }, [result.rows, resolved.parent, resolved.child, resolved.buildLabel, resolved.orderBy])
+  }, [result.rows, resolved])
 
   // Search: substring match on the label (case-insensitive). When a search is active,
   // we compute the set of node ids that should be VISIBLE = the matches + every

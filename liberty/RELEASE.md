@@ -15,6 +15,18 @@
     expression slowed down by a crafted file).
   - **i18next 27 and react-i18next 18** (the texts in English and French): a denial of service fixed; the
     translations behave as before.
+- **The interface's tools at their current versions:** Vite 8 (Rolldown: the interface builds in half a second;
+  the libraries still split so the first page loads the same 440 kB — the editor, the charts, Excel and Markdown
+  only when used), Vitest 5 and jsdom 31 (the last 4 known vulnerabilities fixed: none left), ESLint 10 and
+  TypeScript 6. TypeScript 7 waits for its linter.
+- **Lint without warnings:** of the 90, the keyboard-access rules are off until the keyboard pass (not a priority
+  today), a dialog's cursor in its first field is deliberate; each of the React dependency lists was reviewed — a
+  file viewer that kept the previous file's layout, a screen run naming the previous screen, the record form's Save
+  reading the form of the moment, values computed once instead of at every render; the deliberate ones say why.
+  The 5 left are in the data grid, reviewed with its table library.
+- **A reload or a stop leaves nothing open:** the periodic purge (notifications, change packages, AI usage) and a
+  reload of the configuration wait for each other; the notifications still being sent finish (10 s at most) before
+  the pools close; a job started by hand is waited for at a stop even in its first instant.
 - **Node 26** (the current long-term version) builds the interface in the image and the checks: Node 20 is no longer
   maintained since April 2026. The interface's tests run under every Node version.
 

@@ -447,7 +447,7 @@ export function ScreenDialog({
       error: result.error,
       cancelled: result.cancelled,
     }
-  }, [connector, requestPrompt, confirmStep, sharedActions, screen.change_tracked, screen.app, screen.id])
+  }, [connector, requestPrompt, confirmStep, sharedActions, screen.change_tracked, screen.app, screen.id, screen.columns, showPanel])
 
   // ``screen.actions`` was previously mirrored as in-dialog buttons in the footer. Removed —
   // the v1 model attaches actions either to *events* (``ly_evt_cpt`` → ``dialog.on_save``,
@@ -660,7 +660,9 @@ export function ScreenDialog({
     return offeredOn((tab?.actions ?? []) as Action[], { ...(row ?? {}), ...formValues })
   }, [tabs, tabIdx, row, formValues])
 
-  const submit = useCallback(async () => {
+  // a plain function, not a useCallback: only buttons call it (its identity never mattered), and it reads the
+  // state of the moment — `duplicating` / `effMode` among others — where the memoized one could hold an old value
+  const submit = async () => {
     const targetQuery = effMode === 'edit' ? screen.update_query : screen.insert_query
     if (!targetQuery) {
       setError(t(effMode === 'edit' ? 'table.editNoUpdate' : 'table.editNoInsert'))
@@ -822,7 +824,7 @@ export function ScreenDialog({
       setSaving(false)
       setError(e instanceof ApiError ? e.message : String(e))
     }
-  }, [mode, screen, tabs, formValues, savedRow, connector, onClose, onSaved, t, colByName, runOnSaveActions, saveContext, toasts, keyColumns])
+  }
 
   // Resolve a field's effective hidden / required / disabled per render — `*_when` lists, when
   // non-empty, override the static flags. The eval runs against the live `formValues`, so as the

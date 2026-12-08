@@ -249,6 +249,13 @@ def _lock_for(app: Any) -> asyncio.Lock:
     return lock
 
 
+def runtime_lock(app: Any) -> asyncio.Lock:
+    """The lock a rebuild holds while it swaps the registries and closes the old pools. Work that uses the pools of
+    the moment for a short while on its own schedule (the retention purges) takes it too: a reload then waits for it
+    to end, instead of closing the pool a connection of it is still out of."""
+    return _lock_for(app)
+
+
 async def rebuild_runtime(
     app: Any,
     *,
@@ -294,6 +301,9 @@ async def rebuild_runtime(
             await _rebind_pool_holders(app, settings, new)
             if old is not None and old is not new:
                 if dispose_old:
+                    # a notification still being sent writes through the old pools: let it finish first
+                    from liberty.notify.events import drain as drain_notifications
+                    await drain_notifications(timeout=10)
                     await old.aclose()
                 else:
                     _log.info("runtime: previous connector registry left open for in-flight queries")

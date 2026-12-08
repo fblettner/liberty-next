@@ -45,7 +45,7 @@ export function FileViewer({ blob, name, type, error, height = 620 }: FileViewer
     let on = true
     void blob.slice(0, TEXT_SHOWN_MAX).text().then((s) => { if (on) setText(s) })
     return () => { on = false }
-  }, [blob, kind])
+  }, [blob, kind, lang])
   useEffect(() => {
     if (!blob || kind !== 'image') { setUrl(''); return }
     const u = URL.createObjectURL(blob)

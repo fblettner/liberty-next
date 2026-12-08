@@ -532,7 +532,7 @@ export default function TableView({ connector, query, screenApp, screenId, embed
       setBusy(false)
       setStreamCount(null)
     }
-  }, [meta, params, filters, maxRows, appCap, connector, query, t, modals, facetDef, loadFacets, sideDef, loadSide])
+  }, [meta, params, filters, maxRows, appCap, connector, query, screenApp, screenId, t, modals, facetDef, loadFacets, sideDef, loadSide])
 
   // The grid's sort. A server that sorts (an endpoint's `sort_param`) and returned only its first rows is asked
   // again in that order — else the sort would only reorder the rows in hand. With every row in hand, or a

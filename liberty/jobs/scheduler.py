@@ -251,6 +251,7 @@ class JobScheduler:
                 step_enabled_overrides=step_enabled_overrides, log_level=log_level,
             ))
             task.add_done_callback(_log_orphan_task_exception)
+            self._runner.track(task)
             return first.id
         run = await self._runner.create_run(job, trigger)
         task = asyncio.create_task(
@@ -266,6 +267,7 @@ class JobScheduler:
         # FAILED on the row, but we still log so it's visible in the server's
         # own stdout (not just in the per-run log buffer).
         task.add_done_callback(_log_orphan_task_exception)
+        self._runner.track(task)
         return run.id
 
     # -- one run per value (for_each) ------------------------------------ #

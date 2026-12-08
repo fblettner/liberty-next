@@ -31,7 +31,7 @@ export function EditorView({ rows, columns, screen, connector, onSaved }: {
   const modals = useModals()
   const cfg = screen.editor!
   const { describe } = useDescribe(columns)
-  const keyCols = screen.key_columns?.length ? screen.key_columns : [columns[0]?.name ?? '']
+  const keyCols = useMemo(() => (screen.key_columns?.length ? screen.key_columns : [columns[0]?.name ?? '']), [screen.key_columns, columns])
   const keyOf = useCallback((r: Row) => keyCols.map((k) => String(cell(r, k) ?? '')).join('\u0001'), [keyCols])
   const [picked, setPicked] = useState<string | null>(null)
   const [adding, setAdding] = useState(false)

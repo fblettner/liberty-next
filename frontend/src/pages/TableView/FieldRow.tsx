@@ -94,7 +94,7 @@ export function FieldRow({
   const effectiveRule = activeWhen ? (activeWhen.rule ?? null) : applyRulesWhen(undefined, field.rule ?? column?.rule, formValues)
   // Effective binds — the active rule's OWN binds when a rules_when matched; otherwise the field's
   // base ``lookup_param_binds`` / ``return_binds`` (which apply to the base rule).
-  const effBinds = activeWhen ? (activeWhen.lookup_param_binds ?? []) : (field.lookup_param_binds ?? [])
+  const effBinds = useMemo(() => (activeWhen ? (activeWhen.lookup_param_binds ?? []) : (field.lookup_param_binds ?? [])), [activeWhen, field.lookup_param_binds])
   const effReturnBinds = activeWhen ? (activeWhen.return_binds ?? []) : (field.return_binds ?? [])
 
   // For a LOOKUP field we need a live lookup spec — the *static* params from the rule plus the

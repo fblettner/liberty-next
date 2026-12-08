@@ -165,6 +165,12 @@ export interface ScreenEditorProps {
   onChange: (next: Row) => void
 }
 
+/** A dialog hook list (``on_load`` / ``on_save`` / ``on_cancel``): its rows, or none. */
+function dialogList(dialog: unknown, key: 'on_load' | 'on_save' | 'on_cancel'): Row[] {
+  const v = (dialog as Row | null)?.[key]
+  return Array.isArray(v) ? (v as Row[]) : []
+}
+
 export default function ScreenEditor({ app, id, value, schema, siblingScreenIds = [], onChange }: ScreenEditorProps) {
   const { t } = useTranslation()
   const modals = useModals()
@@ -174,7 +180,8 @@ export default function ScreenEditor({ app, id, value, schema, siblingScreenIds 
   // adjacent Edit (pencil) button that sets this. Cleared on Save / Cancel inside the modal.
   const [editQuery, setEditQuery] = useState<{ connector: string; queryName: string } | null>(null)
 
-  const defs = (schema.$defs ?? {}) as Record<string, JsonSchema>
+  // one object, not a new {} at every render (the memos below depend on it)
+  const defs = useMemo(() => (schema.$defs ?? {}) as Record<string, JsonSchema>, [schema.$defs])
   // Workspace connectors carry their query list; we render the connector + query pickers as
   // SearchSelects driven off that list (instead of plain text fields). Fetched once at login;
   // permission-pruned to what the caller can read.
@@ -417,7 +424,7 @@ export default function ScreenEditor({ app, id, value, schema, siblingScreenIds 
       values: postApplySteps.map((s) => ({ value: s.id, label: s.label ? `${s.label} (${s.id})` : s.id, mono: s.id })),
     }
     return base
-  }, [parentEnums, effectiveScreenColumns, readQueryName, chartsCatalog, dict, app, selectedConnectorMeta, value.column_groups, postApplySteps, wsConnectors, effectiveConnector, value.row_menu])
+  }, [parentEnums, effectiveScreenColumns, readQueryName, chartsCatalog, dict, app, value.columns, value.column_groups, postApplySteps, wsConnectors, effectiveConnector, value.row_menu])
 
   // Pre-pick the per-tab sub-schemas. General/Queries leave connector + the four query fields
   // out (rendered manually as SearchSelects); everything else still goes through SchemaForm so
@@ -1208,17 +1215,15 @@ export default function ScreenEditor({ app, id, value, schema, siblingScreenIds 
 
   // Dialog lifecycle hook accessors — same pattern for each. ``setDialog`` strips empty hook
   // lists (we drop the key when the array empties) so the saved TOML stays terse.
-  const dialogList = (key: 'on_load' | 'on_save' | 'on_cancel'): Row[] =>
-    Array.isArray((dialog as Row | null)?.[key]) ? ((dialog as Row)[key] as Row[]) : []
   const setDialogList = (key: 'on_load' | 'on_save' | 'on_cancel', next: Row[]) => {
     const updated = { ...(dialog ?? {}) } as Row
     if (next.length === 0) delete updated[key]
     else updated[key] = next
     setDialog(updated as { title?: string; tabs?: Row[] })
   }
-  const onLoad = useMemo(() => dialogList('on_load'), [dialog])
-  const onSave = useMemo(() => dialogList('on_save'), [dialog])
-  const onCancel = useMemo(() => dialogList('on_cancel'), [dialog])
+  const onLoad = useMemo(() => dialogList(dialog, 'on_load'), [dialog])
+  const onSave = useMemo(() => dialogList(dialog, 'on_save'), [dialog])
+  const onCancel = useMemo(() => dialogList(dialog, 'on_cancel'), [dialog])
   // Each list renders as a flat ``<ActionTreeView path={null}>`` — clicking a row sets
   // ``openEditor`` so the ``ActionEditorModal`` overlays the screen-editor with the focused
   // action's chain editor. The ``listKey`` identifies the slot the modal writes back to.
