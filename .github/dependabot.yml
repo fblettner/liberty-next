@@ -16,6 +16,11 @@ updates:
     target-branch: develop
     groups:
       frontend-deps: { patterns: ["*"], update-types: ["minor", "patch"] }
+    ignore:
+      # TypeScript 7: typescript-eslint (the linter's TypeScript support) does not take it yet — its PR would only fail
+      # the checks. Moved to by hand once typescript-eslint's peer range includes it; remove this entry then.
+      - dependency-name: "typescript"
+        update-types: ["version-update:semver-major"]
 
   - package-ecosystem: github-actions
     directory: /

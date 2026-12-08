@@ -84,7 +84,7 @@ docstring-parser==0.18.0
     # via anthropic
 et-xmlfile==2.0.0
     # via openpyxl
-fastapi==0.165.1
+fastapi==0.165.2
     # via
     #   liberty-next
     #   liberty-next (pyproject.toml)

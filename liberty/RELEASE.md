@@ -43,6 +43,8 @@
   the pools close; a job started by hand is waited for at a stop even in its first instant.
 - **Node 26** (the current long-term version) builds the interface in the image and the checks: Node 20 is no longer
   maintained since April 2026. The interface's tests run under every Node version.
+- **FastAPI 0.165.2** (no longer imports OpenTelemetry's deprecated logs module: the tests run without a warning).
+  Dependabot no longer proposes TypeScript 7 while the linter does not support it (its PR could only fail).
 
 ## 7.0.118 — 2026-12-08
 

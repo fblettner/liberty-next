@@ -47,6 +47,9 @@
   l'arrêt même dans son premier instant.
 - **Node 26** (la version long terme actuelle) construit l'interface dans l'image et les contrôles : Node 20 n'est plus
   maintenu depuis avril 2026. Les tests de l'interface tournent sous toutes les versions de Node.
+- **FastAPI 0.165.2** (n'importe plus le module de journaux obsolète d'OpenTelemetry : les tests passent sans
+  avertissement). Dependabot ne propose plus TypeScript 7 tant que le linter ne le prend pas en charge (sa PR ne
+  pouvait qu'échouer).
 
 ## 7.0.118 — 2026-12-08
 
