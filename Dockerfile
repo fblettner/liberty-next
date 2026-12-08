@@ -33,7 +33,7 @@ RUN npm run build   # emits /build/frontend/dist (vite.config.ts: outDir "dist")
 # The requirements of `.[all]` and of the database drivers' extras, as text (docker/deps.py). A
 # stage of its own: the runtime copies only these files, so their layers stay in the build cache
 # while the requirements do not change — pyproject.toml's version line changes at every release.
-FROM --platform=$BUILDPLATFORM python:3.12.15-slim AS requirements
+FROM --platform=$BUILDPLATFORM python:3.12.16-slim AS requirements
 COPY pyproject.toml docker/deps.py /src/
 RUN mkdir /req \
     && python /src/deps.py /src/pyproject.toml --base all > /req/all.txt \
@@ -41,7 +41,7 @@ RUN mkdir /req \
     && python /src/deps.py /src/pyproject.toml mssql > /req/drivers-other.txt
 
 # ── Stage 3 — Python runtime (FastAPI + Socket.IO, serving the built SPA) ─────────────
-FROM python:3.12.15-slim AS runtime
+FROM python:3.12.16-slim AS runtime
 
 # The layers are ordered for the build cache: what rarely changes first (system libraries, the Oracle
 # client, the Python dependencies), then the refresh of the system packages (at every release),
