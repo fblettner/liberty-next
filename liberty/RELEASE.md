@@ -1,5 +1,23 @@
 # Liberty Next — Release notes
 
+## 7.0.119 — unreleased
+
+- **The interface's libraries up to date within their versions:** React 19.3, React Router 7.18 (the fixes of a CSRF
+  risk and of an open redirect), Recharts 3.11, the Socket.IO client 4.8.4 (its WebSocket library raised to the
+  version that fixes two memory-exhaustion flaws), Vite 6.4.6 and the build tools.
+- **Security of the interface: 22 of its 26 known vulnerabilities fixed**, the 4 left in the test tools only
+  (Vitest, never in the page):
+  - **PDF.js 6.5** (the PDF viewer of the applications' pages): a malicious PDF could run JavaScript. PDF.js 6 needs
+    a recent browser — Chrome / Edge 125 (May 2024) or Safari 18 (September 2024); an older one shows the PDF as
+    unreadable.
+  - **SheetJS 0.20.3**, the Excel reader and writer (import, export, the pages' workbooks), taken from SheetJS's own
+    site: the npm version (0.18.5) is no longer published and had two flaws (prototype pollution, a regular
+    expression slowed down by a crafted file).
+  - **i18next 27 and react-i18next 18** (the texts in English and French): a denial of service fixed; the
+    translations behave as before.
+- **Node 26** (the current long-term version) builds the interface in the image and the checks: Node 20 is no longer
+  maintained since April 2026. The interface's tests run under every Node version.
+
 ## 7.0.118 — 2026-12-08
 
 - **A job saved into `jobs.toml` keeps its step types.** With tomlkit 0.15.3, the version this release brings, a job

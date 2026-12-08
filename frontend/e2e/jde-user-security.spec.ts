@@ -2,12 +2,16 @@
 // add the user through the form (the save runs the reset_password AIS call → F98OWSEC), give it an
 // application security record, delete that record, delete the user (its on_delete action cleans
 // every table). The run stops before touching anything if LYTEST01 already exists somewhere.
+import * as fs from 'node:fs'
 import { test, expect, type Page } from '@playwright/test'
 import * as XLSX from 'xlsx'
 import {
   cleanupWrite, confirm, dialog, fill, gridRow, matchesBaseline, normalize, openScreen, pick,
   runGrid, saveBulkEdit, saveDialog, select, startBulkEdit,
 } from './support'
+
+// SheetJS 0.20 as an ES module writes a file only once it is handed Node's file system
+XLSX.set_fs(fs)
 
 const USER = 'LYTEST01'
 const OBJECT = 'P0092'

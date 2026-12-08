@@ -30,3 +30,11 @@ updates:
     target-branch: develop
     groups:
       base-images: { patterns: ["*"] }
+    ignore:
+      # the server's Python stays on 3.12 (supported until 2028): a newer one is a project of its own — every compiled
+      # driver checked (oracledb, asyncpg, pymssql, ibm_db, WeasyPrint's libraries) — done by hand, not by a bump
+      - dependency-name: "python"
+        versions: [">=3.13"]
+      # Node: its minor and patch versions come; a major one (an LTS every October) is moved to by hand, with CI's
+      - dependency-name: "node"
+        update-types: ["version-update:semver-major"]

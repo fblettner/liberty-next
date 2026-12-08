@@ -16,7 +16,7 @@
 # ── Stage 1 — build the frontend (Vite → frontend/dist) ──────────────────────────────
 # On the BUILD machine's own platform: the result is plain JavaScript, the same for every image
 # architecture — so a multi-arch build makes it once, natively, never under emulation (QEMU).
-FROM --platform=$BUILDPLATFORM node:20.20.2-slim AS frontend
+FROM --platform=$BUILDPLATFORM node:26.14.0-slim AS frontend
 WORKDIR /build/frontend
 # Copy only the manifest + lockfile first so the install layer is cached across source-only
 # edits. `npm ci` installs exactly the committed lockfile and FAILS if package.json and

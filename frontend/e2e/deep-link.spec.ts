@@ -16,7 +16,8 @@ async function freshBrowser(context: BrowserContext) {
 test('a shared /screen link opens its screen in a fresh browser', async ({ context }) => {
   const page = await freshBrowser(context)
   await page.goto(`${BASE}/screen/nomajde/jde_health`)
-  await expect(page.getByText('nomajde.jde_health_get')).toBeVisible()
+  // the screen itself in the page (the header shows its title; the menu has the same words, hence `main`)
+  await expect(page.getByRole('main').getByText('JDE Health Check').first()).toBeVisible()
   await page.waitForTimeout(1500)                       // time for any redirect to happen
   expect(new URL(page.url()).pathname).toBe('/screen/nomajde/jde_health')
   expect(await page.evaluate(() => localStorage.getItem('liberty.app'))).toBe('nomajde')

@@ -9,5 +9,6 @@ export default defineConfig({
     environment: "jsdom",
     include: ["src/**/*.test.{ts,tsx}"],
     globals: false,
+    setupFiles: ["./vitest.setup.ts"],   // jsdom's Web Storage, not Node 25+'s own
   },
 });

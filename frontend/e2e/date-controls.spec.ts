@@ -126,7 +126,8 @@ test('Data Explorer: a date-time field filters with the date picker (no browser 
   const page = await context.newPage()
   await page.goto(`${BASE}/explorer/nomajde/address_book`)
   // F03012.AIDTEE (a date-time in JDE's customer master) — the model builds over the remote JDE
-  const entity = page.getByRole('button', { name: /^F03012\b/ }).first()
+  // the entity by its label (the models are labelled in English and French since apps 0.1.53)
+  const entity = page.getByRole('button', { name: /^Customer Master\b/ }).first()
   await expect(entity).toBeVisible({ timeout: 60_000 })
   const fieldRow = page.locator('[title="f03012.AIDTEE"]').first()
   if (!(await fieldRow.isVisible())) await entity.click()   // the entity's fields fold
