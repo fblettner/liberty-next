@@ -1,6 +1,6 @@
 # Liberty Next — Notes de version
 
-## 7.0.116 — non publiée
+## 7.0.116 — 2026-12-08
 
 - **L'audit d'un écran distingue une suppression et garde la ligne entière.** La `delete_query` d'un écran est
   enregistrée comme une suppression quel que soit son SQL : une suppression logique (`UPDATE … SET deleted_at = now()`)

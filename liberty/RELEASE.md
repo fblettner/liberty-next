@@ -1,6 +1,6 @@
 # Liberty Next — Release notes
 
-## 7.0.116 — unreleased
+## 7.0.116 — 2026-12-08
 
 - **The screen audit tells a deletion and keeps the whole row.** A screen's `delete_query` is recorded as a deletion
   whatever its SQL: a soft delete (`UPDATE … SET deleted_at = now()`) no longer reads as a change. An update — a soft
