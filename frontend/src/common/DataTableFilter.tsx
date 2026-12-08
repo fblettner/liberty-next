@@ -7,7 +7,7 @@ import { useEffect, useRef, useState } from 'react'
 import styled from '@emotion/styled'
 import { useTranslation } from 'react-i18next'
 import { Check } from 'lucide-react'
-import type { Column, FilterFn } from '@tanstack/react-table'
+import type { Column, FilterFn, RowData } from '../types/table'
 import { colors, radius, fontSize, fonts, shadow } from '../theme'
 import { SearchSelect } from './SearchSelect'
 import { SearchSelectMulti } from './SearchSelectMulti'
@@ -260,8 +260,7 @@ export const filterPropsFor = (
 
 /** Renders the right filter control for `column`, reading `column.columnDef.meta.filter`.
  *  The column is loosely typed so DataTable (generic over its row type) can pass it through. */
-// eslint-disable-next-line @typescript-eslint/no-explicit-any
-export function ColumnFilterControl({ column }: { column: Column<any, unknown> }) {
+export function ColumnFilterControl<T extends RowData>({ column }: { column: Column<T, unknown> }) {
   const { t } = useTranslation()
   if (!column.getCanFilter()) return null
   const meta = (column.columnDef.meta as FilterMeta | undefined)?.filter

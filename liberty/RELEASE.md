@@ -19,11 +19,15 @@
   the libraries still split so the first page loads the same 440 kB — the editor, the charts, Excel and Markdown
   only when used), Vitest 5 and jsdom 31 (the last 4 known vulnerabilities fixed: none left), ESLint 10 and
   TypeScript 6. TypeScript 7 waits for its linter.
+- **TanStack Table 9**, the library behind every grid (sorting, filters, grouping, the column order and visibility,
+  the pages, the bulk edit): the grids work as before. The features a grid uses are declared once
+  (`services/gridFeatures.ts`), so the page carries only those (+7 kB on the first page, its new state store); the
+  grid's types in their usual shape in `types/table.ts`.
 - **Lint without warnings:** of the 90, the keyboard-access rules are off until the keyboard pass (not a priority
   today), a dialog's cursor in its first field is deliberate; each of the React dependency lists was reviewed — a
   file viewer that kept the previous file's layout, a screen run naming the previous screen, the record form's Save
   reading the form of the moment, values computed once instead of at every render; the deliberate ones say why.
-  The 5 left are in the data grid, reviewed with its table library.
+  The 5 of the data grid, reviewed with its table library: none left.
 - **A reload or a stop leaves nothing open:** the periodic purge (notifications, change packages, AI usage) and a
   reload of the configuration wait for each other; the notifications still being sent finish (10 s at most) before
   the pools close; a job started by hand is waited for at a stop even in its first instant.

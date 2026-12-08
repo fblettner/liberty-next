@@ -155,7 +155,7 @@ export function useRowMenu({
     // Notify-action messages collect on ``result.warnings``: shown in the grid's status banner,
     // as a toolbar action's are.
     if (result.warnings.length > 0) onMessage?.(result.warnings.join(' · '), result.tone)
-  }, [connector, onSaved, closeMenu, navigate, requestPrompt, confirmStep, sharedActions, onDrill, drillInlineDefault, onMessage, onRecord, openUrl])
+  }, [connector, onSaved, closeMenu, navigate, requestPrompt, confirmStep, sharedActions, onDrill, drillInlineDefault, onMessage, onRecord, openUrl, showPanel])
   // The row's action handle (the grid's leading cell): a single navigate action fires at once —
   // a drill — the handle showing the action's label; several actions open the row menu.
   const rowMenuHandle = useMemo(() => {

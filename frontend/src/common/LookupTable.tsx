@@ -2,7 +2,7 @@
 // (a pick list of values for a column the dropdown offers chips for), sorting, grouping, the columns shown, paging.
 // NOT barrelled: loaded with the dialog (the grid is heavy). The rows' shape is services/options.lookupTable.
 import { lazy, Suspense, useMemo, type ReactNode } from 'react'
-import type { ColumnDef } from '@tanstack/react-table'
+import type { ColumnDef } from '../types/table'
 import styled from '@emotion/styled'
 import { useTranslation } from 'react-i18next'
 import { Check } from 'lucide-react'

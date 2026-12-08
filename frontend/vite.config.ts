@@ -35,8 +35,9 @@ export default defineConfig({
           // dependencies with it, so React must be claimed before @monaco-editor/react or recharts would take it.
           groups: [
             { name: "react", test: /^\0|vite\/preload-helper|commonjsHelpers/, priority: 110 },
-            // named one by one: a `react*` pattern would take react-redux too (recharts' own), and with it redux
-            { name: "react", test: /node_modules[\\/](react|react-dom|react-router|react-router-dom|react-is|scheduler|@emotion[\\/][^\\/]+|i18next|react-i18next|hoist-non-react-statics)[\\/]/, priority: 100 },
+            // named one by one: a `react*` pattern would take react-redux too (recharts' own), and with it redux;
+            // use-sync-external-store (React's) is shared by react-redux and TanStack 9's store — it must not go to recharts
+            { name: "react", test: /node_modules[\\/](react|react-dom|react-router|react-router-dom|react-is|scheduler|use-sync-external-store|@emotion[\\/][^\\/]+|i18next|react-i18next|hoist-non-react-statics)[\\/]/, priority: 100 },
             { name: "monaco", test: /node_modules[\\/](monaco-editor|@monaco-editor)[\\/]/, priority: 90 },
             { name: "recharts", test: /node_modules[\\/](recharts|d3-[^\\/]+)[\\/]/, priority: 80 },
             { name: "xlsx", test: /node_modules[\\/]xlsx[\\/]/, priority: 70 },

@@ -2,7 +2,7 @@
 // export): aggregate rows — dimension cells through their enum / lookup rule, measures as numbers —
 // or detail rows paged by the server. A click on a row is the parent's (drill, or the record).
 import { useMemo } from 'react'
-import type { ColumnDef } from '@tanstack/react-table'
+import type { ColumnDef } from '../../types/table'
 import { useTranslation } from 'react-i18next'
 import { DataTable } from '../../common/DataTable'
 import type { FilterKind, FilterMeta } from '../../common/DataTableFilter'

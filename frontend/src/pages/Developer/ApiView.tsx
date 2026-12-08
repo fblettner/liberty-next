@@ -5,7 +5,7 @@
 import { useEffect, useMemo, useState } from 'react'
 import { createPortal } from 'react-dom'
 import { useTranslation } from 'react-i18next'
-import type { ColumnDef } from '@tanstack/react-table'
+import type { ColumnDef } from '../../types/table'
 import { BookOpen, Search } from 'lucide-react'
 import { Banner, Button, Centered, Facts, NavList, NavSplit, Tag, type Tone } from '../../common'
 import { DataTable } from '../../common/DataTable'

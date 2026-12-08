@@ -4,7 +4,7 @@
 // columns (the screens' column settings with the dictionary's labels). Modelled on nomaubl's Tables tab.
 import { useEffect, useMemo, useState } from 'react'
 import { useTranslation } from 'react-i18next'
-import type { ColumnDef } from '@tanstack/react-table'
+import type { ColumnDef } from '../../types/table'
 import { KeyRound, Search } from 'lucide-react'
 import { Banner, Centered, Facts, NavList, NavSplit, Tag, type Tone } from '../../common'
 import { DataTable } from '../../common/DataTable'

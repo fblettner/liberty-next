@@ -259,7 +259,7 @@ export function useBatchEdit({
     setSaving(false)
     if (hookErrs.length) setSaveErrors([...new Set(hookErrs)])
     else { resetEdit(); onSaved?.() }
-  }, [connector, dirtyRows, newRows, deleted, updateQuery, insertQuery, deleteQuery, onSaved, resetEdit, t, screen, sharedActions, confirmStep, saveContext])
+  }, [connector, dirtyRows, newRows, deleted, updateQuery, insertQuery, deleteQuery, onSaved, resetEdit, t, screen, sharedActions, confirmStep, saveContext, requestPrompt, result.columns, valuesOf])
 
   return {
     editMode, setEditMode, dirtyRows, setDirtyRows, newRows, deleted, selected, setSelected,

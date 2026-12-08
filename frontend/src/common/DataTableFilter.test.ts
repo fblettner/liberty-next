@@ -1,8 +1,8 @@
 import { describe, expect, it } from 'vitest'
-import type { Row } from '@tanstack/react-table'
 import { selectFilterFn } from './DataTableFilter'
 
-const row = (v: unknown) => ({ getValue: () => v }) as unknown as Row<unknown>
+// a stand-in row: only getValue is read — typed as the row the filter function takes
+const row = (v: unknown) => ({ getValue: () => v }) as unknown as Parameters<typeof selectFilterFn>[0]
 const match = (v: unknown, filter: unknown) => selectFilterFn(row(v), 'c', filter, () => {})
 
 describe('selectFilterFn', () => {

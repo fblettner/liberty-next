@@ -68,8 +68,9 @@ test('License - Contracts: the form’s date picker picks and types a date; noth
   await page.locator('tbody tr').first().click()
   const d = dialog(page)
   const field = d.locator('div:has(> label:text-is("From Date"))').last().locator('input')
+  // the form fills its fields once the record is read: wait for the date (inputValue alone does not wait)
+  await expect(field).toHaveValue(/^\d{4}-\d{2}-\d{2}$/)
   const original = await field.inputValue()
-  expect(original).toMatch(/^\d{4}-\d{2}-\d{2}$/)
 
   // the calendar: the shown month is the value's; the 1st of it becomes the value
   await d.getByRole('button', { name: 'Pick a date' }).first().click()

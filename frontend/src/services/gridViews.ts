@@ -9,7 +9,7 @@
 import { api } from '../api/client'
 import type {
   ColumnFiltersState, ColumnOrderState, GroupingState, SortingState, VisibilityState,
-} from '@tanstack/react-table'
+} from '../types/table'
 
 /** The persisted grid format. All fields optional — an older/narrower payload still applies. */
 export interface GridView {

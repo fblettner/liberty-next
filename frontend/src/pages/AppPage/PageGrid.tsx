@@ -3,7 +3,7 @@
 // of the contract's own — the grid's library and its types stay inside the framework — and gets
 // what a data screen's table has. Part of the CONTRACT (sdk.ts): add props, never rename.
 import { lazy, Suspense, useMemo, type ReactNode } from 'react'
-import type { ColumnDef } from '@tanstack/react-table'
+import type { ColumnDef } from '../../types/table'
 import styled from '@emotion/styled'
 import { useTranslation } from 'react-i18next'
 import { Centered } from '../../common'

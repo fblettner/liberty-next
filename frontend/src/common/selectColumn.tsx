@@ -3,7 +3,7 @@
 // tick never opens the row a click opens. What is selected is the caller's (a set of keys it chooses), so a
 // selection outlives a sort, a filter or rows read again. Used by the pages' grid (sdk.Grid `selection`).
 import styled from '@emotion/styled'
-import type { ColumnDef } from '@tanstack/react-table'
+import type { ColumnDef, RowData } from '../types/table'
 import { Check, Minus } from 'lucide-react'
 import { colors } from '../theme'
 
@@ -24,7 +24,7 @@ const Hit = styled.span`
   margin: -8px -10px; padding: 8px 10px; min-height: 100%;
 `
 
-export interface SelectColumnOptions<T> {
+export interface SelectColumnOptions<T extends RowData> {
   /** the row's key in the selection */
   keyOf: (row: T) => string
   /** the selected keys */
@@ -37,7 +37,7 @@ export interface SelectColumnOptions<T> {
   titles: { all: string; none: string; row: string }
 }
 
-export function selectColumn<T>({ keyOf, selected, onChange, selectable, titles }: SelectColumnOptions<T>): ColumnDef<T, unknown> {
+export function selectColumn<T extends RowData>({ keyOf, selected, onChange, selectable, titles }: SelectColumnOptions<T>): ColumnDef<T, unknown> {
   const can = (row: T) => (selectable ? selectable(row) : true)
   return {
     id: SELECT_COLUMN_ID,

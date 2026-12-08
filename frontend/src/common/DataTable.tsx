@@ -20,23 +20,11 @@
 import { Fragment, useCallback, useContext, useEffect, useMemo, useRef, useState } from 'react'
 import { createPortal } from 'react-dom'
 import * as XLSX from 'xlsx'
-import {
-  useReactTable,
-  getCoreRowModel,
-  getFilteredRowModel,
-  getSortedRowModel,
-  getGroupedRowModel,
-  getExpandedRowModel,
-  getPaginationRowModel,
-  flexRender,
-  type ColumnDef,
-  type ColumnFiltersState,
-  type ColumnOrderState,
-  type ExpandedState,
-  type GroupingState,
-  type SortingState,
-  type VisibilityState,
-} from '@tanstack/react-table'
+import { useTable, flexRender } from '@tanstack/react-table'
+import { gridFeatures } from '../services/gridFeatures'
+import type {
+  ColumnDef, ColumnFiltersState, ColumnOrderState, ExpandedState, GroupingState, SortingState, VisibilityState,
+} from '../types/table'
 import { useVirtualizer } from '@tanstack/react-virtual'
 import styled from '@emotion/styled'
 import { useBranding } from '../branding/BrandingContext'
@@ -816,7 +804,8 @@ export function DataTable<T extends object>({
     if (id === undefined) { id = `row-${rowIdSeq.current++}`; rowIdMap.current.set(row, id) }
     return id
   }, [])
-  const table = useReactTable({
+  const table = useTable({
+    features: gridFeatures,   // every feature, the row models and the built-in fns (services/gridFeatures)
     data,
     columns,
     getRowId: stableRowId,
@@ -849,12 +838,6 @@ export function DataTable<T extends object>({
         ? (subRowCount?.(row.original) ?? getSubRows(row.original)?.length ?? 0) > 0
         : !!renderDetail
       : undefined,
-    getCoreRowModel: getCoreRowModel(),
-    getFilteredRowModel: getFilteredRowModel(),
-    getSortedRowModel: getSortedRowModel(),
-    getGroupedRowModel: getGroupedRowModel(),
-    getExpandedRowModel: getExpandedRowModel(),
-    getPaginationRowModel: getPaginationRowModel(),
   })
 
   // the data columns in user order — used by the Columns menu (↑/↓) and the header drag-reorder
@@ -1040,10 +1023,10 @@ export function DataTable<T extends object>({
     setExportOpen(false)
   }
 
-  const { pageIndex, pageSize } = table.getState().pagination
+  const { pageIndex, pageSize } = table.state.pagination
   // every row the pages share out (after the filters and the grouping) — not the page in view, which made
   // the line read "Showing 51–50 of 50" from the second page on
-  const totalRows = table.getPrePaginationRowModel().rows.length
+  const totalRows = table.getPrePaginatedRowModel().rows.length
   const filteredLeafCount = table.getFilteredRowModel().rows.length
   const totalPages = Math.max(1, table.getPageCount())
   // ``PAGE_SIZE_ALL`` makes `pageIndex * pageSize` overflow into Infinity; clamp to the row
@@ -1075,7 +1058,7 @@ export function DataTable<T extends object>({
           if ((e.target as HTMLElement).closest('input,button,a,select,textarea,label')) return
           // with the rows as the grid orders them (its filters and sort, every page): what a page opened from
           // the row steps through (previous / next)
-          onRowClick!(row.original, table.getPrePaginationRowModel().flatRows.filter((r) => !r.getIsGrouped()).map((r) => r.original))
+          onRowClick!(row.original, table.getPrePaginatedRowModel().flatRows.filter((r) => !r.getIsGrouped()).map((r) => r.original))
         }
       : undefined
     const contextable = !groupLike && onRowContextMenu != null
@@ -1362,7 +1345,7 @@ export function DataTable<T extends object>({
 
       {renderRows ? (
         // the rows drawn by the caller (a screen's rows view): searched, filtered and sorted here, not paged
-        <RowsArea data-rows-view>{renderRows(table.getPrePaginationRowModel().rows.map((r) => r.original))}</RowsArea>
+        <RowsArea data-rows-view>{renderRows(table.getPrePaginatedRowModel().rows.map((r) => r.original))}</RowsArea>
       ) : (<>
       <TableScroll ref={tableScrollRef} $keepRoom={!chromeless}>
         {/* Stretch-when-narrow, scroll-when-wide. ``minWidth`` = sum of natural column widths

@@ -20,7 +20,7 @@ import { useBranding } from '../../branding/BrandingContext'
 import { drillOfUrl, type DrillTarget } from '../../services/drill'
 import { useTranslation } from 'react-i18next'
 import { useLocation, useNavigate } from 'react-router-dom'
-import type { ColumnDef, VisibilityState } from '@tanstack/react-table'
+import type { ColumnDef, VisibilityState } from '../../types/table'
 import styled from '@emotion/styled'
 import { Check, X, Plus, Copy, ClipboardPaste, Upload, Edit3, Zap, FileSpreadsheet, Trash2, Lock } from 'lucide-react'
 import type { Column, QueryResult } from '../../types/connectors'
@@ -218,6 +218,8 @@ export function ResultTable({
   const editableWhen = screen?.editable_when
   const rowLocked = useCallback(
     (row: DataRow) => !!editableWhen?.length && !evalConditions(editableWhen, valuesOf(row)),
+    // valuesOf (useBatchEdit, further down) is stable — and listing it here would read it before its declaration
+    // eslint-disable-next-line react-hooks/exhaustive-deps
     [editableWhen],
   )
   const canImport = canInsert && !!screen?.uploadable
@@ -451,7 +453,7 @@ export function ResultTable({
     setActionStatus({ message: msg, tone: bannerTone(result.tone) })
     if (context) setTicked(new Set())      // the rows acted on are read again: their ticks go
     onSaved?.()
-  }, [connector, onSaved, navigate, requestPrompt, confirmStep, sharedActions, onDrill, drillInlineDefault, openRecordOf, saveContext, openUrlHere])
+  }, [connector, onSaved, navigate, requestPrompt, confirmStep, sharedActions, onDrill, drillInlineDefault, openRecordOf, saveContext, openUrlHere, showPanel, t])
 
   // the columns to actually show: drop any whose `visible_when` filter doesn't match right now
   // (TableView passes a memoized `activeFilters`, so this stays referentially stable across
@@ -1160,7 +1162,8 @@ export function ResultTable({
     // ``setEditTick`` on every edit) is enough — flexRender is called fresh and the new
     // ``defaultText`` flows to the SearchSelect / Checkbox / EditInput. Uncontrolled inputs
     // ignore ``defaultValue`` changes after mount, so the DOM keeps the user's typed text.
-  }, [shownColumns, enumMaps, lookupMaps, t, editMode, editChange, cur, grouped, isGroupRow, span, rulesWhenFilterOpts, rowMenu, runRowAction, onCurrentRow, newRowsRef])
+    // the four below change with the lookups, the screen's rule or a new result — never at a keystroke
+  }, [shownColumns, enumMaps, lookupMaps, t, editMode, editChange, cur, grouped, isGroupRow, span, rulesWhenFilterOpts, rowMenu, runRowAction, onCurrentRow, newRowsRef, activeLookupFor, result.columns, rowLocked, valuesOf])
 
   // the leftmost select + status columns — rebuild freely on edit-state changes; they hold no
   // <input>, only checkboxes/markers/buttons, so remounting them is harmless.
