@@ -56,7 +56,8 @@ jobs:
         run: ruff check liberty tests
 
       - name: Test
-        run: pytest -q
+        # spread over the runner's cores (pytest-xdist): the tests share no state between processes
+        run: pytest -q -n auto
 
   frontend:
     name: Frontend (tsc + vite build)

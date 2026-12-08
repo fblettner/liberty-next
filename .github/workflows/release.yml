@@ -56,20 +56,25 @@ jobs:
     if: github.event_name == 'workflow_dispatch' || !contains(github.event.head_commit.message, '[skip ci]')
     uses: ./.github/workflows/ci.yml
 
-  release:
-    name: Release
+  # Built WHILE the checks run (they take as long as the image): the wheel, and the image pushed under the
+  # `release-candidate` tag and scanned. Nothing of it is a release yet — `publish` makes it one, only once
+  # both `checks` and `build` passed.
+  build:
+    name: Build
     runs-on: ubuntu-latest
-    needs: checks
     # Skip when the trigger is the workflow's OWN version-bump commit (defense in
     # depth — [skip ci] in the message is the primary guard, this catches edge cases).
     if: github.event_name == 'workflow_dispatch' || !contains(github.event.head_commit.message, '[skip ci]')
+    outputs:
+      version: ${{ steps.ver.outputs.version }}
+      tag: ${{ steps.ver.outputs.tag }}
+      digest: ${{ steps.image.outputs.digest }}
 
     steps:
       - name: Checkout
         uses: actions/checkout@v4
         with:
           fetch-depth: 0        # full history for tag detection
-          token: ${{ secrets.GITHUB_TOKEN }}
 
       - name: Set up Python
         uses: actions/setup-python@v5
@@ -121,14 +126,14 @@ jobs:
           echo "tag=v$VERSION"    >> "$GITHUB_OUTPUT"
           echo "✔ Releasing version=$VERSION (tag=v$VERSION)"
 
-      # ── require real release notes, then sync pyproject.toml + commit ──────────
+      # ── require real release notes, then set the version in pyproject.toml (committed by `publish`) ──
       # Every released version MUST have a ``## <version> — <date>`` section in
       # liberty/RELEASE.md (Settings → History → Upgrades renders it). The workflow used to
       # insert a "pending" stub and warn — 7.0.55 shipped with empty notes that way — so now
       # a missing section, or a still-pending stub, FAILS the release before anything is
       # built or published. Since the patch number auto-bumps, write the notes under the
       # *next* version before merging to main (``liberty-release`` skill / liberty-apps docs/work/PLAN.md).
-      - name: Require RELEASE.md section + bump pyproject.toml
+      - name: Require RELEASE.md section + set the version in pyproject.toml
         id: bump
         env:
           RESOLVED: ${{ steps.ver.outputs.version }}
@@ -161,18 +166,6 @@ jobs:
               raise SystemExit(f"::error::liberty/RELEASE.md section '## {resolved}' is empty or still a placeholder — fill it in.")
           print(f"release notes for {resolved}: {len(body.splitlines())} line(s)")
           PY
-
-          # Commit the version bump when the workflow resolved a new one. Nothing changed → no commit.
-          if git diff --quiet; then
-            echo "nothing to commit"; echo "committed=false" >> "$GITHUB_OUTPUT"
-          else
-            git config user.name "github-actions[bot]"
-            git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
-            git add pyproject.toml
-            git commit -m "release: ${TAG} [skip ci]"
-            git push origin HEAD:main
-            echo "committed=true" >> "$GITHUB_OUTPUT"
-          fi
 
       # ── the web interface, built into the package ────────────────────────────
       # A pip / pipx install has no frontend/dist beside it: the wheel carries the interface of its own
@@ -222,6 +215,14 @@ jobs:
             exit 1
           fi
 
+      - name: Keep the distributions for publish
+        uses: actions/upload-artifact@v4
+        with:
+          name: dist
+          path: dist/
+          if-no-files-found: error
+          retention-days: 7
+
       # ── build + push the Docker image ────────────────────────────────────────
       - name: Set up QEMU
         uses: docker/setup-qemu-action@v3
@@ -234,16 +235,17 @@ jobs:
           username: ${{ github.actor }}
           password: ${{ secrets.GITHUB_TOKEN }}
 
-      - name: Build + push multi-arch Docker image
+      # Pushed under the candidate tag only: the version and `latest` tags are put on THIS image (by its
+      # digest) by `publish`, once the checks passed.
+      - name: Build + push multi-arch Docker image (candidate)
+        id: image
         uses: docker/build-push-action@v6
         with:
           context: .
           file: Dockerfile
           platforms: linux/amd64,linux/arm64
           push: true
-          tags: |
-            ghcr.io/${{ github.repository_owner }}/liberty-next:${{ steps.ver.outputs.version }}
-            ghcr.io/${{ github.repository_owner }}/liberty-next:latest
+          tags: ghcr.io/${{ github.repository_owner }}/liberty-next:release-candidate
           labels: |
             org.opencontainers.image.title=Liberty Next
             org.opencontainers.image.description=Connector-driven low-code framework
@@ -261,12 +263,12 @@ jobs:
           provenance: mode=max
 
       # ── vulnerability scan of what was just pushed — fails the release on CRITICAL/HIGH
-      #    with a fix available (unfixed ones are reported, not blocking). Runs BEFORE the tag
-      #    and the PyPI publish so a bad image never becomes a release.
+      #    with a fix available (unfixed ones are reported, not blocking). Runs BEFORE `publish`
+      #    (the version tags, the git tag, PyPI) so a bad image never becomes a release.
       - name: Scan the image (Trivy)
         uses: aquasecurity/trivy-action@v0.36.0
         with:
-          image-ref: ghcr.io/${{ github.repository_owner }}/liberty-next:${{ steps.ver.outputs.version }}
+          image-ref: ghcr.io/${{ github.repository_owner }}/liberty-next@${{ steps.image.outputs.digest }}
           format: table
           severity: CRITICAL,HIGH
           ignore-unfixed: true
@@ -275,6 +277,69 @@ jobs:
           TRIVY_USERNAME: ${{ github.actor }}
           TRIVY_PASSWORD: ${{ secrets.GITHUB_TOKEN }}
 
+  # The irreversible part, once the checks and the build passed: the version commit when the version was
+  # auto-bumped, the image's version and `latest` tags, the git tag, PyPI, the GitHub release.
+  publish:
+    name: Publish
+    runs-on: ubuntu-latest
+    needs: [checks, build]
+    if: github.event_name == 'workflow_dispatch' || !contains(github.event.head_commit.message, '[skip ci]')
+    env:
+      VERSION: ${{ needs.build.outputs.version }}
+      TAG: ${{ needs.build.outputs.tag }}
+
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+          token: ${{ secrets.GITHUB_TOKEN }}
+
+      # ── the version commit — only when `build` auto-bumped the patch (pyproject.toml then says another
+      #    version); the tag below is put on it.
+      - name: Commit the version bump
+        run: |
+          set -e
+          python3 - <<'PY'
+          import os, re, pathlib
+          pp = pathlib.Path("pyproject.toml")
+          txt = pp.read_text()
+          new = re.sub(r'(?m)^version\s*=\s*"[^"]+"', f'version = "{os.environ["VERSION"]}"', txt, count=1)
+          if re.search(r'(?m)^version\s*=', txt) is None:
+              raise SystemExit("pyproject.toml version line not found")
+          pp.write_text(new)
+          PY
+          # Commit the version bump when the workflow resolved a new one. Nothing changed → no commit.
+          if git diff --quiet; then
+            echo "nothing to commit"
+          else
+            git config user.name "github-actions[bot]"
+            git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+            git add pyproject.toml
+            git commit -m "release: ${TAG} [skip ci]"
+            git push origin HEAD:main
+          fi
+
+      # ── the image `build` pushed and scanned, given its version and `latest` tags — the same manifest
+      #    list (both architectures, the SBOM and provenance attestations), not rebuilt.
+      - name: Set up Buildx
+        uses: docker/setup-buildx-action@v3
+      - name: Log in to ghcr.io
+        uses: docker/login-action@v3
+        with:
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }}
+      - name: Tag the image with its version and latest
+        env:
+          IMAGE: ghcr.io/${{ github.repository_owner }}/liberty-next
+          DIGEST: ${{ needs.build.outputs.digest }}
+        run: |
+          set -e
+          test -n "$DIGEST"
+          docker buildx imagetools create -t "$IMAGE:$VERSION" -t "$IMAGE:latest" "$IMAGE@$DIGEST"
+          docker buildx imagetools inspect "$IMAGE:$VERSION"
+
       # ── tag first: the image is pushed and the tag exists before the irreversible
       #    PyPI publish, so a failure there leaves a tag to re-run from (workflow_dispatch
       #    with the version input) rather than an untagged version on PyPI.
@@ -282,8 +347,14 @@ jobs:
         run: |
           git config user.name "github-actions[bot]"
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
-          git tag -a "${{ steps.ver.outputs.tag }}" -m "Release ${{ steps.ver.outputs.tag }}"
-          git push origin "${{ steps.ver.outputs.tag }}"
+          git tag -a "${{ needs.build.outputs.tag }}" -m "Release ${{ needs.build.outputs.tag }}"
+          git push origin "${{ needs.build.outputs.tag }}"
+
+      - name: Take the distributions built by build
+        uses: actions/download-artifact@v4
+        with:
+          name: dist
+          path: dist/
 
       # ── publish to PyPI (LAST irreversible step) ─────────────────────────────
       - name: Publish to PyPI
@@ -295,20 +366,20 @@ jobs:
       - name: Create GitHub release
         uses: softprops/action-gh-release@v2
         with:
-          tag_name: ${{ steps.ver.outputs.tag }}
-          name: ${{ steps.ver.outputs.tag }}
+          tag_name: ${{ needs.build.outputs.tag }}
+          name: ${{ needs.build.outputs.tag }}
           generate_release_notes: true
           body: |
-            **Liberty Next ${{ steps.ver.outputs.tag }}**
+            **Liberty Next ${{ needs.build.outputs.tag }}**
 
-            - **PyPI:** https://pypi.org/project/liberty-next/${{ steps.ver.outputs.version }}/
-            - **Docker:** `ghcr.io/${{ github.repository_owner }}/liberty-next:${{ steps.ver.outputs.version }}`
+            - **PyPI:** https://pypi.org/project/liberty-next/${{ needs.build.outputs.version }}/
+            - **Docker:** `ghcr.io/${{ github.repository_owner }}/liberty-next:${{ needs.build.outputs.version }}`
             - **Docs:** https://docs.nomana-it.fr/liberty/getting-started/
 
             ### Install
 
             ```bash
-            pipx install 'liberty-next[all]==${{ steps.ver.outputs.version }}'   # [all] = reports + ldap + alembic extras
+            pipx install 'liberty-next[all]==${{ needs.build.outputs.version }}'   # [all] = reports + ldap + alembic extras
             # OR
-            docker pull ghcr.io/${{ github.repository_owner }}/liberty-next:${{ steps.ver.outputs.version }}
+            docker pull ghcr.io/${{ github.repository_owner }}/liberty-next:${{ needs.build.outputs.version }}
             ```

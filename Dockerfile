@@ -14,7 +14,9 @@
 # Point LIBERTY_DB_URL at Postgres for a real deployment (see docker-compose.yml).
 
 # ── Stage 1 — build the frontend (Vite → frontend/dist) ──────────────────────────────
-FROM node:20.20.2-slim AS frontend
+# On the BUILD machine's own platform: the result is plain JavaScript, the same for every image
+# architecture — so a multi-arch build makes it once, natively, never under emulation (QEMU).
+FROM --platform=$BUILDPLATFORM node:20.20.2-slim AS frontend
 WORKDIR /build/frontend
 # Copy only the manifest + lockfile first so the install layer is cached across source-only
 # edits. `npm ci` installs exactly the committed lockfile and FAILS if package.json and
@@ -27,8 +29,23 @@ RUN npm ci --no-audit --no-fund
 COPY frontend/ ./
 RUN npm run build   # emits /build/frontend/dist (vite.config.ts: outDir "dist")
 
-# ── Stage 2 — Python runtime (FastAPI + Socket.IO, serving the built SPA) ─────────────
+# ── Stage 2 — what the image's pip installs, read from pyproject.toml ─────────────────
+# The requirements of `.[all]` and of the database drivers' extras, as text (docker/deps.py). A
+# stage of its own: the runtime copies only these files, so their layers stay in the build cache
+# while the requirements do not change — pyproject.toml's version line changes at every release.
+FROM --platform=$BUILDPLATFORM python:3.12.15-slim AS requirements
+COPY pyproject.toml docker/deps.py /src/
+RUN mkdir /req \
+    && python /src/deps.py /src/pyproject.toml --base all > /req/all.txt \
+    && python /src/deps.py /src/pyproject.toml mssql db2 > /req/drivers-amd64.txt \
+    && python /src/deps.py /src/pyproject.toml mssql > /req/drivers-other.txt
+
+# ── Stage 3 — Python runtime (FastAPI + Socket.IO, serving the built SPA) ─────────────
 FROM python:3.12.15-slim AS runtime
+
+# The layers are ordered for the build cache: what rarely changes first (system libraries, the Oracle
+# client, the Python dependencies), then the refresh of the system packages (at every release),
+# then the code. A layer whose input changed is rebuilt with every layer after it.
 
 # Runtime system libs:
 #   curl                         — container HEALTHCHECK hits /info
@@ -36,15 +53,7 @@ FROM python:3.12.15-slim AS runtime
 #   libharfbuzz0b, libfontconfig1 — WeasyPrint (PDF report rendering, liberty.reports.render)
 # No DB client libs needed — asyncpg (Postgres), oracledb (thin mode), and psycopg2-binary
 # (Alembic's sync runner) all ship self-contained wheels.
-# ``apt-get upgrade``: the base image is pinned, so the security fixes Debian published since it
-# was built (apt, zlib… — what the release's image scan refuses) come in here.
-# APT_REFRESH: the release gives a new value at every run, so this layer is never taken from the build
-# cache — a cached one keeps the packages of the day it was built, and the scan then refuses a fix Debian
-# published since (krb5, 2026-11-23). A local build without it keeps its cache.
-ARG APT_REFRESH=""
-RUN echo "system packages refreshed: ${APT_REFRESH:-from the cache}" \
-    && apt-get update \
-    && apt-get upgrade -y \
+RUN apt-get update \
     && apt-get install -y --no-install-recommends \
         curl \
         libpango-1.0-0 \
@@ -121,21 +130,42 @@ ENV LIBERTY_ORACLE_CLIENT_LIB=/opt/oracle/instantclient \
 
 WORKDIR /app
 
-# Install the framework. Copy the package + build metadata first, install, then drop in the
-# built SPA — keeps the (slow) pip layer cached when only frontend assets change.
-# the license travels with every copy of the work
-COPY pyproject.toml requirements.txt LICENSE NOTICE ./
-COPY liberty/ ./liberty/
-# requirements.txt is the pip-compile lock of `.[all]` (every extra: reports, ldap, alembic) —
-# the image, CI and the dev venv resolve to the same versions. Refresh it with:
+# The Python dependencies, before the code: this layer is taken from the build cache while the lock
+# and the requirements do not change. requirements.txt is the pip-compile lock of `.[all]` (every
+# extra: reports, ldap, alembic, mcp) — the image, CI and the dev venv resolve to the same versions.
+# Refresh it with:
 #   pip-compile --extra all --strip-extras --output-file requirements.txt pyproject.toml
-RUN pip install --no-cache-dir -c requirements.txt ".[all]"
+COPY requirements.txt ./
+COPY --from=requirements /req/ /tmp/req/
+RUN pip install --no-cache-dir -c requirements.txt -r /tmp/req/all.txt
 # The drivers of the other databases a pool may point at (pinned at the end of requirements.txt):
 # SQL Server on both architectures (its wheel carries FreeTDS), Db2 for Linux / UNIX / Windows on
 # amd64 ONLY — IBM publishes no driver for arm64 Linux, so an arm64 image has no Db2. The IBM i
 # (AS/400) driver is IBM's own download under its licence: not in the image (see the `ibmi` extra).
-RUN if [ "${TARGETARCH}" = "amd64" ]; then extras="mssql,db2"; else extras="mssql"; fi; \
-    pip install --no-cache-dir -c requirements.txt ".[${extras}]"
+RUN if [ "${TARGETARCH}" = "amd64" ]; then drivers=/tmp/req/drivers-amd64.txt; else drivers=/tmp/req/drivers-other.txt; fi; \
+    pip install --no-cache-dir -c requirements.txt -r "$drivers" \
+    && rm -rf /tmp/req
+
+# ``apt-get upgrade``: the base image is pinned, so the security fixes Debian published since it
+# was built (apt, zlib… — what the release's image scan refuses) come in here.
+# APT_REFRESH: the release gives a new value at every run, so this layer is never taken from the build
+# cache — a cached one keeps the packages of the day it was built, and the scan then refuses a fix Debian
+# published since (krb5, 2026-11-23). A local build without it keeps its cache. Declared HERE, just
+# before its one use: a build argument whose value changed rebuilds every layer after its ARG line, and
+# the layers above (system libraries, Oracle client, Python dependencies) must stay cached.
+ARG APT_REFRESH=""
+RUN echo "system packages refreshed: ${APT_REFRESH:-from the cache}" \
+    && apt-get update \
+    && apt-get upgrade -y \
+    && rm -rf /var/lib/apt/lists/*
+
+# The framework itself — its dependencies are already in place (--no-deps); `pip check` fails the
+# build if one is missing or at a version the package does not accept.
+# the license travels with every copy of the work
+COPY pyproject.toml LICENSE NOTICE ./
+COPY liberty/ ./liberty/
+RUN pip install --no-cache-dir --no-deps . \
+    && pip check
 
 COPY --from=frontend /build/frontend/dist ./frontend/dist
 COPY docker/entrypoint.sh /usr/local/bin/liberty-entrypoint

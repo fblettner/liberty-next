@@ -453,7 +453,7 @@ python3.12 -m venv .venv && .venv/bin/pip install -c requirements.txt -e ".[dev]
 ./start.sh init-db            # first run: auth store + an `admin` user (prints the password)
 ./start.sh                    # build frontend/dist if stale, serve SPA + API on :8000
 ./start.sh dev                # --reload   ·   ./start.sh frontend → Vite :5173 with API proxy
-.venv/bin/pytest -q           # ~100 s, no live DB needed   ·   .venv/bin/ruff check liberty tests
+.venv/bin/pytest -q -n auto   # ~90 s in parallel (pytest-xdist), no live DB needed   ·   .venv/bin/ruff check liberty tests
 (cd frontend && npm ci && npm run lint && npm test && npm run build)   # eslint · vitest · tsc + vite
 (cd frontend && LIBERTY_E2E_USER=… LIBERTY_E2E_PASSWORD=… npm run e2e)  # Playwright on a LIVE server (frontend/e2e/README.md):
 #   the data screens' saves checked in the database — before / after any change to the grid or the record form

@@ -1,6 +1,6 @@
 [project]
 name = "liberty-next"
-version = "7.0.116"
+version = "7.0.117"
 description = "Liberty Next — connector-driven low-code framework (SQL + API connectors, React admin UI, AI tool-use assistant, dependency-aware deployment packaging)"
 readme = "README.md"
 license = {text = "BUSL-1.1"}
@@ -92,6 +92,7 @@ dev = [
     "ruff>=0.17",              # lint — `ruff check liberty tests` (config: [tool.ruff] below); CI runs it
     "pytest-asyncio>=0.24",
     "pytest-html>=4.1",        # `pytest --html=test-report.html --self-contained-html` → browsable HTML report
+    "pytest-xdist>=3.6",       # `pytest -n auto`: the tests spread over the cores (CI)
     "aiohttp>=3.10",     # required by python-socketio's AsyncClient (test_sio.py)
 ]
 

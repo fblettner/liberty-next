@@ -1,5 +1,15 @@
 # Liberty Next — Notes de version
 
+## 7.0.117 — non publiée
+
+- **Une publication plus rapide, la même image.** L'image est construite et analysée pendant que les contrôles
+  tournent ; seul ce qui ne peut être défait — ses étiquettes de version et `latest`, l'étiquette git, PyPI, la
+  publication GitHub — les attend. L'image garde d'une version à l'autre ses bibliothèques système, son client Oracle
+  et ses dépendances Python (seuls la mise à jour des paquets système et le framework lui-même sont reconstruits), et
+  construit l'interface une fois au lieu d'une fois par architecture. Le contenu de l'image ne change pas : les mêmes
+  paquets Python et système, fichier pour fichier. Les tests tournent en parallèle (`pytest -n auto`, pytest-xdist
+  dans l'extra `dev`).
+
 ## 7.0.116 — 2026-12-08
 
 - **L'audit d'un écran distingue une suppression et garde la ligne entière.** La `delete_query` d'un écran est

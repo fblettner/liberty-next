@@ -1,5 +1,14 @@
 # Liberty Next — Release notes
 
+## 7.0.117 — unreleased
+
+- **A faster release, the same image.** The image is built and scanned while the checks run; only what cannot be
+  undone — its version and `latest` tags, the git tag, PyPI, the GitHub release — waits for them. The image keeps its
+  system libraries, its Oracle client and its Python dependencies from one release to the next (only the system
+  packages' refresh and the framework itself are rebuilt), and builds the interface once instead of once per
+  architecture. The content of the image is unchanged: the same Python and system packages, file for file. The tests
+  run in parallel (`pytest -n auto`, pytest-xdist in the `dev` extra).
+
 ## 7.0.116 — 2026-12-08
 
 - **The screen audit tells a deletion and keeps the whole row.** A screen's `delete_query` is recorded as a deletion
