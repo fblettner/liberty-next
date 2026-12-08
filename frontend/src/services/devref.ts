@@ -108,7 +108,7 @@ export const CONFIG_LABELS: Record<string, string> = {
   'notify.smtp_from': 'settings.app.smtpFrom', 'notify.smtp_tls': 'settings.app.smtpStartTls', 'notify.smtp_ssl': 'settings.app.smtpImplicitTls',
   'notify.smtp_timeout': 'settings.app.smtpTimeout', 'notify.retention_days': 'settings.app.notifyRetention',
   'jobs.enabled': 'settings.app.jobsEnabled', 'jobs.pool': 'settings.app.jobsPool', 'jobs.run_log_max_lines': 'settings.app.jobsLogLines',
-  'jobs.files_dir': 'settings.app.jobsFilesDir', 'jobs.max_upload_mb': 'settings.app.jobsMaxUpload',
+  'jobs.files_dir': 'settings.app.jobsFilesDir', 'jobs.max_upload_mb': 'settings.app.jobsMaxUpload', 'jobs.shutdown_wait': 'settings.app.jobsShutdownWait',
   'changesets.enabled': 'settings.app.changesetsEnabled', 'changesets.pool': 'settings.app.changesetsPool',
   'changesets.retention_days': 'settings.app.changesetsRetention', 'changesets.post_apply': 'developer.labels.postApply',
   'reports.branding': 'developer.labels.branding', 'promotion.targets': 'developer.labels.promotionTargets',

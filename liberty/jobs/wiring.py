@@ -334,14 +334,17 @@ async def build_nomaflow(
                               approvals=approvals)
 
 
-async def shutdown_nomaflow(components: NomaflowComponents | None) -> None:
+async def shutdown_nomaflow(components: NomaflowComponents | None, *, wait: float = 0) -> None:
     """Stop the scheduler cleanly. Mirror of :func:`build_nomaflow`.
 
-    Tolerates a None components argument so the lifespan can call it
-    unconditionally regardless of whether build_nomaflow returned a stack
-    or skipped on a missing pool."""
+    No new fire first; the runs in flight — scheduled or started by hand — are given *wait* seconds
+    (``[jobs] shutdown_wait``) to finish, the others cancelled and recorded CANCELED ("stopped: server
+    shutdown"), then the scheduler is stopped. Tolerates a None components argument so the lifespan can call it
+    unconditionally regardless of whether build_nomaflow returned a stack or skipped on a missing pool."""
     if components is None:
         return
+    components.scheduler.pause()
+    await components.runner.stop_runs(wait=wait)
     await components.scheduler.stop()
 
 

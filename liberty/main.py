@@ -430,7 +430,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
                 await app.state.hot_reload_task
             except (asyncio.CancelledError, Exception):  # noqa: BLE001 — best-effort
                 pass
-            await shutdown_nomaflow(app.state.jobs)
+            await shutdown_nomaflow(app.state.jobs, wait=app.state.settings.jobs.shutdown_wait)
             await sio_layer.stop()
             if app.state.ai is not None:
                 await app.state.ai.aclose()

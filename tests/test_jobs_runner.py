@@ -789,3 +789,90 @@ pool = "step_pool"
         assert run.pool == "job_pool" and seen == [("plain", "job_pool"), ("own", "step_pool")]
     finally:
         current_pool.reset(token)
+
+
+# --------------------------------------------------------------------------- #
+# the server's shutdown: the runs in flight waited for, then cancelled and recorded
+# --------------------------------------------------------------------------- #
+
+
+def _two_step_job(tmp_path, job_id: str):
+    return _make_job(tmp_path, f"""
+[[jobs]]
+id = "{job_id}"
+
+[[jobs.steps]]
+type = "sql_query"
+name = "work"
+connector = "c"
+query = "q"
+""")
+
+
+class _Lasts:
+    """A step that lasts *seconds* (real time) and says when it started."""
+
+    def __init__(self, seconds: float) -> None:
+        self.seconds = seconds
+        self.started = asyncio.Event()
+
+    async def execute(self, step, ctx):
+        self.started.set()
+        await asyncio.sleep(self.seconds)
+        return StepResult()
+
+
+async def _runs(jobs_db) -> list:
+    from liberty.jobs.models import JobRun
+    async with jobs_db.session() as s:
+        return list((await s.execute(select(JobRun).order_by(JobRun.job_id))).scalars().all())
+
+
+@pytest.mark.asyncio
+async def test_shutdown_waits_for_a_run_that_ends_in_time(jobs_db, tmp_path) -> None:
+    step = _Lasts(0.2)
+    runner = JobRunner(jobs_db, {StepType.SQL_QUERY: step}, sleep=_noop_sleep)
+    task = asyncio.create_task(runner.run(_two_step_job(tmp_path, "short"), ManualTrigger(triggered_by="x")))
+    await step.started.wait()
+    assert await runner.stop_runs(wait=5) == {"finished": 1, "cancelled": 0}
+    await task
+    (run,) = await _runs(jobs_db)
+    assert run.state == RunState.SUCCEEDED.value
+
+
+@pytest.mark.asyncio
+async def test_shutdown_cancels_and_records_what_is_still_running(jobs_db, tmp_path) -> None:
+    step = _Lasts(60)
+    runner = JobRunner(jobs_db, {StepType.SQL_QUERY: step}, sleep=_noop_sleep)
+    task = asyncio.create_task(runner.run(_two_step_job(tmp_path, "long"), ManualTrigger(triggered_by="x")))
+    await step.started.wait()
+    assert await runner.stop_runs(wait=0.2) == {"finished": 0, "cancelled": 1}
+    assert task.done() and task.cancelled()
+    (run,) = await _runs(jobs_db)
+    assert (run.state, run.error_message) == (RunState.CANCELED.value, "stopped: server shutdown")
+    assert runner.active_run_ids == frozenset()
+
+
+@pytest.mark.asyncio
+async def test_shutdown_with_no_wait_cancels_at_once_and_nothing_running_is_a_no_op(jobs_db, tmp_path) -> None:
+    runner = JobRunner(jobs_db, {StepType.SQL_QUERY: _Lasts(60)}, sleep=_noop_sleep)
+    assert await runner.stop_runs(wait=30) == {"finished": 0, "cancelled": 0}           # returns at once
+    step = _Lasts(60)
+    runner = JobRunner(jobs_db, {StepType.SQL_QUERY: step}, sleep=_noop_sleep)
+    asyncio.create_task(runner.run(_two_step_job(tmp_path, "now"), ManualTrigger(triggered_by="x")))
+    await step.started.wait()
+    assert await runner.stop_runs(wait=0) == {"finished": 0, "cancelled": 1}
+
+
+@pytest.mark.asyncio
+async def test_a_cancel_without_a_reason_keeps_its_message(jobs_db, tmp_path) -> None:
+    step = _Lasts(60)
+    runner = JobRunner(jobs_db, {StepType.SQL_QUERY: step}, sleep=_noop_sleep)
+    task = asyncio.create_task(runner.run(_two_step_job(tmp_path, "by-hand"), ManualTrigger(triggered_by="x")))
+    await step.started.wait()
+    (run_id,) = runner.active_run_ids
+    assert runner.cancel(run_id)
+    with pytest.raises(asyncio.CancelledError):
+        await task
+    (run,) = await _runs(jobs_db)
+    assert (run.state, run.error_message) == (RunState.CANCELED.value, "cancelled mid-run")

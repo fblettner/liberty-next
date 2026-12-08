@@ -137,7 +137,7 @@ interface AuthSection {
   login_window_seconds: number
   api_token_max_days: number
 }
-interface JobsSection { enabled: boolean; pool: string; run_log_max_lines: number; files_dir: string | null; max_upload_mb: number }
+interface JobsSection { enabled: boolean; pool: string; run_log_max_lines: number; files_dir: string | null; max_upload_mb: number; shutdown_wait: number }
 interface ChangesetsSection { enabled: boolean; pool: string; retention_days: number }
 interface ReadonlyRow { key: string; value: string; reason: string }
 interface ModelChoice { id: string; label: string }
@@ -236,7 +236,7 @@ const DEFAULTS: {
     cover_eyebrow: '', cover_ref: '', footer_left: '',
   },
   auth: { backend: 'toml', pool: 'default', jwt_issuer: 'liberty-next', access_token_ttl: 3600, refresh_token_ttl: 1209600, refresh_reuse_grace: 60, login_max_failures: 10, login_window_seconds: 300, api_token_max_days: 366 },
-  jobs: { enabled: true, pool: 'default', run_log_max_lines: 5000, files_dir: null, max_upload_mb: 200 },
+  jobs: { enabled: true, pool: 'default', run_log_max_lines: 5000, files_dir: null, max_upload_mb: 200, shutdown_wait: 30 },
   changesets: { enabled: true, pool: 'default', retention_days: 0 },
 }
 
@@ -597,6 +597,7 @@ export default function AppBuilder() {
               </Field>
               <NumField label={t('settings.app.jobsLogLines')} value={jobs.run_log_max_lines} min={100} onChange={(v) => setJobs({ ...jobs, run_log_max_lines: v })} />
               <NumField label={t('settings.app.jobsMaxUpload')} value={jobs.max_upload_mb} min={1} onChange={(v) => setJobs({ ...jobs, max_upload_mb: v })} />
+              <NumField label={t('settings.app.jobsShutdownWait')} value={jobs.shutdown_wait} min={0} onChange={(v) => setJobs({ ...jobs, shutdown_wait: v })} />
             </FieldGrid>
             <Field label={t('settings.app.jobsFilesDir')}>
               <Input value={jobs.files_dir ?? ''} onChange={(e) => setJobs({ ...jobs, files_dir: e.target.value || null })} style={{ fontFamily: fonts.mono }} />

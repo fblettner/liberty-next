@@ -4350,6 +4350,7 @@ filter: 'Seulement les lignes où', partRead: 'Ce qui est lu', partRows: 'Quelle
       jobsLogLines: 'Lignes de journal gardées par exécution',
       jobsFilesDir: 'Espace de travail (vide = à côté de la config)',
       jobsMaxUpload: 'Téléversement maximal (Mo)',
+      jobsShutdownWait: 'À l\'arrêt, attendre les traitements en cours (s)',
       changesetsSection: 'Paquets de modifications',
       changesetsEnabled: 'Capturer les écritures suivies dans des paquets de changements',
       changesetsPool: 'Pool de base de données',

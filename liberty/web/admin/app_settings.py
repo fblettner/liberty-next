@@ -79,7 +79,7 @@ _AUTH_SAFE_KEYS = {
     "backend", "pool", "jwt_issuer", "access_token_ttl", "refresh_token_ttl", "refresh_reuse_grace",
     "login_max_failures", "login_window_seconds", "api_token_max_days",
 }
-_JOBS_SAFE_KEYS = {"enabled", "pool", "run_log_max_lines", "files_dir", "max_upload_mb"}
+_JOBS_SAFE_KEYS = {"enabled", "pool", "run_log_max_lines", "files_dir", "max_upload_mb", "shutdown_wait"}
 _CHANGESETS_SAFE_KEYS = {"enabled", "pool", "retention_days"}
 _APP_TOML_SENSITIVE_FIELDS: set[tuple[str, str]] = {
     ("ai", "api_key"),

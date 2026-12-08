@@ -6,6 +6,11 @@
   written into `jobs.toml` (a built-in job paused or changed for the first time) got `type = "StepType.PYTHON"` instead
   of `python`, and the file no longer loaded. The framework's enumerations are now written by their value whatever
   the TOML library; a test keeps it so.
+- **A stop waits for the jobs running.** When the server stops (an upgrade, a restart), the jobs still running get
+  30 seconds to finish (*Settings → App → nomaflow*, `[jobs] shutdown_wait`); the others are cancelled and recorded
+  *Canceled — stopped: server shutdown* at once, their connections given back, where they used to be killed and found
+  *Failed — abandoned* at the next start. No new scheduled run starts meanwhile. The Docker layouts give the container
+  45 seconds to stop (`stop_grace_period`, `LIBERTY_STOP_GRACE` in `.env`): keep it above the wait.
 - **Nothing left open.** A file sent to the server — a job's file, a table's data, a configuration package, a
   cutover plan or runbook — is closed as soon as it is read, instead of waiting for Python's garbage collector. Testing
   a directory pool, or an `ldap_sync` step, against a directory that cannot be reached no longer leaves its connection

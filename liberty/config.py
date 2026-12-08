@@ -574,6 +574,11 @@ class JobsSettings(BaseModel):
     # run log. Default 5000; raise it for jobs that legitimately emit tens of thousands
     # of lines (e.g. a per-table ETL over thousands of tables) so the run's head isn't lost.
     run_log_max_lines: int = 5000
+    # When the server stops (an upgrade, a restart): how long, in seconds, the jobs still running are given to
+    # finish before they are cancelled — recorded CANCELED, "stopped: server shutdown". 0 = cancelled at once.
+    # Docker gives the container `stop_grace_period` (the compose files: LIBERTY_STOP_GRACE, 45 s) before it kills
+    # it: keep it above this wait.
+    shutdown_wait: int = Field(30, ge=0, le=3600)
     # The file work area (uploads for a run, file_load rejects reports). Default: next to the
     # config, ``<config dir>/.nomaflow/files`` — a mounted volume on Docker.
     files_dir: Path | None = None

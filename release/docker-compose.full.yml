@@ -83,6 +83,9 @@ services:
 
   liberty-next:
     image: ghcr.io/fblettner/liberty-next:${LIBERTY_IMAGE_TAG:-latest}
+    # what `docker stop` (an upgrade, a restart) gives the server before it is killed: [jobs] shutdown_wait (30 s) for
+    # the jobs still running, then their cancellation recorded — keep it above that wait
+    stop_grace_period: ${LIBERTY_STOP_GRACE:-45s}
     container_name: liberty-next
     restart: unless-stopped
     depends_on:

@@ -137,6 +137,9 @@ class JobRunner:
         # endpoint looks up the task and calls .cancel() on it, which raises
         # CancelledError inside the run loop → terminal state CANCELED.
         self._active_runs: dict[str, asyncio.Task] = {}
+        # run_id → why it was cancelled, when the canceller said (the server's shutdown); recorded as the run's
+        # error instead of "cancelled mid-run".
+        self._cancel_reasons: dict[str, str] = {}
         # run_id → effective overrides (log_level + params_override) for that
         # in-flight run. Populated when execute_run starts; consumed by the
         # :class:`CallJobExecutor` via :meth:`read_parent_overrides` so a
@@ -401,7 +404,8 @@ class JobRunner:
                 ctx.prev_rows_affected = step_result.rows_affected
         except asyncio.CancelledError:
             terminal = RunState.CANCELED
-            await self._finalize(run, terminal, total_rows=total_rows, error="cancelled mid-run")
+            reason = self._cancel_reasons.pop(run.id, None) or "cancelled mid-run"
+            await self._finalize(run, terminal, total_rows=total_rows, error=reason)
             raise
         except Exception as exc:
             # Should never reach here — _run_step_with_retry wraps everything
@@ -417,6 +421,7 @@ class JobRunner:
             # too (the run's buffer is flushed to the DB by _finalize, which
             # took the run id explicitly — it doesn't need the contextvar).
             self._active_runs.pop(run.id, None)
+            self._cancel_reasons.pop(run.id, None)
             # Drop the overrides cache entry — a call_job child run could query
             # this for parent inheritance, but once the parent terminates the
             # entry is dead weight. Same lifecycle as ``_active_runs``.
@@ -478,10 +483,11 @@ class JobRunner:
             log_level=log_level,
         )
 
-    def cancel(self, run_id: str) -> bool:
+    def cancel(self, run_id: str, *, reason: str | None = None) -> bool:
         """Cancel an in-flight run by id. Returns True if a task was found and
         cancellation requested; False if the run isn't currently in flight
         (already terminated, or never existed under this runner instance).
+        *reason* is recorded as the run's error (default: "cancelled mid-run").
 
         The actual transition to CANCELED happens inside :meth:`run`'s
         ``CancelledError`` handler — this method just signals; the persistence
@@ -492,8 +498,29 @@ class JobRunner:
         if task is None:
             return False
         if not task.done():
+            if reason:
+                self._cancel_reasons[run_id] = reason
             task.cancel()
         return True
+
+    async def stop_runs(self, *, wait: float, reason: str = "stopped: server shutdown") -> dict[str, int]:
+        """The server is stopping: the runs in flight are given *wait* seconds to finish, then the others are
+        cancelled — recorded CANCELED with *reason*, their connections given back — and their cancellation is
+        waited for (a few seconds at most). Returns ``{"finished": n, "cancelled": n}``."""
+        tasks = {rid: t for rid, t in self._active_runs.items() if not t.done()}
+        if not tasks:
+            return {"finished": 0, "cancelled": 0}
+        pending: set[asyncio.Task] = set(tasks.values())
+        if wait > 0:
+            _log.info("nomaflow.runner shutdown: %d run(s) in flight, waiting up to %g s", len(tasks), wait)
+            _, pending = await asyncio.wait(pending, timeout=wait)
+        late = [rid for rid, t in tasks.items() if t in pending]
+        for rid in late:
+            self.cancel(rid, reason=reason)
+        if pending:
+            await asyncio.wait(pending, timeout=10)          # each records its CANCELED state on the way out
+            _log.warning("nomaflow.runner shutdown: %d run(s) cancelled (%s): %s", len(late), reason, ", ".join(late))
+        return {"finished": len(tasks) - len(late), "cancelled": len(late)}
 
     @property
     def active_run_ids(self) -> frozenset[str]:

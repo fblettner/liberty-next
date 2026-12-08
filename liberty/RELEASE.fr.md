@@ -7,6 +7,12 @@
   la première fois) recevait `type = "StepType.PYTHON"` au lieu de `python`, et le fichier ne se chargeait plus. Les
   énumérations du framework sont désormais écrites par leur valeur, quelle que soit la bibliothèque TOML ; un test y
   veille.
+- **Un arrêt attend les traitements en cours.** Quand le serveur s'arrête (une mise à jour, un redémarrage), les
+  traitements encore en cours ont 30 secondes pour finir (*Paramètres → App → nomaflow*, `[jobs] shutdown_wait`) ;
+  les autres sont annulés et enregistrés aussitôt *Annulé — stopped: server shutdown*, leurs connexions rendues, là où
+  ils étaient tués puis trouvés *Échec — abandoned* au démarrage suivant. Aucune exécution planifiée ne démarre
+  entre-temps. Les configurations Docker donnent 45 secondes au conteneur pour s'arrêter (`stop_grace_period`,
+  `LIBERTY_STOP_GRACE` dans `.env`) : à garder au-dessus de l'attente.
 - **Plus rien laissé ouvert.** Un fichier envoyé au serveur — le fichier d'un traitement, les données d'une table,
   un paquet de configuration, un plan ou un runbook de bascule — est fermé dès qu'il est lu, sans attendre le ramasse-
   miettes de Python. Tester un pool annuaire, ou une étape `ldap_sync`, contre un annuaire injoignable ne laisse plus

@@ -159,6 +159,11 @@ class JobScheduler:
             len(self._registry.scheduled_jobs()),
         )
 
+    def pause(self) -> None:
+        """No new fire from now on (the server is stopping); the runs in flight go on."""
+        if self._started:
+            self._scheduler.pause()
+
     async def stop(self, *, wait: bool = True) -> None:
         """Shut the scheduler down. ``wait=True`` lets in-flight runs finish."""
         if not self._started:
