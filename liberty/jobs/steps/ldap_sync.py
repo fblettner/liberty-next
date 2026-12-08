@@ -183,21 +183,18 @@ def _search_ldap(step: Step) -> list[dict[str, Any]]:
     # base import graph free of the ldap3 module for tests + deployments that
     # never use this executor. It's the optional 'ldap' extra.
     try:
-        from ldap3 import ALL, SUBTREE, Connection, Server
+        from ldap3 import ALL, SUBTREE, Server
     except ImportError as exc:
         raise StepFailed(
             "ldap_sync needs the ldap3 client — install the 'ldap' extra: "
             f"pip install 'liberty-next[ldap]' ({exc})"
         ) from exc
 
+    from liberty.connectors.directory import bound_connection
+
     server = Server(step.server, get_info=ALL)
-    conn = Connection(
-        server,
-        user=step.bind_dn,
-        password=step.bind_password,
-        auto_bind=True,
-    )
-    try:
+    # opened, bound and always closed — a directory that cannot be reached leaves no socket open
+    with bound_connection(server, user=step.bind_dn, password=step.bind_password) as conn:
         # ``attributes`` may be empty when the operator only cares about the
         # entry's DN — pass ``None`` to ldap3 in that case so it returns the
         # default attribute set rather than an empty selection that would fail
@@ -225,9 +222,6 @@ def _search_ldap(step: Step) -> list[dict[str, Any]]:
                 row[param_name] = _read_attr(entry, ldap_attr)
             rows.append(row)
         return rows
-    finally:
-        if conn.bound:
-            conn.unbind()
 
 
 def _read_attr(entry: Any, name: str) -> Any:

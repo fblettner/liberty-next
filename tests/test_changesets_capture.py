@@ -54,9 +54,21 @@ def test_entity_key_prefers_pre_image_for_stable_identity() -> None:
     # key-less delete (key bound as the plain param) → new
     assert entity_key({"FSSETY": "3", "FSOBNM": "P01012"}, {}, ["FSSETY", "FSOBNM"]) == {"FSSETY": "3", "FSOBNM": "P01012"}
 
+# The engines the helpers open, closed at the end of each test (an engine left open is a connection SQLite's driver
+# warns about when it is collected).
+_ENGINES: list = []
+
+
+@pytest.fixture(autouse=True)
+async def _close_engines():
+    yield
+    while _ENGINES:
+        await _ENGINES.pop().dispose()
+
 
 async def _db() -> ChangeSetDatabase:
     engine = create_async_engine("sqlite+aiosqlite:///:memory:")
+    _ENGINES.append(engine)
     pools = PoolRegistry({"ctrl": PoolConfig(url="sqlite://")})
     pools.register_engine("ctrl", engine)
     db = ChangeSetDatabase(pools, "ctrl")

@@ -22,7 +22,8 @@ async def store(tmp_path):
     st = NotificationStore(pools, "default")
     await st.create_schema()
     await st.create_schema()   # idempotent
-    return st
+    yield st
+    await engine.dispose()
 
 
 @pytest.mark.asyncio

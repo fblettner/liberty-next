@@ -10,8 +10,10 @@ name; the registry owns their lifecycle.
 from __future__ import annotations
 
 import asyncio
+import datetime as _dt
 import logging
 import os
+import sqlite3
 import time
 from typing import Any
 
@@ -26,6 +28,12 @@ from liberty.connectors.thick_engine import ThickAsyncEngine
 from liberty.crypto import decrypt_or_keep, is_encrypted
 
 _log = logging.getLogger(__name__)
+
+# SQLite stores a date / datetime bound to a statement as text, through the sqlite3 module's adapters. Python 3.12
+# deprecated the implicit default ones; the same two are registered here, explicitly — the same text as before
+# (``2026-12-08``, ``2026-12-08 14:03:00``), so what an SQLite database already holds reads back unchanged.
+sqlite3.register_adapter(_dt.date, lambda d: d.isoformat())
+sqlite3.register_adapter(_dt.datetime, lambda d: d.isoformat(" "))
 
 #: the optional extra that brings the driver of a database Liberty does not install by default
 # A driver's own dialect name → the database's name, the one a URL gives (``db2+ibm_db://`` → ``db2``) and a query's

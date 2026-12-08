@@ -23,8 +23,18 @@ async def test_timeouts_are_whole_seconds(monkeypatch: pytest.MonkeyPatch) -> No
             seen.update(url=url, connect=connect_timeout)
 
     class Connection:
+        last_error = None
+        socket = None
+
         def __init__(self, server: Server, *, user: Any, password: Any, auto_bind: bool, receive_timeout: Any) -> None:
-            seen.update(user=user, receive=receive_timeout)
+            seen.update(user=user, receive=receive_timeout, auto_bind=auto_bind)
+
+        def open(self, *, read_server_info: bool) -> None:
+            seen["opened"] = True
+
+        def bind(self, *, read_server_info: bool) -> bool:
+            seen["bound"] = True
+            return True
 
         def unbind(self) -> None:
             seen["unbound"] = True
@@ -34,3 +44,5 @@ async def test_timeouts_are_whole_seconds(monkeypatch: pytest.MonkeyPatch) -> No
     assert out["ok"] and out["dialect"] == "ldap"
     assert seen["url"] == "ldap://directory.example.com:7001" and seen["user"] == "cn=reader" and seen["unbound"]
     assert (seen["connect"], seen["receive"]) == (3, 3) and all(type(seen[k]) is int for k in ("connect", "receive"))
+    # opened and bound by the caller, not by ldap3's auto_bind (which leaves a socket open when it fails)
+    assert seen["auto_bind"] is False and seen["opened"] and seen["bound"]

@@ -129,8 +129,21 @@ def test_a_run_against_its_plan() -> None:
     assert e.phase_spans(tasks) == {0: 90}
 
 
+# The pool registries the helper opens, closed after each test (a SQLite connection left open is one its driver
+# warns about when it is collected).
+_REGISTRIES: list = []
+
+
+@pytest.fixture(autouse=True)
+def _close_pools():
+    yield
+    while _REGISTRIES:
+        asyncio.run(_REGISTRIES.pop().dispose())
+
+
 def _store(tmp_path, root) -> CutoverStore:
     pools = PoolRegistry({"default": PoolConfig(url=f"sqlite+aiosqlite:///{tmp_path / 'c.db'}")})
+    _REGISTRIES.append(pools)
     store = CutoverStore(pools, "default", templates=lambda app, tid: template_of(app, tid, root))
     asyncio.run(store.create_schema())
     return store

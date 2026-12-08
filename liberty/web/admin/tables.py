@@ -122,17 +122,19 @@ async def load_table_file(request: Request, principal: Developer) -> dict[str, A
 
     from liberty.connectors.seed import SeedError, load_file
 
-    form = await request.form()
-    upload = form.get("file")
-    if upload is None or not hasattr(upload, "read"):
-        raise HTTPException(status.HTTP_422_UNPROCESSABLE_CONTENT, detail="no file")
-    name = Path(str(getattr(upload, "filename", "") or "data.csv")).name
-    if Path(name).suffix.lower() not in (".xlsx", ".xlsm", ".csv", ".txt", ".tsv"):
-        raise HTTPException(status.HTTP_422_UNPROCESSABLE_CONTENT, detail="a spreadsheet (.xlsx) or a delimited file (.csv, .txt, .tsv)")
+    async with request.form() as form:                  # the uploaded file closed once read
+        upload = form.get("file")
+        if upload is None or not hasattr(upload, "read"):
+            raise HTTPException(status.HTTP_422_UNPROCESSABLE_CONTENT, detail="no file")
+        name = Path(str(getattr(upload, "filename", "") or "data.csv")).name
+        if Path(name).suffix.lower() not in (".xlsx", ".xlsm", ".csv", ".txt", ".tsv"):
+            raise HTTPException(status.HTTP_422_UNPROCESSABLE_CONTENT, detail="a spreadsheet (.xlsx) or a delimited file (.csv, .txt, .tsv)")
+        content = await upload.read()
+        form = {k: v for k, v in form.items() if isinstance(v, str)}
     engine = _engine(request, str(form.get("connector") or ""), str(form.get("pool") or "") or None)
     with tempfile.TemporaryDirectory() as folder:
         path = Path(folder) / name
-        path.write_bytes(await upload.read())
+        path.write_bytes(content)
         try:
             done = await load_file(engine, table=str(form.get("table") or ""), schema=str(form.get("schema") or "") or None, path=path,
                                    replace=str(form.get("replace") or "").lower() in ("1", "true", "yes"),

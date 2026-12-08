@@ -97,14 +97,14 @@ async def import_plan(app: str, request: Request, principal: CurrentPrincipal, n
     raw: bytes
     if request.headers.get("content-type", "").startswith("multipart/form-data"):
         from starlette.datastructures import UploadFile
-        form = await request.form()
-        upload = form.get("file")
-        if not isinstance(upload, UploadFile):
-            raise HTTPException(status.HTTP_422_UNPROCESSABLE_CONTENT, detail="no file sent (field 'file')")
-        raw = await upload.read(_MAX_FILE + 1)
-        name = str(form.get("name") or name)
-        if form.get("reset") is not None:
-            reset = str(form.get("reset")).strip().lower() not in ("0", "false", "no", "off")
+        async with request.form() as form:                  # the uploaded file closed on the way out
+            upload = form.get("file")
+            if not isinstance(upload, UploadFile):
+                raise HTTPException(status.HTTP_422_UNPROCESSABLE_CONTENT, detail="no file sent (field 'file')")
+            raw = await upload.read(_MAX_FILE + 1)
+            name = str(form.get("name") or name)
+            if form.get("reset") is not None:
+                reset = str(form.get("reset")).strip().lower() not in ("0", "false", "no", "off")
     else:
         raw = await request.body()
     if len(raw) > _MAX_FILE:
@@ -151,19 +151,20 @@ async def runbook(app: str, plan_id: int, request: Request, principal: CurrentPr
                     headers=_attachment(runbook_name(d["plan"]["name"])))
 
 
-async def _runbook_upload(request: Request, app: str) -> tuple[dict[str, Any], list[dict[str, Any]], Any]:
+async def _runbook_upload(request: Request, app: str) -> tuple[dict[str, Any], list[dict[str, Any]], dict[str, str]]:
     """The workbook uploaded (multipart, field ``file``, at most 10 MB) read as a runbook of *app*: its marker, its
-    rows, the form (its other fields)."""
+    rows, the form's other (text) fields. The uploaded file is closed before it returns."""
     if not request.headers.get("content-type", "").startswith("multipart/form-data"):
         raise HTTPException(status.HTTP_422_UNPROCESSABLE_CONTENT, detail="send the runbook as a file (multipart, field 'file')")
     from starlette.datastructures import UploadFile
 
     from liberty.cutover.runbook_import import check_app, read_runbook
-    form = await request.form()
-    upload = form.get("file")
-    if not isinstance(upload, UploadFile):
-        raise HTTPException(status.HTTP_422_UNPROCESSABLE_CONTENT, detail="no file sent (field 'file')")
-    raw = await upload.read(_MAX_FILE + 1)
+    async with request.form() as form:
+        upload = form.get("file")
+        if not isinstance(upload, UploadFile):
+            raise HTTPException(status.HTTP_422_UNPROCESSABLE_CONTENT, detail="no file sent (field 'file')")
+        raw = await upload.read(_MAX_FILE + 1)
+        fields = {k: v for k, v in form.items() if isinstance(v, str)}
     if len(raw) > _MAX_FILE:
         raise HTTPException(status.HTTP_413_CONTENT_TOO_LARGE, detail=f"the file is over {_MAX_FILE // (1024 * 1024)} MB")
     try:
@@ -171,7 +172,7 @@ async def _runbook_upload(request: Request, app: str) -> tuple[dict[str, Any], l
         check_app(meta, app)
     except ValueError as exc:
         raise HTTPException(status.HTTP_422_UNPROCESSABLE_CONTENT, detail=str(exc)) from exc
-    return meta, rows, form
+    return meta, rows, fields
 
 
 def _public(meta: dict[str, Any]) -> dict[str, Any]:
@@ -198,8 +199,8 @@ async def runbook_apply(app: str, plan_id: int, request: Request, principal: Cur
     tasks and fields changed, the rows ignored, the codes not in the plan."""
     _may(request, principal, app, change=True)
     from liberty.cutover.runbook_import import other_plan
-    meta, rows, form = await _runbook_upload(request, app)
-    confirmed = str(form.get("other") or "").strip().lower() in ("1", "true", "yes", "on")
+    meta, rows, fields = await _runbook_upload(request, app)
+    confirmed = str(fields.get("other") or "").strip().lower() in ("1", "true", "yes", "on")
     if other_plan(meta, plan_id) and not confirmed:
         raise HTTPException(status.HTTP_422_UNPROCESSABLE_CONTENT,
                             detail=f"this runbook was downloaded from another plan ({meta['name'] or meta['plan']}): confirm to apply it to this one")

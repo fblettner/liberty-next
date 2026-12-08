@@ -1,5 +1,20 @@
 # Liberty Next — Release notes
 
+## 7.0.118 — unreleased
+
+- **A job saved into `jobs.toml` keeps its step types.** With tomlkit 0.15.3, the version this release brings, a job
+  written into `jobs.toml` (a built-in job paused or changed for the first time) got `type = "StepType.PYTHON"` instead
+  of `python`, and the file no longer loaded. The framework's enumerations are now written by their value whatever
+  the TOML library; a test keeps it so.
+- **Nothing left open.** A file sent to the server — a job's file, a table's data, a configuration package, a
+  cutover plan or runbook — is closed as soon as it is read, instead of waiting for Python's garbage collector. Testing
+  a directory pool, or an `ldap_sync` step, against a directory that cannot be reached no longer leaves its connection
+  open. Dates written to an SQLite database go through explicit converters (the same text as before; Python 3.12
+  deprecated the implicit ones). The test suite runs without a warning.
+- **Dependencies up to date:** the Python libraries (FastAPI 0.165, SQLAlchemy 2.1.10, httpx 0.29, cryptography 51,
+  the Anthropic SDK 2.17, oracledb 26.2, python-socketio 5.19…) and the release's GitHub actions, which now run on
+  Node 24. The image is built from the new lock.
+
 ## 7.0.117 — 2026-12-08
 
 - **A faster release, the same image.** The image is built and scanned while the checks run; only what cannot be

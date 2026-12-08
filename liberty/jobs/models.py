@@ -15,7 +15,7 @@ from __future__ import annotations
 
 import uuid
 from datetime import datetime, timezone
-from enum import Enum
+from enum import StrEnum
 
 from sqlalchemy import BigInteger, DateTime, ForeignKey, Index, Integer, String, Text, UniqueConstraint
 from sqlalchemy.orm import DeclarativeBase, Mapped, mapped_column, relationship
@@ -34,7 +34,7 @@ class Base(DeclarativeBase):
     ``Base.metadata.create_all`` scoped to runs/steps and nothing else."""
 
 
-class RunState(str, Enum):
+class RunState(StrEnum):
     """Lifecycle states for both ``JobRun`` and ``StepRun`` — see spec §4."""
 
     QUEUED = "QUEUED"
@@ -49,7 +49,7 @@ class RunState(str, Enum):
     MISSED = "MISSED"
 
 
-class TriggerKind(str, Enum):
+class TriggerKind(StrEnum):
     SCHEDULED = "scheduled"
     MANUAL = "manual"
 

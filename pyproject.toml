@@ -1,6 +1,6 @@
 [project]
 name = "liberty-next"
-version = "7.0.117"
+version = "7.0.118"
 description = "Liberty Next — connector-driven low-code framework (SQL + API connectors, React admin UI, AI tool-use assistant, dependency-aware deployment packaging)"
 readme = "README.md"
 license = {text = "BUSL-1.1"}
@@ -156,4 +156,14 @@ ignore = [
 
 [tool.pytest.ini_options]
 asyncio_mode = "auto"
+# every async fixture of the suite is function-scoped: each runs in its test's own event loop (said explicitly —
+# pytest-asyncio warns while it is left unset)
+asyncio_default_fixture_loop_scope = "function"
 testpaths = ["tests"]
+filterwarnings = [
+    # inside ldap3 2.9.1 (its last release, 2021): it imports pyasn1's old names — nothing of ours to change
+    "ignore:tagMap is deprecated:DeprecationWarning:ldap3",
+    "ignore:typeMap is deprecated:DeprecationWarning:ldap3",
+    # inside FastAPI 0.165 (its telemetry module) with opentelemetry-api 1.46 — FastAPI's to change
+    "ignore:The opentelemetry._logs module is deprecated:DeprecationWarning",
+]

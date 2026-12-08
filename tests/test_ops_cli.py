@@ -299,6 +299,7 @@ def test_ready_never_goes_through_the_shells_proxy(tmp_path, monkeypatch) -> Non
         assert ops_cli.ready(env) == (True, '{"status":"ok"}')
     finally:
         server.shutdown()
+        server.server_close()           # its listening socket too
 
 
 def test_backup_hands_the_pools_password_to_pg_dump(env, monkeypatch) -> None:

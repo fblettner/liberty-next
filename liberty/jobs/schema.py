@@ -17,7 +17,7 @@ when the step actually fires).
 
 from __future__ import annotations
 
-from enum import Enum
+from enum import StrEnum
 from typing import Any, Literal
 from zoneinfo import ZoneInfo, ZoneInfoNotFoundError
 
@@ -29,7 +29,7 @@ from pydantic import BaseModel, ConfigDict, Field, ValidationInfo, field_validat
 # --------------------------------------------------------------------------- #
 
 
-class StepType(str, Enum):
+class StepType(StrEnum):
     SQL_COPY = "sql_copy"
     SQL_QUERY = "sql_query"
     PYTHON = "python"
@@ -54,24 +54,24 @@ class StepType(str, Enum):
     INTERFACE = "interface"
 
 
-class CopyMode(str, Enum):
+class CopyMode(StrEnum):
     OVERWRITE = "overwrite"
     APPEND = "append"
     UPSERT = "upsert"  # spec §11 #5 may drop this in 13a; kept for now to validate intent
 
 
-class LoadMode(str, Enum):
+class LoadMode(StrEnum):
     """``file_load``: just insert, or delete the partitions the file carries first (one transaction)."""
     APPEND = "append"
     REPLACE_PARTITION = "replace_partition"
 
 
-class DecimalMode(str, Enum):
+class DecimalMode(StrEnum):
     TRUNCATE = "truncate"
     PRESERVE = "preserve"
 
 
-class BackoffKind(str, Enum):
+class BackoffKind(StrEnum):
     FIXED = "fixed"
     EXPONENTIAL = "exponential"
 

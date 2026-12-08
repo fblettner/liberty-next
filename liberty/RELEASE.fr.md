@@ -1,5 +1,21 @@
 # Liberty Next — Notes de version
 
+## 7.0.118 — non publiée
+
+- **Un traitement enregistré dans `jobs.toml` garde le type de ses étapes.** Avec tomlkit 0.15.3, la version
+  qu'apporte cette publication, un traitement écrit dans `jobs.toml` (un traitement intégré suspendu ou modifié pour
+  la première fois) recevait `type = "StepType.PYTHON"` au lieu de `python`, et le fichier ne se chargeait plus. Les
+  énumérations du framework sont désormais écrites par leur valeur, quelle que soit la bibliothèque TOML ; un test y
+  veille.
+- **Plus rien laissé ouvert.** Un fichier envoyé au serveur — le fichier d'un traitement, les données d'une table,
+  un paquet de configuration, un plan ou un runbook de bascule — est fermé dès qu'il est lu, sans attendre le ramasse-
+  miettes de Python. Tester un pool annuaire, ou une étape `ldap_sync`, contre un annuaire injoignable ne laisse plus
+  sa connexion ouverte. Les dates écrites dans une base SQLite passent par des convertisseurs explicites (le même texte
+  qu'avant ; Python 3.12 a déprécié les implicites). La suite de tests tourne sans un avertissement.
+- **Dépendances à jour :** les bibliothèques Python (FastAPI 0.165, SQLAlchemy 2.1.10, httpx 0.29, cryptography 51,
+  le SDK Anthropic 2.17, oracledb 26.2, python-socketio 5.19…) et les actions GitHub de la publication, qui tournent
+  désormais sous Node 24. L'image est construite à partir du nouveau verrou.
+
 ## 7.0.117 — 2026-12-08
 
 - **Une publication plus rapide, la même image.** L'image est construite et analysée pendant que les contrôles

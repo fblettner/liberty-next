@@ -569,24 +569,24 @@ async def _store_upload(request: Request, job_id: str, principal: Principal) -> 
     declared = request.headers.get("content-length")
     if declared and declared.isdigit() and int(declared) > limit + 4096:
         raise HTTPException(status.HTTP_413_CONTENT_TOO_LARGE, detail=f"upload exceeds {settings.jobs.max_upload_mb} MB")
-    form = await request.form()
-    upload = form.get("file")
-    if not isinstance(upload, UploadFile) or not upload.filename:
-        raise HTTPException(status.HTTP_400_BAD_REQUEST, detail="missing 'file' part")
     from pathlib import Path
-    suffix = Path(upload.filename).suffix.lower()
-    if suffix not in UPLOAD_SUFFIXES:
-        raise HTTPException(status.HTTP_400_BAD_REQUEST, detail=f"unsupported file type {suffix or '(none)'}: {', '.join(sorted(UPLOAD_SUFFIXES))}")
-    target = upload_target(settings, job_id, upload.filename)
-    size = 0
-    with target.open("wb") as fh:
-        while chunk := await upload.read(1024 * 1024):
-            size += len(chunk)
-            if size > limit:
-                fh.close()
-                target.unlink(missing_ok=True)
-                raise HTTPException(status.HTTP_413_CONTENT_TOO_LARGE, detail=f"upload exceeds {settings.jobs.max_upload_mb} MB")
-            fh.write(chunk)
+    async with request.form() as form:                  # the uploaded file closed on the way out
+        upload = form.get("file")
+        if not isinstance(upload, UploadFile) or not upload.filename:
+            raise HTTPException(status.HTTP_400_BAD_REQUEST, detail="missing 'file' part")
+        suffix = Path(upload.filename).suffix.lower()
+        if suffix not in UPLOAD_SUFFIXES:
+            raise HTTPException(status.HTTP_400_BAD_REQUEST, detail=f"unsupported file type {suffix or '(none)'}: {', '.join(sorted(UPLOAD_SUFFIXES))}")
+        target = upload_target(settings, job_id, upload.filename)
+        size = 0
+        with target.open("wb") as fh:
+            while chunk := await upload.read(1024 * 1024):
+                size += len(chunk)
+                if size > limit:
+                    fh.close()
+                    target.unlink(missing_ok=True)
+                    raise HTTPException(status.HTTP_413_CONTENT_TOO_LARGE, detail=f"upload exceeds {settings.jobs.max_upload_mb} MB")
+                fh.write(chunk)
     _log.info("nomaflow.admin upload job=%s by=%s file=%s size=%d", job_id, principal.username, target, size)
     return {"job_id": job_id, "name": target.name, "path": str(target), "size": size}
 

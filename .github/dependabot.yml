@@ -1,4 +1,5 @@
-# Dependabot — weekly, grouped (one PR per ecosystem), against develop.
+# Dependabot — weekly, against develop. The minor and patch updates of an ecosystem come grouped in one PR; a MAJOR
+# version comes in a PR of its own (not grouped), so one update that breaks the checks does not hold back the others.
 # Security advisories still open their own PRs regardless of the schedule.
 version: 2
 updates:
@@ -7,14 +8,14 @@ updates:
     schedule: { interval: weekly, day: monday }
     target-branch: develop
     groups:
-      python-deps: { patterns: ["*"] }
+      python-deps: { patterns: ["*"], update-types: ["minor", "patch"] }
 
   - package-ecosystem: npm
     directory: /frontend
     schedule: { interval: weekly, day: monday }
     target-branch: develop
     groups:
-      frontend-deps: { patterns: ["*"] }
+      frontend-deps: { patterns: ["*"], update-types: ["minor", "patch"] }
 
   - package-ecosystem: github-actions
     directory: /

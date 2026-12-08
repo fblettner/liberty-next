@@ -20,6 +20,8 @@ from __future__ import annotations
 import asyncio
 import math
 import time
+from collections.abc import Iterator
+from contextlib import contextmanager
 from dataclasses import dataclass
 from typing import Any
 from urllib.parse import unquote
@@ -68,20 +70,45 @@ def directory_target(url: URL | str) -> DirectoryTarget:
     )
 
 
+@contextmanager
+def bound_connection(server: Any, *, user: str | None, password: str | None, **options: Any) -> Iterator[Any]:
+    """An ldap3 connection to *server*, opened and bound — what ``auto_bind=True`` does, with its errors and its
+    message — and always closed on the way out. ldap3's own ``auto_bind`` raises from inside ``Connection(...)``
+    when the directory cannot be reached, so the caller never holds the connection, and its socket stays open; a
+    failed open also leaves the connection marked closed with its socket, which ``unbind()`` then skips."""
+    from ldap3 import Connection
+
+    conn = Connection(server, user=user, password=password, auto_bind=False, **options)      # no network yet
+    try:
+        conn.open(read_server_info=False)
+        if not conn.bind(read_server_info=True):
+            from ldap3.core.exceptions import LDAPBindError
+            raise LDAPBindError("automatic bind not successful" + (" - " + conn.last_error if conn.last_error else ""))
+        yield conn
+    finally:
+        try:
+            conn.unbind()
+        except Exception:  # noqa: BLE001 — closing: whatever the directory answers
+            pass
+        sock = getattr(conn, "socket", None)            # the socket a failed open left behind
+        if sock is not None:
+            try:
+                sock.close()
+            except OSError:
+                pass
+
+
 def _bind(target: DirectoryTarget, timeout: float) -> str:
     # ldap3 is the optional 'ldap' extra: imported only when a directory is actually reached
-    from ldap3 import ALL, Connection, Server
+    from ldap3 import ALL, Server
 
     # whole seconds: ldap3 packs the read timeout as integers ("required argument is not an integer" on 10.0)
     seconds = max(1, math.ceil(timeout))
     server = Server(target.url, get_info=ALL, connect_timeout=seconds)
-    conn = Connection(server, user=target.user, password=target.password, auto_bind=True, receive_timeout=seconds)
-    try:
+    with bound_connection(server, user=target.user, password=target.password, receive_timeout=seconds):
         info = server.info
         vendor = getattr(info, "vendor_name", None) if info is not None else None
         return (vendor[0] if isinstance(vendor, (list, tuple)) and vendor else str(vendor or "")).strip()
-    finally:
-        conn.unbind()
 
 
 async def try_directory(target: DirectoryTarget, *, timeout: float = 10.0) -> dict[str, Any]:

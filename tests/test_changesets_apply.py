@@ -19,9 +19,21 @@ class _Reg:
     def sql(self, name: str) -> SQLConnector:
         return self._c[name]
 
+# The engines the helpers open, closed at the end of each test (an engine left open is a connection SQLite's driver
+# warns about when it is collected).
+_ENGINES: list = []
+
+
+@pytest.fixture(autouse=True)
+async def _close_engines():
+    yield
+    while _ENGINES:
+        await _ENGINES.pop().dispose()
+
 
 async def _registry() -> _Reg:
     engine = create_async_engine("sqlite+aiosqlite:///:memory:")
+    _ENGINES.append(engine)
     async with engine.begin() as c:
         await c.execute(text("CREATE TABLE item (code TEXT PRIMARY KEY, name TEXT)"))
         await c.execute(text("INSERT INTO item VALUES ('X1', 'a')"))

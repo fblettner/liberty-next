@@ -130,11 +130,11 @@ async def import_package_endpoint(
     if declared and declared.isdigit() and int(declared) > MAX_PACKAGE_BYTES:
         raise HTTPException(status.HTTP_413_CONTENT_TOO_LARGE,
                             detail=f"package upload exceeds {MAX_PACKAGE_BYTES // (1024 * 1024)} MB")
-    form = await request.form()
-    upload = form.get("package")
-    if not isinstance(upload, UploadFile) or not upload:
-        raise HTTPException(status.HTTP_400_BAD_REQUEST, detail="missing 'package' file part")
-    blob = await upload.read(MAX_PACKAGE_BYTES + 1)
+    async with request.form() as form:                  # the uploaded file closed once read
+        upload = form.get("package")
+        if not isinstance(upload, UploadFile) or not upload:
+            raise HTTPException(status.HTTP_400_BAD_REQUEST, detail="missing 'package' file part")
+        blob = await upload.read(MAX_PACKAGE_BYTES + 1)
     if len(blob) > MAX_PACKAGE_BYTES:
         raise HTTPException(status.HTTP_413_CONTENT_TOO_LARGE,
                             detail=f"package upload exceeds {MAX_PACKAGE_BYTES // (1024 * 1024)} MB")

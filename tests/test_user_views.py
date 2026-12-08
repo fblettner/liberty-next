@@ -16,7 +16,8 @@ async def store(tmp_path):
     st = UserViewStore(pools, "default")
     await st.create_schema()
     await st.create_schema()  # idempotent — second call is a no-op
-    return st
+    yield st
+    await engine.dispose()
 
 
 @pytest.mark.asyncio
@@ -86,8 +87,10 @@ async def test_app_scoped_keys_dont_collide(store: UserViewStore) -> None:
 @pytest.fixture
 def client(tmp_path):
     """A minimal app mounting just the views router, with the store wired and the
-    current principal stubbed to 'alice'. The schema is created in a startup hook
+    current principal stubbed to 'alice'. The schema is created in the app's lifespan
     so it runs on the TestClient's event loop (avoids cross-loop aiosqlite reuse)."""
+    from contextlib import asynccontextmanager
+
     from fastapi import FastAPI
     from fastapi.testclient import TestClient
     from liberty.auth.dependencies import get_current_principal
@@ -99,12 +102,13 @@ def client(tmp_path):
     pools.register_engine("default", engine)
     st = UserViewStore(pools, "default")
 
-    app = FastAPI()
-
-    @app.on_event("startup")
-    async def _boot() -> None:
+    @asynccontextmanager
+    async def _lifespan(_app: FastAPI):
         await st.create_schema()
+        yield
+        await engine.dispose()
 
+    app = FastAPI(lifespan=_lifespan)
     app.state.user_views = st
     app.include_router(views_router)
     app.dependency_overrides[get_current_principal] = lambda: Principal(id="1", username="alice")

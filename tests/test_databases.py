@@ -13,6 +13,7 @@ import asyncio
 from datetime import UTC, date, datetime, timedelta
 from types import SimpleNamespace
 
+import pytest
 from sqlalchemy import text
 
 from liberty import databases as m
@@ -78,8 +79,21 @@ def test_growth_compares_with_the_first_snapshot_of_the_window() -> None:
     assert m.growth([{"day": "2026-11-28", "size_bytes": 190}], 200, today=today) is None       # today's own line is not a "before"
 
 
+# The SQLite registries opened by the tests, closed after each test (a connection left open is one the SQLite driver
+# warns about when it is collected).
+_REGISTRIES: list = []
+
+
+@pytest.fixture(autouse=True)
+def _close_pools():
+    yield
+    while _REGISTRIES:
+        asyncio.run(_REGISTRIES.pop().dispose())
+
+
 def _sqlite(tmp_path) -> tuple[SimpleNamespace, SimpleNamespace]:
     reg = SimpleNamespace(pools=PoolRegistry({"default": PoolConfig(url=f"sqlite+aiosqlite:///{tmp_path}/jobs.db", dialect="sqlite")}))
+    _REGISTRIES.append(reg.pools)
     return reg, SimpleNamespace(jobs=SimpleNamespace(pool="default"))
 
 

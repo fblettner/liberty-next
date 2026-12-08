@@ -12,7 +12,7 @@ from __future__ import annotations
 
 import uuid
 from datetime import datetime, timezone
-from enum import Enum
+from enum import StrEnum
 
 from sqlalchemy import JSON, BigInteger, Boolean, DateTime, ForeignKey, Index, String, Text, text
 from sqlalchemy.orm import DeclarativeBase, Mapped, mapped_column, relationship
@@ -31,7 +31,7 @@ class Base(DeclarativeBase):
     ``Base.metadata.create_all`` from touching auth / nomaflow tables."""
 
 
-class PackageStatus(str, Enum):
+class PackageStatus(StrEnum):
     """Package lifecycle. ``draft`` is the single active package per application that new changes
     attach to; ``approved`` closes it (a fresh draft opens); ``exported`` / ``promoted`` track the
     transport to another environment; ``rejected`` reopens for edits."""
@@ -44,7 +44,7 @@ class PackageStatus(str, Enum):
     REJECTED = "rejected"
 
 
-class PackageKind(str, Enum):
+class PackageKind(StrEnum):
     """``auto`` is the framework-managed capture target — exactly one active (``draft``) per
     application, the package every tracked write lands in. ``custom`` is an operator-created
     holding package: it never receives auto-captures, the operator MOVES entries into it (to park
@@ -55,7 +55,7 @@ class PackageKind(str, Enum):
     CUSTOM = "custom"
 
 
-class Operation(str, Enum):
+class Operation(StrEnum):
     # Row operations — a captured SQL write, net-compacted per row on export.
     INSERT = "INSERT"
     UPDATE = "UPDATE"
@@ -72,7 +72,7 @@ class Operation(str, Enum):
 ROW_OPERATIONS = frozenset({Operation.INSERT.value, Operation.UPDATE.value, Operation.DELETE.value})
 
 
-class EntryStatus(str, Enum):
+class EntryStatus(StrEnum):
     """Per-entry state. ``captured`` is the default; ``excluded`` is cherry-picked out of the
     package; ``applied`` / ``conflict`` are set during promotion (Phase 3)."""
 
