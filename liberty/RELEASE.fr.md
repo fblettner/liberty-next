@@ -1,6 +1,6 @@
 # Liberty Next — Notes de version
 
-## 7.0.118 — non publiée
+## 7.0.118 — 2026-12-08
 
 - **Un traitement enregistré dans `jobs.toml` garde le type de ses étapes.** Avec tomlkit 0.15.3, la version
   qu'apporte cette publication, un traitement écrit dans `jobs.toml` (un traitement intégré suspendu ou modifié pour

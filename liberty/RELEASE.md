@@ -1,6 +1,6 @@
 # Liberty Next — Release notes
 
-## 7.0.118 — unreleased
+## 7.0.118 — 2026-12-08
 
 - **A job saved into `jobs.toml` keeps its step types.** With tomlkit 0.15.3, the version this release brings, a job
   written into `jobs.toml` (a built-in job paused or changed for the first time) got `type = "StepType.PYTHON"` instead
