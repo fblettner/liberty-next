@@ -21,9 +21,10 @@ export default defineConfig({
     // Vendor split (same groups as nomaubl): the heavy libraries get their own long-cached chunks instead of riding
     // whichever page chunk imports them first. Monaco is loaded only by the SQL editor (lazy — see
     // common/SchemaForm.tsx); the two locale files leave the entry too. The size limit sits just above Monaco
-    // (2.3 MB, lazy): below it the warning fired at every build for that one chunk. What matters is what the first
+    // (2.8 MB since Monaco 0.58 — its editor core, no optional feature —, lazy): below it the warning fired at every build
+    // for that one chunk. What matters is what the first
     // page loads (≈ 440 kB gzip: react, locales, table, socket and the entry) — measure it after a change here.
-    chunkSizeWarningLimit: 2400,
+    chunkSizeWarningLimit: 3000,
     // Rolldown (Vite 8): the vendor groups as `codeSplitting` groups — `manualChunks` is deprecated there, and its
     // compatibility layer no longer pinned Vite's helpers: `\0vite/preload-helper` (the dynamic-import helper nearly
     // every chunk imports) landed in `monaco`, which made the 2.3 MB editor a STATIC dependency of the entry again.

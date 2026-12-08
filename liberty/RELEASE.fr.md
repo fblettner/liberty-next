@@ -19,10 +19,22 @@
   demi-seconde ; les bibliothèques restent séparées, la première page charge les mêmes 440 ko — l'éditeur, les
   graphiques, Excel et Markdown seulement à l'usage), Vitest 5 et jsdom 31 (les 4 dernières vulnérabilités connues
   corrigées : il n'en reste aucune), ESLint 10 et TypeScript 6. TypeScript 7 attend son outil de vérification.
+- **Colonnes redimensionnées à la main.** Dans une grille de données, glisser le bord droit d'un en-tête élargit ou
+  rétrécit sa colonne (un trait pointillé montre où il tombera). Les colonnes s'ajustent à leur contenu jusque-là ; le
+  premier redimensionnement garde chaque autre colonne à la largeur qu'elle avait à l'écran, et la grille défile de
+  côté quand elle est plus large que la page. Une vue enregistrée garde les largeurs ; *Colonnes → Largeurs auto*
+  rend les colonnes à leur contenu. L'en-tête trie toujours d'un clic et se déplace en le glissant — le bord ne fait
+  ni l'un ni l'autre.
 - **TanStack Table 9**, la bibliothèque de toutes les grilles (tri, filtres, regroupement, ordre et visibilité des
   colonnes, pages, édition en masse) : les grilles fonctionnent comme avant. Les fonctions qu'utilise une grille sont
   déclarées une fois (`services/gridFeatures.ts`), la page n'emporte qu'elles (+7 ko sur la première page, son nouveau
   magasin d'état) ; les types de la grille sous leur forme habituelle dans `types/table.ts`.
+  Mesuré sur une grille de 39 401 lignes (Sécurité → Menus) : un tri en 30–50 ms au lieu de 60–80, une recherche en
+  85–105 ms au lieu de 135, moins de mémoire ; le défilement inchangé.
+- **Lucide 1** (les icônes : les mêmes, désormais masquées aux lecteurs d'écran par défaut — les boutons gardent
+  leur nom) et **Monaco 0.58** (les éditeurs de code et de SQL, sur ses nouveaux imports pris en charge ; son
+  morceau, chargé seulement avec un éditeur, fait 2,8 Mo) ; son nettoyeur HTML DOMPurify monté en 3.5 (deux failles
+  corrigées) : `npm audit` n'en trouve aucune.
 - **Une vérification du code sans avertissement :** sur les 90, les règles d'accès au clavier sont coupées jusqu'au
   chantier clavier (pas une priorité aujourd'hui), le curseur d'une boîte de dialogue dans son premier champ est
   voulu ; chaque liste de dépendances React a été revue — une visionneuse qui gardait la mise en forme du fichier

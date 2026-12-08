@@ -15,7 +15,7 @@
 // import this file directly, so the Monaco worker import stays inside the Settings chunk.
 import '../services/monaco' // side effect: register Monaco + the SQL language; no-op when already loaded
 import MonacoEditor, { type OnChange, type OnMount } from '@monaco-editor/react'
-import type * as Monaco from 'monaco-editor/esm/vs/editor/editor.api'
+import type * as Monaco from 'monaco-editor/editor/editor.api'
 import styled from '@emotion/styled'
 import { useEffect, useMemo, useRef, useState } from 'react'
 import { Play, Wand2, Braces } from 'lucide-react'

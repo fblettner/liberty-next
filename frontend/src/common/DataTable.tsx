@@ -3,7 +3,8 @@
 // every column — see `getColumnCanGlobalFilter` below); a per-column filter row whose control
 // adapts to the column's type (text/number/date with an operator, boolean/enum as a select —
 // see DataTableFilter); multi-column sort; row grouping (expand/collapse); a column hide/reorder
-// menu (columns aren't user-resizable — `table-layout: auto` lets the browser content-size them);
+// menu; columns sized by the browser to their content (`table-layout: auto`) until the user drags a header's
+// right border — then every visible column keeps the width it has on screen (see "column resize" below);
 // CSV / Excel export; page-size + page navigation; and localStorage persistence of column
 // visibility + order keyed by `tableId`. Theme-driven throughout.
 //
@@ -326,9 +327,11 @@ const TableScroll = styled.div<{ $keepRoom?: boolean }>`
   ${({ $keepRoom }) => ($keepRoom ? `${media.tablet} { min-height: 260px; }` : '')}
 `
 // `table-layout: auto` (the default): the browser sizes columns to their content — the best fit in
-// practice. (Column *resizing* was tried with `table-layout: fixed`, but that forced widths the
-// content didn't suit and interfered with header drag-reorder, so it was dropped — columns aren't
-// user-resizable; hide the column or let the content breathe.)
+// practice. Column resizing (as in nomaubl): a column is resized by dragging its header's right border; the
+// FIRST resize freezes every visible column at the width it has on screen, so the content-fit layout is the
+// starting point (not an equal share), and only then does the table switch to `table-layout: fixed` with a
+// <colgroup> — the reason resizing was dropped in May 2026 (fixed widths from the start, a handle that started
+// the header's drag-reorder) is gone. "Reset widths" (Columns menu) goes back to content-fit.
 const Table = styled.table`
   border-collapse: collapse; width: 100%; font-size: ${fontSize.sm}; font-family: ${fonts.mono};
   /* Phone-width window: each row becomes a card, one "label  value" line per visible column (the
@@ -337,6 +340,7 @@ const Table = styled.table`
      and columns stay in the toolbar. !important where an inline style sizes the table or a cell. */
   ${media.tablet} {
     display: block; width: 100% !important; min-width: 0 !important;
+    & colgroup { display: none; }
     & thead { display: none; }
     & tbody { display: block; }
     /* a card: its heading on the first line (the row's button, then the title columns), then a line per column */
@@ -405,10 +409,24 @@ const Th = styled.th<{ $sortable?: boolean; $dropTarget?: boolean }>`
   cursor: ${({ $sortable }) => ($sortable ? 'pointer' : 'default')};
   ${({ $sortable }) => $sortable && `&:hover { color: ${colors.text.secondary}; }`}
 `
-const ThInner = styled.div<{ $align?: FilterMeta['align'] }>`
+const ThInner = styled.div<{ $align?: FilterMeta['align']; $clip?: boolean }>`
   display: flex; align-items: center; gap: 4px;
+  ${({ $clip }) => ($clip ? 'overflow: hidden;' : '')}
   justify-content: ${({ $align }) => ($align === 'right' ? 'flex-end' : $align === 'center' ? 'center' : 'flex-start')};
 `
+// Column resize: the handle on a header's right border, and the dashed line that shows where the border will land
+// while dragging (the width applies on release).
+const ResizeHandle = styled.span`
+  position: absolute; top: 0; right: 0; bottom: 0; width: 8px; z-index: 3; cursor: col-resize;
+  &::after { content: ''; position: absolute; top: 6px; bottom: 6px; right: 0; width: 1px; background: ${colors.border}; }
+  &:hover::after { background: ${colors.blue.main}; width: 2px; }
+`
+const ResizeGuide = styled.div`
+  position: fixed; top: 0; width: 0; border-left: 1px dashed ${colors.blue.main}; z-index: 1000; pointer-events: none; display: none;
+`
+// the narrowest a column can be dragged to, and the width of a column shown after the widths were frozen
+const MIN_COL_W = 60
+const FALLBACK_COL_W = 140
 // a column's code beside its heading: as typed, not in capitals, quieter than the heading
 const HeadNote = styled.span`font-family: ${fonts.mono}; font-weight: 400; text-transform: none; letter-spacing: 0; opacity: 0.8;`
 const SortMark = styled.span<{ $active: boolean }>`display: inline-flex; align-items: center; opacity: ${({ $active }) => ($active ? 1 : 0.3)}; color: ${({ $active }) => ($active ? colors.blue.main : 'inherit')};`
@@ -595,6 +613,14 @@ export function DataTable<T extends object>({
   const exportRef = useRef<HTMLDivElement>(null)
   const dragColRef = useRef<string | null>(null) // header drag-reorder: the column id being dragged
   const [dragOverId, setDragOverId] = useState<string | null>(null)
+  // Column widths set by a resize: empty = the browser sizes the columns to their content; once a column is
+  // resized, every visible column has its width here (frozen) — kept in a saved view (GridView.widths).
+  const [colWidths, setColWidths] = useState<Record<string, number>>({})
+  const widthsFrozen = Object.keys(colWidths).length > 0
+  const tableRef = useRef<HTMLTableElement>(null)
+  const guideRef = useRef<HTMLDivElement>(null)
+  // true from the press on a handle until just after the release: the release is not a click on the header (a sort)
+  const resizingRef = useRef(false)
   // Live height of the (sticky) filter row — drives the header row's sticky ``top`` offset so the
   // header pins directly below the filter row instead of overlapping it. 0 when filters are hidden.
   const [filterRowH, setFilterRowH] = useState(0)
@@ -638,6 +664,7 @@ export function DataTable<T extends object>({
   const viewExtraRef = useRef(viewExtra)
   useEffect(() => { viewExtraRef.current = viewExtra }, [viewExtra])
   const applyView = useCallback((v: GridView) => {
+    setColWidths(v.widths ?? {})
     setColumnVisibility(v.visibility ? { ...(initialColumnVisibility ?? {}), ...v.visibility } : { ...(initialColumnVisibility ?? {}) })
     setColumnOrder(v.order ?? [])
     setSorting(v.sorting ?? [])
@@ -650,6 +677,7 @@ export function DataTable<T extends object>({
 
   // The base/default layout — the screen's configured visibility + grouping, no sort/filters.
   const applyBase = useCallback(() => {
+    setColWidths({})
     setColumnVisibility({ ...(initialColumnVisibility ?? {}) })
     setColumnOrder([])
     setSorting([])
@@ -713,8 +741,9 @@ export function DataTable<T extends object>({
   const currentView = useCallback((): GridView => ({
     visibility: columnVisibility, order: columnOrder, sorting,
     filters: columnFilters, grouping, pageSize: pagination.pageSize,
+    ...(widthsFrozen ? { widths: colWidths } : {}),
     ...(viewExtraRef.current?.() ? { extra: viewExtraRef.current() } : {}),
-  }), [columnVisibility, columnOrder, sorting, columnFilters, grouping, pagination.pageSize])
+  }), [columnVisibility, columnOrder, sorting, columnFilters, grouping, pagination.pageSize, widthsFrozen, colWidths])
 
   // "Save as…" — persist the current presentation under a (new or existing) name. The naming
   // modal prefills with the active user view's name.
@@ -860,6 +889,57 @@ export function DataTable<T extends object>({
   }
 
   const isInternal = (c: { columnDef: { meta?: unknown } }) => !!(c.columnDef.meta as FilterMeta | undefined)?.internal
+
+  // ── column resize ─────────────────────────────────────────────────────────────────
+  // A column's width while frozen: the dragged one, else (a column shown since) its own size or a default.
+  const frozenWidth = (id: string, size?: number) => colWidths[id] ?? size ?? FALLBACK_COL_W
+  const startResize = (e: React.MouseEvent, colId: string) => {
+    e.preventDefault()
+    e.stopPropagation()
+    const tableEl = tableRef.current
+    const guide = guideRef.current
+    if (!tableEl) return
+    // the width on screen of every visible column, read from the header row's cells
+    const onScreen: Record<string, number> = {}
+    tableEl.querySelectorAll<HTMLElement>('thead th[data-col]').forEach((th) => {
+      const id = th.dataset.col
+      if (id) onScreen[id] = Math.round(th.getBoundingClientRect().width)
+    })
+    const startX = e.clientX
+    const startW = colWidths[colId] ?? onScreen[colId]
+    if (!startW) return
+    const box = tableEl.parentElement?.getBoundingClientRect()
+    const widthAt = (x: number) => Math.max(MIN_COL_W, Math.round(startW + x - startX))
+    const place = (x: number) => {
+      if (!guide || !box) return
+      guide.style.display = 'block'                       // where the column's right border will land
+      guide.style.left = `${startX + widthAt(x) - startW}px`
+      guide.style.top = `${box.top}px`
+      guide.style.height = `${box.height}px`
+    }
+    resizingRef.current = true
+    place(startX)
+    const prevCursor = document.body.style.cursor
+    const prevSelect = document.body.style.userSelect
+    document.body.style.cursor = 'col-resize'
+    document.body.style.userSelect = 'none'
+    const move = (ev: MouseEvent) => place(ev.clientX)
+    const up = (ev: MouseEvent) => {
+      document.removeEventListener('mousemove', move)
+      document.removeEventListener('mouseup', up)
+      document.body.style.cursor = prevCursor
+      document.body.style.userSelect = prevSelect
+      if (guide) guide.style.display = 'none'
+      setTimeout(() => { resizingRef.current = false }, 0)
+      const next = widthAt(ev.clientX)
+      if (next === startW) return
+      // the first resize freezes every visible column at its width on screen (widening one does not squeeze the
+      // others); later ones keep the stored widths and change the dragged column only
+      setColWidths((prev) => ({ ...(Object.keys(prev).length ? prev : onScreen), [colId]: next }))
+    }
+    document.addEventListener('mousemove', move)
+    document.addEventListener('mouseup', up)
+  }
   const colAlign = (c: { columnDef: { meta?: unknown } }) => (c.columnDef.meta as FilterMeta | undefined)?.align
   const colWrap = (c: { columnDef: { meta?: unknown } }) => !!(c.columnDef.meta as FilterMeta | undefined)?.wrap
   const headNote = (c: { columnDef: { meta?: unknown } }) => (c.columnDef.meta as FilterMeta | undefined)?.headerNote
@@ -1305,6 +1385,9 @@ export function DataTable<T extends object>({
                   <MiniLink type="button" onClick={resetGrid} title={t('table.resetColumnsHint')}>
                     {t('table.resetColumns')}
                   </MiniLink>
+                  {widthsFrozen && (
+                    <MiniLink type="button" onClick={() => setColWidths({})} title={t('table.resetWidthsHint')}>{t('table.resetWidths')}</MiniLink>
+                  )}
                 </MenuHead>
                 {effectiveOrder.map((colId, idx) => {
                   const col = table.getColumn(colId)
@@ -1354,7 +1437,17 @@ export function DataTable<T extends object>({
             empty space on the right of narrow results. Wider-than-viewport tables overflow
             past 100% (minWidth wins) and the surrounding TableScroll handles the horizontal
             scrollbar. */}
-        <Table style={{ minWidth: table.getTotalSize() }}>
+        {!compact && <ResizeGuide ref={guideRef} />}
+        <Table ref={tableRef} style={widthsFrozen
+          // frozen widths: exactly as wide as its columns (the scroller scrolls sideways), each from the <colgroup>
+          ? { width: table.getVisibleLeafColumns().reduce((sum, c) => sum + frozenWidth(c.id, c.columnDef.size), menuCol ? 1 : 0), tableLayout: 'fixed' }
+          : { minWidth: table.getTotalSize() }}>
+          {widthsFrozen && (
+            <colgroup>
+              {menuCol && <col style={{ width: 1 }} />}
+              {table.getVisibleLeafColumns().map((c) => <col key={c.id} style={{ width: frozenWidth(c.id, c.columnDef.size) }} />)}
+            </colgroup>
+          )}
           <thead>
             {showFilters && (
               <tr ref={filterRowRef}>
@@ -1380,6 +1473,7 @@ export function DataTable<T extends object>({
                   return (
                     <Th
                       key={h.id}
+                      data-col={h.column.id}
                       $sortable={canSort}
                       $dropTarget={reorderable && dragOverId === h.column.id}
                       // only constrain a column that asked for a width (a `width` display hint, or the
@@ -1393,7 +1487,8 @@ export function DataTable<T extends object>({
                         // through. The filter row's higher z-index hides the overlap.
                         top: filterRowH ? filterRowH - 1 : undefined,
                       }}
-                      onClick={canSort ? h.column.getToggleSortingHandler() : undefined}
+                      // the release of a resize is not a click on the header (it would sort)
+                      onClick={canSort ? (e) => { if (!resizingRef.current) h.column.getToggleSortingHandler()?.(e) } : undefined}
                       draggable={reorderable}
                       onDragStart={(e) => {
                         dragColRef.current = h.column.id
@@ -1414,7 +1509,7 @@ export function DataTable<T extends object>({
                       }}
                       onDragEnd={() => { dragColRef.current = null; setDragOverId(null) }}
                     >
-                      <ThInner $align={align}>
+                      <ThInner $align={align} $clip={widthsFrozen}>
                         {h.column.getIsGrouped() && <GroupBadge title={t('table.grouped')}><Group size={11} /></GroupBadge>}
                         {flexRender(h.column.columnDef.header, h.getContext())}
                         {headNote(h.column) && <HeadNote>{headNote(h.column)}</HeadNote>}
@@ -1425,6 +1520,12 @@ export function DataTable<T extends object>({
                           </SortMark>
                         )}
                       </ThInner>
+                      {!internal && !compact && (
+                        // its own drag (not the header's reorder): a press starts the resize, the release ends it
+                        <ResizeHandle onMouseDown={(e) => startResize(e, h.column.id)} onClick={(e) => e.stopPropagation()}
+                          draggable onDragStart={(e) => { e.preventDefault(); e.stopPropagation() }}
+                          title={t('table.resizeColumn')} aria-hidden />
+                      )}
                     </Th>
                   )
                 })}

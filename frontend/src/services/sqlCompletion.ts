@@ -10,7 +10,7 @@
 //      same statement via `FROM <table> [AS] <alias>` / `JOIN <table> [AS] <alias>`).
 //   3. Inside a SELECT clause (between SELECT and FROM) → columns of any table named after
 //      FROM in the same statement.
-import type * as Monaco from 'monaco-editor/esm/vs/editor/editor.api'
+import type * as Monaco from 'monaco-editor/editor/editor.api'
 import type { PoolSchema, PoolTable } from './poolSchema'
 import { findTable } from './poolSchema'
 

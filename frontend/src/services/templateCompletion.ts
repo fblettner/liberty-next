@@ -19,7 +19,7 @@
 // result: more suggestions than strictly correct, but no false positives that
 // would mislead the operator (the suggestion list always reflects real
 // columns or real params).
-import type * as Monaco from 'monaco-editor/esm/vs/editor/editor.api'
+import type * as Monaco from 'monaco-editor/editor/editor.api'
 
 export interface TemplateColumn {
   name: string

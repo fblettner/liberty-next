@@ -19,10 +19,20 @@
   the libraries still split so the first page loads the same 440 kB — the editor, the charts, Excel and Markdown
   only when used), Vitest 5 and jsdom 31 (the last 4 known vulnerabilities fixed: none left), ESLint 10 and
   TypeScript 6. TypeScript 7 waits for its linter.
+- **Columns resized by hand.** In a data grid, drag a header's right border to widen or narrow its column (a dashed
+  line shows where it will land). The columns fit their content until then; the first resize keeps every other
+  column at the width it had on screen, and the grid scrolls sideways when it is wider than the page. A saved view
+  keeps the widths; *Columns → Auto widths* gives the columns back to their content. The header still sorts on a
+  click and moves by drag — the border does neither.
 - **TanStack Table 9**, the library behind every grid (sorting, filters, grouping, the column order and visibility,
   the pages, the bulk edit): the grids work as before. The features a grid uses are declared once
   (`services/gridFeatures.ts`), so the page carries only those (+7 kB on the first page, its new state store); the
   grid's types in their usual shape in `types/table.ts`.
+  Measured on a grid of 39,401 rows (Security → Menus): a sort in 30–50 ms instead of 60–80, a search in
+  85–105 ms instead of 135, less memory; scrolling unchanged.
+- **Lucide 1** (the icons: the same ones, now hidden from screen readers by default — the buttons keep their names)
+  and **Monaco 0.58** (the code and SQL editors, on its new supported imports; its chunk, loaded only with an
+  editor, is 2.8 MB); its HTML cleaner DOMPurify raised to 3.5 (two flaws fixed): `npm audit` finds none.
 - **Lint without warnings:** of the 90, the keyboard-access rules are off until the keyboard pass (not a priority
   today), a dialog's cursor in its first field is deliberate; each of the React dependency lists was reviewed — a
   file viewer that kept the previous file's layout, a screen run naming the previous screen, the record form's Save

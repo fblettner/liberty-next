@@ -19,6 +19,8 @@ export interface GridView {
   filters?: ColumnFiltersState
   grouping?: GroupingState
   pageSize?: number
+  /** Column widths set by a resize (px, by column id): absent = the columns fit their content. */
+  widths?: Record<string, number>
   /** What the grid's owner keeps with the view — a screen's period, its choices at the top, its filters. */
   extra?: Record<string, unknown>
 }

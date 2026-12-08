@@ -543,6 +543,9 @@ const en = {
     writable: 'writable',
   },
   table: {
+    resizeColumn: 'Drag to resize the column',
+    resetWidths: 'Auto widths',
+    resetWidthsHint: 'The columns fit their content again',
     rowReadOnly: 'Read-only row',
     rowMenu: 'Row actions',
     rowMenuNone: 'Nothing to do on this row.',

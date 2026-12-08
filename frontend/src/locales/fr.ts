@@ -545,6 +545,9 @@ const fr: Resources = {
     writable: 'modifiable',
   },
   table: {
+    resizeColumn: 'Glisser pour redimensionner la colonne',
+    resetWidths: 'Largeurs auto',
+    resetWidthsHint: 'Les colonnes s\'ajustent de nouveau à leur contenu',
     rowReadOnly: 'Ligne en lecture seule',
     rowMenu: 'Actions de la ligne',
     rowMenuNone: 'Rien à faire sur cette ligne.',
