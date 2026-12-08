@@ -152,6 +152,18 @@ def _pop_ci(qp: dict[str, Any], key: str) -> Any:
     return None
 
 
+def _audit_action_for(screen: Any, query: str) -> str | None:
+    """What *query* does for *screen*, as its audit records it: ``DELETE`` for its ``delete_query`` (a soft
+    delete — an ``UPDATE … SET deleted_at`` — included), ``UPDATE`` / ``INSERT`` for the others; None for a
+    query that is none of them (the statement's own verb is recorded)."""
+    if screen is None:
+        return None
+    for attr, action in (("delete_query", "DELETE"), ("update_query", "UPDATE"), ("insert_query", "INSERT")):
+        if getattr(screen, attr, None) == query:
+            return action
+    return None
+
+
 def _find_screen_for_query(
     screens: ScreensFile, connector: str, query: str,
 ) -> tuple[Screen | None, str | None, str | None]:
@@ -320,6 +332,7 @@ async def _run_sql(
     is_group = slot == "group"
     column_hints = _column_hints_for(screen)
     audit_table = None if is_group else (screen.audit_table if screen else None)
+    audit_action = _audit_action_for(screen, query) if audit_table else None
     screen_max_rows = screen.max_rows if screen else None
     # Dictionary scope follows the screen's app (where operator metadata lives), not the
     # data-pool connector. When the query has no screen of its OWN but was fired as a screen
@@ -352,7 +365,7 @@ async def _run_sql(
             query, params, language=language, max_rows=max_rows, user=user,
             column_hints=column_hints, audit_table=audit_table, screen_max_rows=screen_max_rows,
             dictionary_scope=dict_scope, summary_dims=summary_dims, detail_filters=detail_filters,
-            scope=scope, dd_binds=dd_binds or None,
+            scope=scope, dd_binds=dd_binds or None, audit_action=audit_action,
         )
     except (ConnectorError, ScopeDeniedError) as exc:
         raise http_for_connector_error(exc) from exc

@@ -383,6 +383,7 @@ _AUDIT_HEAD = re.compile(rf"\s*(?P<verb>INSERT\s+INTO|UPDATE|DELETE(?:\s+FROM)?)
 _AUDIT_ALIAS = re.compile(r"\s+(?:AS\s+)?(?P<alias>[A-Za-z_]\w*)", re.IGNORECASE)
 _AUDIT_NOT_ALIAS = {"SET", "WHERE", "USING", "RETURNING", "FROM", "VALUES", "SELECT", "DEFAULT"}
 _AUDIT_EQ_BIND = re.compile(rf"(?P<col>{_AUDIT_NAME})\s*=\s*:(?P<bind>[A-Za-z_]\w*)", re.IGNORECASE)
+_AUDIT_SET_COL = re.compile(rf"\s*(?P<col>{_AUDIT_NAME})\s*=(?!=)", re.IGNORECASE)
 _AUDIT_BIND_EQ = re.compile(rf":(?P<bind>[A-Za-z_]\w*)\s*=\s*(?P<col>{_AUDIT_NAME})", re.IGNORECASE)
 
 
@@ -393,13 +394,15 @@ class AuditShape:
     * ``table`` / ``alias`` — the target as written (the DELETE copy selects from it);
     * ``values`` — ``COLUMN`` (upper case, unquoted) → bind, from ``INSERT (…) VALUES (…)`` or ``UPDATE … SET``;
     * ``keys`` — ``COLUMN`` → bind, from the WHERE's ``col = :BIND`` equalities (top-level, joined by AND);
-    * ``where`` — the WHERE condition as written (no keyword), or None."""
+    * ``where`` — the WHERE condition as written (no keyword), or None;
+    * ``assigned`` — an UPDATE's SET columns (upper case), whatever their value — a bind or an expression;
+      None when one of them could not be read (the row copy after an UPDATE is then not attempted)."""
 
-    __slots__ = ("kind", "table", "alias", "values", "keys", "where")
+    __slots__ = ("kind", "table", "alias", "values", "keys", "where", "assigned")
 
     def __init__(
         self, kind: str, table: str, alias: str | None, values: dict[str, str], keys: dict[str, str],
-        where: str | None,
+        where: str | None, assigned: frozenset[str] | None = frozenset(),
     ) -> None:
         self.kind = kind
         self.table = table
@@ -407,6 +410,7 @@ class AuditShape:
         self.values = values
         self.keys = keys
         self.where = where
+        self.assigned = assigned
 
 
 def _mask_sql(sql: str) -> tuple[str, str]:
@@ -587,10 +591,16 @@ def _audit_shape(sql: str) -> AuditShape | None:
             return None                                # UPDATE … FROM (a join)
         set_end = stop.start() if stop is not None else end
         values = {}
+        assigned: set[str] | None = set()
         for a, b in _split_at(masked, depths, set_start, set_end, re.compile(",")):
             em = _AUDIT_EQ_BIND.fullmatch(clean[a:b].strip())
             if em:
                 values.setdefault(_ident_name(em.group("col")), em.group("bind"))
+            lm = _AUDIT_SET_COL.match(clean[a:b])
+            if lm is None:
+                assigned = None                        # ``(a, b) = (…)`` or another shape: not read
+            elif assigned is not None:
+                assigned.add(_ident_name(lm.group("col")))
         keys: dict[str, str] = {}
         where: str | None = None
         if stop is not None and stop.group(0).upper() == "WHERE":
@@ -598,7 +608,8 @@ def _audit_shape(sql: str) -> AuditShape | None:
             w_end = ret.start() if ret is not None else end
             keys = _equalities(clean, masked, depths, stop.end(), w_end)
             where = clean[stop.end():w_end].strip() or None
-        return AuditShape("UPDATE", table, alias, values, keys, where)
+        return AuditShape("UPDATE", table, alias, values, keys, where,
+                          frozenset(assigned) if assigned is not None else None)
 
     # DELETE
     m = re.compile(r"\s+WHERE\b", re.IGNORECASE).match(masked, pos, end)

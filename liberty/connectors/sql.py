@@ -72,6 +72,11 @@ _AUDIT_TABLES_VERIFIED: set[tuple[str, str]] = set()
 # (pool, database, table): ``{UPPER name: identifier quoted as stored}``. The database's URL is in
 # the key so two databases behind one pool name (a reload, the tests) never share an answer.
 _AUDIT_COLUMNS: dict[tuple[str, str, str], dict[str, str]] = {}
+# The primary key of a table an UPDATE's audit copies from, read once per (pool, database, table):
+# its columns upper case, in order; an empty tuple when it has none (the copy is then not attempted).
+_AUDIT_KEYS: dict[tuple[str, str, str], tuple[str, ...]] = {}
+# The most rows an UPDATE's audit copies whole; above it, the values the statement wrote are recorded.
+_AUDIT_COPY_MAX = 500
 # (connector, query, audit table, bind) already warned about: a bind with no column in the audit table.
 _AUDIT_SKIP_WARNED: set[tuple[str, str, str, str]] = set()
 # The audit table's own columns, filled by the audit itself.
@@ -82,6 +87,7 @@ def reset_audit_table_cache() -> None:
     """Drop the audit-table caches (existence, columns, warnings). Called by ``ConnectorRegistry.aclose``."""
     _AUDIT_TABLES_VERIFIED.clear()
     _AUDIT_COLUMNS.clear()
+    _AUDIT_KEYS.clear()
     _AUDIT_SKIP_WARNED.clear()
 
 
@@ -2316,6 +2322,7 @@ class SQLConnector:
         summary_dims: list[tuple[str, str | None]] | None = None,
         detail_filters: list[tuple[str, str | None, Any]] | None = None,
         dd_binds: dict[str, Any] | None = None,
+        audit_action: str | None = None,
     ) -> QueryResult:
         """Run *query_name* with *params*; raises on bad input, returns on success.
 
@@ -2335,6 +2342,10 @@ class SQLConnector:
             table in the same transaction (v1's AUD_<table> pattern).
           * ``screen_max_rows`` — per-screen SELECT row cap; the *max_rows* kwarg (per-request
             override) still wins.
+          * ``audit_action`` — what the write is for the screen (``INSERT`` / ``UPDATE`` / ``DELETE``:
+            the slot of the screen the query fills), recorded as the audit row's ``AUD_ACTION`` instead
+            of the statement's verb — a soft delete (an ``UPDATE … SET deleted_at``) run as the
+            screen's ``delete_query`` reads as a deletion.
 
         The SQL variant matching the pool's database is selected (``QueryDef.sql_for``).
         *language* drives dictionary resolution (default: the dictionary's ``default_language``).
@@ -2654,10 +2665,17 @@ class SQLConnector:
             # A DELETE's audit copies the rows it is about to delete — so BEFORE it, same
             # transaction; when that copy cannot be made, the keys are recorded after it (below).
             audit_done = False
+            action = (audit_action or "").upper()
+            action = action if action in ("INSERT", "UPDATE", "DELETE") else stmt_type
             if audit_table and stmt_type == "DELETE":
                 audit_done = await self._audit_delete_copy(
                     conn, qdef, bound, user, audit_table=audit_table, main_sql=sql_text,
                 )
+            # An UPDATE's audit copies the rows it changed, whole and as they are AFTER it: their keys
+            # are read before it (its WHERE may no longer match them after — ``AND deleted_at IS NULL``).
+            update_keys = None
+            if audit_table and stmt_type == "UPDATE":
+                update_keys = await self._audit_update_keys(conn, bound, main_sql=sql_text)
             result = await conn.execute(stmt, bound)
             rowcount = result.rowcount
             # 0-row write watch — a successful SQL execute that didn't touch any row is almost
@@ -2680,9 +2698,14 @@ class SQLConnector:
             # AUD table is loud, not silently dropped. Pass the *coerced/resolved* bound params
             # (post LOGIN/SYSDATE/PASSWORD/SEQUENCE) so the audit mirror matches what actually
             # hit the DB.
+            if update_keys is not None:
+                audit_done = await self._audit_copy_rows(
+                    conn, update_keys, user, audit_table=audit_table, main_sql=sql_text, action=action,
+                )
             if audit_table and not audit_done:
                 await self._write_audit(
                     conn, qdef, stmt_type, bound, user, audit_table=audit_table, main_sql=sql_text,
+                    action=action,
                 )
             # Validation-only: everything above ran (rowcount + any DB error are real), now undo it.
             if dry_run:
@@ -3160,6 +3183,91 @@ class SQLConnector:
         _AUDIT_COLUMNS[key] = out
         return out
 
+    async def _table_key(self, conn, name: str) -> tuple[str, ...]:
+        """The primary key of table *name* (``schema.table`` allowed): its columns, upper case, in order —
+        read once per (pool, database, table) through SQLAlchemy's inspector; ``()`` when it has none or
+        it cannot be read."""
+        try:
+            url = conn.engine.url.render_as_string(hide_password=True)
+        except Exception:  # noqa: BLE001 — a test double without an engine
+            url = ""
+        key = (self.pool_name, url, name.strip().upper())
+        known = _AUDIT_KEYS.get(key)
+        if known is not None:
+            return known
+        schema, table = _split_table_name(name)
+
+        def _read(sync_conn: Any) -> list[str]:
+            return list((sa_inspect(sync_conn).get_pk_constraint(table, schema=schema) or {}).get("constrained_columns") or [])
+
+        try:
+            found = await conn.run_sync(_read)
+        except Exception as e:  # noqa: BLE001 — no catalogue access: no copy, the bound values are recorded
+            _log.debug("audit: primary key of %s on pool %r not read: %s", name, self.pool_name, e)
+            found = []
+        dialect = conn.dialect
+        out = []
+        for col in found:
+            stored = str(col)
+            if getattr(dialect, "requires_name_normalize", False):
+                stored = dialect.denormalize_name(stored) or stored
+            out.append(stored.upper())
+        _AUDIT_KEYS[key] = tuple(out)
+        return _AUDIT_KEYS[key]
+
+    async def _audit_update_keys(self, conn, params: dict[str, Any], *, main_sql: str) -> Any:
+        """Before an audited UPDATE: the keys of the rows it is about to change — ``SELECT <primary key>
+        FROM <table> WHERE <the UPDATE's own WHERE>`` with its binds, in its transaction — handed to
+        :meth:`_audit_copy_rows` after it. None (the values the statement wrote are recorded instead, as
+        before) when the statement cannot be read, the table has no primary key, the UPDATE changes a
+        key column, it matches no row or more than ``_AUDIT_COPY_MAX``."""
+        shape = _audit_shape(main_sql)
+        if shape is None or shape.kind != "UPDATE" or not shape.where or shape.assigned is None:
+            return None
+        pk = await self._table_key(conn, shape.table)
+        src = await self._table_columns(conn, shape.table) if pk else None
+        if not pk or not src or any(c not in src for c in pk) or shape.assigned & set(pk):
+            return None
+        source = f"{shape.table} {shape.alias}" if shape.alias else shape.table
+        picked = ", ".join(f"{shape.alias}.{src[c]}" if shape.alias else src[c] for c in pk)
+        rows = (await conn.execute(
+            _text(f"SELECT {picked} FROM {source} WHERE {shape.where}"), dict(params or {}),
+        )).fetchmany(_AUDIT_COPY_MAX + 1)
+        if not rows or len(rows) > _AUDIT_COPY_MAX:
+            return None
+        return shape, pk, src, [tuple(r) for r in rows]
+
+    async def _audit_copy_rows(
+        self, conn, found: Any, user: str | None, *, audit_table: str, main_sql: str, action: str,
+    ) -> bool:
+        """After an audited UPDATE: the rows it changed (their keys read by :meth:`_audit_update_keys`)
+        copied whole into *audit_table*, as they are now — ``INSERT INTO <aud> (cols…, AUD_ACTION,
+        AUD_USER, AUD_DATE) SELECT cols…, :action, :user, :date FROM <table> WHERE <key> = …`` — so the
+        audit row holds every column, those set by an expression (``now()``) or by another column
+        included. False when the audit table cannot be read: the bound values are then recorded."""
+        shape, pk, src, keys = found
+        await self._ensure_audit_table(conn, audit_table, main_sql)
+        aud = await self._table_columns(conn, audit_table)
+        if not aud:
+            return False
+        cols = [c for c in aud if c in src and c not in _AUD_OWN_COLUMNS]
+        if not cols:
+            return False
+        binds: dict[str, Any] = {"_aud_action": action, "_aud_user": user or "anonymous", "_aud_date": datetime.now()}
+        conds = []
+        for i, row in enumerate(keys):
+            parts = []
+            for j, (col, value) in enumerate(zip(pk, row, strict=True)):
+                binds[f"_aud_k{i}_{j}"] = value
+                parts.append(f"{src[col]} = :_aud_k{i}_{j}")
+            conds.append("(" + " AND ".join(parts) + ")")
+        target = ", ".join([aud[c] for c in cols] + [aud.get(a, a) for a in _AUD_OWN_COLUMNS])
+        picked = ", ".join([src[c] for c in cols] + [":_aud_action", ":_aud_user", ":_aud_date"])
+        await conn.execute(_text(
+            f"INSERT INTO {audit_table} ({target}) SELECT {picked} FROM {shape.table} WHERE {' OR '.join(conds)}"
+        ), binds)
+        return True
+
     async def _audit_delete_copy(
         self, conn, qdef: QueryDef, params: dict[str, Any], user: str | None,
         *, audit_table: str, main_sql: str,
@@ -3195,14 +3303,15 @@ class SQLConnector:
 
     async def _write_audit(
         self, conn, qdef: QueryDef, stmt_type: str, params: dict[str, Any], user: str | None,
-        *, audit_table: str, main_sql: str | None = None,
+        *, audit_table: str, main_sql: str | None = None, action: str | None = None,
     ) -> None:
         """Mirror a writable execute into *audit_table* (v1's AUD_<table> pattern). Phase 3 —
         the audit table name is threaded in by the route layer from the matching
         :class:`Screen.audit_table` (was ``QueryDef.audit`` pre-Phase-3). Records the values the
         statement wrote and three audit columns:
 
-        * ``AUD_ACTION`` — the statement type (``INSERT`` / ``UPDATE`` / ``DELETE``)
+        * ``AUD_ACTION`` — *action* (the screen's operation, see ``execute(audit_action=…)``), else the
+          statement type (``INSERT`` / ``UPDATE`` / ``DELETE``)
         * ``AUD_USER`` — the caller's username (or ``"anonymous"`` if the call wasn't authenticated)
         * ``AUD_DATE`` — local server-time timestamp captured server-side
 
@@ -3260,7 +3369,7 @@ class SQLConnector:
         # main + audit are one transaction). Local, not UTC, so it agrees with the SYSDATE
         # rule in ``_apply_form_rules`` and reads consistently next to UPMJ/UPMT in the DB.
         bind_params.update({
-            "_aud_action": stmt_type,
+            "_aud_action": action or stmt_type,
             "_aud_user": user or "anonymous",
             "_aud_date": datetime.now(),
         })

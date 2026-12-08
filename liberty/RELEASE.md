@@ -1,5 +1,14 @@
 # Liberty Next — Release notes
 
+## 7.0.116 — unreleased
+
+- **The screen audit tells a deletion and keeps the whole row.** A screen's `delete_query` is recorded as a deletion
+  whatever its SQL: a soft delete (`UPDATE … SET deleted_at = now()`) no longer reads as a change. An update — a soft
+  delete included — records the whole row as it is after the write (the columns set by an expression such as `now()`,
+  and those the statement does not touch), as a deletion already recorded it before. The values the statement wrote are
+  still recorded, as before, when the table has no primary key, the update changes a key column or matches more than
+  500 rows.
+
 ## 7.0.115 — 2026-12-07
 
 - **nomadoc is always licence-gated**, like nomasx1 and nomajde: its connector loads only with a licence key that covers

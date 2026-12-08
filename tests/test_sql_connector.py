@@ -939,6 +939,85 @@ async def test_audit_delete_first_on_a_fresh_audit_table(pools: PoolRegistry) ->
 
 
 @pytest.mark.asyncio
+async def test_audit_update_copies_the_whole_row_after_it(pools: PoolRegistry) -> None:
+    """An UPDATE's audit copies the row as it is AFTER the update — a column set by an expression
+    included — found by the keys read BEFORE it, so a WHERE the update itself falsifies (``AND
+    deleted_at IS NULL``) still finds it. Run as the screen's delete_query (``audit_action``), a soft
+    delete reads as a deletion, with its ``deleted_at``."""
+    from liberty.connectors.sql import reset_audit_table_cache
+    reset_audit_table_cache()
+    async with pools.engine("test").begin() as c:
+        await c.execute(text(
+            "CREATE TABLE account (account_id INTEGER PRIMARY KEY, name TEXT, owner TEXT, deleted_at TEXT, updated_by TEXT)"
+        ))
+        await c.execute(text("INSERT INTO account (account_id, name, owner) VALUES (5, 'Acme', 'ann')"))
+    conn = _connector(
+        pools,
+        QueryDef(name="upd", writable=True, sql=(
+            "UPDATE account SET name = :ACCOUNT_NAME, updated_by = 'x' || :WHO WHERE account_id = :ACCOUNT_ID_ORIGINAL"
+        )),
+        QueryDef(name="soft_del", writable=True, sql=(
+            "UPDATE account SET deleted_at = '2026-12-08' WHERE account_id = :ACCOUNT_ID AND deleted_at IS NULL"
+        )),
+    )
+    await conn.execute("upd", {"ACCOUNT_NAME": "Acme SA", "WHO": "bob", "ACCOUNT_ID_ORIGINAL": 5},
+                       user="bob", audit_table="AUD_ACCOUNT", audit_action="UPDATE")
+    await conn.execute("soft_del", {"ACCOUNT_ID": 5}, user="carol", audit_table="AUD_ACCOUNT", audit_action="DELETE")
+    await conn.execute("soft_del", {"ACCOUNT_ID": 5}, user="dan", audit_table="AUD_ACCOUNT", audit_action="DELETE")
+    async with pools.engine("test").connect() as c:
+        rows = (await c.execute(text(
+            "SELECT account_id, name, owner, deleted_at, updated_by, AUD_ACTION, AUD_USER FROM AUD_ACCOUNT ORDER BY rowid"
+        ))).all()
+    assert [tuple(r) for r in rows] == [
+        (5, "Acme SA", "ann", None, "xbob", "UPDATE", "bob"),          # owner (not in the statement), updated_by (an expression)
+        (5, "Acme SA", "ann", "2026-12-08", "xbob", "DELETE", "carol"),  # the soft delete: a deletion, with its deleted_at
+        (5, None, None, None, None, "DELETE", "dan"),                    # matched nothing: the bound key, as before
+    ]
+
+
+@pytest.mark.asyncio
+async def test_audit_update_falls_back_to_the_bound_values(pools: PoolRegistry) -> None:
+    """No copy — the values the statement wrote are recorded, as before — when the UPDATE changes a key
+    column or the table has no primary key; without ``audit_action`` the verb is the statement's."""
+    await _ticket_table(pools)
+    async with pools.engine("test").begin() as c:
+        await c.execute(text("INSERT INTO ticket (id, account_id, type, title) VALUES (1, 7, 'bug', 'Crash')"))
+        await c.execute(text("CREATE TABLE note (id INTEGER, body TEXT, extra TEXT)"))
+        await c.execute(text("INSERT INTO note (id, body, extra) VALUES (1, 'a', 'kept')"))
+    conn = _connector(
+        pools,
+        QueryDef(name="rekey", writable=True, sql="UPDATE ticket SET id = :TICKET_ID WHERE id = :TICKET_ID_ORIGINAL AND account_id = :ACCOUNT_ID"),
+        QueryDef(name="note_upd", writable=True, sql="UPDATE note SET body = :BODY WHERE id = :NOTE_ID"),
+    )
+    await conn.execute("rekey", {"TICKET_ID": 2, "TICKET_ID_ORIGINAL": 1, "ACCOUNT_ID": 7}, user="u", audit_table="AUD_TICKET")
+    assert await _audit_rows(pools) == [
+        {"id": 2, "account_id": 7, "type": None, "title": None, "aud_action": "UPDATE", "aud_user": "u"},
+    ]
+    await conn.execute("note_upd", {"BODY": "b", "NOTE_ID": 1}, user="u", audit_table="AUD_NOTE", audit_action="bogus")
+    async with pools.engine("test").connect() as c:
+        rows = (await c.execute(text("SELECT id, body, extra, AUD_ACTION FROM AUD_NOTE"))).all()
+    assert [tuple(r) for r in rows] == [(1, "b", None, "UPDATE")]
+
+
+def test_the_audit_action_follows_the_screen_slot() -> None:
+    """The route records a screen's delete_query as a deletion whatever its SQL; a query of no slot keeps its verb."""
+    from types import SimpleNamespace
+
+    from liberty.web.connectors import _audit_action_for
+    s = SimpleNamespace(insert_query="t_post", update_query="t_put", delete_query="t_delete")
+    assert [_audit_action_for(s, q) for q in ("t_post", "t_put", "t_delete", "other")] == ["INSERT", "UPDATE", "DELETE", None]
+    assert _audit_action_for(None, "t_delete") is None
+
+
+def test_audit_shape_reads_the_assigned_columns() -> None:
+    from liberty.connectors.sqltext import _audit_shape
+    s = _audit_shape('UPDATE s.t a SET a."Name" = :N, updated_at = now(), n = n + 1 WHERE a.id = :ID')
+    assert s is not None and s.assigned == frozenset({"NAME", "UPDATED_AT", "N"})
+    s = _audit_shape("UPDATE t SET (a, b) = (SELECT 1, 2) WHERE id = :ID")
+    assert s is None or s.assigned is None
+
+
+@pytest.mark.asyncio
 async def test_audit_old_convention_and_unread_statement_fall_back(pools: PoolRegistry) -> None:
     """The v1 convention (bind = column) records the same row as before; a statement the reader does
     not know (an INSERT … SELECT) falls back to that rule."""

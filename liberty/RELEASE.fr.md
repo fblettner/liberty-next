@@ -1,5 +1,15 @@
 # Liberty Next — Notes de version
 
+## 7.0.116 — non publiée
+
+- **L'audit d'un écran distingue une suppression et garde la ligne entière.** La `delete_query` d'un écran est
+  enregistrée comme une suppression quel que soit son SQL : une suppression logique (`UPDATE … SET deleted_at = now()`)
+  ne se lit plus comme une modification. Une modification — suppression logique comprise — enregistre la ligne entière
+  telle qu'elle est après l'écriture (les colonnes remplies par une expression comme `now()`, et celles que l'instruction
+  ne touche pas), comme une suppression l'enregistrait déjà avant. Les valeurs écrites par l'instruction restent
+  enregistrées, comme avant, quand la table n'a pas de clé primaire, que la modification change une colonne de la clé
+  ou touche plus de 500 lignes.
+
 ## 7.0.115 — 2026-12-07
 
 - **nomadoc est toujours soumis à la licence**, comme nomasx1 et nomajde : son connecteur ne se charge qu'avec une clé
