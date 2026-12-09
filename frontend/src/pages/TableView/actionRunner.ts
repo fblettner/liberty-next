@@ -319,6 +319,22 @@ export function resolveBinds(
 /** Evaluate a :class:`Condition` against the chain context. Source resolves the same way
  *  ParamBind.source does (dotted-path or form-field fallback). Operator semantics mirror v2's
  *  Pydantic ``Condition`` shape — see ``liberty/screens/config.py``. */
+/** *test()* with ``this`` = the step *id*'s answer in the chain (``this.first_row.currentApp``). */
+function withThis<T>(ctx: ChainCtx, id: string, test: () => T): T {
+  const saved = ctx.this
+  ctx.this = ctx[id]
+  try { return test() } finally { if (saved === undefined) delete ctx.this; else ctx.this = saved }
+}
+
+/** A step's ``expect`` that does not hold: the run's error (``expect_message`` filled, or what did not hold); null when it holds. */
+function expectFails(a: { id: string; label?: string | null; expect?: Condition | null; expect_message?: string | null },
+                     ctx: ChainCtx, formCtx: Row, connector: string): string | null {
+  const c = a.expect
+  if (!c || withThis(ctx, a.id, () => evalCondition(c, ctx, formCtx))) return null
+  const said = withThis(ctx, a.id, () => fillTextTemplate(a.expect_message ?? '', (name) => messageSource(name, ctx, formCtx, connector)))
+  return said || `${a.label || a.id}: ${[c.source, c.operator, c.value ?? ''].filter(Boolean).join(' ')} does not hold`
+}
+
 export function evalCondition(condition: Condition, ctx: ChainCtx, formCtx: Row): boolean {
   const value = resolveSource(condition.source, ctx, formCtx)
   const cmp = (condition.value ?? '').toString()
@@ -327,6 +343,8 @@ export function evalCondition(condition: Condition, ctx: ChainCtx, formCtx: Row)
       return String(value ?? '') === cmp
     case 'not_equals':
       return String(value ?? '') !== cmp
+    case 'contains':
+      return String(value ?? '').toLowerCase().includes(cmp.toLowerCase())
     case 'truthy':
       return isTruthyV1(value)
     case 'falsy':
@@ -457,6 +475,22 @@ async function runOneAction(
         }
         // The shared action's call_api/call_plugin steps inherit THIS call_action's change_replay —
         // the operator decides replay on the screen action, not by editing the shared steps.
+        if (shared.runs_on_server) {
+          // its endpoints work in a session of their server (a JD Edwards form stack): run as a whole on the server, where
+          // one session lasts the whole run — called step by step from here, each call would be a session of its own
+          const resp = await api.post<{ ok: boolean; error?: string; errors?: string[]; messages?: string[]; returned?: Row; context?: Row }>(
+            `/api/actions/${encodeURIComponent(a.ref)}/run`, { inputs: ctx.INPUT ?? {} },
+          )
+          Object.assign(ctx, resp.context ?? {})
+          Object.assign(result.returnedValues, resp.returned ?? {})
+          result.warnings.push(...(resp.messages ?? []))
+          if (!resp.ok) {
+            const msg = resp.error || (resp.errors ?? []).join('; ') || `${a.label || a.id}: the shared action failed`
+            if (resp.error && a.stop_on_error !== false) { result.error = msg; result.ok = false; return { abort: true } }
+            result.errors.push(...(resp.errors?.length ? resp.errors : [msg]))
+          }
+          break
+        }
         const childDeps: ActionRunnerDeps = { ...deps, _actionStack: [...stack, a.ref], _replayOverride: deps._replayOverride ?? !!a.change_replay }
         for (const step of shared.steps ?? []) {
           const r = await runOneAction(step, ctx, formCtx, childDeps, result)
@@ -529,7 +563,7 @@ async function runOneAction(
         if (resp?.statement_type && resp.statement_type !== 'SELECT' && resp.rowcount === 0) {
           console.info(`action ${a.label || a.id}: ${resp.statement_type} affected 0 rows on ${target}.${a.query}`)
         }
-        if (a.bind_result) {
+        if (a.bind_result || a.expect) {
           const rows = Array.isArray(resp?.rows) ? resp.rows : []
           ctx[a.id] = {
             rows,
@@ -537,6 +571,8 @@ async function runOneAction(
             success: true,
           }
         }
+        const notHeld = expectFails(a, ctx, formCtx, deps.defaultConnector)
+        if (notHeld) { result.error = notHeld; result.ok = false; return { abort: true } }
         break
       }
       case 'call_api': {
@@ -545,47 +581,62 @@ async function runOneAction(
         // — the parsed payload is in ``json`` (null when the response wasn't JSON), with the
         // raw text in ``body``. Note: a non-2xx response is **not** an exception — the route
         // returns HTTP 200 with ``success: false`` set, so we check the flag explicitly.
-        const bound = resolveBinds(a.param_binds, ctx, formCtx)
-        const resp = await api.post<{
-          success?: boolean
-          status_code?: number
-          error?: string | null
-          json?: unknown
-          body?: string | null
-          extracted?: unknown
-          rows?: Row[]
-        }>(
-          `/api/http/${encodeURIComponent(a.connector)}/${encodeURIComponent(a.endpoint)}`,
-          // A change-tracked screen CAPTURES every call (so the package shows it for review); the
-          // ``replay`` opt-in rides along and decides whether APPLY re-fires it (an API call's side
-          // effects can't be drift-checked). When this step runs inside a call_action, the screen's
-          // call_action.change_replay (``_replayOverride``) governs; a direct call uses its own.
-          deps.changeContext
-            ? { ...bound, _change_context: { ...deps.changeContext, replay: deps._replayOverride ?? !!a.change_replay, action: deps._originAction } }
-            : bound,
-        )
-        if (resp?.success === false) {
-          const msg = `${a.label || a.id}: API ${resp?.status_code ?? ''} ${resp?.error ?? ''}`.trim()
-          if (a.stop_on_error !== false) { result.error = msg; result.ok = false; return { abort: true } }
-          result.errors.push(msg)
-          break
+        type ApiAnswer = {
+          success?: boolean; status_code?: number; error?: string | null; json?: unknown; body?: string | null
+          extracted?: unknown; rows?: Row[]; warnings?: string | null; mapped?: Row
         }
-        if (a.bind_result) {
-          // Prefer the endpoint's ``response_field`` projection (``extracted``) when configured —
-          // that's the operator's "what I actually care about" path. Else use the parsed JSON
-          // payload. Wrap whatever we end up with in a single-element ``rows`` array (list
-          // payloads pass through) so the chain-context shape stays uniform: ``<id>.first_row.<col>``
-          // works for object payloads, ``<id>.rows`` for arrays.
-          // …then the endpoint's rows when a screen can read it (``rows_field`` / ``row_map``: the server
-          // sends them as ``rows``, columns by name), else the whole answer.
+        const call = (endpoint: string, binds: ParamBind[] | undefined) => {
+          const bound = resolveBinds(binds, ctx, formCtx)
+          return api.post<ApiAnswer>(
+            `/api/http/${encodeURIComponent(a.connector)}/${encodeURIComponent(endpoint)}`,
+            // A change-tracked screen CAPTURES every call (so the package shows it for review); the
+            // ``replay`` opt-in rides along and decides whether APPLY re-fires it (an API call's side
+            // effects can't be drift-checked). When this step runs inside a call_action, the screen's
+            // call_action.change_replay (``_replayOverride``) governs; a direct call uses its own.
+            deps.changeContext
+              ? { ...bound, _change_context: { ...deps.changeContext, replay: deps._replayOverride ?? !!a.change_replay, action: deps._originAction } }
+              : bound,
+          )
+        }
+        const bind = (resp: ApiAnswer, warned = '') => {
+          // Prefer the endpoint's ``response_field`` projection (``extracted``) when configured, then the endpoint's rows
+          // when a screen can read it (``rows_field`` / ``row_map``: columns by name), else the whole answer — wrapped in
+          // ``rows`` so ``<id>.first_row.<col>`` works for an object and ``<id>.rows`` for a list.
           const payload = resp?.extracted != null ? resp.extracted : resp?.rows !== undefined ? resp.rows : resp?.json
           const rows = Array.isArray(payload) ? (payload as Row[]) : (payload == null ? [] : [payload as Row])
           ctx[a.id] = {
             rows,
             first_row: (rows[0] ?? {}) as Row,
             success: true,
+            // what the server warned of — the call stood (a form that stopped its button on a warning): an ``if`` reads it
+            warnings: [warned, resp?.warnings ?? ''].filter(Boolean).join('; '),
+            // the names the endpoint gives its answer (``response_map``: form_on_top → currentApp)
+            mapped: resp?.mapped ?? {},
           }
         }
+        const refused = (resp: ApiAnswer, again: boolean): { abort: boolean } | null => {
+          if (resp?.success !== false) return null
+          const msg = `${a.label || a.id}${again ? ' (again)' : ''}: API ${resp?.status_code ?? ''} ${resp?.error ?? ''}`.trim()
+          if (a.stop_on_error !== false) { result.error = msg; result.ok = false; return { abort: true } }
+          result.errors.push(msg)
+          return { abort: false }
+        }
+        const resp = await call(a.endpoint, a.param_binds)
+        const no = refused(resp, false)
+        if (no) { if (no.abort) return no; break }
+        const checks = a.again_when != null || a.expect != null
+        if (a.bind_result || checks) bind(resp)
+        // after the call — what a user does when the server answers (``this.`` = this step's answer): called again once
+        // while a warning holds the form, then what must hold, else the run stops with its words
+        if (a.again_when && withThis(ctx, a.id, () => evalCondition(a.again_when as Condition, ctx, formCtx))) {
+          const warned = String((ctx[a.id] as Row | undefined)?.warnings ?? '')
+          const again = await call(a.again_endpoint || a.endpoint, a.again_endpoint ? a.again_binds : a.param_binds)
+          const stop = refused(again, true)
+          if (stop) { if (stop.abort) return stop; break }
+          bind(again, warned)
+        }
+        const notHeld = expectFails(a, ctx, formCtx, deps.defaultConnector)
+        if (notHeld) { result.error = notHeld; result.ok = false; return { abort: true } }
         break
       }
       case 'call_plugin': {
@@ -608,15 +659,24 @@ async function runOneAction(
           // (``_replayOverride``) governs; a direct call_plugin uses its own change_replay.
           { callable: a.callable, params: bound, ...(deps.changeContext ? { _change_context: { ...deps.changeContext, replay: deps._replayOverride ?? !!a.change_replay, action: deps._originAction } } : {}) },
         )
-        if (a.bind_result) {
-          const rows = Array.isArray(resp?.rows) ? resp.rows : []
-          ctx[a.id] = {
-            rows,
-            first_row: (resp?.first_row ?? rows[0] ?? {}) as Row,
-            success: true,
-          }
+        const bindPlugin = (r: { rows?: Row[]; first_row?: Row }) => {
+          const rows = Array.isArray(r?.rows) ? r.rows : []
+          ctx[a.id] = { rows, first_row: (r?.first_row ?? rows[0] ?? {}) as Row, success: true }
         }
+        if (a.bind_result || a.again_when || a.expect) bindPlugin(resp)
+        if (a.again_when && withThis(ctx, a.id, () => evalCondition(a.again_when as Condition, ctx, formCtx))) {
+          // the same function, the same values
+          bindPlugin(await api.post<{ rows?: Row[]; first_row?: Row }>('/api/plugins/run', { callable: a.callable, params: bound }))
+        }
+        const notHeld = expectFails(a, ctx, formCtx, deps.defaultConnector)
+        if (notHeld) { result.error = notHeld; result.ok = false; return { abort: true } }
         break
+      }
+      case 'fail': {
+        // stops the run whatever stop_on_error says: it IS the error
+        result.error = fillTextTemplate(a.message, (name) => messageSource(name, ctx, formCtx, deps.defaultConnector)) || a.label || a.id
+        result.ok = false
+        return { abort: true }
       }
       case 'notify': {
         const said = fillTextTemplate(a.message, (name) => messageSource(name, ctx, formCtx, deps.defaultConnector))

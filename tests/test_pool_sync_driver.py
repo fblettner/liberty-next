@@ -79,6 +79,30 @@ async def test_a_sync_driver_pool_reads_writes_and_streams(tmp_path: Path) -> No
 
 
 @pytest.mark.asyncio
+async def test_a_sync_driver_pool_runs_the_schema_sync(tmp_path: Path) -> None:
+    """``run_sync`` as SQLAlchemy's async connection has it: what creates an application's tables (``sync_tables``)
+    and inspects a database — on a Db2 / SQL Server pool it was missing, the tables could not be created."""
+    from sqlalchemy import Column, Integer, MetaData, String, Table, inspect
+
+    from liberty.schema_sync import sync_tables
+
+    md = MetaData()
+    Table("ref", md, Column("code", String(8), primary_key=True), Column("qty", Integer))
+    pools = PoolRegistry({"plain": PoolConfig(url=f"sqlite:///{tmp_path / 'plain.db'}")})
+    try:
+        async with pools.engine("plain").begin() as conn:
+            await conn.run_sync(sync_tables, md)
+            assert await conn.run_sync(lambda c, name: inspect(c).has_table(name), "ref") is True
+        Table("ref", md, Column("note", String(20)), extend_existing=True)       # a column added to the model
+        async with pools.engine("plain").begin() as conn:
+            changes = await conn.run_sync(sync_tables, md)
+            assert [c["name"] for c in await conn.run_sync(lambda c: inspect(c).get_columns("ref"))] == ["code", "qty", "note"]
+        assert len(changes) == 1
+    finally:
+        await pools.dispose()
+
+
+@pytest.mark.asyncio
 async def test_the_connection_test_of_a_sync_driver_pool(tmp_path: Path) -> None:
     answer = await try_pool(PoolConfig(url=f"sqlite:///{tmp_path / 'probe.db'}"))
     assert answer["ok"] is True and answer["dialect"] == "sqlite"

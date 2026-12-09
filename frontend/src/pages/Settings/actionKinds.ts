@@ -16,6 +16,8 @@ export const ACTION_TYPES = [
   'ask_assistant',
   // Slice 4d step variants (Phase 6) — workflow control flow.
   'chain', 'if', 'loop', 'return',
+  // stop the run with an error (a check that failed)
+  'fail',
 ] as const
 export type ActionType = typeof ACTION_TYPES[number]
 export const ACTION_DEF_NAME: Record<ActionType, string> = {
@@ -37,6 +39,7 @@ export const ACTION_DEF_NAME: Record<ActionType, string> = {
   if: 'IfAction',
   loop: 'LoopAction',
   return: 'ReturnAction',
+  fail: 'FailAction',
 }
 export function blankActionOfType(t: ActionType, id: string): Row {
   const base: Row = { id, type: t }
@@ -61,6 +64,7 @@ export function blankActionOfType(t: ActionType, id: string): Row {
   }
   if (t === 'loop') { base.source = ''; base.steps = [] }
   if (t === 'return') base.bindings = {}
+  if (t === 'fail') base.message = ''
   return base
 }
 // Properties we render as custom widgets (above / below the variant SchemaForm) — strip them
@@ -69,9 +73,9 @@ export function blankActionOfType(t: ActionType, id: string): Row {
 // those get dedicated recursive editors below; without stripping, SchemaForm would render
 // them as generic object-list accordions with cramped widget choices.
 export const ACTION_OVERRIDE_KEYS: Record<ActionType, ReadonlyArray<string>> = {
-  run_query: ['connector', 'query', 'param_binds'],
-  call_api: ['connector', 'endpoint', 'param_binds'],
-  call_plugin: ['callable', 'param_binds'],
+  run_query: ['connector', 'query', 'param_binds', 'expect', 'expect_message'],
+  call_api: ['connector', 'endpoint', 'param_binds', 'again_when', 'again_endpoint', 'again_binds', 'expect', 'expect_message'],
+  call_plugin: ['callable', 'param_binds', 'again_when', 'expect', 'expect_message'],
   call_action: ['ref', 'param_binds'],
   send_notification: ['rule', 'param_binds'],
   navigate: ['connector', 'to', 'screen', 'param_binds', 'inline'],
@@ -88,6 +92,7 @@ export const ACTION_OVERRIDE_KEYS: Record<ActionType, ReadonlyArray<string>> = {
   loop: ['source', 'steps'],   // ``source`` → custom autocomplete (Theme B) in ActionTreeView;
                                 // ``steps`` → recursive sub-list editor in both views
   return: [],        // ``bindings: Record<str,str>`` renders fine via SchemaForm's StringMap
+  fail: [],
   // ``param_binds`` on the three ParamBind-bearing variants is rendered by the dedicated
   // ParamBindList component (one row per bind: param name + value/source toggle + the
   // matching widget — autocomplete on source). SchemaForm's generic object-list accordion

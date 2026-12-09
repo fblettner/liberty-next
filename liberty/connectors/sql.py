@@ -3403,6 +3403,15 @@ def _resolve_conditional_rule(
     return dictionary.resolve_rule(synth, connector=connector, language=language)
 
 
+def _insert_rule(name: str, dictionary: DictionaryFile, *, connector: str | None, language: str | None) -> dict[str, Any] | None:
+    """The names a text offers to insert (``ColumnHint.insert_names``): a dictionary enum — its values with their label
+    in *language* (what a record's values are, said in words) — else a lookup."""
+    enum = _resolve_conditional_rule("ENUM", name, dictionary, connector=connector, language=language)
+    if enum and enum.get("values"):
+        return enum
+    return _resolve_conditional_rule("LOOKUP", name, dictionary, connector=connector, language=language)
+
+
 def _resolve_hint(
     h: ColumnHint, dictionary: DictionaryFile, language: str | None, *,
     connector: str | None = None, type_: str | None = None, name: str | None = None,
@@ -3444,7 +3453,8 @@ def _resolve_hint(
     # row must leave it empty so the insert takes a new one.
     effective_rules = hint_rules or ((entry.rules or "").strip().upper() if entry is not None else "")
     return Column(
-        name=name or h.name, type=type_, label=label, hidden=h.hidden, key=h.key, filter=h.filter, filter_period=h.filter_period, filter_place=h.filter_place,
+        # ``form_only``: in the record form, not in the grid by default
+        name=name or h.name, type=type_, label=label, hidden=h.hidden or h.form_only, key=h.key, filter=h.filter, filter_period=h.filter_period, filter_place=h.filter_place,
         sequence=effective_rules in _RULES_SEQUENCE,
         disable_on_add=h.disable_on_add, disable_on_edit=h.disable_on_edit,
         disabled=h.disabled, disabled_when=[w.as_dict() for w in h.disabled_when],
@@ -3456,7 +3466,7 @@ def _resolve_hint(
         hide_label=h.hide_label,
         show=h.show,
         multiple=h.multiple, separator=h.separator or ",",
-        insert_rule=_resolve_conditional_rule("LOOKUP", h.insert_names, dictionary, connector=connector, language=language) if h.insert_names else None,
+        insert_rule=_insert_rule(h.insert_names, dictionary, connector=connector, language=language) if h.insert_names else None,
         checklist={"group": h.checklist_group, "hint": h.checklist_hint} if h.checklist and h.multiple else None,
         help=help_in(h.help, h.help_l, language) or (entry.help_for(language) if entry is not None else None),
         rules_when=[

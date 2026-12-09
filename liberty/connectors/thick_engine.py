@@ -140,6 +140,12 @@ class _ThickConn:
             return _ThickStreamResult(keys, rows)
         return await self._run(_do)
 
+    async def run_sync(self, fn: Any, *args: Any, **kwargs: Any) -> Any:
+        """``fn(sync_connection, *args, **kwargs)`` on the connection's thread — SQLAlchemy's
+        ``AsyncConnection.run_sync``: what the schema sync, the inspector and the DDL helpers call
+        (``create_all`` / ``sync_tables`` on a Db2, SQL Server or thick Oracle pool)."""
+        return await self._run(lambda: fn(self._c, *args, **kwargs))
+
     async def commit(self) -> None:
         await self._run(self._c.commit)
 

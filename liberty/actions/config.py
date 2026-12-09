@@ -37,6 +37,12 @@ class ActionParam(BaseModel):
     label: str | None = Field(default=None, description="Human label shown in the call_action bind picker / editor.")
     default: str | None = Field(default=None, description="Value used when the caller doesn't bind this param.")
     description: str | None = Field(default=None, description="What this input is for.")
+    required: bool = Field(default=False, description=(
+        "The service cannot run without it: a run where it has neither a value nor a default is refused before any "
+        "step, naming it."))
+    fields: list[str] = Field(default_factory=list, description=(
+        "A list input: the fields of each of its rows (``AG``, ``RMK``…) — what calls the service gives a list of "
+        "rows, each with these fields (an endpoint repeats them: a ``rows`` parameter). Empty: one value."))
 
 
 class SharedAction(BaseModel):
@@ -48,6 +54,9 @@ class SharedAction(BaseModel):
     id: str = Field(description="Stable id, referenced by a screen action's ``call_action.ref``.")
     label: str | None = Field(default=None, description="Human label shown in the Actions editor / pickers.")
     description: str | None = Field(default=None, description="What this action does — shown in the editor.")
+    tags: list[str] = Field(default_factory=list, description=(
+        "What the service is for, as an application looks for it (``erp``: offered to nomaubl's ERP integrations) — "
+        "lower-case words."))
     params: list[ActionParam] = Field(
         default_factory=list,
         description="The action's declared inputs (name + default). Bound at the call site via "

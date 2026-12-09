@@ -57,6 +57,8 @@ class ChainResult:
     ran: list[str] = field(default_factory=list)              # the steps that did something
     skipped: list[str] = field(default_factory=list)          # what only a browser does
     returned: Row = field(default_factory=dict)               # return / set_field values
+    context: Row = field(default_factory=dict)                # what the steps bound (``<step>.first_row`` …): for a caller
+                                                              # that goes on with the chain (the browser's call_action)
 
     def to_dict(self) -> dict[str, Any]:
         out: dict[str, Any] = {"ok": self.ok and not self.errors}
@@ -145,17 +147,22 @@ def resolve_source(path: str, chain: Row, form: Mapping[str, Any], deps: ChainDe
     return cur
 
 
-def resolve_binds(binds: Any, chain: Row, form: Mapping[str, Any], deps: ChainDeps) -> dict[str, str]:
+def resolve_binds(binds: Any, chain: Row, form: Mapping[str, Any], deps: ChainDeps) -> dict[str, Any]:
     """``resolveBinds``: a literal wins; else the source; else the default (a literal, a built-in
-    or a path). An empty result is dropped — the parameter is not sent."""
-    out: dict[str, str] = {}
+    or a path). An empty result is dropped — the parameter is not sent. A source that is a list or
+    a mapping (a service's list input: the rows an endpoint repeats) is passed as it is."""
+    out: dict[str, Any] = {}
     for b in binds or []:
         if b.value is not None and b.value != "":
             out[b.param] = str(b.value)
             continue
         if b.source:
             v = resolve_source(b.source, chain, form, deps)
-            if v is not None and str(v) != "":
+            if isinstance(v, (list, dict)):
+                if v:
+                    out[b.param] = v
+                    continue
+            elif v is not None and str(v) != "":
                 out[b.param] = str(v)
                 continue
         d = getattr(b, "default", None)
@@ -203,6 +210,8 @@ def eval_condition(cond: Any, chain: Row, form: Mapping[str, Any], deps: ChainDe
         return isinstance(value, list) and len(value) > 0
     if op == "no_rows":
         return not isinstance(value, list) or len(value) == 0
+    if op == "contains":
+        return cmp.lower() in ("" if value is None else str(value)).lower()
     if op == "greater_than":
         return _number(value) > _number(cond.value)
     if op == "less_than":
@@ -284,6 +293,30 @@ def outline(actions: Any, state: Any, _seen: tuple[str, ...] = ()) -> dict[str, 
     for a in actions or []:
         walk(a, _seen)
     return {k: v for k, v in (("needs", needs), ("confirms", confirms), ("does", does), ("browser", browser)) if v}
+
+
+def needs_session(actions: Any, state: Any, _seen: tuple[str, ...] = ()) -> bool:
+    """Whether *actions* call an endpoint that works in a session of its server (``{{session}}``, a JD Edwards form
+    stack) — directly or through a shared action. Such a chain runs on the server, where one session lasts the whole
+    run; the browser, which calls step by step, hands it over (``POST /api/actions/{id}/run``)."""
+    registry = getattr(state, "connectors", None)
+
+    def uses(a: Any) -> bool:
+        try:
+            return bool(registry.api(a.connector).get_endpoint(a.endpoint).uses_session)
+        except Exception:  # noqa: BLE001 — an unknown or unlicensed connector: its call will say so when it runs
+            return False
+
+    def walk(a: Any, seen: tuple[str, ...]) -> bool:
+        if a.type == "call_api" and registry is not None and uses(a):
+            return True
+        if a.type == "call_action" and a.ref not in seen:
+            sh = _shared(state, a.ref)
+            if sh is not None and any(walk(st, (*seen, a.ref)) for st in sh.steps or []):
+                return True
+        return any(walk(c, seen) for c in _children(a))
+
+    return any(walk(a, _seen) for a in actions or [])
 
 
 def does_something(actions: Any, state: Any) -> bool:
@@ -401,24 +434,51 @@ async def _run_one(a: Any, chain: Row, form: Mapping[str, Any], deps: ChainDeps,
             resp = await _run(deps.ctx, target, a.query, with_upper(bound), action_context=tag)
             kind = resp.get("statement_type")
             result.ran.append(f"{label}: {target}.{a.query}" + (f" ({resp.get('rowcount')} row)" if kind and kind != "SELECT" else ""))
-            if a.bind_result:
+            if a.bind_result or a.expect is not None:
                 _bind_rows(chain, a.id, resp.get("rows"))
+            if a.expect is not None:
+                return _expected(a, label, chain, form, deps, result)
         elif a.type == "call_api":
             from liberty.web.connectors import call_http
 
-            bound = resolve_binds(a.param_binds, chain, form, deps)
             replay = deps.replay_override if deps.replay_override is not None else bool(a.change_replay)
             tag = {**deps.change_context, "replay": replay, "action": deps.origin} if deps.change_context else None
-            resp = await call_http(deps.ctx.state, deps.ctx.principal, deps.ctx.connectors, deps.ctx.screens,
-                                   a.connector, a.endpoint, dict(bound), tag)
-            if resp.get("success") is False:
-                return fail(f"{label}: API {resp.get('status_code') or ''} {resp.get('error') or ''}".strip())
-            result.ran.append(f"{label}: API {a.connector}.{a.endpoint}")
-            if a.bind_result:
+
+            async def call(endpoint: str, binds: Any) -> dict[str, Any]:
+                bound = resolve_binds(binds, chain, form, deps)
+                return await call_http(deps.ctx.state, deps.ctx.principal, deps.ctx.connectors, deps.ctx.screens,
+                                       a.connector, endpoint, dict(bound), tag)
+
+            def bind(resp: dict[str, Any], warned: str = "") -> None:
                 # the endpoint's own projection first (``response_field``), then its rows when a screen can read it
                 # (``rows_field`` / ``row_map``: columns by name), else the whole answer
                 payload = resp.get("extracted") if resp.get("extracted") is not None else resp.get("rows") if "rows" in resp else resp.get("json")
                 _bind_rows(chain, a.id, payload if isinstance(payload, list) else ([] if payload is None else [payload]))
+                # what the server warned of — the call stood (a form that stopped its button on a warning): an ``if`` reads it
+                chain[a.id]["warnings"] = "; ".join(w for w in (warned, resp.get("warnings") or "") if w)
+                # the names the endpoint gives its answer (``response_map``: form_on_top → currentApp)
+                chain[a.id]["mapped"] = resp.get("mapped") or {}
+
+            resp = await call(a.endpoint, a.param_binds)
+            if resp.get("success") is False:
+                return fail(f"{label}: API {resp.get('status_code') or ''} {resp.get('error') or ''}".strip())
+            result.ran.append(f"{label}: API {a.connector}.{a.endpoint}")
+            checks = a.again_when is not None or a.expect is not None
+            if a.bind_result or checks:
+                bind(resp)
+
+            async def again() -> str | None:
+                endpoint = a.again_endpoint or a.endpoint
+                warned = chain.get(a.id, {}).get("warnings") or ""
+                resp = await call(endpoint, a.again_binds if a.again_endpoint else a.param_binds)
+                if resp.get("success") is False:
+                    return f"{label} (again): API {resp.get('status_code') or ''} {resp.get('error') or ''}".strip()
+                result.ran.append(f"{label}: again, API {a.connector}.{endpoint}")
+                bind(resp, warned)
+                return None
+
+            if checks:
+                return await _after_call(a, label, chain, form, deps, result, again, fail)
         elif a.type == "call_plugin":
             from liberty.web.plugins import run_plugin_callable
 
@@ -427,8 +487,22 @@ async def _run_one(a: Any, chain: Row, form: Mapping[str, Any], deps: ChainDeps,
             tag = {**deps.change_context, "replay": replay, "action": deps.origin} if deps.change_context else None
             resp = await run_plugin_callable(deps.ctx.state, deps.ctx.principal, deps.ctx.connectors, a.callable, dict(bound), tag)
             result.ran.append(f"{label}: plugin {a.callable}")
-            if a.bind_result:
+            checks = a.again_when is not None or a.expect is not None
+            if a.bind_result or checks:
                 _bind_rows(chain, a.id, resp.get("rows"), resp.get("first_row"))
+
+            async def again_plugin() -> str | None:          # the same function, the same values
+                again = await run_plugin_callable(deps.ctx.state, deps.ctx.principal, deps.ctx.connectors, a.callable, dict(bound), tag)
+                result.ran.append(f"{label}: again, plugin {a.callable}")
+                _bind_rows(chain, a.id, again.get("rows"), again.get("first_row"))
+                return None
+
+            if checks:
+                return await _after_call(a, label, chain, form, deps, result, again_plugin, fail)
+        elif a.type == "fail":
+            # stops the run whatever stop_on_error says: it IS the error
+            result.ok, result.error = False, fill_text(a.message, chain, deps.display if deps.display is not None else form, deps) or label
+            return True
         elif a.type == "notify":
             result.messages.append(fill_text(a.message, chain, deps.display if deps.display is not None else form, deps))
         elif a.type == "send_notification":
@@ -474,22 +548,64 @@ async def _run_one(a: Any, chain: Row, form: Mapping[str, Any], deps: ChainDeps,
         return fail(f"{label}: {detail if isinstance(detail, str) else exc}")
 
 
+def _with_this(a: Any, chain: Row, test: Any) -> Any:
+    """*test()* with ``this`` = this step's answer in the chain (``this.first_row.currentApp``)."""
+    saved = chain.get("this")
+    chain["this"] = chain.get(a.id, {})
+    try:
+        return test()
+    finally:
+        if saved is None:
+            chain.pop("this", None)
+        else:
+            chain["this"] = saved
+
+
+async def _after_call(a: Any, label: str, chain: Row, form: Mapping[str, Any], deps: ChainDeps, result: ChainResult,
+                      again: Any, fail: Any) -> bool:
+    """A step's ``again_when`` (called again, once: a warning held the form) then its ``expect`` (else the run stops
+    with ``expect_message``) — what a user does when the server answers. *again()* makes the call again and binds its
+    answer: it returns the failure, if any."""
+    if getattr(a, "again_when", None) is not None and _with_this(a, chain, lambda: eval_condition(a.again_when, chain, form, deps)):
+        failed = await again()
+        if failed:
+            return fail(failed)
+    return _expected(a, label, chain, form, deps, result)
+
+
+def _expected(a: Any, label: str, chain: Row, form: Mapping[str, Any], deps: ChainDeps, result: ChainResult) -> bool:
+    """True = the run stops: the step's ``expect`` does not hold (its ``expect_message`` the error)."""
+    if a.expect is not None and not _with_this(a, chain, lambda: eval_condition(a.expect, chain, form, deps)):
+        c = a.expect
+        said = _with_this(a, chain, lambda: fill_text(a.expect_message or "", chain, deps.display if deps.display is not None else form, deps))
+        result.ok, result.error = False, said or f"{label}: {' '.join(x for x in (c.source, c.operator, c.value or '') if x)} does not hold"
+        return True                                   # the run stops whatever stop_on_error says: it IS the error
+    return False
+
+
 async def run_chain(
     actions: Any, form: Mapping[str, Any], deps: ChainDeps, *, initial_input: Mapping[str, Any] | None = None,
 ) -> ChainResult:
     """Run *actions* in order with a fresh chain context — ``runChain``. *form* is the firing
     context a plain ``source`` reads (the clicked row, the saved record); *initial_input* seeds
-    ``INPUT``."""
+    ``INPUT``.
+
+    The run keeps ONE session per API connector and server (:func:`liberty.connectors.api.api_session_scope`): the
+    endpoints that work in a session (a JD Edwards form stack) see the same one from step to step, and it is ended when
+    the run ends, whatever happened."""
+    from liberty.connectors.api import api_session_scope
+
     chain: Row = {"INPUT": dict(initial_input or {})}
-    result = ChainResult()
-    for a in actions or []:
-        sub = ChainDeps(
-            ctx=deps.ctx, default_connector=deps.default_connector, inputs=deps.inputs, change_context=deps.change_context,
-            navigates=deps.navigates, origin=deps.origin or (getattr(a, "label", None) or a.id),
-            replay_override=deps.replay_override, stack=deps.stack, display=deps.display,
-        )
-        if await _run_one(a, chain, form, sub, result):
-            break
+    result = ChainResult(context=chain)
+    async with api_session_scope():
+        for a in actions or []:
+            sub = ChainDeps(
+                ctx=deps.ctx, default_connector=deps.default_connector, inputs=deps.inputs, change_context=deps.change_context,
+                navigates=deps.navigates, origin=deps.origin or (getattr(a, "label", None) or a.id),
+                replay_override=deps.replay_override, stack=deps.stack, display=deps.display,
+            )
+            if await _run_one(a, chain, form, sub, result):
+                break
     return result
 
 
@@ -498,7 +614,7 @@ def shared_inputs(shared: Any) -> list[dict[str, Any]]:
     fields — as ``{name, label, default, required}``: what a caller of the action may give."""
     out: dict[str, dict[str, Any]] = {}
     for p in getattr(shared, "params", None) or []:
-        out[p.name] = {"name": p.name, "label": None, "default": p.default, "required": False}
+        out[p.name] = {"name": p.name, "label": p.label or None, "default": p.default, "required": bool(getattr(p, "required", False))}
     for f in getattr(shared, "prompt_fields", None) or []:
         entry = out.setdefault(f.name, {"name": f.name, "label": None, "default": None, "required": False})
         entry["label"] = getattr(f, "label", None) or entry["label"]
@@ -540,7 +656,49 @@ async def run_shared_action(state: Any, connectors: Any, ref: str, given: Mappin
     seed: Row = {**defaults, **given}
     if shared.prompt_fields:
         seed = {**seed, **_prompt_values(shared.prompt_fields, deps), **given}
+    missing = [p.label or p.name for p in shared.params or [] if p.required and seed.get(p.name) in (None, "")]
+    if missing:
+        raise ActionInputError(f"{shared.label or ref}: missing {', '.join(missing)}")
     return await run_chain(shared.steps, {}, deps, initial_input=seed)
+
+
+def service_runner() -> Any:
+    """Whom a service run by the server for an application runs as: the signed-in caller with every permission (the
+    caller's right to ask for the run is the gate — as for an endpoint a service serves), else the system (a job)."""
+    import dataclasses
+
+    from liberty.auth.principal import Principal, current_principal
+
+    caller = current_principal.get()
+    return (dataclasses.replace(caller, permissions=("*",)) if caller is not None
+            else Principal(id="system", username="system", is_superuser=True))
+
+
+def services_tagged(registry: Any, tag: str) -> list[dict[str, Any]]:
+    """The services carrying *tag* (``erp``), sorted by label: ``[{id, label, description, params: [{name, label,
+    description, default, required, fields}]}]`` — what an application offers in a dropdown (*fields*: a list input's)."""
+    state = getattr(registry, "state", None)
+    actions = getattr(getattr(state, "actions", None), "actions", None) or {}
+    want = tag.strip().lower()
+    out = [{"id": ref, "label": a.label or ref, "description": a.description or "",
+            "params": [{"name": p.name, "label": p.label or p.name, "description": p.description or "", "default": p.default,
+                        "required": p.required, "fields": list(p.fields or [])} for p in a.params or []]}
+           for ref, a in actions.items() if want in {str(t).strip().lower() for t in a.tags or []}]
+    return sorted(out, key=lambda s: str(s["label"]).lower())
+
+
+async def run_service(registry: Any, ref: str, inputs: Mapping[str, Any], *, origin: str = "") -> ChainResult:
+    """Run the service *ref* for an application's code (a plugin function): its *inputs* as ``INPUT``, as
+    :func:`service_runner`. A required input without a value, or a service not defined, is a failed result — never
+    raised — whose ``error`` says it."""
+    state = getattr(registry, "state", None)
+    try:
+        return await run_shared_action(state, registry, ref, {k: v for k, v in inputs.items() if v is not None}, service_runner(),
+                                       origin=origin or f"service {ref}")
+    except KeyError:
+        return ChainResult(ok=False, error=f"the service '{ref}' is not defined (actions.toml)")
+    except ActionInputError as exc:
+        return ChainResult(ok=False, error=str(exc))
 
 
 def entity_key(screen: Any, row: Mapping[str, Any]) -> dict[str, Any] | None:

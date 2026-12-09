@@ -159,6 +159,9 @@ describe('full or delta', () => {
     expect(interfaceProblems({ ...x, target: { ...x.target, mode: 'append', missing: 'delete' } })).toEqual(['interfaces.problem.missing'])
     expect(interfaceProblems({ ...x, target: { ...x.target, missing: 'delete' } })).toEqual([])
     expect(interfaceProblems({ ...x, target: { ...x.target, missing: 'flag', missing_column: 'gone; x' } })).toEqual(['interfaces.problem.missingColumn'])
+    expect(interfaceProblems({ ...x, target: { ...x.target, missing: 'flag', missing_where: "origin = 'jde'" } })).toEqual([])
+    for (const bad of ["origin = 'jde'; drop table t", 'origin = :X', 'a = 1 -- all', 'a IN (SELECT 1)'])
+      expect(interfaceProblems({ ...x, target: { ...x.target, missing: 'delete', missing_where: bad } })).toEqual(['interfaces.problem.missingWhere'])
     expect(interfaceProblems({ ...x, load: 'delta', delta: { column: 'A' }, target: { ...x.target, missing: 'flag' } })).toEqual([])
   })
 
@@ -176,6 +179,13 @@ describe('full or delta', () => {
     expect(full.target).not.toHaveProperty('missing_column')                                   // a column only to flag
     expect(cleanInterface({ ...x, target: { ...x.target, missing: 'flag', missing_column: ' GONE_AT ' } }).target).toMatchObject({ missing: 'flag', missing_column: 'GONE_AT' })
     expect(cleanInterface({ ...x, target: { ...x.target, missing: 'keep' } }).target).not.toHaveProperty('missing')
+    // the rows checked, and a Julian flag: kept with what they apply to only
+    const own = cleanInterface({ ...x, target: { ...x.target, missing: 'flag', missing_column: 'ITEXDJ', missing_kind: 'jdedate', missing_where: " ITY56ORIG = 'jde' " } }).target
+    expect(own).toMatchObject({ missing: 'flag', missing_column: 'ITEXDJ', missing_kind: 'jdedate', missing_where: "ITY56ORIG = 'jde'" })
+    const del = cleanInterface({ ...x, target: { ...x.target, missing: 'delete', missing_kind: 'jdedate', missing_where: "origin = 'jde'" } }).target
+    expect(del).toMatchObject({ missing: 'delete', missing_where: "origin = 'jde'" })
+    expect(del).not.toHaveProperty('missing_kind')                                              // a flag's only
+    expect(cleanInterface({ ...x, target: { ...x.target, missing: 'keep', missing_where: "origin = 'jde'" } }).target).not.toHaveProperty('missing_where')
     expect(cleanInterface({ ...x, target: { ...x.target, mode: 'append', missing: 'delete' } }).target).not.toHaveProperty('missing')
     // an API source's delta is its {{SINCE}}: no column kept
     const api = cleanInterface({ ...x, load: 'delta', delta: { column: 'A', overlap_minutes: 30 }, source: { pool: '', kind: 'api', connector: 'c', endpoint: 'e', params: { FROM: '{{SINCE}}' } } })

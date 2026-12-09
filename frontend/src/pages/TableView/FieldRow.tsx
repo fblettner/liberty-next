@@ -27,6 +27,8 @@ import { checklistGroups } from '../../services/checklist'
 import { insertName } from '../../services/insertName'
 import { useWorkspace } from '../../workspace/WorkspaceContext'
 import { type Row, resolveBindList, applyRulesWhen, activeRulesWhen } from './dialogHelpers'
+import { endpointParams, serviceParams } from '../../services/pairs'
+import type { ParamDef } from '../../types/connectors'
 
 export const CellWrap = styled.div<{ $span: number }>`
   grid-column: span ${({ $span }) => $span}; min-width: 0;
@@ -121,8 +123,8 @@ export function FieldRow({
   const lookupData = lookupSpec ? lookupMaps.get(lookupKey(lookupSpec)) : undefined
 
   // a `pairs` column holding an endpoint's parameters (`params_of` = the field naming the endpoint): its declared
-  // parameters, from the connectors the workspace already holds
-  const { connectors } = useWorkspace()
+  // parameters, from the connectors the workspace already holds — or the inputs of the Service the field names
+  const { connectors, sharedActions } = useWorkspace()
   const isPairs = (column?.format ?? '').toLowerCase() === 'pairs'
   const endpointField = isPairs ? column?.params_of : undefined
   const endpointName = useMemo(() => {
@@ -130,12 +132,12 @@ export function FieldRow({
     const key = Object.keys(formValues).find((k) => k.toLowerCase() === endpointField.toLowerCase())
     return key && formValues[key] != null ? String(formValues[key]) : ''
   }, [endpointField, formValues])
-  const paramDefs = useMemo(() => {
-    if (!endpointField || !endpointName) return null
-    const conn = (connectors ?? []).find((c) => c.name === connector)
-    const endpoints = conn && 'endpoints' in conn ? conn.endpoints : []
-    return endpoints.find((e) => e.name === endpointName)?.params ?? null
-  }, [connectors, connector, endpointField, endpointName])
+  const paramDefs = useMemo(
+    () => (endpointField
+      ? (endpointParams(connectors as unknown as Parameters<typeof endpointParams>[0], connector, endpointName) as ParamDef[] | null)
+        ?? (serviceParams(sharedActions, endpointName) as ParamDef[] | null)
+      : null),
+    [connectors, sharedActions, connector, endpointField, endpointName])
 
   const asCode = codeFormat(column?.format)
   let widget: React.ReactNode
@@ -154,6 +156,7 @@ export function FieldRow({
       <PairsField
         value={textValue} disabled={disabled} required={required}
         defs={endpointField ? paramDefs : undefined} pickFirst={!!endpointField && !endpointName}
+        insertRule={column?.insert_rule ?? null}
         onChange={(text) => onChange(field.name, text)}
       />
     )
@@ -346,7 +349,7 @@ export function FieldRow({
     ) : input
   }
   // a text with names inserted in braces (``insert_names``): the names offered under it, the one picked put at the cursor
-  if (column?.insert_rule && !disabled) {
+  if (column?.insert_rule && !disabled && !isPairs) {
     const into = widget
     const put = (name: string) => {
       const el = textRef.current

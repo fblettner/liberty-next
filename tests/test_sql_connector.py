@@ -3015,3 +3015,20 @@ async def test_wraps_refer_to_a_reserved_word_column_quoted(pools: PoolRegistry)
     plain = QueryDef(name="plain", sql="SELECT id, name, status FROM item")
     conn2 = _connector(pools, plain)
     assert [r["name"] for r in (await conn2.execute("plain", {"name": "b"}, column_hints=[ColumnHint(name="name", filter=True)])).rows] == ["b"]
+
+
+@pytest.mark.asyncio
+async def test_a_form_only_column_is_in_the_form_not_the_grid(pools: PoolRegistry) -> None:
+    """``form_only``: hidden in the grid by default (its Columns menu still offers it), shown in the record form — where
+    ``hidden`` hides it in both."""
+    from liberty.connectors.dictionary import DictionaryFile
+    from liberty.web.screens import _resolve_screen_field
+
+    conn = _connector(pools, QueryDef(name="all", sql="SELECT id, name, status FROM item ORDER BY id"))
+    hints = [ColumnHint(name="name", form_only=True), ColumnHint(name="status", hidden=True)]
+    result = await conn.execute("all", column_hints=hints)
+    by_name = {c.name: c for c in result.columns}
+    assert by_name["name"].hidden is True and by_name["status"].hidden is True        # the grid: both hidden at first
+    by_hint = {h.name: h for h in hints}
+    field = lambda n: _resolve_screen_field({"name": n}, column_hints=by_hint, connector="db", language=None, dictionary=DictionaryFile())  # noqa: E731
+    assert field("name")["hidden"] is False and field("status")["hidden"] is True     # the form: only the hidden one hidden

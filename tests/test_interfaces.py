@@ -87,6 +87,12 @@ def test_preview_writes_nothing_and_a_copy_needs_no_mapping(registry) -> None:
 def test_the_rules() -> None:
     row = {"a": " x ", "b": "Y"}
     assert itf.RULES["concat"](None, row, {"columns": ["a", "b"], "separator": "-"}) == "x-Y"
+    # a blank part left out with its separator (an account without its subsidiary)
+    acct = {"mcu": "  D30", "obj": "5010", "sub": " "}
+    assert itf.RULES["concat"](None, acct, {"columns": ["mcu", "obj", "sub"], "separator": "."}) == "D30.5010."
+    assert itf.RULES["concat"](None, acct, {"columns": ["mcu", "obj", "sub"], "separator": ".", "skip_blank": True}) == "D30.5010"
+    assert itf.RULES["concat"](None, acct, {"columns": ["mcu", "obj", "sub"], "separator": ".", "skip_blank": "yes"}) == "D30.5010"
+    assert itf.RULES["concat"](None, acct, {"columns": ["mcu", "obj", "sub"], "separator": ".", "skip_blank": "no"}) == "D30.5010."
     assert itf.RULES["substring"]("ABCDEF", row, {"start": 2, "length": 3}) == "BCD"
     assert str(itf.RULES["divide"](12345, row, {"decimals": 2})) == "123.45"
     assert str(itf.RULES["number"]("1 234,5", row, {"decimal": ","})) == "1234.5"
@@ -282,3 +288,20 @@ def test_a_tables_columns_say_their_dictionary_label(registry) -> None:
     screens = ScreensFile.model_validate({"screens": {"nomajde": {"f0101": {"id": "f0101", "connector": "jde", "read_query": "f0101_get"}}}})
     assert column_labels(reg, "src", names, "en") == {"ABUPMJ": "Date Updated"}                       # not found without the screens
     assert column_labels(reg, "src", names, "en", screens=screens)["ABAN8"] == "Address Number"
+
+
+def test_a_merge_keeps_what_it_does_not_write(registry) -> None:
+    """A column the interface does not write — set by hand on a synced row — keeps its value through a merge; a row the
+    merge adds gets the table's default for it, not a NULL forced in."""
+    async def setup() -> None:
+        async with registry.pools.engine("dst").begin() as c:
+            await c.execute(text("CREATE TABLE partners (id INTEGER PRIMARY KEY, name VARCHAR(40), kind VARCHAR(20), city VARCHAR(25), "
+                                 "changed DATE, note VARCHAR(20) DEFAULT 'none')"))
+            await c.execute(text("INSERT INTO partners (id, name, note) VALUES (1, 'Old name', 'set by hand')"))
+    asyncio.run(setup())
+    asyncio.run(itf.run(registry, _iface(target={"mode": "merge", "keys": ["id"], "create": False})))
+
+    async def notes() -> list[tuple]:
+        async with registry.pools.engine("dst").connect() as c:
+            return [tuple(r) for r in (await c.execute(text("SELECT id, name, note FROM partners ORDER BY id"))).all()]
+    assert asyncio.run(notes()) == [(1, "Acme", "set by hand"), (2, "Bolt", "none")]

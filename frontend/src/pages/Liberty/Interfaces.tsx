@@ -442,7 +442,7 @@ export default function Interfaces() {
       <TablePicker pool={x.target.pool} value={x.target.table} Field={F} onChange={(v) => set({ ...x, target: { ...x.target, table: v, create: true } })}
         newTable={kind === 'query' ? '' : kind === 'api' ? (x.source.endpoint ?? '').toLowerCase() : splitTable(x.source.table ?? '').name.toLowerCase()} />
       <F label={t('interfaces.mode')}><SearchSelect value={x.target.mode ?? 'append'} options={modesFor(x.load).map((m: Mode) => ({ value: m, label: t(`interfaces.modes.${m}`) }))}
-        onChange={(v) => v && set({ ...x, target: { ...x.target, mode: v as Mode, ...(v === 'merge' ? {} : { missing: undefined, missing_column: undefined }) } })} /></F>
+        onChange={(v) => v && set({ ...x, target: { ...x.target, mode: v as Mode, ...(v === 'merge' ? {} : { missing: undefined, missing_column: undefined, missing_kind: undefined, missing_where: undefined }) } })} /></F>
       <F label={t('interfaces.keys')}><SearchSelectMulti value={x.target.keys ?? []} allowCustom placeholder={t('interfaces.keysHint')}
         options={keyChoices(mapping, targetCols, sourceColumns).map((c) => ({ value: c, label: c }))}
         onChange={(keys) => set({ ...x, target: { ...x.target, keys } })} /></F>
@@ -455,10 +455,19 @@ export default function Interfaces() {
         <>
           {/* what becomes of the target's rows the source no longer gives: kept, deleted, or flagged in a column */}
           <F label={t('interfaces.missing')}><SearchSelect value={missing} options={MISSING.map((m) => ({ value: m, label: t(`interfaces.missingChoice.${m}`) }))} data-iface-missing
-            onChange={(v) => v && set({ ...x, target: { ...x.target, missing: v === 'keep' ? undefined : v as Missing, ...(v === 'flag' ? {} : { missing_column: undefined }) } })} /></F>
+            onChange={(v) => v && set({ ...x, target: { ...x.target, missing: v === 'keep' ? undefined : v as Missing, ...(v === 'flag' ? {} : { missing_column: undefined, missing_kind: undefined }), ...(v === 'keep' ? { missing_where: undefined } : {}) } })} /></F>
           {missing === 'flag' && (
             <F label={t('interfaces.missingColumn')}><SearchSelect value={x.target.missing_column ?? ''} allowCustom clearable sort placeholder="deleted_at"
               options={(targetCols ?? []).map((c) => ({ value: c, label: c }))} onChange={(v) => set({ ...x, target: { ...x.target, missing_column: v || null } })} /></F>
+          )}
+          {missing === 'flag' && (
+            <F label={t('interfaces.missingKind')}><SearchSelect value={x.target.missing_kind ?? 'datetime'} data-iface-missing-kind
+              options={(['datetime', 'jdedate'] as const).map((k) => ({ value: k, label: t(`interfaces.missingKinds.${k}`) }))}
+              onChange={(v) => v && set({ ...x, target: { ...x.target, missing_kind: v === 'jdedate' ? 'jdedate' : undefined } })} /></F>
+          )}
+          {missing !== 'keep' && (
+            <Cell $wide><F label={t('interfaces.missingWhere')}><Input value={x.target.missing_where ?? ''} placeholder="origin = 'jde'" data-iface-missing-where
+              title={t('interfaces.missingWhereHint')} onChange={(e) => set({ ...x, target: { ...x.target, missing_where: e.target.value || null } })} /></F></Cell>
           )}
           <Cell $wide>
             <Hint>{t(`interfaces.missingHint.${missing}`)}</Hint>

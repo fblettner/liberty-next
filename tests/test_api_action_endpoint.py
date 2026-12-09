@@ -105,6 +105,16 @@ id = "out"
 type = "return"
 bindings = { code = "read.first_row.ky", label = "read.first_row.dl01", suffix = "INPUT.suffix" }
 
+[actions.code_for_erp]
+label = "A code for the ERP"
+tags = ["erp"]
+params = [ { name = "KY", label = "Code", required = true }, { name = "suffix", default = "!" } ]
+
+[[actions.code_for_erp.steps]]
+id = "out"
+type = "return"
+bindings = { DOCUMENT = "INPUT.KY" }
+
 [actions.rename_code]
 [[actions.rename_code.steps]]
 id = "write"
@@ -160,6 +170,21 @@ id = "loop"
 type = "call_api"
 connector = "studio"
 endpoint = "again"
+
+[actions.code_must_exist]
+params = [{ name = "KY" }]
+[[actions.code_must_exist.steps]]
+id = "read"
+type = "run_query"
+connector = "main"
+query = "codes_get"
+param_binds = [{ param = "KY", source = "INPUT.KY" }]
+expect = { source = "this.rows", operator = "has_rows" }
+expect_message = "No code {INPUT.KY}"
+[[actions.code_must_exist.steps]]
+id = "said"
+type = "return"
+bindings = { label = "read.first_row.dl01" }
 
 [actions.broken]
 [[actions.broken.steps]]
@@ -274,7 +299,7 @@ def test_the_studio_lists_runs_and_exposes_a_service(env, monkeypatch) -> None:
         assert by_id["describe_code"]["endpoints"] == [{"connector": "studio", "endpoint": "describe_code", "label": None, "writable": False}]
         assert by_id["broken"]["steps"] == 1
         home = client.get("/admin/studio/overview", headers=h).json()
-        assert home["counts"]["services"] == 6 and home["counts"]["exposed"] == 6 and home["counts"]["queries"] == 2
+        assert home["counts"]["services"] == 8 and home["counts"]["exposed"] == 6 and home["counts"]["queries"] == 2
         assert home["counts"]["sql_connectors"] == 1 and home["counts"]["api_connectors"] == 1 and home["counts"]["endpoints"] == 7
         assert home["integrity"]["errors"] >= 1                                           # the endpoint whose action is not defined
         # Run: the answer it would give as an endpoint, the steps it ran; a failing step is reported
@@ -302,3 +327,29 @@ def test_the_studio_lists_runs_and_exposes_a_service(env, monkeypatch) -> None:
         assert client.post("/api/http/services/first_label", headers=h, json={"KY": "001"}).json()["json"] == {"label": "one", "code": "001"}
         served = {s["id"]: s["endpoints"] for s in client.get("/admin/studio/services", headers=h).json()["services"]}
         assert {"connector": "services", "endpoint": "first_label", "label": "first_label", "writable": False} in served["first_label"]
+
+
+def test_a_query_step_says_what_it_expects(env) -> None:
+    """``expect`` on a query step (``this.rows``): what does not hold stops the run with its words."""
+    with TestClient(env) as client:
+        run = lambda ky: client.post("/api/actions/code_must_exist/run", headers=_h(client, "admin"), json={"inputs": {"KY": ky}}).json()  # noqa: E731
+        assert run("001")["returned"] == {"label": "one"}
+        out = run("999")
+        assert out["ok"] is False and out["error"] == "No code 999"
+
+
+def test_an_application_runs_a_service_by_its_name_and_lists_those_of_a_tag(env) -> None:
+    """A plugin function runs a service by name (nomaubl's ERP integrations): its inputs given, what it returns read;
+    an input marked required and left empty refuses the run before any step, naming it; the services of a tag listed."""
+    from liberty.screens.actions import run_service, services_tagged
+
+    with TestClient(env):
+        registry = env.state.connectors
+        listed = services_tagged(registry, "erp")
+        assert [s["id"] for s in listed] == ["code_for_erp"]
+        assert listed[0]["params"][0] == {"name": "KY", "label": "Code", "description": "", "default": None, "required": True, "fields": []}
+        done = asyncio.run(run_service(registry, "code_for_erp", {"KY": "001"}))
+        assert done.ok and done.returned == {"DOCUMENT": "001"}
+        refused = asyncio.run(run_service(registry, "code_for_erp", {"KY": ""}))
+        assert refused.ok is False and refused.error == "A code for the ERP: missing Code"
+        assert asyncio.run(run_service(registry, "nope", {})).error == "the service 'nope' is not defined (actions.toml)"

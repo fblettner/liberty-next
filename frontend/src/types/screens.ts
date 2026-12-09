@@ -217,7 +217,7 @@ interface PromptableAction {
  *  against (only used by equality / numeric operators). */
 export interface Condition {
   source: string
-  operator: 'equals' | 'not_equals' | 'has_rows' | 'no_rows' | 'truthy' | 'falsy' | 'greater_than' | 'less_than'
+  operator: 'equals' | 'not_equals' | 'contains' | 'has_rows' | 'no_rows' | 'truthy' | 'falsy' | 'greater_than' | 'less_than'
   value?: string | null
 }
 
@@ -240,6 +240,9 @@ export type Action =
        *  `{rows, first_row, success}` so later steps can reference them via
        *  `ParamBind {source: '<id>.first_row.<col>'}`. Only meaningful inside a `ChainAction`. */
       bind_result?: boolean
+      /** What must hold after the query (``this.rows``…), else the run stops with ``expect_message``. */
+      expect?: Condition | null
+      expect_message?: string | null
     })
   | (ActionCommon & PromptableAction & {
       type: 'call_api'
@@ -251,6 +254,14 @@ export type Action =
        *  so a promotion bundle re-runs it on the target. Off by default (replay re-fires side
        *  effects + can't be drift-checked). */
       change_replay?: boolean
+      /** Called again (once) when this holds after the call — a warning held the form; ``this.`` = this step's answer. */
+      again_when?: Condition | null
+      /** The endpoint of the same connector called again (blank: this one with its values), and its values. */
+      again_endpoint?: string | null
+      again_binds?: ParamBind[]
+      /** What must hold after the call, else the run stops with ``expect_message``. */
+      expect?: Condition | null
+      expect_message?: string | null
     })
   | (ActionCommon & PromptableAction & {
       /** Invoke a server-side plugin callable (`module:function` — the same entry points nomaflow
@@ -264,6 +275,11 @@ export type Action =
       /** When true AND fired from a change-tracked screen, record this call in the change package
        *  so a promotion bundle re-runs the callable on the target. Off by default. */
       change_replay?: boolean
+      /** Called again (the same, same values) once when this holds after the call; ``this.`` = its answer. */
+      again_when?: Condition | null
+      /** What must hold after the call, else the run stops with ``expect_message``. */
+      expect?: Condition | null
+      expect_message?: string | null
     })
   | (ActionCommon & PromptableAction & {
       /** Run a SHARED action (defined once in actions.toml) by id. The runner inlines its steps
@@ -372,6 +388,11 @@ export type Action =
       /** Write values back into the caller's form fields. v1's port of `evt_type='RETURN'`. */
       type: 'return'
       bindings?: Record<string, string>
+    })
+  | (ActionCommon & {
+      /** Stop the chain with an error (a check after an ``if``): the run fails with this message, filled. */
+      type: 'fail'
+      message: string
     })
 
 interface ActionCommon {
@@ -739,15 +760,24 @@ export interface ActionParam {
   label?: string | null
   default?: string | null
   description?: string | null
+  /** the service refuses to run without it */
+  required?: boolean
+  /** a list input: the fields of each of its rows */
+  fields?: string[]
 }
 
 export interface SharedAction {
   id: string
   label?: string | null
   description?: string | null
+  /** what it is for, as an application looks for it (``erp``) */
+  tags?: string[]
   params?: ActionParam[]
   prompt_fields?: PromptField[]
   steps?: Action[]
+  /** Calls an endpoint that works in a session of its server (a JD Edwards form stack): run as a whole on the server
+   *  (``POST /api/actions/{id}/run``), where one session lasts the whole run — set by ``GET /api/actions``. */
+  runs_on_server?: boolean
 }
 
 /** `GET /api/screens` reply — apps → list view. */

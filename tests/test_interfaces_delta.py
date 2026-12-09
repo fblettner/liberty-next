@@ -310,6 +310,30 @@ def test_the_rows_no_longer_in_the_source_kept_or_flagged(reg) -> None:
         asyncio.run(itf.run(reg, _iface(load="full", delta=None, target={"missing": "flag", "table": "bare", "create": False}), name="bare"))
 
 
+def test_the_rows_gone_checked_among_the_interfaces_own_rows_and_flagged_as_a_julian_date(reg) -> None:
+    """``missing_where``: a table that also holds rows typed by hand (or another environment's) — only the rows the
+    condition names are checked; ``missing_kind = "jdedate"``: the flag is the day as JD Edwards' Julian date (a table
+    that follows JD Edwards' rules has no date-time column)."""
+    asyncio.run(_sql(reg, "dst", "CREATE TABLE ref (rpdoc INTEGER, rpag INTEGER, rpupmj INTEGER, rpupmt INTEGER, origin TEXT, gone INTEGER)"))
+    asyncio.run(_sql(reg, "dst", "INSERT INTO ref (rpdoc, rpag, origin) VALUES (90, 1, 'manual')"))
+    iface = _iface(load="full", delta=None, mapping=[
+        {"target": "rpdoc", "source": "rpdoc"}, {"target": "rpag", "source": "rpag"},
+        {"target": "origin", "rule": "constant", "args": {"value": "jde"}}],
+        target={"table": "ref", "create": False, "missing": "flag", "missing_column": "gone", "missing_kind": "jdedate",
+                "missing_where": "origin = 'jde'"})
+    asyncio.run(itf.run(reg, iface, name="ref"))
+    asyncio.run(_sql(reg, "src", "DELETE FROM f03b11 WHERE rpdoc = 2"))
+    done = asyncio.run(itf.run(reg, iface, name="ref"))
+    assert done["flagged"] == 1                                             # the row typed by hand is not the source's
+    today = date.today()
+    julian = (today.year - 1900) * 1000 + today.timetuple().tm_yday
+    assert asyncio.run(_sql(reg, "dst", "SELECT rpdoc, origin, gone FROM ref ORDER BY rpdoc")) == [
+        (1, "jde", None), (2, "jde", julian), (3, "jde", None), (4, "jde", None), (90, "manual", None)]
+    for bad in ("origin = 'jde'; DROP TABLE ref", "origin = :X", "1 = 1 -- all", "rpdoc IN (SELECT 1)"):
+        with pytest.raises(ValueError, match="missing_where"):
+            _iface(target={"missing": "delete", "missing_where": bad})
+
+
 def test_a_delta_checks_the_rows_gone_on_its_full_runs_only(reg) -> None:
     """A delta does not read the rows that did not change: its own runs leave the target's other rows; its full runs (the
     first, a 'Run full now', a job step marked full) delete or flag the rows no longer in the source."""

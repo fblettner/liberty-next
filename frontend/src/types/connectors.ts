@@ -68,6 +68,8 @@ export interface ApiEndpointMeta {
   filter_op_suffix?: string | null   // what names the parameter carrying a filter's operator (NAME + suffix)
   action?: string | null        // the shared action that serves the endpoint, when one does
   writable?: boolean
+  /** The names the endpoint gives its answer: {name: path in it} (form_on_top → currentApp). */
+  response_map?: Record<string, string> | null
 }
 
 /** One CRUD slot of a table in the runtime connector meta — a query-meta plus which CRUD verb
@@ -243,6 +245,8 @@ export interface Column {
   card?: 'title' | 'show' | 'hide'
   /** A `pairs` column (name = value lines) holding the parameters of the endpoint this other column names. */
   params_of?: string
+  /** Shown in the record form, not in the grid by default (the grid's Columns menu still offers it). */
+  form_only?: boolean
   align?: 'left' | 'right' | 'center' | string
   format?: string
   /** The row-menu action a click on the value fires (`ColumnHint.drill`): the cell renders as a link. */

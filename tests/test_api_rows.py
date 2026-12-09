@@ -394,6 +394,20 @@ def test_a_text_column_offers_names_to_insert_from_a_lookup() -> None:
     assert "insert_rule" not in plain[0].to_dict()
 
 
+def test_a_text_column_offers_names_said_in_words_from_an_enum() -> None:
+    """``insert_names`` naming an enum: its values offered with their label in the request's language (what a record's
+    values are, in words — the names stay the ones inserted)."""
+    from liberty.connectors.dictionary import parse_dictionary
+    from liberty.connectors.sql import Column, _apply_column_hints
+
+    dictionary = parse_dictionary({"connectors": {"erp": {"enums": {"VALUES": {"values": [
+        {"value": "customer.an8", "label": "Customer — ERP number", "l": {"fr": "Client — numéro ERP"}}]}}}}})
+    for lang, label in (("en", "Customer — ERP number"), ("fr", "Client — numéro ERP")):
+        rule = _apply_column_hints([Column(name="BODY", type=None)], [ColumnHint(name="BODY", insert_names="VALUES")], dictionary, lang,
+                                   connector="erp")[0].to_dict()["insert_rule"]
+        assert rule["kind"] == "enum" and [(v["value"], v["label"]) for v in rule["values"]] == [("customer.an8", label)]
+
+
 def test_a_field_says_its_help_in_the_language_asked() -> None:
     """``help``: the screen column's line wins, else the dictionary item's, each in the request's language."""
     from liberty.connectors.dictionary import parse_dictionary

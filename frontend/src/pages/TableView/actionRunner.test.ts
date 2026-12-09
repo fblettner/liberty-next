@@ -2,7 +2,7 @@
 // resolution (value / source / default dispatch) and Condition evaluation with v1's Y/N
 // truthiness. Shaped after NOMAJDE's F00926 "Import Security" chain (INPUT + a captured
 // select step + a loop element). No network, no React.
-import { describe, expect, it } from 'vitest'
+import { describe, expect, it, vi } from 'vitest'
 import { evalCondition, resolveBinds, resolveSource, type ChainCtx } from './actionRunner'
 
 const ctx: ChainCtx = {
@@ -80,6 +80,11 @@ describe('evalCondition', () => {
     for (const falsy of ['N', 'n', 'No', '0', 'false', '', null, undefined, 0, false]) expect(t(falsy)).toBe(false)
     for (const truthy of ['Y', 'y', '1', 'AC', 1, true, 'anything']) expect(t(truthy)).toBe(true)
     expect(evalCondition({ source: 'INPUT.LYF00950', operator: 'falsy' }, ctx, form)).toBe(false)
+  })
+  it('contains: the value is part of it, whatever the letter case (the form now on top)', () => {
+    const top = { INPUT: {}, ok: { first_row: { currentApp: 'P03B11_W03B11A_ZJDE0001' } } }
+    expect(evalCondition({ source: 'ok.first_row.currentApp', operator: 'contains', value: 'w03b11a' }, top, form)).toBe(true)
+    expect(evalCondition({ source: 'ok.first_row.currentApp', operator: 'contains', value: 'W03B11C' }, top, form)).toBe(false)
   })
   it('greater_than / less_than compare numerically', () => {
     expect(evalCondition({ source: 'select_workbench.rows.1.FSSETY', operator: 'greater_than', value: '2' }, ctx, form)).toBe(true)
@@ -199,5 +204,116 @@ describe('notify tones', () => {
     const out = await runChain([{ id: 'a', type: 'notify', message: 'done', tone: 'ok' }, { id: 'b', type: 'notify', message: 'but look', tone: 'warn' }] as never, {}, {}, { defaultConnector: 'app' } as never)
     expect(out.tone).toBe('warn')
     expect(out.warnings).toEqual(['done', 'but look'])
+  })
+})
+
+describe('a shared action that works in a session of its server', () => {
+  it('is handed to the server as a whole; what it bound and returned goes on in the chain', async () => {
+    const { runChain } = await import('./actionRunner')
+    const { api } = await import('../../api/client')
+    const post = vi.spyOn(api, 'post').mockResolvedValue({
+      ok: true, returned: { DOC: 968 }, messages: ['Invoice entered'], context: { gl: { first_row: { DOC: 968 }, rows: [{ DOC: 968 }], success: true } },
+    })
+    const deps = {
+      defaultConnector: 'jde',
+      requestPrompt: async () => ({}),
+      confirm: async () => true,
+      sharedActions: {
+        invoice: {
+          id: 'invoice', runs_on_server: true, params: [{ name: 'customer' }],
+          steps: [{ id: 'open', type: 'call_api', connector: 'ais', endpoint: 'stack_open' }],
+        },
+      },
+    } as unknown as Parameters<typeof runChain>[3]
+    const actions = [
+      { id: 'enter', type: 'call_action', ref: 'invoice', param_binds: [{ param: 'customer', source: 'AN8' }] },
+      { id: 'said', type: 'notify', message: 'Document {gl.first_row.DOC}' },
+    ] as unknown as Parameters<typeof runChain>[0]
+    try {
+      const r = await runChain(actions, {}, { AN8: '4242' }, deps)
+      // ONE call: the whole action on the server, its inputs as the chain has them — its steps are not called from here
+      expect(post).toHaveBeenCalledTimes(1)
+      expect(post).toHaveBeenCalledWith('/api/actions/invoice/run', { inputs: { customer: '4242' } })
+      expect(r.ok).toBe(true)
+      expect(r.returnedValues).toEqual({ DOC: 968 })
+      expect(r.warnings).toEqual(['Invoice entered', 'Document 968'])
+      // refused on the server: the chain stops with its error
+      post.mockResolvedValueOnce({ ok: false, error: 'G/L Distribution: Error: Account invalid' })
+      const refused = await runChain(actions, {}, { AN8: '4242' }, deps)
+      expect(refused.ok).toBe(false)
+      expect(refused.error).toBe('G/L Distribution: Error: Account invalid')
+    } finally {
+      post.mockRestore()
+    }
+  })
+})
+
+describe('fail', () => {
+  it('stops the chain with its message, filled, whatever stop_on_error says', async () => {
+    const { runChain } = await import('./actionRunner')
+    const deps = { defaultConnector: 'jde', requestPrompt: async () => ({}), confirm: async () => true } as unknown as Parameters<typeof runChain>[3]
+    const actions = [
+      { id: 'stop', type: 'fail', message: 'Invoice {INPUT.DOC} was not entered', stop_on_error: false },
+      { id: 'after', type: 'notify', message: 'never said' },
+    ] as unknown as Parameters<typeof runChain>[0]
+    const r = await runChain(actions, { DOC: '968' }, {}, deps)
+    expect(r.ok).toBe(false)
+    expect(r.error).toBe('Invoice 968 was not entered')
+    expect(r.warnings).toEqual([])
+  })
+})
+
+describe('an endpoint step called again, and what it expects', () => {
+  it('calls again while a warning holds the form, then checks; a check that fails stops with its words', async () => {
+    const { runChain } = await import('./actionRunner')
+    const { api } = await import('../../api/client')
+    const answers = [
+      { success: true, json: { form: 'W03B11A' }, warnings: 'Date in a future year' },
+      { success: true, json: { form: 'W03B11C' } },
+    ]
+    const post = vi.spyOn(api, 'post').mockImplementation(async () => answers.shift())
+    const deps = { defaultConnector: 'jde', requestPrompt: async () => ({}), confirm: async () => true } as unknown as Parameters<typeof runChain>[3]
+    const step = {
+      id: 'invoice', type: 'call_api', connector: 'ais', endpoint: 'stack_add',
+      again_when: { source: 'this.first_row.form', operator: 'contains', value: 'w03b11a' },
+      again_endpoint: 'stack_press', again_binds: [{ param: 'BUTTON', value: '4' }],
+      expect: { source: 'this.first_row.form', operator: 'contains', value: 'W03B11C' },
+      expect_message: 'The invoice was not accepted: {this.warnings}',
+    }
+    const after = { id: 'said', type: 'notify', message: 'on {invoice.first_row.form} ({invoice.warnings})' }
+    try {
+      const r = await runChain([step, after] as unknown as Parameters<typeof runChain>[0], {}, {}, deps)
+      expect(post.mock.calls.map((c) => c[0])).toEqual(['/api/http/ais/stack_add', '/api/http/ais/stack_press'])
+      expect(post.mock.calls[1][1]).toEqual({ BUTTON: '4' })
+      expect(r.ok).toBe(true)
+      expect(r.warnings).toEqual(['on W03B11C (Date in a future year)'])           // the answer called again is the step's
+      // no warning: not called again — and the form did not go on: stopped, with the step's words
+      post.mockReset()
+      post.mockImplementation(async () => ({ success: true, json: { form: 'W03B11A' } }))
+      const stopped = await runChain([{ ...step, again_when: { source: 'this.warnings', operator: 'truthy' } }, after] as unknown as Parameters<typeof runChain>[0], {}, {}, deps)
+      expect(post).toHaveBeenCalledTimes(1)
+      expect(stopped.ok).toBe(false)
+      expect(stopped.error).toBe('The invoice was not accepted: ')
+    } finally {
+      post.mockRestore()
+    }
+  })
+})
+
+describe('a query step that says what it expects', () => {
+  it('stops the run with its words when its rows do not satisfy it', async () => {
+    const { runChain } = await import('./actionRunner')
+    const { api } = await import('../../api/client')
+    const post = vi.spyOn(api, 'post').mockResolvedValue({ rows: [], statement_type: 'SELECT' })
+    const deps = { defaultConnector: 'main', requestPrompt: async () => ({}), confirm: async () => true } as unknown as Parameters<typeof runChain>[3]
+    const step = { id: 'read', type: 'run_query', query: 'codes_get', param_binds: [{ param: 'KY', source: 'KY' }],
+      expect: { source: 'this.rows', operator: 'has_rows' }, expect_message: 'No code {KY}' }
+    try {
+      const r = await runChain([step] as unknown as Parameters<typeof runChain>[0], {}, { KY: '999' }, deps)
+      expect(r.ok).toBe(false)
+      expect(r.error).toBe('No code 999')
+    } finally {
+      post.mockRestore()
+    }
   })
 })

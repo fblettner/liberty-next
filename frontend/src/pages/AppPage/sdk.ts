@@ -39,6 +39,7 @@ import { setTabTitle } from '../../tabs/tabTitles'
 import { LANGUAGES_EVENT } from '../../i18n'
 import { pageTexts } from '../../services/pageTexts'
 import { TabIdContext, useDirtyGuard } from '../../tabs/dirtyGuard'
+import { useTabs } from '../../tabs/TabsContext'
 import { appPageOf, callableRef } from '../../tabs/pageTabs'
 import { useBranding } from '../../branding/BrandingContext'
 import { can } from '../../services/permissions'
@@ -54,7 +55,9 @@ import { askAssistant } from '../../services/askAssistant'
 // 21: `rights(screen)` (the user's rights in the application, as one of its screens' `rights_from` answers them)
 // 22: `Kpi` takes `small` (a compact figure card: a strip at its natural height, as a dashboard's `compact` stat)
 // 23: `askAssistant(question, { send })` (the chat drawer opened on a question, as a screen's `ask_assistant` action)
-export const PAGE_SDK_VERSION = 23
+// 24: `useOpen()(path, { replace: true })` (the route opened IN PLACE of this page: its tab closed — a form saved, the
+//     record it made shown — or, for a page drilled over another, the drill closed)
+export const PAGE_SDK_VERSION = 24
 
 /** The values a page's link carries (``/app/<app>/<page>?doc=9012``), one per tab: what ``sdk.useParams`` reads. */
 export const PageParamsContext = createContext<Record<string, string>>({})
@@ -207,8 +210,10 @@ export interface PageSdk {
   /** hook: a function that opens a route of the application in its tab ('/screen/<app>/<id>', '/explorer'…). An
    *  application's page (`/app/<app>/<page>?…`) opens OVER this one in the same tab when `inline` says so, else when
    *  the app's drill setting does (`[app] drill_inline`, as a screen's drill): this page stays as it is behind it, the
-   *  crumbs above lead back (inline since version 12). */
-  useOpen: () => (path: string, opts?: { inline?: boolean }) => void
+   *  crumbs above lead back (inline since version 12). `replace`: the route opens IN PLACE of this page — its tab is
+   *  closed (a page drilled over another: the drill closed) — as after a form is saved and what it made is shown
+   *  (since version 24). */
+  useOpen: () => (path: string, opts?: { inline?: boolean; replace?: boolean }) => void
   /** Give the user a FILE a route answers (a report as PDF, an export): `download('/api/reports/<scope>/<id>/run',
    *  'report.pdf', { format: 'pdf', params })` posts the body when there is one, else GETs; the file takes the name
    *  the server gives it, else the one passed. Rejects with the server's message. Since version 6. */
@@ -341,7 +346,16 @@ export function buildSdk(app: string, page: string): PageSdk {
       const navigate = useNavigate()
       const frame = useContext(PageFrameContext)
       const inlineDefault = useBranding().ui.drill_inline === true
-      return (path: string, opts?: { inline?: boolean }) => {
+      const tabId = useContext(TabIdContext)
+      const { close } = useTabs()
+      return (path: string, opts?: { inline?: boolean; replace?: boolean }) => {
+        if (opts?.replace) {
+          // as the Back button: this page's tab closed BEFORE the destination's opens, so the strip does not flicker
+          if (frame?.back) frame.back()
+          else if (tabId) close(tabId)
+          void navigate(path, { replace: true })
+          return
+        }
         const target = appPageOf(path)
         if (target && frame && (opts?.inline ?? inlineDefault)) frame.drill(target)
         else void navigate(path)

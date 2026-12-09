@@ -166,7 +166,8 @@ class TargetDef(BaseModel):
     pool: str = Field(description="The database written.")
     table: str = Field(description="The table written (schema.table).")
     mode: Literal["append", "replace", "merge", "recreate"] = Field(default="append", description=(
-        "append: add; replace: empty first; merge: replace the rows with the same keys; recreate: drop the table and create "
+        "append: add; replace: empty first; merge: the rows with the same keys rewritten — the columns the interface writes "
+        "replaced, the others kept (a value set by hand on a synced row stays); recreate: drop the table and create "
         "it anew at each run (its columns from the mapping, else the rows read) — for a table the interface owns, never "
         "one of Liberty's own nor one an application's models declare."))
     keys: list[str] = Field(default_factory=list, description="merge: the target columns that identify a row.")
@@ -179,6 +180,13 @@ class TargetDef(BaseModel):
     missing_column: str | None = Field(default=None, description=(
         "flag: the target's date-time column set when a row is no longer in the source (deleted_at when left out); "
         "added to the table when it lacks it and 'create' is set."))
+    missing_kind: Literal["datetime", "jdedate"] = Field(default="datetime", description=(
+        "flag: what the flag column holds — datetime: the moment the row went; jdedate: that day as JD Edwards' Julian "
+        "date (CYYDDD as a number), for a table that follows JD Edwards' rules (no date-time column)."))
+    missing_where: str | None = Field(default=None, description=(
+        "delete / flag: the target's rows the check covers, as a condition on its columns (e.g. origin = 'jde') — the rows "
+        "this interface brings in, when the table also holds others (rows typed by hand, another source's, another "
+        "environment's). Left out: every row of the table."))
 
     @model_validator(mode="before")
     @classmethod
@@ -198,6 +206,13 @@ class TargetDef(BaseModel):
             raise ValueError("what becomes of the rows no longer in the source needs the merge on keys (it compares the keys read)")
         if self.missing_column is not None and not re.match(r"^[A-Za-z_][A-Za-z0-9_$#]*$", self.missing_column):
             raise ValueError("missing_column: a column's name (letters, digits and _)")
+        if self.missing_where is not None:
+            cond = self.missing_where.strip()
+            if not cond or ";" in cond or "--" in cond or "/*" in cond or re.search(r"(?<!:):\w", cond):
+                raise ValueError("missing_where: one condition on the target's columns, with values written in it "
+                                 "(no ';', no comment, no bind parameter)")
+            if re.search(r"\b(select|insert|update|delete|drop|alter|create|exec|execute|merge|truncate|grant)\b", cond, re.IGNORECASE):
+                raise ValueError("missing_where: a condition on the target's columns, never a statement")
         return self
 
     @property
@@ -363,6 +378,11 @@ def _substring(v: Any, args: dict[str, Any]) -> str | None:
 
 
 #: rule → (value, the whole source row, the rule's settings) → the target value
+def _on(v: Any) -> bool:
+    """A yes / no setting as the studio types it (``yes``, ``true``, ``1``) or as TOML writes it."""
+    return v is True or str(v or "").strip().lower() in ("1", "true", "yes", "y", "on", "oui")
+
+
 RULES: dict[str, Callable[[Any, dict[str, Any], dict[str, Any]], Any]] = {
     "none": lambda v, row, a: v,
     "trim": lambda v, row, a: _text(v).strip() if v is not None else None,
@@ -370,7 +390,9 @@ RULES: dict[str, Callable[[Any, dict[str, Any], dict[str, Any]], Any]] = {
     "lower": lambda v, row, a: _text(v).lower() if v is not None else None,
     "constant": lambda v, row, a: a.get("value"),
     "default": lambda v, row, a: a.get("value") if _blank(v) else v,
-    "concat": lambda v, row, a: str(a.get("separator") or "").join(_text(row.get(str(c).lower())).strip() for c in (a.get("columns") or [])),
+    # ``skip_blank``: a blank part left out with its separator (an account without its subsidiary: D30.5010, not D30.5010.)
+    "concat": lambda v, row, a: str(a.get("separator") or "").join(
+        x for x in (_text(row.get(str(c).lower())).strip() for c in (a.get("columns") or [])) if x or not _on(a.get("skip_blank"))),
     "substring": lambda v, row, a: _substring(v, a),
     "replace": lambda v, row, a: _text(v).replace(str(a.get("from") or ""), str(a.get("to") or "")) if v is not None else None,
     "map": lambda v, row, a: (a.get("values") or {}).get(_text(v).strip(), a.get("else", v)),
@@ -793,6 +815,30 @@ def _split(table: str) -> tuple[str | None, str]:
     return (schema or None), name
 
 
+def _key_of(row: dict[str, Any], keys: list[str]) -> tuple[str, ...]:
+    """A row's merge key, compared as text (a database may give back a number or a padded string for what was bound)."""
+    return tuple("" if row.get(k) is None else str(row.get(k)).strip() for k in keys)
+
+
+async def _kept_values(conn: Any, qualified: str, quote: Any, keys: list[str], kept: list[str], rows: list[dict[str, Any]]) -> dict[tuple[str, ...], dict[str, Any]]:
+    """The *kept* columns of the target rows a merge is about to rewrite, by key — read in chunks small enough for any
+    database's limit on parameters (SQL Server: 2100)."""
+    out: dict[tuple[str, ...], dict[str, Any]] = {}
+    step = max(1, 900 // max(1, len(keys)))
+    cols = ", ".join(quote(c) for c in [*keys, *kept])
+    for at in range(0, len(rows), step):
+        chunk = rows[at:at + step]
+        binds: dict[str, Any] = {}
+        terms = []
+        for i, r in enumerate(chunk):
+            terms.append("(" + " AND ".join(f"{quote(k)} = :w{i}_{j}" for j, k in enumerate(keys)) + ")")
+            binds.update({f"w{i}_{j}": r.get(k) for j, k in enumerate(keys)})
+        for found in (await conn.execute(text(f"SELECT {cols} FROM {qualified} WHERE {' OR '.join(terms)}"), binds)).mappings():
+            got = {str(k).lower(): v for k, v in found.items()}
+            out[_key_of({k: got.get(k.lower()) for k in keys}, keys)] = {c: got.get(c.lower()) for c in kept}
+    return out
+
+
 async def _target_columns(engine: Any, table: str) -> list[Any]:
     from liberty.jobs.steps.sql_copy import _introspect_columns
 
@@ -944,6 +990,11 @@ async def _key_table(engine: Any, columns: list[Any], keys: list[str], table: st
     return name
 
 
+def _jde_julian(moment: datetime | date) -> int:
+    """*moment*'s day as JD Edwards' Julian date: CYYDDD (2026-12-08 → 126342)."""
+    return (moment.year - 1900) * 1000 + moment.timetuple().tm_yday
+
+
 async def _flag_column(engine: Any, iface: Interface, columns: list[Any]) -> list[Any]:
     """The target's columns, its flag column (``missing = "flag"``) among them: added — a date-time, empty — when the
     table lacks it and the interface may create (``create``), else said."""
@@ -958,7 +1009,8 @@ async def _flag_column(engine: Any, iface: Interface, columns: list[Any]) -> lis
                              "add it (a date-time), or let the interface create what it needs ('create')")
     schema, name = _split(target.table)
     await ddl.apply(engine, TableDef.model_validate({"name": name, "structure": {
-        "table": name, **({"schema": schema} if schema else {}), "columns": [{"name": target.flag_column, "type": "datetime"}]}}))
+        "table": name, **({"schema": schema} if schema else {}),
+        "columns": [{"name": target.flag_column, "type": "integer" if target.missing_kind == "jdedate" else "datetime"}]}}))
     _log.info("interface: column %s added to %s (the rows no longer in the source are flagged there)", target.flag_column, target.table)
     return await _target_columns(engine, target.table)
 
@@ -1051,15 +1103,32 @@ async def run(registry: Any, iface: Interface, *, name: str = "", full: bool = F
                         return
                     # the columns of the batch's rows (an API's records need not all carry every key: one missing is null)
                     insert_cols = list(dict.fromkeys(c for r in rows for c in r))
-                    bind = {c: f"p{i}" for i, c in enumerate(insert_cols)}      # neutral bind names: a column may hold $ or #
+                    # the rows written with more columns (a merge's rows already there: the columns it keeps)
+                    extended: list[dict[str, Any]] = []
+                    extra: list[str] = []
                     if target.mode == "merge":
                         if len(keys) != len(target.keys):
                             raise InterfaceError(f"a key of the merge is not a column of {target.table}")
+                        # the columns this interface does not write keep their values (read before the rows are
+                        # rewritten) — never the 'gone' flag: a row back in the source is no longer gone
+                        kept = [c for c in names if c not in insert_cols and c not in keys
+                                and not (target.missing == "flag" and c.lower() == target.flag_column.lower())]
+                        if kept:
+                            had = await _kept_values(tgt, qualified, quote, keys, kept, rows)
+                            extended = [{**r, **had[_key_of(r, keys)]} for r in rows if _key_of(r, keys) in had]
+                            extra = kept
                         where = " AND ".join(f"{quote(k)} = :{kb[k]}" for k in keys)
                         await tgt.execute(text(f"DELETE FROM {qualified} WHERE {where}"), [{kb[k]: r.get(k) for k in keys} for r in rows])
-                    cols = ", ".join(quote(c) for c in insert_cols)
-                    await tgt.execute(text(f"INSERT INTO {qualified} ({cols}) VALUES ({', '.join(f':{bind[c]}' for c in insert_cols)})"),
-                                      [{bind[c]: r.get(c) for c in insert_cols} for r in rows])
+                    there = {_key_of(e, keys) for e in extended}
+                    fresh = [r for r in rows if _key_of(r, keys) not in there] if there else rows
+                    # a new row: the table's own defaults for what the interface does not write (no NULL forced)
+                    for group, names_of in ((fresh, insert_cols), (extended, list(dict.fromkeys([*insert_cols, *extra])))):
+                        if not group:
+                            continue
+                        bind = {c: f"p{i}" for i, c in enumerate(names_of)}      # neutral bind names: a column may hold $ or #
+                        cols = ", ".join(quote(c) for c in names_of)
+                        await tgt.execute(text(f"INSERT INTO {qualified} ({cols}) VALUES ({', '.join(f':{bind[c]}' for c in names_of)})"),
+                                          [{bind[c]: r.get(c) for c in names_of} for r in group])
                     if work is not None:                       # the keys read, for the rows deleted at the source
                         await tgt.execute(text(f"INSERT INTO {work} ({', '.join(quote(k) for k in keys)}) VALUES ({', '.join(f':{kb[k]}' for k in keys)})"),
                                           [{kb[k]: r.get(k) for k in keys} for r in rows])
@@ -1078,13 +1147,15 @@ async def run(registry: Any, iface: Interface, *, name: str = "", full: bool = F
                     else:
                         same = " AND ".join(f"w.{quote(k)} = {qualified}.{quote(k)}" for k in keys)
                         absent = f"NOT EXISTS (SELECT 1 FROM {work} w WHERE {same})"
+                        if target.missing_where:                # only the rows this interface brings in
+                            absent = f"({target.missing_where.strip()}) AND {absent}"
                         if target.missing == "delete":
                             gone = await tgt.execute(text(f"DELETE FROM {qualified} WHERE {absent}"))
                             deleted = max(gone.rowcount or 0, 0)
                         else:                                  # flagged once: the moment it went is kept
                             flag = quote(types[target.flag_column.lower()].name)
                             gone = await tgt.execute(text(f"UPDATE {qualified} SET {flag} = :liberty_gone WHERE {flag} IS NULL AND {absent}"),
-                                                     {"liberty_gone": began})
+                                                     {"liberty_gone": _jde_julian(began) if target.missing_kind == "jdedate" else began})
                             flagged = max(gone.rowcount or 0, 0)
     finally:
         if work is not None:

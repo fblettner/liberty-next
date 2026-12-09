@@ -355,7 +355,34 @@ class _PromptableMixin(BaseModel):
     )
 
 
-class RunQueryAction(_PromptableMixin, _ActionBase):
+class _ExpectMixin(BaseModel):
+    """What must hold after a step that calls something (a query, an endpoint, a function): else the run stops with
+    ``expect_message`` — whatever ``stop_on_error`` says: it IS the error. ``this.`` in the source is the step's own
+    answer (``this.first_row.<col>``, ``this.rows``, ``this.warnings``, ``this.mapped.<name>`` — the names the endpoint
+    gives its answer)."""
+
+    expect: "Condition | None" = Field(
+        default=None,
+        description="What must hold after the call (and the call again): else the run stops with ``expect_message``. ``this.`` = this step's answer.",
+    )
+    expect_message: str | None = Field(
+        default=None,
+        description="The error when ``expect`` does not hold — ``{this.warnings}``, ``{INPUT.x}`` filled. Blank: says what did not hold.",
+    )
+    expect_message_l: dict[str, str] = Field(default_factory=dict, title="Translations", description="The error per language.", json_schema_extra={"x_group": "Translations", "x_key_enum_ref": "SUPPORTED_LANGUAGES"})
+
+
+class _AgainMixin(BaseModel):
+    """Called again, once, when a condition holds after the call — what a user does when the server answered with a
+    warning that held the form (it is still on top): the button pressed again. The answer called again is the step's."""
+
+    again_when: "Condition | None" = Field(
+        default=None,
+        description="Call again when this holds after the call (a warning held the form: it is still on top). ``this.`` = this step's answer. Once.",
+    )
+
+
+class RunQueryAction(_ExpectMixin, _PromptableMixin, _ActionBase):
     """Execute a connector query (the most common action — v1's ``ly_act_tasks evt_type='QUERY'``).
     ``param_binds`` resolves at call time against the firing context (the dialog form's live values,
     the row for a row-menu action, or the chain context inside a :class:`ChainAction`): same
@@ -389,7 +416,7 @@ class RunQueryAction(_PromptableMixin, _ActionBase):
     )
 
 
-class CallApiAction(_PromptableMixin, _ActionBase):
+class CallApiAction(_AgainMixin, _ExpectMixin, _PromptableMixin, _ActionBase):
     """Call an API endpoint on a configured API connector — v1's ``evt_type='API'``. The
     endpoint's own ``{{placeholder}}`` template wins; ``param_binds`` is for the *query string /
     body* parameters the endpoint declares as bindable.
@@ -418,9 +445,17 @@ class CallApiAction(_PromptableMixin, _ActionBase):
             "can't be drift-checked. Turn on only for an idempotent data call you want reproduced."
         ),
     )
+    again_endpoint: str | None = Field(
+        default=None,
+        description="The endpoint of the same connector called again (``stack_press``: a button pressed, nothing typed). Blank: this step's endpoint with its values.",
+    )
+    again_binds: ParamBinds = Field(
+        default_factory=list,
+        description="The values of the endpoint called again. Its answer replaces this step's.",
+    )
 
 
-class CallPluginAction(_PromptableMixin, _ActionBase):
+class CallPluginAction(_AgainMixin, _ExpectMixin, _PromptableMixin, _ActionBase):
     """Invoke a server-side plugin callable — the same ``module:function`` entry points nomaflow
     runs as ``python`` job steps, now callable inline from a screen action (the symmetric sibling
     of :class:`RunQueryAction` / :class:`CallApiAction`: SQL, HTTP, and now Python).
@@ -632,6 +667,16 @@ class NotifyAction(_ActionBase):
     message_l: dict[str, str] = Field(default_factory=dict, title="Translations", description="The text per language.", json_schema_extra={"x_group": "Translations", "x_key_enum_ref": "SUPPORTED_LANGUAGES"})
 
 
+class FailAction(_ActionBase):
+    """Stop the chain with an error: what a check found wrong (after an ``if``) — the run ends there and fails, the
+    message as its error (an endpoint the service serves answers it as its refusal). The message is a template filled
+    from the firing context like a notification's (``{INPUT.x}``, ``{step.first_row.col}``)."""
+
+    type: Literal["fail"] = "fail"
+    message: str = Field(description="The error: why the run stops. ``{INPUT.x}`` / ``{step.first_row.col}`` are filled.")
+    message_l: dict[str, str] = Field(default_factory=dict, title="Translations", description="The text per language.", json_schema_extra={"x_group": "Translations", "x_key_enum_ref": "SUPPORTED_LANGUAGES"})
+
+
 class AskAssistantAction(_ActionBase):
     """Ask the assistant about the row: the chat drawer opens and the question — a template filled from the firing
     context like a message's (``{RULE}``, ``{INPUT.x}``, ``{step.first_row.col}``, ``#POOL#``) — is sent in a new
@@ -731,19 +776,20 @@ class Condition(BaseModel):
         ),
     )
     operator: Literal[
-        "equals", "not_equals", "has_rows", "no_rows", "truthy", "falsy",
+        "equals", "not_equals", "contains", "has_rows", "no_rows", "truthy", "falsy",
         "greater_than", "less_than",
     ] = Field(
         default="truthy",
         description=(
-            "``equals`` / ``not_equals`` compare to ``value``. ``has_rows`` / ``no_rows`` test "
+            "``equals`` / ``not_equals`` compare to ``value``; ``contains`` holds when ``value`` is part of it "
+            "(letter case ignored: the form now on top, ``W03B11A`` in ``P03B11_W03B11A_ZJDE0001``). ``has_rows`` / ``no_rows`` test "
             "the array length. ``truthy`` / ``falsy`` is a boolean cast. ``greater_than`` / "
             "``less_than`` compare numerically."
         ),
     )
     value: str | None = Field(
         default=None,
-        description="The value to compare against (used by equals / not_equals / greater_than / less_than).",
+        description="The value to compare against (used by equals / not_equals / contains / greater_than / less_than).",
     )
 
 
@@ -833,7 +879,7 @@ Action = Annotated[
     Union[
         RunQueryAction, CallApiAction, CallPluginAction, CallActionAction, NavigateAction, OpenUrlAction, DownloadAction, SetFieldAction,
         ConfirmAction, NotifyAction, SendNotificationAction, RefreshAction, FollowAction, AskAssistantAction,
-        ChainAction, IfAction, LoopAction, ReturnAction,
+        ChainAction, IfAction, LoopAction, ReturnAction, FailAction,
     ],
     Field(discriminator="type"),
 ]
@@ -846,6 +892,9 @@ FormTab.model_rebuild()
 NestedFormTab.model_rebuild()
 NestedTableTab.model_rebuild()
 ChainAction.model_rebuild()
+RunQueryAction.model_rebuild()
+CallApiAction.model_rebuild()
+CallPluginAction.model_rebuild()
 IfAction.model_rebuild()
 LoopAction.model_rebuild()
 

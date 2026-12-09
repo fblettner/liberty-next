@@ -302,6 +302,85 @@ _ABSENT = "\x00absent\x00"       # stands for a variable the caller did not give
 _serving: ContextVar[tuple[tuple[str, str], ...]] = ContextVar("liberty_endpoint_actions", default=())
 
 
+# ── sessions on a server ─────────────────────────────────────────────────────────────────────
+
+
+class ApiSessionError(RuntimeError):
+    """A session the server would not start: said as the error of the call that needed it."""
+
+
+@dataclass
+class _Session:
+    connector: APIConnector
+    id: str
+    kept: dict[str, Any] = field(default_factory=dict)       # what ``session_keep`` read in the last answers
+
+    def params(self) -> dict[str, Any]:
+        keep = self.connector.config.session_keep
+        return {"session": self.id, **{f"session.{name}": self.kept.get(name, "") for name in keep}}
+
+    def keep(self, answer: Any) -> None:
+        for name, path in self.connector.config.session_keep.items():
+            value = extract_path(answer, path) if isinstance(answer, (dict, list)) else None
+            if value not in (None, ""):
+                self.kept[name] = value
+
+
+class ApiSessions:
+    """The sessions of ONE run (a shared action, an endpoint called on its own): one per connector and server, started at
+    the first call that needs it (:attr:`EndpointDef.uses_session`), given to every later call of the run with what it
+    keeps from the answers (``session_keep``), ended by :meth:`end` — the run's end, whatever happened."""
+
+    def __init__(self) -> None:
+        self._open: dict[int, _Session] = {}
+        self._lock = asyncio.Lock()
+
+    async def of(self, connector: APIConnector) -> _Session:
+        async with self._lock:
+            held = self._open.get(id(connector))
+            if held is not None:
+                return held
+            held = self._open[id(connector)] = _Session(connector, await connector._start_session())
+            return held
+
+    @property
+    def opened(self) -> int:
+        return len(self._open)
+
+    async def end(self) -> None:
+        held, self._open = list(self._open.values()), {}
+        for session in reversed(held):
+            await session.connector._end_session(session.id)
+
+
+_sessions: ContextVar[ApiSessions | None] = ContextVar("liberty_api_sessions", default=None)
+
+
+class api_session_scope:  # noqa: N801 — used as ``async with api_session_scope():``, like a function
+    """``async with api_session_scope():`` — the calls made inside share one session per connector and server, ended on
+    the way out (an error, a cancellation included). Inside another scope it is that scope: a nested run (a shared action
+    calling another, an endpoint served by an action) shares its caller's sessions."""
+
+    def __init__(self) -> None:
+        self._token: Any = None
+        self._scope: ApiSessions | None = None
+
+    async def __aenter__(self) -> ApiSessions:
+        current = _sessions.get()
+        if current is not None:
+            return current
+        self._scope = ApiSessions()
+        self._token = _sessions.set(self._scope)
+        return self._scope
+
+    async def __aexit__(self, *_exc: object) -> None:
+        if self._scope is None:
+            return
+        _sessions.reset(self._token)
+        # ended even when the run was cancelled: a session left open holds the server's memory until its timeout
+        await asyncio.shield(self._scope.end())
+
+
 def _absent_as_none(value: Any) -> Any:
     """A filled body, the marker taken out: a value that was exactly one absent variable becomes
     ``None``; inside a longer text the variable is blank, as it always was."""
@@ -314,19 +393,59 @@ def _absent_as_none(value: Any) -> Any:
     return value
 
 
-def substitute_json(text: str | None, params: dict[str, Any]) -> str:
-    """:func:`substitute` for a JSON body. A placeholder written inside a string literal
-    (``"name": "{{NAME}}"``) receives its value as string content — a quote in the value cannot
-    end the string and add fields to the request. A placeholder outside quotes is the author's
-    choice of raw JSON (``{{BODY}}``, a number) and is inserted as is."""
-    if not text:
-        return text or ""
+def rows_of(name: str, value: Any) -> list[dict[str, Any]]:
+    """A ``rows`` parameter's value as the body repeats it: a list of mappings (or its JSON); blank: none."""
+    if value in (None, ""):
+        return []
+    if isinstance(value, str):
+        try:
+            value = json.loads(value)
+        except ValueError as exc:
+            raise ApiParamError(f"parameter {name!r}: not a list of rows ({exc})") from exc
+    if not isinstance(value, list) or not all(isinstance(r, dict) for r in value):
+        raise ApiParamError(f"parameter {name!r}: a list of rows (mappings) is expected")
+    return value
+
+
+_BLOCK = re.compile(r"\{\{#\s*([\w.-]+)(?::(first|rest))?\s*\}\}(.*?)\{\{/\s*\1(?::\2)?\s*\}\}", re.S)
+
+
+def _substitute_json_text(text: str, params: dict[str, Any]) -> str:
     spans = _string_spans(text)
 
     def render(_key: str, value: str, at: int) -> str:
         return _json_string_content(value) if any(a <= at < b for a, b in spans) else value
 
     return _fill(text, params, render)
+
+
+def substitute_json(text: str | None, params: dict[str, Any]) -> str:
+    """:func:`substitute` for a JSON body. A placeholder written inside a string literal
+    (``"name": "{{NAME}}"``) receives its value as string content — a quote in the value cannot
+    end the string and add fields to the request. A placeholder outside quotes is the author's
+    choice of raw JSON (``{{BODY}}``, a number) and is inserted as is.
+
+    A block ``{{#ROWS}}…{{/ROWS}}`` (outside quotes) is written once per row of the list ``ROWS`` — a
+    ``rows`` parameter —, each row's fields filling its placeholders (the other parameters too), the
+    copies separated by commas: the items of a JSON array (a JD Edwards form's grid rows); a field a row does
+    not give is blank. No row: nothing. ``{{#ROWS:first}}`` is written for the first row only, ``{{#ROWS:rest}}`` for
+    the others — a grid whose first row is there already (changed) and the others added.
+    Each piece is filled once: a value holding ``{{…}}`` stays that text."""
+    if not text:
+        return text or ""
+    out: list[str] = []
+    at = 0
+    for m in _BLOCK.finditer(text):
+        out.append(_substitute_json_text(text[at:m.start()], params))
+        rows = params.get(m.group(1))
+        rows = [r for r in rows if isinstance(r, dict)] if isinstance(rows, list) else []
+        rows = rows[:1] if m.group(2) == "first" else rows[1:] if m.group(2) == "rest" else rows
+        # a field the row does not give is blank (never the text "{{FIELD}}")
+        blank = {key: "" for key in _PLACEHOLDER.findall(m.group(3)) if key not in params}
+        out.append(",".join(_substitute_json_text(m.group(3), {**params, **blank, **{str(k): v for k, v in r.items()}}) for r in rows))
+        at = m.end()
+    out.append(_substitute_json_text(text[at:], params))
+    return "".join(out)
 
 
 _FORM_SAFE = re.compile(r"(?:[A-Za-z0-9._~*+-]|%[0-9A-Fa-f]{2})*")
@@ -591,6 +710,8 @@ class APIConnector:
                 merged[p.name] = known[str(value).lower()]
             if p.type == "date" and value not in (None, "") and dates:
                 merged[p.name] = server_date(merged[p.name], dates)
+            if p.type == "rows":
+                merged[p.name] = rows_of(p.name, merged[p.name])
         return merged
 
     # -- dates ------------------------------------------------------------- #
@@ -973,6 +1094,23 @@ class APIConnector:
         HTTP route, a screen action, the assistant…) and not from server-side code: a file part
         may then only send a file of the folder the endpoint names (:func:`file_part_path`)."""
         endpoint = self.get_endpoint(endpoint_name)
+        if endpoint.uses_session and endpoint_name != self.config.session_end:
+            scope = _sessions.get()
+            if scope is None:                                    # on its own: a session for this call
+                async with api_session_scope():
+                    return await self.call(endpoint_name, params, untrusted=untrusted)
+            try:
+                session = await scope.of(self)
+            except ApiSessionError as exc:
+                return ApiResult(connector=self.name, endpoint=endpoint_name, success=False, status_code=0,
+                                 url=self.config.base_url, error=str(exc))
+            params = {**(params or {}), **session.params()}     # the run's — never one a caller typed
+            result = await self._call_dated(endpoint, params, untrusted=untrusted)
+            session.keep(result.json)                            # refused or not: the server has moved on
+            return result
+        return await self._call_dated(endpoint, params, untrusted=untrusted)
+
+    async def _call_dated(self, endpoint: EndpointDef, params: dict[str, Any] | None, *, untrusted: bool) -> ApiResult:
         if self._asks_dates(endpoint):
             await self.detect_date_format()                      # once: how this server reads the dates it is sent
         result = await self._call(endpoint, params, untrusted=untrusted)
@@ -980,6 +1118,31 @@ class APIConnector:
             # a date the server refused: how it was sent, and the setting that decides it
             result.error = self.explain_dates(endpoint, params, result.error)
         return result
+
+    async def _start_session(self) -> str:
+        """A new session on this connector's server: :attr:`ApiConnectorConfig.session_start` called, the session read at
+        ``session_field``. Raises :class:`ApiSessionError` with the server's refusal."""
+        start = self.config.session_start
+        if not start:
+            raise ApiSessionError(f"API connector {self.name!r} starts no session (session_start) — its endpoints cannot name {{{{session}}}}")
+        r = await self.call(start, {})
+        session = extract_path(r.json, self.config.session_field) if r.success else None
+        if session in (None, ""):
+            why = r.error or f"no session at {self.config.session_field!r} in its answer"
+            raise ApiSessionError(f"API connector {self.name!r}: the session could not be started ({start}): {why}")
+        return str(session)
+
+    async def _end_session(self, session: str) -> None:
+        """End *session* (:attr:`ApiConnectorConfig.session_end`); a failure is logged — the server ends it at its timeout."""
+        end = self.config.session_end
+        if not end:
+            return
+        try:
+            r = await self.call(end, {"session": session})
+            if not r.success:
+                _log.info("API connector %s: the session was not ended (%s): %s", self.name, end, r.error)
+        except Exception as exc:  # noqa: BLE001 — ending is best effort: the run's own outcome stands
+            _log.info("API connector %s: the session was not ended (%s): %s", self.name, end, exc)
 
     async def _call(self, endpoint: EndpointDef, params: dict[str, Any] | None, *, untrusted: bool) -> ApiResult:
         endpoint_name = endpoint.name
@@ -1190,10 +1353,7 @@ class APIConnector:
         else: the row-level data scope of the signed-in user still narrows every query, the name
         on a change package or a notification is theirs. Without a signed-in user (a job), the
         steps run unrestricted, as a job's do."""
-        import dataclasses
-
-        from liberty.auth.principal import Principal, current_principal
-        from liberty.screens.actions import ActionInputError, run_shared_action
+        from liberty.screens.actions import ActionInputError, run_shared_action, service_runner
 
         ref = endpoint.action or ""
         url = f"action:{ref}"
@@ -1214,9 +1374,7 @@ class APIConnector:
             return failed(f"{type(exc).__name__}: {exc}")
         given = {k: v for k, v in given.items() if v is not None}
 
-        caller = current_principal.get()
-        runner = (dataclasses.replace(caller, permissions=("*",)) if caller is not None
-                  else Principal(id="system", username="system", is_superuser=True))
+        runner = service_runner()
         started = time.perf_counter()
         token = _serving.set((*serving, key))
         try:

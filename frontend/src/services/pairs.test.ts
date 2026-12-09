@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { formatPairs, pairValue, parsePairs, setPair } from './pairs'
+import { endpointParams, formatPairs, pairValue, parsePairs, serviceParams, setPair } from './pairs'
 
 describe('pairs', () => {
   it('reads name = value lines; the first = separates', () => {
@@ -26,5 +26,34 @@ describe('pairs', () => {
     expect(formatPairs(setPair(pairs, 'NOPE', ''))).toBe('AN8 = 1\nAT1 = C')
     expect(pairValue(pairs, 'at1')).toBe('C')
     expect(pairValue(pairs, 'MAX')).toBe('')
+  })
+})
+
+describe('endpointParams', () => {
+  const connectors = [
+    { name: 'nomaubl_db', endpoints: [] },
+    { name: 'ais_connection', endpoints: [{ name: 'jde_invoice_entry', params: [{ name: 'AN8' }, { name: 'MCU' }] }] },
+    { name: 'studio', endpoints: [{ name: 'describe', params: [{ name: 'KY' }] }] },
+  ]
+  it("reads the screen connector's endpoint, or another connector's written connector.endpoint", () => {
+    expect(endpointParams(connectors, 'studio', 'describe')).toEqual([{ name: 'KY' }])
+    expect(endpointParams(connectors, 'nomaubl_db', 'ais_connection.jde_invoice_entry')).toEqual([{ name: 'AN8' }, { name: 'MCU' }])
+    expect(endpointParams(connectors, 'nomaubl_db', 'ais_connection.nope')).toBeNull()
+    expect(endpointParams(connectors, 'studio', '')).toBeNull()
+  })
+})
+
+describe('serviceParams', () => {
+  it("gives the inputs of the Service a field names, as a pairs column's parameters", () => {
+    const services = { jde_invoice_entry: { params: [{ name: 'MCU', label: 'Business unit', description: 'Where it is posted', required: true }, { name: 'RMK', default: '-' }] } }
+    expect(serviceParams(services, 'jde_invoice_entry')).toEqual([
+      { name: 'MCU', label: 'Business unit', default: null, help: 'Where it is posted', required: true },
+      { name: 'RMK', label: null, default: '-', help: null, required: false },
+    ])
+    expect(serviceParams(services, 'nope')).toBeNull()
+    // a list input: what it runs over, then one field per field of its rows
+    const rows = { jde: { params: [{ name: 'PAY_ITEMS', label: 'Pay items', fields: ['AG', 'RMK'] }] } }
+    expect(serviceParams(rows, 'jde')!.map((p) => [p.name, p.label])).toEqual([['PAY_ITEMS', 'Pay items'], ['PAY_ITEMS.AG', 'Pay items · AG'], ['PAY_ITEMS.RMK', 'Pay items · RMK']])
+    expect(serviceParams(null, 'jde_invoice_entry')).toBeNull()
   })
 })

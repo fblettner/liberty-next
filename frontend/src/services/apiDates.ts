@@ -3,7 +3,7 @@
 // its own format only, a JD Edwards form, refuses). The editor warns on an endpoint in that last case, as the
 // integrity check does (liberty/web/integrity.py `_check_api_dates`). No React here.
 
-type DatedParam = { name: string; type?: 'text' | 'date' | null }
+type DatedParam = { name: string; type?: 'text' | 'date' | 'rows' | null }
 
 /** The names of the endpoint's variables of type date. */
 export function datedParams(params: readonly DatedParam[] | null | undefined): string[] {

@@ -20,6 +20,10 @@ export type Missing = 'keep' | 'delete' | 'flag'
 export const MISSING: Missing[] = ['keep', 'delete', 'flag']
 export interface TargetDef {
   pool: string; table: string; mode?: Mode; keys?: string[]; create?: boolean; missing?: Missing; missing_column?: string | null
+  /** flag: the moment (datetime, the default) or that day as JD Edwards' Julian date */
+  missing_kind?: 'datetime' | 'jdedate'
+  /** delete / flag: the target's rows the check covers (a condition on its columns); blank: every row */
+  missing_where?: string | null
 }
 /** Full: every row at each run; delta: the rows changed since the last successful run (the watermark). */
 export type Load = 'full' | 'delta'
@@ -42,7 +46,7 @@ export interface InterfaceMark { mark: string; load: Load; read?: number | null;
 export const RULES: { id: string; args: string[] }[] = [
   { id: 'none', args: [] }, { id: 'trim', args: [] }, { id: 'upper', args: [] }, { id: 'lower', args: [] },
   { id: 'constant', args: ['value'] }, { id: 'default', args: ['value'] },
-  { id: 'concat', args: ['columns', 'separator'] }, { id: 'substring', args: ['start', 'length'] },
+  { id: 'concat', args: ['columns', 'separator', 'skip_blank'] }, { id: 'substring', args: ['start', 'length'] },
   { id: 'replace', args: ['from', 'to'] }, { id: 'map', args: ['values', 'else'] },
   { id: 'jde_date', args: [] }, { id: 'divide', args: ['decimals', 'by'] }, { id: 'number', args: ['decimal'] }, { id: 'date', args: ['format'] },
 ]
@@ -86,6 +90,15 @@ export function usesSince(src: SourceDef): boolean {
 
 /** Whether the rows no longer in the source may be deleted or flagged: a merge on keys (a delta checks them on its full runs). */
 export const missingApplies = (x: InterfaceDef): boolean => (x.target.mode ?? 'append') === 'merge'
+
+/** ``missing_where`` the server would refuse: a statement, a comment, ``;`` or a bind parameter (the same check as
+ *  liberty.etl.interfaces.TargetDef) — blank is fine (every row). */
+export function badMissingWhere(cond: string | null | undefined): boolean {
+  const c = (cond ?? '').trim()
+  if (!c) return false
+  return c.includes(';') || c.includes('--') || c.includes('/*') || /(?<!:):\w/.test(c)
+    || /\b(select|insert|update|delete|drop|alter|create|exec|execute|merge|truncate|grant)\b/i.test(c)
+}
 
 /** The write modes offered: a delta reads only the rows changed — it merges or adds, never replaces. */
 export const modesFor = (load: Load | undefined): Mode[] => ((load ?? 'full') === 'delta' ? ['merge', 'append'] : ['append', 'replace', 'merge', 'recreate'])
@@ -131,6 +144,7 @@ export function interfaceProblems(x: InterfaceDef): string[] {
   }
   if ((x.target.missing ?? 'keep') !== 'keep' && !missingApplies(x)) out.push('interfaces.problem.missing')
   if (x.target.missing === 'flag' && (x.target.missing_column ?? '').trim() && !/^[A-Za-z_][A-Za-z0-9_$#]*$/.test(x.target.missing_column!.trim())) out.push('interfaces.problem.missingColumn')
+  if ((x.target.missing ?? 'keep') !== 'keep' && badMissingWhere(x.target.missing_where)) out.push('interfaces.problem.missingWhere')
   const seen = new Set<string>()
   for (const m of x.mapping ?? []) {
     if (!m.target.trim()) out.push('interfaces.problem.mapTarget')
@@ -171,10 +185,12 @@ export function cleanInterface(x: InterfaceDef): InterfaceDef {
     if ((x.source.filter ?? '').trim()) src.filter = x.source.filter!.trim()
   }
   // what becomes of the rows no longer in the source: said only when it is not "kept", on a merge; the flag's column when set
-  const { missing, missing_column: flagCol, ...target } = x.target
+  const { missing, missing_column: flagCol, missing_kind: flagKind, missing_where: goneWhere, ...target } = x.target
   const gone = missing && missing !== 'keep' && missingApplies(x) ? missing : null
   const out: InterfaceDef = { source: src, target: { ...target, table: x.target.table.trim(),
-    ...(gone ? { missing: gone } : {}), ...(gone === 'flag' && (flagCol ?? '').trim() ? { missing_column: flagCol!.trim() } : {}) } }
+    ...(gone ? { missing: gone } : {}), ...(gone === 'flag' && (flagCol ?? '').trim() ? { missing_column: flagCol!.trim() } : {}),
+    ...(gone === 'flag' && flagKind === 'jdedate' ? { missing_kind: 'jdedate' as const } : {}),
+    ...(gone && (goneWhere ?? '').trim() ? { missing_where: goneWhere!.trim() } : {}) } }
   if ((x.load ?? 'full') === 'delta') {
     out.load = 'delta'
     // an API source reads in delta through {{SINCE}}: no column; a table / query through its column (or its {{SINCE}})

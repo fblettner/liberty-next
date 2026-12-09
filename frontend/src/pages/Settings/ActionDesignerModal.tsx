@@ -7,7 +7,7 @@ import { useTranslation } from 'react-i18next'
 import { Plus, Trash2, Workflow, List } from 'lucide-react'
 import { api, ApiError } from '../../api/client'
 import {
-  Banner, Button, Centered, Field, FrameworkEnumsContext, Input, ObjectTitle, SaveProblems, SchemaForm, SearchSelect, Segment, Segmented, useModals,
+  Banner, Button, Centered, Checkbox, Field, FrameworkEnumsContext, Input, ObjectTitle, SaveProblems, SchemaForm, SearchSelect, Segment, Segmented, useModals,
   type FrameworkEnums, type JsonSchema, type SearchSelectOption,
 } from '../../common'
 import { failureOf, type SaveFailure } from '../../services/saveProblems'
@@ -71,6 +71,8 @@ export function ActionDesignerModal({ actionId, onClose, onSaved }: Props) {
   // a save the server refused: shown above the designer, which stays as it is
   const [failure, setFailure] = useState<SaveFailure | null>(null)
   const [fullscreen, setFullscreen] = useState(true)
+  // a service a step calls, opened in its own designer above this one
+  const [opened, setOpened] = useState<string | null>(null)
   // Edit-query raised from a run_query step's pencil — opens EditQueryModal (z-index 600, above this
   // editor's Overlay at 400). Previously a no-op, so the pencil appeared dead.
   const [editQuery, setEditQuery] = useState<{ connector: string; queryName: string } | null>(null)
@@ -168,6 +170,11 @@ export function ActionDesignerModal({ actionId, onClose, onSaved }: Props) {
               onChange={(e) => patch({ description: e.target.value })} />
           </Field>
         </Two>
+        {/* what the service is for, as an application looks for it (``erp``: nomaubl's ERP integrations) */}
+        <Field label={t('settings.actions.tags')} help={t('settings.actions.tagsHint')}>
+          <Input data-service-tags value={Array.isArray(value.tags) ? (value.tags as string[]).join(', ') : ''} placeholder="erp"
+            onChange={(e) => { const tags = e.target.value.split(',').map((x) => x.trim().toLowerCase()).filter(Boolean); patch({ tags: tags.length ? tags : undefined }) }} />
+        </Field>
 
         <div>
           <SubHead>{t('settings.actions.params')}</SubHead>
@@ -197,6 +204,13 @@ export function ActionDesignerModal({ actionId, onClose, onSaved }: Props) {
                   <Field label={t('settings.actions.paramWhat')}>
                     <Input data-input-what value={text('description')} placeholder={t('settings.actions.paramWhatExample')} onChange={(e) => setText('description', e.target.value)} />
                   </Field>
+                  <Field label={t('settings.actions.paramFields')} help={t('settings.actions.paramFieldsHint')}>
+                    <Input data-input-fields value={Array.isArray(p.fields) ? (p.fields as string[]).join(', ') : ''} placeholder="AG, RMK"
+                      onChange={(e) => { const nx = params.slice(); const cur = { ...nx[i] }; const f = e.target.value.split(',').map((x) => x.trim()).filter(Boolean)
+                        if (f.length) cur.fields = f; else delete cur.fields; nx[i] = cur; setParams(nx) }} />
+                  </Field>
+                  <Checkbox checked={p.required === true} label={t('settings.actions.paramRequired')}
+                    onChange={(v: boolean) => { const nx = params.slice(); const cur = { ...nx[i] }; if (v) cur.required = true; else delete cur.required; nx[i] = cur; setParams(nx) }} />
                 </ParamGrid>
                 <SmallRemove type="button" title={t('common.delete')} onClick={() => { const nx = params.slice(); nx.splice(i, 1); setParams(nx) }}><Trash2 size={14} /></SmallRemove>
               </ParamCard>
@@ -251,6 +265,7 @@ export function ActionDesignerModal({ actionId, onClose, onSaved }: Props) {
           {viewSwitch}
           <ActionFlow
             actions={steps} onChange={(nx) => patch({ steps: withCapturedResults(nx) })} path={path} onPathChange={setPath}
+            onOpenService={(id) => setOpened(id)}
             inputs={params.map((p) => (typeof p.name === 'string' ? p.name : '')).filter(Boolean)}
           />
         </FlowCol>
@@ -304,6 +319,7 @@ export function ActionDesignerModal({ actionId, onClose, onSaved }: Props) {
           onClose={() => setEditQuery(null)}
         />
       )}
+      {opened && <ActionDesignerModal actionId={opened} onClose={() => setOpened(null)} onSaved={onSaved} />}
     </FrameworkEnumsContext.Provider>
   )
 }

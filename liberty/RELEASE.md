@@ -1,6 +1,98 @@
 # Liberty Next — Release notes
 
-## 7.0.119 — unreleased
+## 7.0.120 — unreleased
+
+- **A screen column shown in the record form but not in the grid** (`form_only`): kept out of the list by default — the
+  grid's Columns menu still offers it — and edited in its tab. `hidden` hides a column in both, which left the tabs
+  of screens that used it for a detail empty.
+- **A `pairs` column holding the parameters of another connector's endpoint**: `params_of` names a column whose
+  value may be `connector.endpoint` (`ais_connection.jde_invoice_entry`) — an application's record naming the call
+  another connector makes gets one labelled field per parameter of that call.
+
+- **A Service an application runs by its name.** Built for the ERP integrations of nomaubl, usable by any application.
+  - A Service's input can be **required** (a tick in the Studio): a run without a value for it — and no default — is
+    refused before any step, naming it. An endpoint exposing the Service declares it required too.
+  - A Service can carry **tags** (the Studio's *Tags*: `erp`…): an application lists the Services of a tag
+    (`liberty.screens.actions.services_tagged`) and runs one by name (`run_service`: as an endpoint serving a Service
+    runs it — the caller's right to ask for the run is the gate, the data scope still applies; a job: unrestricted).
+  - A `pairs` column whose `params_of` names a Service instead of an endpoint shows one labelled field per input of
+    the Service (its purpose under it, the required ones marked).
+  - **Lists of rows.** A Service input can be a list (*Fields of each row* in the Studio: `AG, RMK`…) — a step passes
+    it to an endpoint as it is (a list or a mapping is no longer turned into text). An endpoint parameter can be *A
+    list of rows* (`type = "rows"`): its JSON body repeats `{{#NAME}}…{{/NAME}}` once per row, the row's fields as
+    placeholders inside (a field a row lacks: blank), the copies separated by commas — a JD Edwards form's grid filled
+    with several rows in one call; `{{#NAME:first}}` / `{{#NAME:rest}}` write the first row apart from the others (a
+    grid that opens with one row: changed, the others added). A `pairs` column shows a list input's fields as
+    `NAME.FIELD`.
+  - **Names to insert, said in words.** A column's `insert_names` may name a dictionary **enum** (each value with its
+    label in the user's language) as well as a lookup; on a `pairs` column it offers one *Insert a value* picker that
+    puts `{name}` at the cursor of the field last typed in.
+
+- A menu entry can show the **percent** icon (`icon = "percent"`: rates and taxes).
+
+- **An application's page can open a route in its own place** (page contract version 24): `sdk.useOpen()(path, {
+  replace: true })` closes the page's tab — a page drilled over another: the drill — and opens the route, as the Back
+  button does. A form saved now shows what it made instead of staying open in a tab of its own.
+
+- **A session on an API connector's server, one for a whole service.** For a server that keeps something between calls —
+  JD Edwards' AIS keeps the form a button opened, and the next call acts on it.
+  - The connector says how a session starts and ends (Connectors → the API connector → Authentication → *Session*): the
+    endpoint that starts it (`session_start`, called with the connector's account), where its answer gives it
+    (`session_field`, AIS: `userInfo.token`), the endpoint that ends it (`session_end`). An endpoint that writes
+    `{{session}}` in its path, body, query or headers is made in a session.
+  - A service (a shared action) keeps ONE session per connector and server for its whole run, ended when the run ends
+    — finished, refused or failed. An endpoint called on its own gets a session for that call.
+  - Such a service runs on the server. From a screen's button the browser, which calls step by step, now hands it to
+    the server (`POST /api/actions/{id}/run`): every step is checked against the user's own permissions, as before, and
+    what the steps bound and returned goes on in the screen's chain. An endpoint served by the service, the assistant
+    and the Studio's *Run* already ran it there.
+  - A step that calls an endpoint keeps what the server warned of (`<step>.warnings`), and a condition can now test
+    whether a value **contains** another (`contains`, letter case ignored): a form that stopped its OK on a warning and
+    is still on top is pressed again by an `if`.
+  - The session keeps, from each answer, what the next call must send back (`session_keep`, read as
+    `{{session.<name>}}`; AIS: the place of the form stack, which every call moves on) — the steps of a service do not
+    pass it from one to the next.
+  - A new step, **Stop with an error** (`fail`): the run stops there and fails with its message (`{INPUT.x}`,
+    `{step.first_row.col}` filled) — a check after an `if` (the form did not go on to the next one).
+  - **What follows an endpoint step, said on the step** (its panel: *Called again when*, *Expect*): called again once
+    when a condition holds after the call (a warning held the form — `again_when`, `again_endpoint` + its values, the
+    answer called again becoming the step's), then what must hold, else the run stops with its words (`expect`,
+    `expect_message`). `this.` in their source is the step's own answer (`this.first_row.currentApp`,
+    `this.warnings`). The same on the server and in the browser.
+  - *Expect* on a query step and a function step too (`this.rows`, `this.first_row.<col>`), *Called again when* on a
+    function step (the same function, the same values). An endpoint step keeps the names its endpoint gives the
+    answer (`response_map`): a check reads `this.mapped.<name>` — offered by name (*form on top*).
+- **The Studio draws a service top to bottom.** Its own steps numbered one under the other; a step's checks as lines
+  under its card, in words (*Again: form on top contains W03B11A → called again stack_press*, *Expect: … else stop
+  …*). Nothing is open at first.
+  - **A step unfolded is drawn as what follows its call**: the call, the *called again* test with its Yes / No lanes
+    and the call again, the *expect* test with the next step on Yes and the stop on No. Clicking a box opens a small
+    panel beside it with just its fields (the field of the answer, the test, the value; the endpoint called again
+    and its values; the stop's words); *+ Called again when…* / *+ Expect…* add what is missing.
+  - A condition, a loop or a group unfolds into its flow, left to right; its condition, or a stop inside it, is set
+    in the same small panel.
+  - A service called from this one unfolds read-only, with *Open this service* (its own designer, above).
+
+- **Interfaces: the rows no longer in the source, among the interface's own only, flagged as a JD Edwards date.**
+  Build → Interfaces, a merge that deletes or flags the rows the source no longer gives has two new settings.
+  - **Only the rows where** (`missing_where`): a condition on the target's columns (e.g. `origin = 'jde'`) naming the
+    rows this interface brings in. A table that also holds rows typed by hand, or another source's or another
+    environment's, keeps them; until now every row of the table was compared.
+  - **What the flag holds** (`missing_kind`): the moment the row went (a date-time, as before) or that day as JD
+    Edwards' Julian date (`jdedate`), for a table that follows JD Edwards' rules and has no date-time column.
+  - The condition is checked: one condition, the values written in it, no statement, comment, `;` or parameter.
+  - **A merge keeps the columns the interface does not write.** It rewrote each row whole, so a value set by hand
+    on a synced row (a customer's transaction type next to the columns JD Edwards gives) was wiped at every run. Now
+    the columns the interface writes are replaced, the others kept; a new row gets the table's own defaults for them,
+    and a row back in the source still loses its *gone* flag.
+  - **Concatenate leaves out the blank values** (`skip_blank`, a tick on the rule): `GMMCU`, `GMOBJ`, `GMSUB` joined by
+    `.` give `61100.5200` when the subsidiary is blank, not `61100.5200.` — JD Edwards' way of writing an account.
+- **A database whose driver works in threads (Db2, SQL Server, Oracle in thick mode) can have its tables created.**
+  The framework's connection to such a database lacked what creates and completes tables and reads their structure
+  (`run_sync`). An application's tables (`sync_tables`), an interface's work table and the reading of a schema failed
+  there; they now run as on PostgreSQL and Oracle.
+
+## 7.0.119 — 2026-12-08
 
 - **The interface's libraries up to date within their versions:** React 19.3, React Router 7.18 (the fixes of a CSRF
   risk and of an open redirect), Recharts 3.11, the Socket.IO client 4.8.4 (its WebSocket library raised to the

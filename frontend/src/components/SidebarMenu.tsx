@@ -32,6 +32,7 @@ import {
   BarChart3,
   Bell,
   Briefcase,
+  Percent,
   Building,
   Calendar,
   Clock,
@@ -100,6 +101,8 @@ const ICONS: Record<string, LucideIcon> = {
   arrowup: ArrowUp, arrowdown: ArrowDown,
   // a file manager's (an application's page: download, preview, new folder, folder upload, comments, a drive)
   download: Download, eye: Eye, folderplus: FolderPlus, folderup: FolderUp, messagesquare: MessageSquare, harddrive: HardDrive, send: Send,
+  // rates and taxes (an application's tax codes)
+  percent: Percent,
 }
 export function iconFor(name: string | undefined): LucideIcon | null {
   return name ? (ICONS[name.toLowerCase().replace(/[^a-z0-9]/g, '')] ?? null) : null

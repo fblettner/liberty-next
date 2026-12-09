@@ -1,6 +1,113 @@
 # Liberty Next — Notes de version
 
-## 7.0.119 — non publiée
+## 7.0.120 — non publiée
+
+- **Une colonne d'écran affichée dans la fiche mais pas dans la grille** (`form_only`) : hors de la liste par défaut —
+  le menu Colonnes de la grille la propose toujours — et modifiée dans son onglet. `hidden` masque une colonne dans
+  les deux, ce qui laissait vides les onglets des écrans qui s'en servaient pour un détail.
+- **Une colonne `pairs` qui contient les paramètres du point d'accès d'un autre connecteur** : `params_of` nomme une
+  colonne dont la valeur peut être `connecteur.point_d_accès` (`ais_connection.jde_invoice_entry`) — la fiche d'une
+  application qui nomme l'appel qu'un autre connecteur fait a un champ libellé par paramètre de cet appel.
+
+- **Un service qu'une application exécute par son nom.** Fait pour les intégrations ERP de nomaubl, utilisable par
+  toute application.
+  - Une entrée d'un service peut être **obligatoire** (une case dans le Studio) : une exécution sans valeur pour elle
+    — et sans défaut — est refusée avant toute étape, en la nommant. Un point d'accès qui expose le service la déclare
+    obligatoire aussi.
+  - Un service peut porter des **étiquettes** (les *Étiquettes* du Studio : `erp`…) : une application liste les
+    services d'une étiquette (`liberty.screens.actions.services_tagged`) et en exécute un par son nom (`run_service` :
+    comme un point d'accès servi par un service l'exécute — le droit de l'appelant à demander l'exécution est la
+    barrière, le périmètre de données s'applique toujours ; un job : sans restriction).
+  - Une colonne `pairs` dont `params_of` nomme un service au lieu d'un point d'accès montre un champ libellé par entrée
+    du service (son rôle dessous, les obligatoires marquées).
+  - **Des listes de lignes.** Une entrée d'un service peut être une liste (*Champs de chaque ligne* dans le Studio :
+    `AG, RMK`…) — une étape la passe telle quelle à un point d'accès (une liste ou un dictionnaire n'est plus changé en
+    texte). Un paramètre de point d'accès peut être *Une liste de lignes* (`type = "rows"`) : son corps JSON répète
+    `{{#NOM}}…{{/NOM}}` une fois par ligne, les champs de la ligne comme variables dedans (un champ absent : vide), les
+    copies séparées par des virgules — la grille d'un écran JD Edwards remplie de plusieurs lignes en un appel ;
+    `{{#NOM:first}}` / `{{#NOM:rest}}` écrivent la première ligne à part des autres (une grille qui s'ouvre avec une
+    ligne : modifiée, les autres ajoutées). Une colonne `pairs` montre les champs d'une entrée liste sous la forme
+    `NOM.CHAMP`.
+  - **Des noms à insérer, dits en mots.** Le `insert_names` d'une colonne peut nommer une **énumération** du
+    dictionnaire (chaque valeur avec son libellé dans la langue de l'utilisateur) comme une liste ; sur une colonne
+    `pairs`, il propose un sélecteur *Insérer une valeur* qui met `{nom}` au curseur du dernier champ saisi.
+
+- Une entrée de menu peut afficher l'icône **pourcentage** (`icon = "percent"` : taux et taxes).
+
+- **La page d'une application peut ouvrir une route à sa propre place** (contrat des pages version 24) :
+  `sdk.useOpen()(chemin, { replace: true })` ferme l'onglet de la page — une page ouverte par-dessus une autre : cette
+  ouverture — et ouvre la route, comme le bouton Retour. Un formulaire enregistré montre désormais ce qu'il a créé au
+  lieu de rester ouvert dans un onglet à part.
+
+- **Une session sur le serveur d'un connecteur API, une pour tout un service.** Pour un serveur qui garde quelque chose
+  d'un appel à l'autre — l'AIS de JD Edwards garde l'écran qu'un bouton a ouvert, et l'appel suivant agit dessus.
+  - Le connecteur dit comment une session s'ouvre et se ferme (Connecteurs → le connecteur API → Authentification →
+    *Session*) : le point d'accès qui l'ouvre (`session_start`, appelé avec le compte du connecteur), où sa réponse la
+    donne (`session_field`, AIS : `userInfo.token`), le point d'accès qui la ferme (`session_end`). Un point d'accès qui
+    écrit `{{session}}` dans son chemin, son corps, sa requête ou ses en-têtes est fait dans une session.
+  - Un service (une action partagée) garde UNE session par connecteur et serveur pour toute son exécution, fermée à sa
+    fin — terminée, refusée ou en échec. Un point d'accès appelé seul a une session pour cet appel.
+  - Un tel service s'exécute sur le serveur. Depuis le bouton d'un écran, le navigateur, qui appelle étape par étape, le
+    confie désormais au serveur (`POST /api/actions/{id}/run`) : chaque étape est contrôlée avec les droits de
+    l'utilisateur, comme avant, et ce que les étapes ont lié et retourné continue dans la chaîne de l'écran. Un point
+    d'accès servi par le service, l'assistant et l'*Exécuter* du Studio l'exécutaient déjà là.
+  - Une étape qui appelle un point d'accès garde ce dont le serveur a averti (`<étape>.warnings`), et une condition peut
+    désormais tester si une valeur en **contient** une autre (`contains`, sans tenir compte de la casse) : un écran qui a
+    arrêté son OK sur un avertissement et reste affiché est validé de nouveau par un `if`.
+  - La session garde, de chaque réponse, ce que l'appel suivant doit renvoyer (`session_keep`, lu comme
+    `{{session.<nom>}}` ; AIS : la position de la pile d'écrans, que chaque appel fait avancer) — les étapes d'un
+    service n'ont pas à se le passer.
+  - Une nouvelle étape, **Arrêter sur une erreur** (`fail`) : l'exécution s'arrête là et échoue avec son message
+    (`{INPUT.x}`, `{étape.first_row.col}` remplis) — un contrôle après un `if` (l'écran n'est pas passé au suivant).
+  - **Ce qui suit une étape point d'accès, dit sur l'étape** (son panneau : *Rappelé quand*, *Attendu*) : rappelée une
+    fois quand une condition est vraie après l'appel (un avertissement a retenu l'écran — `again_when`,
+    `again_endpoint` et ses valeurs, la réponse du rappel devenant celle de l'étape), puis ce qui doit être vrai,
+    sinon l'exécution s'arrête avec ses mots (`expect`, `expect_message`). `this.` dans leur source est la réponse de
+    l'étape (`this.first_row.currentApp`, `this.warnings`). Pareil sur le serveur et dans le navigateur.
+  - *Attendu* aussi sur une étape requête et une étape fonction (`this.rows`, `this.first_row.<col>`), *Rappelé
+    quand* sur une étape fonction (la même fonction, les mêmes valeurs). Une étape point d'accès garde les noms que
+    son point d'accès donne à la réponse (`response_map`) : un contrôle lit `this.mapped.<nom>` — proposé par son
+    nom (*form on top*).
+- **Le Studio dessine un service de haut en bas.** Ses étapes numérotées l'une sous l'autre ; les contrôles d'une
+  étape en lignes sous sa carte, en mots (*Rappel : form on top contient W03B11A → rappelé stack_press*, *Attendu :
+  … sinon arrêter …*). Rien n'est ouvert au départ.
+  - **Une étape dépliée est dessinée comme ce qui suit son appel** : l'appel, le test du *rappel* avec ses voies
+    Oui / Non et le rappel, le test de l'*attendu* avec l'étape suivante sur Oui et l'arrêt sur Non. Un clic sur une
+    case ouvre un petit panneau à côté avec ses seuls champs (le champ de la réponse, le test, la valeur ; le point
+    d'accès rappelé et ses valeurs ; les mots de l'arrêt) ; *+ Rappelé quand…* / *+ Attendu…* ajoutent ce qui
+    manque.
+  - Une condition, une boucle ou un groupe se déplie en son flux, de gauche à droite ; sa condition, ou un arrêt à
+    l'intérieur, se règle dans le même petit panneau.
+  - Un service appelé par celui-ci se déplie en lecture seule, avec *Ouvrir ce service* (son propre éditeur,
+    par-dessus).
+
+- **Interfaces : les lignes absentes de la source, parmi celles de l'interface seulement, marquées en date JD Edwards.**
+  Build → Interfaces, une fusion qui supprime ou marque les lignes que la source ne donne plus a deux nouveaux
+  réglages.
+  - **Seulement les lignes où** (`missing_where`) : une condition sur les colonnes de la cible (par ex.
+    `origin = 'jde'`) qui désigne les lignes que cette interface apporte. Une table qui contient aussi des lignes
+    saisies à la main, ou celles d'une autre source ou d'un autre environnement, les garde ; jusqu'ici toutes les
+    lignes de la table étaient comparées.
+  - **Ce que contient la marque** (`missing_kind`) : le moment où la ligne a disparu (une date-heure, comme avant) ou
+    ce jour en date julienne JD Edwards (`jdedate`), pour une table qui suit les règles de JD Edwards et n'a pas de
+    colonne date-heure.
+  - La condition est vérifiée : une seule condition, les valeurs écrites dedans, ni instruction, ni commentaire, ni
+    `;`, ni paramètre.
+  - **Une fusion garde les colonnes que l'interface n'écrit pas.** Elle réécrivait chaque ligne entière : une valeur
+    saisie à la main sur une ligne synchronisée (le type de transaction d'un client à côté des colonnes que donne JD
+    Edwards) était effacée à chaque exécution. Désormais les colonnes que l'interface écrit sont remplacées, les autres
+    gardées ; une nouvelle ligne reçoit pour elles les valeurs par défaut de la table, et une ligne revenue dans la
+    source perd toujours sa marque *disparue*.
+  - **Concaténer laisse de côté les valeurs vides** (`skip_blank`, une case de la règle) : `GMMCU`, `GMOBJ`, `GMSUB`
+    joints par `.` donnent `61100.5200` quand le sous-compte est vide, et non `61100.5200.` — la façon dont JD Edwards
+    écrit un compte.
+
+- **Une base dont le pilote travaille en fils d'exécution (Db2, SQL Server, Oracle en mode thick) peut recevoir ses
+  tables.** La connexion du framework à une telle base n'avait pas ce qui crée et complète les tables et lit leur
+  structure (`run_sync`). Les tables d'une application (`sync_tables`), la table de travail d'une interface et la
+  lecture d'un schéma y échouaient ; elles s'y font désormais comme sur PostgreSQL et Oracle.
+
+## 7.0.119 — 2026-12-08
 
 - **Les bibliothèques de l'interface à jour dans leurs versions :** React 19.3, React Router 7.18 (les corrections
   d'un risque CSRF et d'une redirection ouverte), Recharts 3.11, le client Socket.IO 4.8.4 (sa bibliothèque WebSocket

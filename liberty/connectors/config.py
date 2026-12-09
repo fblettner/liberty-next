@@ -176,7 +176,7 @@ class ParamDef(BaseModel):
     help: str | None = Field(default=None, description="What to put in it, in a sentence — shown under the field where the parameter is filled, and given to the AI assistant.")
     example: str | None = Field(default=None, description="An example value (for a JSON parameter, an example of the JSON) — shown with the help and offered as a starting point.")
     choices: list[str] = Field(default_factory=list, description="The only values allowed, when there are a few (table, view) — a dropdown where the parameter is filled. For an endpoint the value is checked: another one is refused, and its letter case is corrected (VIEW → view).")
-    type: Literal["text", "date"] = Field(default="text", description="date: a date given in ISO form (2026-12-04 — as Liberty's date fields and the AI assistant give it) is sent in the API connector's `date_format` (or the one its `date_format_from` detects); a value in another form is sent as given. For an API endpoint.")
+    type: Literal["text", "date", "rows"] = Field(default="text", description="date: a date given in ISO form (2026-12-04 — as Liberty's date fields and the AI assistant give it) is sent in the API connector's `date_format` (or the one its `date_format_from` detects); a value in another form is sent as given. rows: a list of rows (a service's list input, or its JSON) that the body repeats — `{{#NAME}}…{{/NAME}}` written once per row, each row's fields as placeholders inside, the copies separated by commas (a JSON array's items). For an API endpoint.")
     required: bool = Field(default=False, description="A call without a value for it (and without a default) is refused before anything is sent — for a value the server would otherwise take as blank and act on (the key of the record a form changes).")
     lookup: str | None = Field(default=None, description="A lookup of the dictionary: where the parameter is filled, its value is picked in that list — code, label, the lookup's display fields and its filters — instead of typed. Another value may still be typed (a `{{captured}}` value in a test).")
     lookup_connector: str | None = Field(default=None, description="The connector the lookup belongs to (its dictionary scope, and where its query runs when the lookup names none). Blank: this parameter's own connector — to give for an API connector.", json_schema_extra={"x_enum_ref": "CONNECTOR_NAMES"})
@@ -463,7 +463,11 @@ class ColumnHint(BaseModel):
         default_factory=dict, title="Help translations", description="The help line per language.",
         json_schema_extra={"x_group": "Display", "x_key_enum_ref": "SUPPORTED_LANGUAGES"},
     )
-    hidden: bool = Field(default=False, json_schema_extra={"x_group": "Display"}, description="Hide this column by default. The operator can un-hide it via the grid's Columns menu.")
+    hidden: bool = Field(default=False, json_schema_extra={"x_group": "Display"}, description="Hide this column by default — in the grid (the operator can un-hide it via the grid's Columns menu) and in the record form.")
+    form_only: bool = Field(
+        default=False, json_schema_extra={"x_group": "Display"},
+        description="Shown in the record form (its tab) but not in the grid by default — the grid's Columns menu still offers it. For a detail the form edits that would crowd the list (an address line, a call's parameters).",
+    )
     format: str | None = Field(
         default=None,
         description="How to render the value (date / number / boolean / currency / …). Overrides the dictionary format.",
@@ -502,9 +506,11 @@ class ColumnHint(BaseModel):
         default=None, json_schema_extra={"x_group": "Display", "x_enum_ref": "SCREEN_COLUMNS", "x_case": "upper"},
         description=(
             "For a column whose format is ``pairs`` (``name = value``, one per line): the column of this "
-            "screen that names an ENDPOINT of the screen's connector. The record form then shows one "
+            "screen that names an ENDPOINT — of the screen's connector, or of another API connector written "
+            "``connector.endpoint`` (``ais_connection.jde_invoice_entry``). The record form then shows one "
             "labelled field per parameter of that endpoint (its help, a dropdown for its choices) instead "
-            "of free lines — the parameters of a call someone fills in. Blank = free names."
+            "of free lines — the parameters of a call someone fills in. The column may name a SERVICE instead (a shared "
+            "action's id): one field per input of the Service (its label, purpose, required). Blank = free names."
         ),
     )
     card: Literal["title", "show", "hide"] | None = Field(
@@ -732,8 +738,9 @@ class ColumnHint(BaseModel):
         default=None,
         json_schema_extra={"x_group": "Rules", "x_enum_ref": "LOOKUP_IDS"},
         description=(
-            "A text the user writes with names filled in later (a message with {doc}, {status}): a dictionary lookup whose "
-            "values are offered beside the field, the one picked inserted in braces where the cursor is."
+            "A text the user writes with names filled in later (a message with {doc}, {status}): a dictionary enum (its "
+            "values said in words, in the user's language) or lookup whose values are offered beside the field, the one "
+            "picked inserted in braces where the cursor is — in a ``pairs`` column, into the field being typed in."
         ),
     )
     show: Literal["label", "both", "code"] | None = Field(
@@ -1240,6 +1247,18 @@ class EndpointDef(BaseModel):
             raise ValueError(f"endpoint '{self.name}': served by a function (callable) OR by an action — not both")
         return self
 
+    @property
+    def uses_session(self) -> bool:
+        """The endpoint is made in a session of the server (``{{session}}`` or a value the session keeps,
+        ``{{session.<name>}}``, in its path, body, query or headers): see
+        :attr:`ApiConnectorConfig.session_start`. Not one served by a function or an action — those make their calls."""
+        if self.callable or self.action:
+            return False
+        return any(_SESSION_PLACEHOLDER.search(t or "") for t in (self.path, self.body, *self.query_params.values(), *self.headers.values()))
+
+
+_SESSION_PLACEHOLDER = re.compile(r"\{\{session(?:\.[A-Za-z_][A-Za-z0-9_]*)?\}\}")
+
 
 class ApiTargetConfig(BaseModel):
     """The server an API connector calls for one SQL pool (one JDE environment): what differs
@@ -1500,6 +1519,32 @@ class ApiConnectorConfig(BaseModel):
         description="Liberty superusers are never named to the server either: their calls go as the connector's own account.",
         json_schema_extra={"x_group": "Acting user"},
     )
+    # A SESSION on the server: what a server keeps between calls (JD Edwards' AIS: a form stack — the form a button
+    # opened, the next call acts on it) lives in a session the calls name. An endpoint whose path, body, query or
+    # headers carry ``{{session}}`` is made in one: the connector starts it with ``session_start``, reads it at
+    # ``session_field``, ends it with ``session_end`` (which receives ``{{session}}``). A shared action run on the server
+    # (an endpoint it serves, a screen's button, the assistant) keeps ONE session per connector and server for its whole
+    # run, ended when the run ends whatever happened; an endpoint called on its own gets one for that call.
+    session_start: str | None = Field(
+        default=None,
+        description="The endpoint of this connector that starts a session (JD Edwards' AIS: the token request), called with the connector's credentials (``{{username}}`` / ``{{password}}``). Blank: no session — an endpoint that names ``{{session}}`` is refused.",
+        json_schema_extra={"x_group": "Session"},
+    )
+    session_field: str | None = Field(
+        default=None,
+        description="Where the start's answer gives the session, a dot-path (AIS: ``userInfo.token``).",
+        json_schema_extra={"x_group": "Session"},
+    )
+    session_keep: dict[str, str] = Field(
+        default_factory=dict,
+        description="What the session keeps from each answer to send back on the next call: ``{name: dot-path in the answer}``, read by an endpoint as ``{{session.<name>}}`` (AIS: ``stackId`` / ``stateId`` / ``rid`` — the form stack's place, which every call moves on). Blank until an answer gives it.",
+        json_schema_extra={"x_group": "Session"},
+    )
+    session_end: str | None = Field(
+        default=None,
+        description="The endpoint that ends a session (AIS: the logout), its ``{{session}}`` filled; called when the run that started the session ends, whatever happened. Blank: the server ends it at its own timeout.",
+        json_schema_extra={"x_group": "Session"},
+    )
     default_headers: dict[str, str] = Field(default_factory=dict, json_schema_extra={"x_group": "Transport"}, description="Headers sent on every request from this connector.")
     timeout: float = Field(default=30.0, json_schema_extra={"x_group": "Transport"}, description="Per-request timeout in seconds.")
     verify_ssl: bool = Field(default=True, json_schema_extra={"x_group": "Transport"}, description="Verify the server's TLS certificate (disable only for dev / self-signed).")
@@ -1547,6 +1592,24 @@ class ApiConnectorConfig(BaseModel):
             raise ValueError("targets need `pool`: the pool whose server base_url is")
         if self.pool and self.pool in self.targets:
             raise ValueError(f"`pool` {self.pool!r} is the connector's own server — it can't also be a target")
+        return self
+
+    @model_validator(mode="after")
+    def _session_endpoints(self) -> ApiConnectorConfig:
+        names = {e.name for e in self.endpoints}
+        for label, value in (("session_start", self.session_start), ("session_end", self.session_end)):
+            if value and value not in names:
+                raise ValueError(f"{label} {value!r} is not an endpoint of this connector")
+        if self.session_start:
+            if not (self.session_field or "").strip():
+                raise ValueError("session_start needs session_field: where its answer gives the session (userInfo.token)")
+            start = next(e for e in self.endpoints if e.name == self.session_start)
+            if start.uses_session:
+                raise ValueError(f"session_start {self.session_start!r} cannot itself name {{{{session}}}}")
+        else:
+            using = [e.name for e in self.endpoints if e.uses_session]
+            if using:
+                raise ValueError(f"endpoint(s) {', '.join(using)} name {{{{session}}}}: set session_start (and session_field) first")
         return self
 
     @model_validator(mode="after")

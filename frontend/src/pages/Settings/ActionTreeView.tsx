@@ -24,10 +24,10 @@ import styled from '@emotion/styled'
 import { useTranslation } from 'react-i18next'
 import {
   Boxes, ChevronDown, ChevronRight, CornerDownLeft, Edit3, Download, ExternalLink, FileText, GitBranch, LayoutList, Layers,
-  Bell, Link2, Plus, Repeat, Sparkles, Trash2, Zap,
+  Bell, Link2, Plus, Repeat, Sparkles, Trash2, Zap, OctagonX,
 } from 'lucide-react'
 import {
-  Button, CallableSelect, Field, Row, SchemaForm, SearchSelect, Stack, useModals,
+  Button, CallableSelect, Field, Input, Row, SchemaForm, SearchSelect, Stack, useModals,
   type JsonSchema, type SearchSelectOption,
 } from '../../common'
 import { useWorkspace } from '../../workspace/WorkspaceContext'
@@ -129,6 +129,7 @@ function variantIcon(type: ActionType): ReactNode {
     case 'open_url': return <ExternalLink size={13} />
     case 'download': return <Download size={13} />
     case 'ask_assistant': return <Sparkles size={13} />
+    case 'fail': return <OctagonX size={13} />
     case 'if': return <GitBranch size={13} />
     case 'loop': return <Repeat size={13} />
     case 'chain': return <LayoutList size={13} />
@@ -168,6 +169,7 @@ function summarize(a: Row): string {
     return `↪ ${a.ref ?? '?'}${bindHint}`
   }
   if (t === 'download') return `⇩ ${a.filename ?? '?'}`
+  if (t === 'fail') return `✕ ${a.message ?? ''}`
   if (t === 'ask_assistant') return `✦ ${a.question ?? ''}${a.send === false ? ' · to complete' : ''}`
   if (t === 'open_url') return `↗ ${a.url ?? '?'}${a.new_tab === false ? ' · this page' : ''}`
   if (t === 'navigate') {
@@ -1134,17 +1136,84 @@ export default function ActionTreeView({
     value: string,
     onChangeValue: (next: string) => void,
     placeholder: string,
+    extra: SearchSelectOption[] = [],
   ): ReactNode => (
     <SearchSelect
       value={value}
-      options={sourceOptions}
+      options={extra.length ? mergeCandidates(extra, sourceOptions) : sourceOptions}
       onChange={(v) => onChangeValue(v ?? '')}
       allowCustom
       placeholder={placeholder}
     />
   )
 
+  // an endpoint step's "after the call": called again while a warning holds the form, then what must hold — ``this.`` =
+  // this step's answer
+  const renderAfterCall = (): ReactNode => {
+    const conn = (selected.connector as string | undefined) || effectiveConnector
+    const meta = (wsConnectors ?? []).find((c) => c.name === conn)
+    const endpointOpts: SearchSelectOption[] = meta && meta.type === 'api'
+      ? meta.endpoints.map((e) => ({ value: e.name, label: e.label || e.name, mono: e.name })) : []
+    const thisOptions: SearchSelectOption[] = [
+      { value: 'this.first_row.', label: t('settings.screens.afterCall.thisRow'), mono: 'this.first_row.' },
+      { value: 'this.warnings', label: t('settings.screens.afterCall.thisWarnings'), mono: 'this.warnings' },
+    ]
+    const condOf = (key: 'again_when' | 'expect') => (selected[key] && typeof selected[key] === 'object' ? selected[key] : null) as Row | null
+    const condition = (key: 'again_when' | 'expect') => {
+      const c = condOf(key) ?? { source: '', operator: 'truthy' }
+      return (
+        <>
+          <Field label={t('settings.screens.condition.sourceLabel')}>
+            {renderSourceField(String(c.source ?? ''), (next) => patchSelected({ [key]: next ? { ...c, source: next } : null }),
+              'this.first_row.…', thisOptions)}
+          </Field>
+          {condOf(key) && conditionSchemaNoSource && (
+            <SchemaForm schema={conditionSchemaNoSource} defs={defs} value={c} onChange={(v) => patchSelected({ [key]: { ...c, ...v } })} />
+          )}
+        </>
+      )
+    }
+    const againEndpoint = String(selected.again_endpoint ?? '')
+    return (
+      <Stack gap={14} data-after-call>
+        {sType !== 'run_query' && <Stack gap={6}>
+          <SubHead>{t('settings.screens.afterCall.againHeading')}</SubHead>
+          <Sub>{t('settings.screens.afterCall.againHint')}</Sub>
+          {condition('again_when')}
+          {condOf('again_when') && sType === 'call_api' && (
+            <>
+              <Field label={t('settings.screens.afterCall.againEndpoint')}>
+                <SearchSelect sort value={againEndpoint} options={endpointOpts} anyLabel={t('settings.screens.afterCall.sameEndpoint')}
+                  onChange={(v) => patchSelected({ again_endpoint: v || null, ...(v ? {} : { again_binds: null }) })} />
+              </Field>
+              {againEndpoint && (
+                <ParamBindList
+                  value={Array.isArray(selected.again_binds) ? (selected.again_binds as ParamBind[]) : []}
+                  onChange={(next) => patchSelected({ again_binds: next.length ? next : null })}
+                  sourceOptions={sourceOptions}
+                  paramOptions={targetParamOptions({ type: 'call_api', connector: conn, endpoint: againEndpoint }, wsConnectors, effectiveConnector)}
+                />
+              )}
+            </>
+          )}
+        </Stack>}
+        <Stack gap={6}>
+          <SubHead>{t('settings.screens.afterCall.expectHeading')}</SubHead>
+          <Sub>{t('settings.screens.afterCall.expectHint')}</Sub>
+          {condition('expect')}
+          {condOf('expect') && (
+            <Field label={t('settings.screens.afterCall.elseStop')}>
+              <Input value={String(selected.expect_message ?? '')} placeholder={t('settings.screens.afterCall.elseStopPlaceholder')}
+                onChange={(e) => patchSelected({ expect_message: e.target.value || null })} />
+            </Field>
+          )}
+        </Stack>
+      </Stack>
+    )
+  }
+
   const renderBody = (): ReactNode => {
+    if (sType === 'call_api' || sType === 'call_plugin' || sType === 'run_query') return renderAfterCall()
     if (sType === 'chain') {
       const steps = Array.isArray(selected.steps) ? (selected.steps as Row[]) : []
       return renderSubList(t('settings.screens.chain.heading'), 'steps', steps, path, t('settings.screens.chain.empty'))

@@ -46,6 +46,7 @@ import type { ApiTarget, SqlPools } from '../../services/apiTargets'
 import { actingValue, endpointActs } from '../../services/actingUser'
 import { datesSentAsGiven } from '../../services/apiDates'
 import { ApiDateFormat } from './ApiDateFormat'
+import { keptFromText } from '../../services/apiSession'
 
 // ── shape of a parsed [connectors.<name>] dict for type=api ────────────────────────────────
 //
@@ -103,7 +104,7 @@ export type Endpoint = {
   /** Where the server says in words what it did: shown after a screen's save. */
   message_field?: string | null
   response_map?: Record<string, string>
-  params?: Array<{ name: string; label?: string | null; default?: string | null; help?: string | null; example?: string | null; choices?: string[] | null; type?: 'text' | 'date' | null; required?: boolean; lookup?: string | null; lookup_connector?: string | null; lookup_binds?: Record<string, string> | null }>
+  params?: Array<{ name: string; label?: string | null; default?: string | null; help?: string | null; example?: string | null; choices?: string[] | null; type?: 'text' | 'date' | 'rows' | null; required?: boolean; lookup?: string | null; lookup_connector?: string | null; lookup_binds?: Record<string, string> | null }>
 }
 
 export type ApiConnector = {
@@ -161,6 +162,13 @@ export type ApiConnector = {
   acting_user_skip_roles?: string[]
   /** Liberty superusers never named either. */
   acting_user_skip_superusers?: boolean
+  /** A session on the server (``{{session}}`` in an endpoint): the endpoint that starts it, where its answer gives it,
+   *  the endpoint that ends it — one session per run of a shared action, ended when the run ends. */
+  session_start?: string | null
+  session_field?: string | null
+  session_end?: string | null
+  /** What the session keeps from each answer for the next call: {name: dot-path}, read as {{session.<name>}}. */
+  session_keep?: Record<string, string>
   endpoints?: Endpoint[]
   /** Ways to create an endpoint from what the server describes — the Endpoints tab's "Create from…". */
   generators?: EndpointGeneratorDef[]
@@ -507,6 +515,11 @@ function AuthTab({
   }, [acting, knownRoles?.length])
   const roleOptions: SearchSelectOption[] = knownRoles?.length ? knownRoles.map((r) => ({ value: r.value, label: r.label }))
     : roleNames.map((r) => ({ value: r, label: r }))
+  // what the session keeps from each answer, typed as ``name = path`` lines (kept as typed while editing)
+  const [keepText, setKeepText] = useState(() => Object.entries(value.session_keep ?? {}).map(([k, v]) => `${k} = ${v}`).join('\n'))
+  // the session's start / end: endpoints of this connector, by name
+  const endpointOptions: SearchSelectOption[] = (value.endpoints ?? []).map((e) => e.name).filter(Boolean).sort()
+    .map((n) => ({ value: n, label: n }))
   return (
     <Stack gap={4}>
       <SectionHead>{t('settings.api.auth.section')}</SectionHead>
@@ -785,6 +798,42 @@ function AuthTab({
           <Input type="number" min={30} max={3600} value={String(value.acting_user_ttl ?? 300)}
             onChange={(e) => { const n = Number(e.target.value); patch({ acting_user_ttl: Number.isFinite(n) && n >= 30 ? Math.min(n, 3600) : undefined }) }} />
         </FieldRow>
+      </>)}
+
+      <SectionHead>{t('settings.api.auth.sessionSection')}</SectionHead>
+      <Hint>{t('settings.api.auth.sessionHint')}</Hint>
+      <FieldRowTop>
+        <label>{t('settings.api.auth.sessionStart')}</label>
+        <div data-session-start>
+          <SearchSelect value={value.session_start ?? ''} options={endpointOptions} placeholder={t('settings.api.auth.sessionNone')}
+            onChange={(v) => patch({ session_start: v || undefined })} />
+          <Hint>{t('settings.api.auth.sessionStartHint')}</Hint>
+        </div>
+      </FieldRowTop>
+      {!!value.session_start && (<>
+        <FieldRowTop>
+          <label>{t('settings.api.auth.sessionField')}</label>
+          <div>
+            <Input value={value.session_field ?? ''} onChange={(e) => patch({ session_field: e.target.value || undefined })} placeholder="userInfo.token" data-session-field />
+            <Hint>{t('settings.api.auth.sessionFieldHint')}</Hint>
+          </div>
+        </FieldRowTop>
+        <FieldRowTop>
+          <label>{t('settings.api.auth.sessionKeep')}</label>
+          <div>
+            <Textarea value={keepText} placeholder={'stackId = stackId\nstateId = stateId'} data-session-keep
+              onChange={(e) => { setKeepText(e.target.value); const kept = keptFromText(e.target.value); patch({ session_keep: Object.keys(kept).length ? kept : undefined }) }} />
+            <Hint>{t('settings.api.auth.sessionKeepHint')}</Hint>
+          </div>
+        </FieldRowTop>
+        <FieldRowTop>
+          <label>{t('settings.api.auth.sessionEnd')}</label>
+          <div data-session-end>
+            <SearchSelect value={value.session_end ?? ''} options={endpointOptions} placeholder={t('settings.api.auth.sessionNone')}
+              onChange={(v) => patch({ session_end: v || undefined })} />
+            <Hint>{t('settings.api.auth.sessionEndHint')}</Hint>
+          </div>
+        </FieldRowTop>
       </>)}
     </Stack>
   )
@@ -1836,6 +1885,9 @@ export function EndpointEditor({ value, onChange, sourceLabel, onRefresh, onModi
                 <Checkbox checked={p.required === true} onChange={(v: boolean) => change({ required: v ? true : undefined })} label={t('settings.api.endpoint.paramRequired')} />
                 <Checkbox checked={p.type === 'date'} onChange={(v: boolean) => change({ type: v ? 'date' : undefined })}
                   label={<span title={t('settings.api.endpoint.paramDateHint')}>{t('settings.api.endpoint.paramDate')}</span>} />
+                {/* a list of rows the body repeats: {{#NAME}}…{{/NAME}} (a JD Edwards form's grid rows) */}
+                <Checkbox checked={p.type === 'rows'} onChange={(v: boolean) => change({ type: v ? 'rows' : undefined })}
+                  label={<span title={t('settings.api.endpoint.paramRowsHint')}>{t('settings.api.endpoint.paramRows')}</span>} />
               </ParamBody>
             )}
           </ParamCard>
