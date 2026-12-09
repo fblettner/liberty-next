@@ -1,6 +1,6 @@
 # Liberty Next — Notes de version
 
-## 7.0.120 — non publiée
+## 7.0.120 — 2026-12-09
 
 - **Une colonne d'écran affichée dans la fiche mais pas dans la grille** (`form_only`) : hors de la liste par défaut —
   le menu Colonnes de la grille la propose toujours — et modifiée dans son onglet. `hidden` masque une colonne dans

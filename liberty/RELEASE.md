@@ -1,6 +1,6 @@
 # Liberty Next — Release notes
 
-## 7.0.120 — unreleased
+## 7.0.120 — 2026-12-09
 
 - **A screen column shown in the record form but not in the grid** (`form_only`): kept out of the list by default — the
   grid's Columns menu still offers it — and edited in its tab. `hidden` hides a column in both, which left the tabs
