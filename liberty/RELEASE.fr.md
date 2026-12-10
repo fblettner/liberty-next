@@ -1,6 +1,6 @@
 # Liberty Next — Notes de version
 
-## 7.0.121 — non publiée
+## 7.0.121 — 2026-12-10
 
 - **JD Edwards AIS quand son WebLogic refuse l'authentification HTTP Basic.** Un WebLogic resté à
   `enforce-valid-basic-auth-credentials = true` répond à chaque appel Basic par sa propre page *401 Unauthorized*

@@ -1,6 +1,6 @@
 # Liberty Next — Release notes
 
-## 7.0.121 — unreleased
+## 7.0.121 — 2026-12-10
 
 - **JD Edwards AIS when its WebLogic refuses HTTP Basic.** A WebLogic left at `enforce-valid-basic-auth-credentials =
   true` answers every Basic call with its own *401 Unauthorized* page before AIS sees it. An API connector can now
