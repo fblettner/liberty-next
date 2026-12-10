@@ -77,24 +77,25 @@ async def test_api_connector(body: ApiTestBody, request: Request, _: Developer) 
         conn.registry = live                                  # what ``date_format_from`` asks the server with
     try:
         if cfg.auth_type == "oauth2":
-            # Force a fresh fetch — the cache is per-connector-instance + we just made it,
-            # but force=True keeps the behaviour explicit (no surprise on re-runs).
-            token = await conn._get_token({}, force=True)
+            # the sign-in first: its refusal said as the server gave it; with an endpoint picked, the call follows
+            # with that token (the connector keeps it)
+            token = await conn._get_token({"username": conn.auth_username, "password": conn.auth_password}, force=True)
             if token is None:
                 return {
                     "kind": "oauth2_token",
                     "success": False,
-                    "error": "token endpoint did not return a token (check auth_token_endpoint / auth_token_body / auth_token_field).",
+                    "error": (conn.token_problem or "the token endpoint did not return a token")
+                    + " (check auth_token_endpoint / auth_token_body / auth_token_field).",
                 }
-            # Truncate for display — the full token isn't useful in the UI and may be sensitive.
-            return {
-                "kind": "oauth2_token",
-                "success": True,
-                "token_preview": (token[:12] + "…") if len(token) > 16 else token,
-                "ttl_seconds": cfg.auth_token_ttl,
-            }
-        # No separate OAuth2 step. If the operator named a test endpoint, fire it — forwarding
-        # any ``params`` they supplied at the Test tab.
+            if not body.test_endpoint:
+                # Truncate for display — the full token isn't useful in the UI and may be sensitive.
+                return {
+                    "kind": "oauth2_token",
+                    "success": True,
+                    "token_preview": (token[:12] + "…") if len(token) > 16 else token,
+                    "ttl_seconds": cfg.auth_token_ttl,
+                }
+        # If the operator named a test endpoint, fire it — forwarding any ``params`` they supplied at the Test tab.
         if body.test_endpoint:
             try:
                 result = await conn.call(body.test_endpoint, body.params or {})

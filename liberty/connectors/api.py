@@ -532,6 +532,10 @@ class APIConnector:
         )
         self._token: str | None = None
         self._token_expires_at: float = 0.0
+        # ``oauth2``: one sign-in at a time — calls that start together share the token it gives (one session on the
+        # server, not one each); why the last sign-in gave no token, said with the call it fails
+        self._token_lock = asyncio.Lock()
+        self.token_problem: str | None = None
         # Auth secrets may be stored as v1 "ENC:" values — decrypt them now (best-effort:
         # a missing/wrong master key leaves the value as-is and logs a warning).
         self.auth_username = self._maybe_decrypt(config.auth_username or "", master_key, "auth_username")
@@ -993,7 +997,10 @@ class APIConnector:
         self._acting_tokens[user] = (token, float(claims["exp"]))
         return token
 
-    async def _get_token(self, params: dict[str, Any], *, force: bool = False) -> str | None:
+    async def _get_token(self, params: dict[str, Any], *, force: bool = False, stale: str | None = None) -> str | None:
+        """The token a call is made with. *force* fetches a new one; *stale* = the token the server just refused —
+        when another call has already replaced it, that new token is the answer (one sign-in for the calls refused
+        together, not one each)."""
         auth = self.config.auth_type
         if auth == "user_jwt":
             user = self.acting_user()
@@ -1009,13 +1016,15 @@ class APIConnector:
             return self.auth_token or None
         if auth != "oauth2":
             return None
-        if not force and self._token and time.monotonic() < self._token_expires_at:
-            return self._token
-        token = await self._fetch_oauth2_token(params)
-        if token is not None:
-            self._token = token
-            self._token_expires_at = time.monotonic() + max(1, self.config.auth_token_ttl)
-        return token
+        async with self._token_lock:
+            fresh = self._token and time.monotonic() < self._token_expires_at
+            if fresh and (not force or (stale is not None and self._token != stale)):
+                return self._token
+            token = await self._fetch_oauth2_token(params)
+            if token is not None:
+                self._token = token
+                self._token_expires_at = time.monotonic() + max(1, self.config.auth_token_ttl)
+            return token
 
     async def _fetch_oauth2_token(self, params: dict[str, Any]) -> str | None:
         cfg = self.config
@@ -1031,7 +1040,9 @@ class APIConnector:
 
         kwargs: dict[str, Any] = {"headers": headers}
         if cfg.auth_token_body:
-            kwargs["content"] = substitute(cfg.auth_token_body, params)
+            # a JSON body: a value goes in as string content (a quote in a password cannot break the body)
+            fill = substitute if is_form or "json" not in content_type.lower() else substitute_json
+            kwargs["content"] = fill(cfg.auth_token_body, params)
         elif is_form:
             kwargs["data"] = {
                 "grant_type": "client_credentials",
@@ -1042,20 +1053,34 @@ class APIConnector:
         else:
             kwargs["json"] = {"username": self.auth_username, "password": self.auth_password}
 
-        resp = await self._client.post(url, **kwargs)
+        self.token_problem = None
+        try:
+            resp = await self._client.post(url, **kwargs)
+        except httpx.HTTPError as exc:
+            self.token_problem = f"the sign-in at {url} was not answered: {_transport_error(exc, url)}"
+            return None
         if resp.status_code < 200 or resp.status_code >= 300:
+            said = " ".join(resp.text.split())[:300]
+            self.token_problem = f"the sign-in at {url} was refused (HTTP {resp.status_code})" + (f": {said}" if said else "")
             return None
         try:
             payload = resp.json()
         except ValueError:
+            self.token_problem = f"the sign-in at {url} did not answer JSON"
             return None
+        token: str | None = None
         if cfg.auth_token_field:
-            return _stringify(extract_path(payload, cfg.auth_token_field))
-        if isinstance(payload, dict):
+            token = _stringify(extract_path(payload, cfg.auth_token_field))
+        elif isinstance(payload, dict):
             for key in ("access_token", "token", "id_token"):
                 if key in payload:
-                    return _stringify(payload[key])
-        return None
+                    token = _stringify(payload[key])
+                    break
+        if not token:
+            token = None
+            where = repr(cfg.auth_token_field) if cfg.auth_token_field else "access_token, token or id_token"
+            self.token_problem = f"the sign-in at {url} answered without a token at {where}"
+        return token
 
     @staticmethod
     def _no_principal() -> bool:
@@ -1071,6 +1096,8 @@ class APIConnector:
         if auth == "basic":
             raw = f"{self.auth_username}:{self.auth_password}".encode()
             return {"Authorization": "Basic " + base64.b64encode(raw).decode()}
+        if auth == "oauth2" and token and self.config.auth_token_header:
+            return {self.config.auth_token_header: token}       # the server's own header (JD Edwards AIS: jde-AIS-Auth)
         if auth in ("bearer", "oauth2") and token:
             return {"Authorization": "Bearer " + token}
         if auth == "api_key" and token:
@@ -1119,6 +1146,25 @@ class APIConnector:
             result.error = self.explain_dates(endpoint, params, result.error)
         return result
 
+    def _opens_session(self, endpoint_name: str) -> bool:
+        """With ``oauth2``, a run's own session is started and ended WITHOUT the connector's token: a server that is
+        sent a token with a sign-in gives that same session back (JD Edwards AIS does), and the run's sign-out would
+        then end it for every other call. Its sign-in carries its own credentials (``{{username}}`` / ``{{password}}``
+        in its body)."""
+        cfg = self.config
+        return cfg.auth_type == "oauth2" and endpoint_name in {n for n in (cfg.session_start, cfg.session_end) if n}
+
+    async def start_session(self) -> str:
+        """A session of its own on this connector's server, outside any run: started by ``session_start`` (with
+        ``oauth2``, without the connector's token — the server would give that session back). The caller ends it with
+        :meth:`end_session`. For an application's code that keeps a server state over several calls of a generic
+        endpoint (JD Edwards' form stack); an endpoint naming ``{{session}}`` needs none of this."""
+        return await self._start_session()
+
+    async def end_session(self, session: str) -> None:
+        """End a session :meth:`start_session` gave — best effort, the server ends it at its timeout otherwise."""
+        await self._end_session(session)
+
     async def _start_session(self) -> str:
         """A new session on this connector's server: :attr:`ApiConnectorConfig.session_start` called, the session read at
         ``session_field``. Raises :class:`ApiSessionError` with the server's refusal."""
@@ -1163,11 +1209,17 @@ class APIConnector:
         if self.server_problem:                                 # no server to call: nothing is sent
             return ApiResult(connector=self.name, endpoint=endpoint_name, success=False, status_code=0,
                              url=self.config.base_url, error=f"API connector {self.name!r}: {self.server_problem}")
+        opens = self._opens_session(endpoint_name)
+        signed_in = self.config.auth_type == "oauth2" and not opens
         try:
-            token = await self._get_token(merged)
+            token = None if opens else await self._get_token(merged)
         except ApiAuthError as exc:                             # nobody to make the call as: nothing is sent
             return ApiResult(connector=self.name, endpoint=endpoint_name, success=False, status_code=0,
                              url=self._resolve_url(substitute_path(endpoint.path, merged)), error=str(exc))
+        if signed_in and token is None:                         # the sign-in gave no token: nothing is sent
+            return ApiResult(connector=self.name, endpoint=endpoint_name, success=False, status_code=0,
+                             url=self._resolve_url(substitute_path(endpoint.path, merged)),
+                             error=f"API connector {self.name!r}: {self.token_problem or 'the sign-in gave no token'}")
         if token is not None:
             merged["token"] = token
 
@@ -1201,8 +1253,11 @@ class APIConnector:
             resp = await self._client.request(
                 endpoint.method.upper(), url, params=query or None, headers=headers, **request_kwargs
             )
-            if resp.status_code == 401 and self.config.auth_type == "oauth2":      # (a signed user token is never the cause of a stale 401)
-                new_token = await self._get_token(merged, force=True)
+            # the token has ended (AIS: 444 at its session's timeout): a new one, the call once more — a signed user
+            # token is never the cause, nor is it when the call is made in a run's own session (the session in its
+            # body is the one the server read: a new connector token would not change the answer)
+            if signed_in and not endpoint.uses_session and resp.status_code in self.config.auth_token_refresh_on:
+                new_token = await self._get_token(merged, force=True, stale=token)
                 if new_token:
                     merged["token"] = new_token
                     headers.update(self._auth_headers(new_token))

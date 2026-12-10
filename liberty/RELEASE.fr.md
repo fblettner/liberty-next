@@ -1,5 +1,29 @@
 # Liberty Next — Notes de version
 
+## 7.0.121 — non publiée
+
+- **JD Edwards AIS quand son WebLogic refuse l'authentification HTTP Basic.** Un WebLogic resté à
+  `enforce-valid-basic-auth-credentials = true` répond à chaque appel Basic par sa propre page *401 Unauthorized*
+  avant qu'AIS ne le voie. Un connecteur API peut maintenant se connecter de l'autre façon documentée par AIS —
+  l'utilisateur et le mot de passe dans le corps de `/tokenrequest` — et envoyer le jeton obtenu dans l'en-tête propre
+  à AIS : `auth_type = "oauth2"` avec deux nouveaux réglages (éditeur API → Authentification) :
+  - **Jeton envoyé dans** (`auth_token_header`) : l'en-tête qui porte le jeton, le jeton seul (AIS : `jde-AIS-Auth`) ;
+    vide, il reste `Authorization: Bearer`.
+  - **Se reconnecter sur** (`auth_token_refresh_on`, 401 par défaut) : les réponses qui signifient que le jeton a pris
+    fin — AIS répond 444 pour une session terminée — le connecteur se reconnecte et refait l'appel une fois.
+
+  Une connexion sert tous les appels (ceux qui partent ensemble l'attendent) ; les points d'accès ne changent pas. La
+  session propre à une exécution (`session_start` / `session_end`) est ouverte et fermée **sans** le jeton du
+  connecteur : AIS rend la session du jeton qu'on lui envoie, et la déconnexion de l'exécution l'aurait fermée pour
+  tous les autres appels. Vérifié sur l'AIS de démonstration (9.2.26) : dix appels en parallèle sur une session, la
+  session d'une exécution à côté, un jeton expiré remplacé.
+- **Test d'un connecteur API en `oauth2`** : le point d'accès choisi est maintenant appelé après la connexion (l'onglet
+  Test s'arrêtait au jeton) ; une connexion refusée dit ce que le serveur a répondu (statut et message) — aussi sur un
+  appel, qui n'est plus envoyé sans jeton. Le corps JSON de la demande de jeton garde un guillemet d'un mot de passe
+  dans sa chaîne.
+- `APIConnector.start_session()` / `end_session()` : une session propre au connecteur pour le code d'une application qui
+  garde un état sur le serveur au fil de plusieurs appels (les enchaînements de formulaires JDE de nomajde).
+
 ## 7.0.120 — 2026-12-09
 
 - **Une colonne d'écran affichée dans la fiche mais pas dans la grille** (`form_only`) : hors de la liste par défaut —

@@ -137,6 +137,10 @@ export type ApiConnector = {
   auth_token_content_type?: string
   auth_token_headers?: Record<string, string>
   auth_token_ttl?: number                                   // seconds (Pydantic side)
+  /** The header the token is sent in, the token alone (JD Edwards AIS: jde-AIS-Auth); blank = Authorization: Bearer. */
+  auth_token_header?: string | null
+  /** The answers that mean the token has ended: signed in again, the call made once more (AIS: 444). */
+  auth_token_refresh_on?: number[]
   // user_jwt: each call made as the signed-in user, with a token the connector signs
   auth_jwt_key?: string | null
   auth_jwt_certificate?: string | null
@@ -493,6 +497,8 @@ function AuthTab({
   const ttlMin = value.auth_token_ttl != null ? Math.round((value.auth_token_ttl as number) / 60) : 55
   const [tokenHeadersText, setTokenHeadersText] = useState(headersToString(value.auth_token_headers))
   useEffect(() => { setTokenHeadersText(headersToString(value.auth_token_headers)) }, [value.auth_token_headers])
+  const [refreshText, setRefreshText] = useState((value.auth_token_refresh_on ?? [401]).join(', '))
+  useEffect(() => { setRefreshText((value.auth_token_refresh_on ?? [401]).join(', ')) }, [value.auth_token_refresh_on])
   const showUserJwt = authType === 'user_jwt'
   // the account, the password or token, the signing key and its certificate belong to the installation: when the
   // connector names a server pool they are the pool's, and only HOW it authenticates is set here
@@ -724,6 +730,32 @@ function AuthTab({
                 placeholder="customer-id:CUST123;X-Tenant:acme"
               />
               <Hint>{t('settings.api.auth.tokenHeadersHint')}</Hint>
+            </div>
+          </FieldRowTop>
+          <FieldRowTop>
+            <label>{t('settings.api.auth.tokenHeader')}</label>
+            <div>
+              <Input
+                value={value.auth_token_header ?? ''}
+                onChange={(e) => patch({ auth_token_header: e.target.value.trim() || undefined })}
+                placeholder="Authorization: Bearer"
+              />
+              <Hint>{t('settings.api.auth.tokenHeaderHint')}</Hint>
+            </div>
+          </FieldRowTop>
+          <FieldRowTop>
+            <label>{t('settings.api.auth.tokenRefreshOn')}</label>
+            <div>
+              <Input
+                value={refreshText}
+                onChange={(e) => {
+                  setRefreshText(e.target.value)
+                  const codes = e.target.value.split(/[\s,;]+/).map(Number).filter((n) => Number.isInteger(n) && n >= 100 && n <= 999)
+                  patch({ auth_token_refresh_on: codes.length ? codes : undefined })
+                }}
+                placeholder="401"
+              />
+              <Hint>{t('settings.api.auth.tokenRefreshOnHint')}</Hint>
             </div>
           </FieldRowTop>
         </>

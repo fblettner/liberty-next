@@ -1,5 +1,26 @@
 # Liberty Next — Release notes
 
+## 7.0.121 — unreleased
+
+- **JD Edwards AIS when its WebLogic refuses HTTP Basic.** A WebLogic left at `enforce-valid-basic-auth-credentials =
+  true` answers every Basic call with its own *401 Unauthorized* page before AIS sees it. An API connector can now
+  sign in the other way AIS documents — the user and password in the body of `/tokenrequest` — and send the token it
+  gets in AIS's own header: `auth_type = "oauth2"` with two new settings (API editor → Authentication):
+  - **Token sent in** (`auth_token_header`): the header the token goes in, the token alone (AIS: `jde-AIS-Auth`);
+    blank stays `Authorization: Bearer`.
+  - **Sign in again on** (`auth_token_refresh_on`, default 401): the answers that mean the token has ended — AIS
+    answers an ended session with 444 — the connector signs in again and makes the call once more.
+
+  One sign-in serves every call (calls that start together wait for it); the endpoints do not change. A run's own
+  session (`session_start` / `session_end`) is started and ended **without** the connector's token: AIS gives the
+  session of a token it is sent back, and the run's sign-out would have ended it for every other call. Checked on the
+  demo AIS (9.2.26): ten calls in parallel on one session, a run's session beside it, a dead token replaced.
+- **API connector Test with `oauth2`**: the picked endpoint is now called after the sign-in (the Test tab stopped at
+  the token); a refused sign-in says what the server answered (status and message) — also on a call, which is no
+  longer sent without a token. The token request's JSON body keeps a quote in a password inside its string.
+- `APIConnector.start_session()` / `end_session()`: a session of the connector's own for an application's code that
+  keeps a server state over several calls (nomajde's JDE form flows).
+
 ## 7.0.120 — 2026-12-09
 
 - **A screen column shown in the record form but not in the grid** (`form_only`): kept out of the list by default — the

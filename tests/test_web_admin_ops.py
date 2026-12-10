@@ -457,6 +457,40 @@ def test_api_connector_test_harness_with_no_auth_succeeds_without_network(env) -
         assert isinstance(r.json(), dict)
 
 
+def test_api_connector_test_harness_signs_in_then_runs_the_endpoint(env, monkeypatch) -> None:
+    """``oauth2`` with an endpoint picked: the sign-in (its credentials in the body), then the call with the token — the
+    Test tab used to stop at the token. A refused sign-in says what the server answered."""
+    import httpx
+
+    sent: list[tuple[str, dict, dict]] = []
+
+    async def fake_request(self, method, url, **kwargs):          # the test connector's own client: nothing leaves
+        body = json.loads(kwargs.get("content") or "{}")
+        sent.append((str(url), body, dict(kwargs.get("headers") or {})))
+        if str(url).endswith("/tokenrequest"):
+            if body.get("password") != "pw":
+                return httpx.Response(403, json={"message": "Authorization Failure"}, request=httpx.Request(method, url))
+            return httpx.Response(200, json={"userInfo": {"token": "T1"}}, request=httpx.Request(method, url))
+        return httpx.Response(200, json={"rows": 1}, request=httpx.Request(method, url))
+
+    monkeypatch.setattr(httpx.AsyncClient, "request", fake_request)
+    config = {"type": "api", "base_url": "https://ais.test", "auth_type": "oauth2", "auth_username": "JDE", "auth_password": "pw",
+              "auth_token_endpoint": "/tokenrequest", "auth_token_field": "userInfo.token", "auth_token_header": "jde-AIS-Auth",
+              "auth_token_body": '{"username": "{{username}}", "password": "{{password}}"}',
+              "endpoints": [{"name": "data", "method": "POST", "path": "/dataservice", "body": "{}"}]}
+    app, _ = env
+    with TestClient(app) as client:
+        h = _h(client, "admin")
+        out = client.post("/admin/config/api/test", headers=h, json={"config": config, "test_endpoint": "data"}).json()
+        assert out["kind"] == "smoke_call" and out["success"] is True
+        assert sent[0][1] == {"username": "JDE", "password": "pw"}
+        assert sent[1][2]["jde-AIS-Auth"] == "T1"
+        refused = client.post("/admin/config/api/test", headers=h,
+                              json={"config": {**config, "auth_password": "bad"}, "test_endpoint": "data"}).json()
+        assert refused["kind"] == "oauth2_token" and refused["success"] is False
+        assert "refused (HTTP 403)" in refused["error"] and "Authorization Failure" in refused["error"]
+
+
 def test_api_connector_test_harness_rejects_an_invalid_config(env) -> None:
     app, _ = env
     with TestClient(app) as client:

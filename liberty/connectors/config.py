@@ -1424,6 +1424,22 @@ class ApiConnectorConfig(BaseModel):
         description="How long (seconds) to cache a fetched token before refreshing. Default 3300 = 55 min.",
         json_schema_extra={"x_group": "Auth", "x_visible_when": {"field": "auth_type", "value": "oauth2"}},
     )
+    auth_token_header: str | None = Field(
+        default=None,
+        description=(
+            "The header the token is sent in, the token alone in it — JD Edwards AIS: ``jde-AIS-Auth``. "
+            "Blank: ``Authorization: Bearer <token>``."
+        ),
+        json_schema_extra={"x_group": "Auth", "x_visible_when": {"field": "auth_type", "value": "oauth2"}},
+    )
+    auth_token_refresh_on: list[int] = Field(
+        default_factory=lambda: [401],
+        description=(
+            "The answers that mean the token has ended: a new token is fetched and the call made once more. "
+            "JD Edwards AIS answers an ended session with 444."
+        ),
+        json_schema_extra={"x_group": "Auth", "x_visible_when": {"field": "auth_type", "value": "oauth2"}},
+    )
     # ``user_jwt``: each call is made AS THE SIGNED-IN USER. The connector signs a short-lived JSON Web
     # Token that names the user on the server and sends it as ``Authorization: Bearer`` — the server
     # trusts the certificate of this key (JD Edwards: the HTML server's external JWT trust), so no
