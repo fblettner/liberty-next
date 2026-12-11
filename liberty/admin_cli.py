@@ -544,8 +544,14 @@ async def _migrate_one(ctx: _Context, app: str, *, target: str, revision: str, d
     upgrade = getattr(mod, "upgrade_schema", None)
     if upgrade is None:
         return {"app": app, "status": "skipped", "reason": f"{app}.{MIGRATE_MODULE} has no upgrade_schema()"}
+    named = bool(target)
     target = target or getattr(mod, "DEFAULT_TARGET_CONNECTOR", None) or app
     if target not in ctx.registry.names() and target not in ctx.registry.pools.names():
+        if not named:
+            # the application's own connector is not in this installation's configuration: the application is not
+            # installed here (or was uninstalled) — its plugin still comes with the delivery, there is nothing to migrate
+            return {"app": app, "status": "not-installed", "target_connector": target,
+                    "reason": f"no connector or pool named {target!r}: {app} is not installed here"}
         return {
             "app": app, "status": "error", "target_connector": target,
             "reason": f"no connector or pool named {target!r} (the plugin resolves its database through "

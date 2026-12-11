@@ -57,7 +57,9 @@ import { askAssistant } from '../../services/askAssistant'
 // 23: `askAssistant(question, { send })` (the chat drawer opened on a question, as a screen's `ask_assistant` action)
 // 24: `useOpen()(path, { replace: true })` (the route opened IN PLACE of this page: its tab closed — a form saved, the
 //     record it made shown — or, for a page drilled over another, the drill closed)
-export const PAGE_SDK_VERSION = 24
+// 25: `Diagram` takes `lines: 'picked'` (no line until a card is picked, then its own), draws a line as thick as its
+//     `weight`, and a host's card (the server's `by_host`) carries its `members`
+export const PAGE_SDK_VERSION = 25
 
 /** The values a page's link carries (``/app/<app>/<page>?doc=9012``), one per tab: what ``sdk.useParams`` reads. */
 export const PageParamsContext = createContext<Record<string, string>>({})

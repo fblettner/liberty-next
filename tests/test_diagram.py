@@ -10,7 +10,7 @@ from xml.etree import ElementTree
 
 import pytest
 
-from liberty.diagram import STATE_COLORS, Badge, Diagram, Group, Link, Node, Sizes, badge_line, lay_out, render_svg
+from liberty.diagram import STATE_COLORS, Badge, Diagram, Group, Link, Node, Sizes, badge_line, by_host, lay_out, line_styles, render_svg
 
 S = Sizes()
 
@@ -57,7 +57,7 @@ def test_the_tiers_are_columns_in_the_order_given_with_their_hosts_and_cards_ins
     assert placed["width"] == g["data"]["x"] + g["data"]["w"] + S.margin and placed["height"] > g["web"]["y"] + g["web"]["h"]
     # what the page and the document receive: the model's own fields beside the places, JSON as it is
     assert n["html1"] == {"id": "html1", "group": "h:web01", "kind": "web", "label": "html_1", "detail": "Web server", "state": "ok", "declared": True,
-                          "badges": [{"label": "Version", "value": "9.2.8"}, {"label": "Users", "value": "12"}, {"label": "Home", "value": "/u01"}],
+                          "badges": [{"label": "Version", "value": "9.2.8"}, {"label": "Users", "value": "12"}, {"label": "Home", "value": "/u01"}], "members": [],
                           "x": n["html1"]["x"], "y": n["html1"]["y"], "w": S.node_w, "h": S.node_h}
     assert g["h:db01"]["declared"] is False and g["h:db01"]["parent"] == "data" and placed["note"] == "Read at 10:42."
     assert json.loads(json.dumps(placed)) == placed and lay_out(model()) == placed                                                       # the same model, the same places
@@ -230,3 +230,70 @@ def test_weasyprint_draws_it_on_the_reports_landscape_page() -> None:
     assert svg in inline
     without, with_svg = build_pdf(md, svg_text=None, options=opts), build_pdf(md, svg_text=svg, options=opts)
     assert with_svg.startswith(b"%PDF-") and len(with_svg) > len(without) + 2000
+
+
+# ── a large platform: one card per host, lines as thick as what goes along them ─────────────────
+
+
+def weighted() -> Diagram:
+    m = model()
+    m.nodes.append(Node("html1b", "h:web01", "web", "html_1b", "Web server", "ok"))
+    m.links = [Link("html1", "ent1", "12 k calls", "calls", 12_000), Link("html1b", "ent1", "3 k calls", "calls", 3_000),
+               Link("html2", "ent1", "500 calls", "calls", 500), Link("h:ent01", "db", "120 sessions", "sessions", 120),
+               Link("ais1", "html1", "", "same host")]
+    m.totals, m.kinds, m.lang = {"calls": "{n} calls"}, {"web": "web", "ais": "AIS"}, "en"
+    return m
+
+
+def test_by_host_makes_one_card_per_host_and_adds_up_its_lines() -> None:
+    hosts = by_host(weighted())
+    cards = {n.id: n for n in hosts.nodes}
+    assert set(cards) == {"h:web01", "h:web02", "h:ent01", "h:db01"}          # the hosts' ids: a line to a host still finds it
+    web01 = cards["h:web01"]
+    assert web01.group == "web" and web01.kind == "host" and web01.label == "web01.example.com"
+    assert web01.detail == "2 web · 1 AIS" and web01.state == "warn"           # its cards counted by kind; the worst state
+    assert [m["id"] for m in web01.members] == ["html1", "ais1", "html1b"]
+    assert cards["h:db01"].declared is False and cards["h:web02"].state == "down"
+    assert cards["h:web02"].detail == "html_2 · web"                           # a host of one card names it
+    assert {g.id for g in hosts.groups} == {"web", "logic", "data"}            # the host boxes are gone, the tiers stay
+    lines = {(k.source, k.target): k for k in hosts.links}
+    assert set(lines) == {("h:web01", "h:ent01"), ("h:web02", "h:ent01"), ("h:ent01", "h:db01")}   # the line inside web01 goes
+    both = lines[("h:web01", "h:ent01")]
+    assert both.weight == 15_000 and both.label == "15\u00a0k calls"            # two lines added up, the total written
+    assert lines[("h:web02", "h:ent01")].label == "500 calls"                 # one line alone keeps its own label
+    placed = lay_out(hosts)
+    assert {n["id"]: n for n in placed["nodes"]}["h:web01"]["members"][0]["label"] == "html_1"
+    assert {(k["from"], k["to"]): k["weight"] for k in placed["links"]}[("h:web01", "h:ent01")] == 15_000
+
+
+def test_a_host_kept_open_and_a_host_that_is_a_column() -> None:
+    m = weighted()
+    m.groups.append(Group("h:alone", "alone.example.com", "host"))
+    m.nodes.append(Node("x1", "h:alone", "web", "x_1", "Web server", "ok"))
+    hosts = by_host(m, keep_open=["h:web01"])
+    ids = {n.id for n in hosts.nodes}
+    assert {"html1", "ais1", "html1b"} <= ids and "h:web01" not in ids       # kept open: its cards as they are
+    assert "h:alone#host" in ids and any(g.id == "h:alone" for g in hosts.groups)   # a column by itself keeps its box
+    lay_out(hosts)                                                             # a valid model
+
+
+def test_lines_without_weights_are_drawn_as_before() -> None:
+    placed = lay_out(model())
+    assert all(k["weight"] is None for k in placed["links"])
+    assert line_styles(placed["links"]) == [(1.3, True, True)] * len(placed["links"])
+
+
+def test_a_line_is_as_thick_as_its_share_and_only_the_largest_keep_their_label() -> None:
+    links = [{"evidence": "calls", "weight": w} for w in (100, 50, 4, 1)] + [{"evidence": "sessions", "weight": 10}]
+    styles = line_styles(links)
+    assert styles[0] == (4.5, True, True) and styles[4][0] == 4.5             # each evidence against its own largest
+    assert styles[0][0] > styles[1][0] > styles[2][0] > styles[3][0]
+    assert [s[1] for s in styles] == [True, True, False, False, True]         # under a fifth of the largest: faint
+    many = [{"evidence": "calls", "weight": w} for w in range(20)]
+    said = [s[2] for s in line_styles(many)]
+    assert sum(said) == 8 and all(said[12:])                                  # the 8 largest keep their label
+
+
+def test_the_document_draws_the_weights() -> None:
+    svg = render_svg(lay_out(by_host(weighted())))
+    assert svg and 'stroke-width="3.82"' in svg and "15 k calls" in svg     # the largest line, thick, and its total

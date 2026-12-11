@@ -144,6 +144,20 @@ def test_unknown_connector_is_an_error_not_a_crash(env, capsys) -> None:
     assert _calls(plugins) == []  # never got as far as the plugin
 
 
+def test_an_application_not_installed_here_is_said_not_an_error(env, capsys, tmp_path) -> None:
+    # the delivery brings every application's plugin; one whose connector this installation does not have (never
+    # installed, or uninstalled) has nothing to migrate — the upgrade's "migrations" line must not say error
+    base, plugins = env
+    conn_toml = Path(base[3])
+    conn_toml.write_text(conn_toml.read_text().replace("[connectors.fakeapp]", "[connectors.gone]"))
+    for args in ((), ("--dry-run",)):
+        rc, out = _run(base, plugins, *args, capsys=capsys)
+        assert rc == 0, args
+        assert out["errors"] == 0 and out["apps"][0]["status"] == "not-installed"
+        assert "fakeapp is not installed here" in out["apps"][0]["reason"]
+    assert _calls(plugins) == []  # the plugin is never asked
+
+
 def test_unknown_app_fails_fast(env, capsys) -> None:
     base, plugins = env
     rc = main([*base, "migrate", "--plugins-dir", str(plugins), "--app", "bareapp"])

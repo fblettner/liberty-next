@@ -10,11 +10,15 @@ export const DIAGRAM_STATES: DiagramState[] = ['ok', 'warn', 'down', 'unknown']
 export interface DiagramBadge { label: string; value: string }
 export interface DiagramBox { x: number; y: number; w: number; h: number }
 export interface PlacedGroup extends DiagramBox { id: string; label: string; kind: string; parent: string | null; declared: boolean }
+/** a card a host's card stands for (the server's `by_host`) */
+export interface DiagramMember { id: string; label: string; detail: string; state: DiagramState; declared: boolean }
 export interface PlacedNode extends DiagramBox {
   id: string; group: string; kind: string; label: string; detail: string; state: DiagramState; declared: boolean; badges: DiagramBadge[]
+  /** a host's card: the cards it holds (empty for any other card) */
+  members: DiagramMember[]
 }
-/** a link once placed: its line and its arrowhead as SVG paths, and where its label sits */
-export interface PlacedLink { from: string; to: string; label: string; evidence: string; path: string; arrow: string; x: number; y: number }
+/** a link once placed: its line and its arrowhead as SVG paths, where its label sits, how much goes along it (null: not said) */
+export interface PlacedLink { from: string; to: string; label: string; evidence: string; path: string; arrow: string; x: number; y: number; weight: number | null }
 export interface PlacedDiagram {
   width: number; height: number
   groups: PlacedGroup[]; nodes: PlacedNode[]; links: PlacedLink[]
@@ -56,6 +60,9 @@ export function readDiagram(raw: unknown): PlacedDiagram | null {
     nodes.push({
       ...b, id: text(n.id), group: text(n.group), kind: text(n.kind), label: text(n.label), detail: text(n.detail), state: stateOf(n.state),
       declared: n.declared !== false, badges: list(n.badges).map((x) => ({ label: text(x.label), value: text(x.value) })).filter((x) => x.label || x.value),
+      members: list(n.members).filter((m) => text(m.id)).map((m) => ({
+        id: text(m.id), label: text(m.label), detail: text(m.detail), state: stateOf(m.state), declared: m.declared !== false,
+      })),
     })
   }
   const known = new Set([...groups.map((g) => g.id), ...nodes.map((n) => n.id)])
@@ -63,7 +70,8 @@ export function readDiagram(raw: unknown): PlacedDiagram | null {
   for (const k of list(raw.links)) {
     const from = text(k.from), to = text(k.to), path = text(k.path), arrow = text(k.arrow)
     if (!known.has(from) || !known.has(to) || !path || !PATH.test(path) || !PATH.test(arrow)) continue
-    links.push({ from, to, label: text(k.label), evidence: text(k.evidence), path, arrow, x: Number(k.x) || 0, y: Number(k.y) || 0 })
+    const w = typeof k.weight === 'number' && Number.isFinite(k.weight) && k.weight >= 0 ? k.weight : null
+    links.push({ from, to, label: text(k.label), evidence: text(k.evidence), path, arrow, x: Number(k.x) || 0, y: Number(k.y) || 0, weight: w })
   }
   const said = Array.isArray(raw.evidences) ? raw.evidences.map(text).filter(Boolean) : []
   const evidences = [...new Set([...said, ...links.map((k) => k.evidence).filter(Boolean)])]
@@ -116,4 +124,29 @@ export function legendOf(d: PlacedDiagram): { states: DiagramState[]; undeclared
     undeclared: d.nodes.some((n) => !n.declared) || d.groups.some((g) => !g.declared),
     evidences: d.evidences,
   }
+}
+
+export interface LineStyle { width: number; strong: boolean; labelled: boolean }
+
+/** How each line is drawn — the twin of the server's `line_styles` (liberty/diagram.py), so the page and the document
+ *  agree. Without weights every line is alike, strong and labelled. With weights, a line is as thick as its share of
+ *  the largest of its evidence; under a fifth of it, it is faint; with more than `labelledAll` lines, only the
+ *  `labelledEach` largest of each evidence keep their label. */
+export function lineStyles(links: Pick<PlacedLink, 'evidence' | 'weight'>[], labelledAll = 15, labelledEach = 8): LineStyle[] {
+  const most = new Map<string, number>()
+  const ranked = new Map<string, number[]>()
+  links.forEach((k, i) => {
+    if (k.weight === null) return
+    most.set(k.evidence, Math.max(most.get(k.evidence) ?? 0, k.weight))
+    ranked.set(k.evidence, [...(ranked.get(k.evidence) ?? []), i])
+  })
+  const top = new Set<number>()
+  for (const idx of ranked.values()) for (const i of [...idx].sort((a, b) => (links[b].weight ?? 0) - (links[a].weight ?? 0)).slice(0, labelledEach)) top.add(i)
+  const many = links.length > labelledAll
+  return links.map((k, i) => {
+    const largest = most.get(k.evidence)
+    if (k.weight === null || !largest) return { width: 1.3, strong: true, labelled: true }
+    const share = k.weight / largest
+    return { width: Math.round((1.2 + 3.3 * Math.sqrt(share)) * 100) / 100, strong: share >= 0.2, labelled: !many || top.has(i) }
+  })
 }

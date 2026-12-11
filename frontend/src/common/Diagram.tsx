@@ -8,7 +8,7 @@ import { useMemo } from 'react'
 import styled from '@emotion/styled'
 import { FlowCanvas } from './flowKit'
 import { colors, fontSize, fonts, radius, shadow } from '../theme'
-import { badgeLine, evidenceRank, legendOf, linksOf, readDiagram, type DiagramState, type PlacedDiagram, type PlacedNode } from '../services/diagram'
+import { badgeLine, evidenceRank, legendOf, lineStyles, linksOf, readDiagram, type DiagramState, type PlacedDiagram, type PlacedNode } from '../services/diagram'
 
 export interface DiagramWords { ok: string; warn: string; down: string; unknown: string; undeclared: string }
 const WORDS: DiagramWords = { ok: 'OK', warn: 'To review', down: 'Down', unknown: 'Not known', undeclared: 'Not declared' }
@@ -26,6 +26,8 @@ export interface DiagramProps {
   zoomKey?: string
   /** the drawing alone, at its own size: no canvas, no zoom, no legend */
   bare?: boolean
+  /** `picked`: no line until a card is picked, then its own (a large platform: the lines would hide the cards). Default `all` */
+  lines?: 'all' | 'picked'
 }
 
 const STATE_COLOR: Record<DiagramState, string> = { ok: colors.green.main, warn: colors.orange.main, down: colors.red.main, unknown: colors.text.muted }
@@ -76,13 +78,16 @@ const Mark = styled.i<{ $color: string }>`display: inline-block; width: 3px; hei
 const Dashed = styled.i`display: inline-block; width: 16px; height: 10px; border-radius: 3px; border: 1px dashed ${colors.text.secondary};`
 const Stroke = styled.i<{ $color: string }>`display: inline-block; width: 16px; height: 0; border-top: 2px solid ${(p) => p.$color};`
 
-function Drawing({ d, picked, onPick, w }: { d: PlacedDiagram; picked: string | null; onPick?: (node: PlacedNode) => void; w: DiagramWords }) {
+function Drawing({ d, picked, onPick, w, lines }: { d: PlacedDiagram; picked: string | null; onPick?: (node: PlacedNode) => void; w: DiagramWords; lines: 'all' | 'picked' }) {
   // what the picked card touches: its links, and the cards and boxes at their other ends
   const lit = useMemo(() => {
     if (!picked) return null
     const links = linksOf(d, picked)
     return { links: new Set(links), ends: new Set([picked, ...links.flatMap((k) => [k.from, k.to])]) }
   }, [d, picked])
+  const styles = useMemo(() => lineStyles(d.links), [d])
+  // a line is drawn when every line is, or when it is one of the picked card's
+  const shown = (i: number) => lines === 'all' || !!lit?.links.has(d.links[i])
   return (
     <Board style={{ width: d.width, height: d.height }} data-diagram={d.nodes.length}>
       {d.groups.filter((g) => !g.parent).map((g) => (
@@ -93,11 +98,13 @@ function Drawing({ d, picked, onPick, w }: { d: PlacedDiagram; picked: string | 
       ))}
       <Lines width={d.width} height={d.height}>
         {d.links.map((k, i) => {
+          if (!shown(i)) return null
           const color = linkColor(evidenceRank(d, k.evidence))
           const on = !!lit?.links.has(k)
+          const st = styles[i]
           return (
-            <g key={i} opacity={lit && !on ? 0.3 : 1}>
-              <path d={k.path} fill="none" stroke={color} strokeWidth={on ? 2 : 1.3} />
+            <g key={i} opacity={lit ? (on ? 1 : 0.15) : st.strong ? 0.9 : 0.3} data-diagram-line={`${k.from}>${k.to}`}>
+              <path d={k.path} fill="none" stroke={color} strokeWidth={on ? Math.max(st.width, 2) : st.width} />
               {k.arrow && <path d={k.arrow} fill={color} />}
             </g>
           )
@@ -115,14 +122,17 @@ function Drawing({ d, picked, onPick, w }: { d: PlacedDiagram; picked: string | 
           </Card>
         )
       })}
-      {d.links.map((k, i) => k.label && (
-        <Chip key={i} $on={!!lit?.links.has(k)} data-diagram-link={`${k.from}>${k.to}`} style={{ left: k.x, top: k.y, opacity: lit && !lit.links.has(k) ? 0.4 : 1 }}>{k.label}</Chip>
-      ))}
+      {d.links.map((k, i) => {
+        const on = !!lit?.links.has(k)
+        // a label: the picked card's lines say theirs; otherwise the lines the styles keep a label for
+        if (!k.label || !shown(i) || (lit ? !on : !styles[i].labelled)) return null
+        return <Chip key={i} $on={on} data-diagram-link={`${k.from}>${k.to}`} style={{ left: k.x, top: k.y }}>{k.label}</Chip>
+      })}
     </Board>
   )
 }
 
-export function Diagram({ layout, picked = null, onPick, words, zoomKey = 'diagram', bare }: DiagramProps) {
+export function Diagram({ layout, picked = null, onPick, words, zoomKey = 'diagram', bare, lines = 'all' }: DiagramProps) {
   const d = useMemo(() => readDiagram(layout), [layout])
   const w = useMemo(() => {
     const out = { ...WORDS }
@@ -130,7 +140,7 @@ export function Diagram({ layout, picked = null, onPick, words, zoomKey = 'diagr
     return out
   }, [words])
   if (!d) return null
-  const drawing = <Drawing d={d} picked={picked} onPick={onPick} w={w} />
+  const drawing = <Drawing d={d} picked={picked} onPick={onPick} w={w} lines={lines} />
   if (bare) return drawing
   const legend = legendOf(d)
   return (

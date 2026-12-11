@@ -1,5 +1,20 @@
 # Liberty Next — Release notes
 
+## 7.0.122 — 2026-12-11
+
+- **`liberty upgrade` no longer reports an application that is not installed as a migration error.** The delivery
+  brings every application's plugin; one whose connector the installation does not have (never installed, or
+  uninstalled) made the *migrations* line say `error: nomademo: no connector or pool named 'nomademo' … — pass
+  --target-connector`. `liberty-admin migrate` now lists it as `not-installed` and goes on (exit 0); a connector named
+  with `--target-connector` that does not exist stays an error.
+
+- **A diagram of a large platform reads at a glance.** A line can say how much goes along it (`Link.weight`): it is
+  drawn as thick as its share of the largest of its kind, faint under a fifth of it, and past 15 lines only the 8
+  largest of each kind keep their label — on the page and in the PDF alike (`line_styles`, its twin `lineStyles`).
+  `by_host` gives the same diagram with one card per host: its instances counted by kind, its worst state, the lines
+  between two hosts added up. `sdk.Diagram` takes `lines="picked"`: no line until a card is picked, then its own
+  (page contract version 25).
+
 ## 7.0.121 — 2026-12-10
 
 - **JD Edwards AIS when its WebLogic refuses HTTP Basic.** A WebLogic left at `enforce-valid-basic-auth-credentials =

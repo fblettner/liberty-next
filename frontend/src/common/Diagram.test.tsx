@@ -60,6 +60,15 @@ describe('the diagram, drawn', () => {
     // the legend: the states that occur, what is not declared, each evidence, the note — an empty word keeps the default
     expect([...box.querySelectorAll('[data-diagram-legend] > span')].map((s) => s.textContent)).toEqual(['En marche', 'Not known', 'Non déclaré', 'sessions', 'Read at 10:42.'])
   })
+  it('draws no line until a card is picked when the lines are on demand, then that card\'s own', () => {
+    const none = draw(<Diagram layout={LAYOUT} bare lines="picked" />)
+    expect(none.querySelectorAll('svg path')).toHaveLength(0)
+    expect(none.querySelector('[data-diagram-link]')).toBeNull()
+    act(() => { root?.unmount() }); root = null
+    const one = draw(<Diagram layout={LAYOUT} bare lines="picked" picked="html1" />)   // html1 sits in h:web01: the host's line is its
+    expect(one.querySelectorAll('svg path')).toHaveLength(2)
+    expect(one.querySelector('[data-diagram-link="h:web01>db"]')!.textContent).toBe('40 sessions')
+  })
   it('draws nothing of what is not a diagram', () => {
     expect(draw(<Diagram layout={{ advice: [] }} />).innerHTML).toBe('')
   })

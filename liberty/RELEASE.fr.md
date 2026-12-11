@@ -1,5 +1,20 @@
 # Liberty Next — Notes de version
 
+## 7.0.122 — 2026-12-11
+
+- **`liberty upgrade` ne signale plus une application non installée comme une erreur de migration.** La livraison
+  apporte le plugin de chaque application ; celle dont l'installation n'a pas le connecteur (jamais installée, ou
+  désinstallée) faisait afficher à la ligne *migrations* `error: nomademo: no connector or pool named 'nomademo' … — pass
+  --target-connector`. `liberty-admin migrate` la liste maintenant comme `not-installed` et continue (code 0) ; un
+  connecteur nommé avec `--target-connector` qui n'existe pas reste une erreur.
+
+- **Le schéma d'une grande plateforme se lit d'un coup d'œil.** Une ligne peut dire ce qui y passe (`Link.weight`) :
+  elle est dessinée aussi épaisse que sa part de la plus grande de son genre, pâle sous le cinquième, et au-delà de 15
+  lignes seules les 8 plus grandes de chaque genre gardent leur libellé — sur la page comme dans le PDF (`line_styles`,
+  son jumeau `lineStyles`). `by_host` donne le même schéma avec une carte par hôte : ses instances comptées par genre,
+  son pire état, les lignes entre deux hôtes additionnées. `sdk.Diagram` prend `lines="picked"` : aucune ligne tant
+  qu'une carte n'est pas choisie, puis les siennes (contrat des pages version 25).
+
 ## 7.0.121 — 2026-12-10
 
 - **JD Edwards AIS quand son WebLogic refuse l'authentification HTTP Basic.** Un WebLogic resté à

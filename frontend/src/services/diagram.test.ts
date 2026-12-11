@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { badgeLine, boxesOf, endLabel, evidenceRank, legendOf, linksOf, readDiagram, stateOf } from './diagram'
+import { badgeLine, boxesOf, endLabel, evidenceRank, legendOf, lineStyles, linksOf, readDiagram, stateOf } from './diagram'
 
 // what liberty/diagram.py (lay_out) answers, cut down to two tiers
 const RAW = {
@@ -71,5 +71,28 @@ describe('a diagram laid out by the server', () => {
     expect(badgeLine({ badges: [{ label: 'Empty', value: '' }, { label: '', value: 'alone' }] })).toBe('alone')
     expect(legendOf(d)).toEqual({ states: ['ok', 'down', 'unknown'], undeclared: true, evidences: ['sessions', 'same host'] })
     expect(legendOf(readDiagram({ groups: [], nodes: [] })!)).toEqual({ states: [], undeclared: false, evidences: [] })
+  })
+})
+
+describe('the lines of a large platform', () => {
+  it('draws every line alike when none says how much goes along it (as before)', () => {
+    expect(lineStyles([{ evidence: 'calls', weight: null }, { evidence: 'sessions', weight: null }]))
+      .toEqual([{ width: 1.3, strong: true, labelled: true }, { width: 1.3, strong: true, labelled: true }])
+  })
+  it('makes a line as thick as its share, faint under a fifth, and keeps the largest labels (the server\'s line_styles)', () => {
+    const st = lineStyles([100, 50, 4, 1].map((weight) => ({ evidence: 'calls', weight })).concat([{ evidence: 'sessions', weight: 10 }]))
+    expect(st[0]).toEqual({ width: 4.5, strong: true, labelled: true })
+    expect(st[4].width).toBe(4.5)                                                     // each evidence against its own largest
+    expect(st.map((x) => x.strong)).toEqual([true, true, false, false, true])
+    const many = lineStyles(Array.from({ length: 20 }, (_, i) => ({ evidence: 'calls', weight: i })))
+    expect(many.filter((x) => x.labelled)).toHaveLength(8)
+    expect(many.slice(12).every((x) => x.labelled)).toBe(true)
+  })
+  it('reads a host card\'s members and a line\'s weight', () => {
+    const d = readDiagram({ groups: [{ id: 't', label: 'T', x: 0, y: 0, w: 10, h: 10 }],
+      nodes: [{ id: 'h', group: 't', label: 'host', x: 0, y: 0, w: 5, h: 5, members: [{ id: 'a', label: 'a_1', state: 'down' }, { label: 'no id' }] }],
+      links: [{ from: 'h', to: 't', path: 'M 0 0 L 1 1', arrow: '', weight: 12 }, { from: 'h', to: 't', path: 'M 0 0 L 1 1', arrow: '', weight: 'x' }] })!
+    expect(d.nodes[0].members).toEqual([{ id: 'a', label: 'a_1', detail: '', state: 'down', declared: true }])
+    expect(d.links.map((k) => k.weight)).toEqual([12, null])
   })
 })
