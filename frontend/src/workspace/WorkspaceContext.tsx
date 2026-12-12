@@ -293,8 +293,11 @@ export function WorkspaceProvider({ children }: { children: ReactNode }) {
   }, [currentApp])
 
   // Push the resolved pool to the plain (non-React) api client so ``X-Liberty-Pool`` rides on
-  // every request. Runs whenever the app or its pick changes.
-  useEffect(() => { setClientPool(currentPool) }, [currentPool])
+  // every request — DURING the render, before the children render. Not in an effect: React runs a
+  // child's effects before its parent's, so a page remounted for the new environment (AppPage's
+  // key) loaded with the previous one, showed its data, and a save then wrote them into the new
+  // one (a whole UBL defaults file, 2026-12-12). Idempotent: the same value set again is harmless.
+  setClientPool(currentPool)
   // …and every SQL connector's pools, for the environment a message names (``#POOL#``).
   useEffect(() => {
     const map: Record<string, { pool?: string | null; pools?: string[] }> = {}

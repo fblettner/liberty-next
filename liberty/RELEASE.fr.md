@@ -1,5 +1,13 @@
 # Liberty Next — Notes de version
 
+## 7.0.123 — non publiée
+
+- **Une page rouverte pour un autre environnement charge cet environnement.** Changer l'environnement d'une
+  application rouvre ses pages ; une page qui lit ses données à l'ouverture les lisait dans l'environnement PRÉCÉDENT
+  (le client de l'API n'apprenait le nouveau qu'après le premier appel de la page), les montrait, et un enregistrement
+  les écrivait ensuite dans le nouveau — tout un fichier de valeurs UBL par défaut de NomaUBL a été écrit depuis un
+  autre environnement. L'environnement est maintenant fixé avant l'ouverture de la page.
+
 ## 7.0.122 — 2026-12-11
 
 - **`liberty upgrade` ne signale plus une application non installée comme une erreur de migration.** La livraison

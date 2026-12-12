@@ -1,5 +1,13 @@
 # Liberty Next — Release notes
 
+## 7.0.123 — unreleased
+
+- **A page reopened for another environment loads that environment.** Switching the environment of an application
+  reopens its pages; a page that reads its data when it opens read them from the PREVIOUS environment (the API client
+  learnt the new one only after the page's first call), showed them, and a save then wrote them into the new one — a
+  whole NomaUBL UBL defaults file was written from another environment. The environment is now set before the page
+  opens.
+
 ## 7.0.122 — 2026-12-11
 
 - **`liberty upgrade` no longer reports an application that is not installed as a migration error.** The delivery
