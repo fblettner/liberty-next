@@ -1,6 +1,27 @@
 # Liberty Next — Release notes
 
-## 7.0.123 — unreleased
+## 7.0.124 — 2026-12-14
+
+- **A field cleared in a screen saved through a function reaches it blank.** A screen's change saved through an endpoint
+  served by an application's function sends only the fields the user changed; a field the user cleared was left out
+  with the ones not changed, so the function could not tell "cleared" from "untouched". It now comes as an empty
+  value; a field not sent still means "as it was".
+
+- **An interface follows the environment the job runs on.** `#ENVIRONMENT.<connector>#`, anywhere in an interface (a
+  constant, a condition, a query, a parameter, *missing_where*), is the environment of the run — the job's
+  *Environment*, a schedule's, the one picked on the page — when it is one of that connector's, else the connector's
+  own pool. An application that keeps its rows per environment syncs each one with the same interface: one job, a
+  schedule per environment. A delta keeps a watermark per environment; the run's line says the environment. The job
+  editor and *Schedule a job* now offer the environments of an API connector with a server per environment (NomaUBL's
+  instances), not only a SQL connector's databases, and *Run with parameters* picks the environment of a run by hand
+  (left empty: the job's own) — offered for a one-step job too when the installation has environments.
+
+- **A list read in one environment no longer serves another.** The labels of a code column (a dictionary lookup) are
+  kept for the session per language and now per environment too: an application that runs on several instances
+  (NomaUBL's statuses per instance) showed, after switching, the labels of the first environment read — a code the
+  other one lacked stayed a bare code. A list read before its source added a code still needs the page reloaded.
+
+## 7.0.123 — 2026-12-12
 
 - **A page reopened for another environment loads that environment.** Switching the environment of an application
   reopens its pages; a page that reads its data when it opens read them from the PREVIOUS environment (the API client

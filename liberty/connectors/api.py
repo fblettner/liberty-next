@@ -1116,31 +1116,36 @@ class APIConnector:
 
     # -- call -------------------------------------------------------------- #
 
-    async def call(self, endpoint_name: str, params: dict[str, Any] | None = None, *, untrusted: bool = False) -> ApiResult:
+    async def call(self, endpoint_name: str, params: dict[str, Any] | None = None, *, untrusted: bool = False,
+                   blanks: bool = False) -> ApiResult:
         """Call *endpoint_name* with *params*. *untrusted* says the values come from a user (the
         HTTP route, a screen action, the assistant…) and not from server-side code: a file part
-        may then only send a file of the folder the endpoint names (:func:`file_part_path`)."""
+        may then only send a file of the folder the endpoint names (:func:`file_part_path`).
+
+        *blanks* (a saved row's update, :func:`liberty.connectors.api_rows.api_write`): a blank value
+        the caller gave reaches a function that serves the endpoint as ``""`` — the user cleared that
+        field —, where a call otherwise leaves it out, as a blank filter is."""
         endpoint = self.get_endpoint(endpoint_name)
         if endpoint.uses_session and endpoint_name != self.config.session_end:
             scope = _sessions.get()
             if scope is None:                                    # on its own: a session for this call
                 async with api_session_scope():
-                    return await self.call(endpoint_name, params, untrusted=untrusted)
+                    return await self.call(endpoint_name, params, untrusted=untrusted, blanks=blanks)
             try:
                 session = await scope.of(self)
             except ApiSessionError as exc:
                 return ApiResult(connector=self.name, endpoint=endpoint_name, success=False, status_code=0,
                                  url=self.config.base_url, error=str(exc))
             params = {**(params or {}), **session.params()}     # the run's — never one a caller typed
-            result = await self._call_dated(endpoint, params, untrusted=untrusted)
+            result = await self._call_dated(endpoint, params, untrusted=untrusted, blanks=blanks)
             session.keep(result.json)                            # refused or not: the server has moved on
             return result
-        return await self._call_dated(endpoint, params, untrusted=untrusted)
+        return await self._call_dated(endpoint, params, untrusted=untrusted, blanks=blanks)
 
-    async def _call_dated(self, endpoint: EndpointDef, params: dict[str, Any] | None, *, untrusted: bool) -> ApiResult:
+    async def _call_dated(self, endpoint: EndpointDef, params: dict[str, Any] | None, *, untrusted: bool, blanks: bool = False) -> ApiResult:
         if self._asks_dates(endpoint):
             await self.detect_date_format()                      # once: how this server reads the dates it is sent
-        result = await self._call(endpoint, params, untrusted=untrusted)
+        result = await self._call(endpoint, params, untrusted=untrusted, blanks=blanks)
         if not result.success and result.error:
             # a date the server refused: how it was sent, and the setting that decides it
             result.error = self.explain_dates(endpoint, params, result.error)
@@ -1190,7 +1195,7 @@ class APIConnector:
         except Exception as exc:  # noqa: BLE001 — ending is best effort: the run's own outcome stands
             _log.info("API connector %s: the session was not ended (%s): %s", self.name, end, exc)
 
-    async def _call(self, endpoint: EndpointDef, params: dict[str, Any] | None, *, untrusted: bool) -> ApiResult:
+    async def _call(self, endpoint: EndpointDef, params: dict[str, Any] | None, *, untrusted: bool, blanks: bool = False) -> ApiResult:
         endpoint_name = endpoint.name
         try:
             # checked before anything is sent (a token request included)
@@ -1203,8 +1208,8 @@ class APIConnector:
             # what the caller did not give and no default fills: the function sees ``None`` there, not ""
             absent = {q.name for q in endpoint.params if q.name not in (params or {}) and merged.get(q.name) == ""}
             if endpoint.action:
-                return await self._call_action(endpoint, merged, absent)
-            return await self._call_plugin(endpoint, merged, absent)
+                return await self._call_action(endpoint, merged, absent, blanks=blanks)
+            return await self._call_plugin(endpoint, merged, absent, blanks=blanks)
 
         if self.server_problem:                                 # no server to call: nothing is sent
             return ApiResult(connector=self.name, endpoint=endpoint_name, success=False, status_code=0,
@@ -1330,7 +1335,8 @@ class APIConnector:
             headers={k.lower(): v for k, v in resp.headers.items()},
         )
 
-    async def _call_plugin(self, endpoint: EndpointDef, merged: dict[str, Any], absent: set[str] | None = None) -> ApiResult:
+    async def _call_plugin(self, endpoint: EndpointDef, merged: dict[str, Any], absent: set[str] | None = None, *,
+                           blanks: bool = False) -> ApiResult:
         """An endpoint served by a plugin function (``callable``): its arguments are the
         endpoint's parameters — or the object its ``body`` gives once filled — and its answer is
         treated as an HTTP answer's JSON (error / warning fields, response field and map).
@@ -1350,7 +1356,7 @@ class APIConnector:
                              duration_ms=(time.perf_counter() - started) * 1000.0 if started is not None else 0.0)
 
         try:
-            kwargs = self._arguments(endpoint, merged, absent)
+            kwargs = self._arguments(endpoint, merged, absent, blanks=blanks)
         except (ApiParamError, ValueError) as exc:
             return failed(f"{type(exc).__name__}: {exc}")
         # only a real plugin entry point: the module:function text cannot import anything else
@@ -1373,12 +1379,14 @@ class APIConnector:
         return self._answered(endpoint, parsed, url, started)
 
     @staticmethod
-    def _arguments(endpoint: EndpointDef, merged: dict[str, Any], absent: set[str] | None) -> dict[str, Any]:
+    def _arguments(endpoint: EndpointDef, merged: dict[str, Any], absent: set[str] | None, *, blanks: bool = False) -> dict[str, Any]:
         """What an endpoint served by a function or an action hands it: its parameters that hold
-        something — or the JSON object its ``body`` gives once filled (fixed values and variables
-        mixed; a variable nobody gave is ``None``). Raises ValueError / ApiParamError."""
+        something — with *blanks*, also those the caller gave blank (a field the user cleared) —, or
+        the JSON object its ``body`` gives once filled (fixed values and variables mixed; a variable
+        nobody gave is ``None``). Raises ValueError / ApiParamError."""
         if not endpoint.body:
-            return {p.name: merged.get(p.name) for p in endpoint.params if merged.get(p.name) not in (None, "")}
+            return {p.name: v for p in endpoint.params if (v := merged.get(p.name)) is not None
+                    and (v != "" or (blanks and p.name not in (absent or ())))}
         marked = {**merged, **{name: _ABSENT for name in absent or ()}}
         kwargs = _absent_as_none(json.loads(substitute_json(endpoint.body, marked)))
         if not isinstance(kwargs, dict):
@@ -1397,7 +1405,8 @@ class APIConnector:
             message=_said(parsed, endpoint.message_field) if refused is None else None, duration_ms=(time.perf_counter() - started) * 1000.0,
         )
 
-    async def _call_action(self, endpoint: EndpointDef, merged: dict[str, Any], absent: set[str] | None = None) -> ApiResult:
+    async def _call_action(self, endpoint: EndpointDef, merged: dict[str, Any], absent: set[str] | None = None, *,
+                           blanks: bool = False) -> ApiResult:
         """An endpoint served by a shared action (``action``): the steps of ``actions.toml`` run on
         the server (:mod:`liberty.screens.actions`) with the endpoint's arguments as ``INPUT``;
         what they ``return`` is the answer.
@@ -1424,7 +1433,7 @@ class APIConnector:
             return failed(f"{endpoint.name}: the action '{ref}' calls the endpoint it serves — "
                           + " → ".join(f"{c}.{e}" for c, e in (*serving, key)))
         try:
-            given = self._arguments(endpoint, merged, absent)
+            given = self._arguments(endpoint, merged, absent, blanks=blanks)
         except (ApiParamError, ValueError) as exc:
             return failed(f"{type(exc).__name__}: {exc}")
         given = {k: v for k, v in given.items() if v is not None}

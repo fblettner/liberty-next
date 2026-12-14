@@ -305,3 +305,51 @@ def test_a_merge_keeps_what_it_does_not_write(registry) -> None:
         async with registry.pools.engine("dst").connect() as c:
             return [tuple(r) for r in (await c.execute(text("SELECT id, name, note FROM partners ORDER BY id"))).all()]
     assert asyncio.run(notes()) == [(1, "Acme", "set by hand"), (2, "Bolt", "none")]
+
+
+def test_an_interface_writes_the_environment_the_job_runs_on(tmp_path) -> None:
+    """``#ENVIRONMENT.<connector>#``: the environment the run is on when it is one of that connector's, else its own pool —
+    one interface syncs an application's rows per environment; the rows gone are checked within that environment."""
+    from liberty.connectors.api import current_pool
+    from liberty.connectors.config import parse_connectors
+
+    reg = ConnectorRegistry(parse_connectors({
+        "pools": {"src": {"url": f"sqlite+aiosqlite:///{tmp_path / 'src.db'}"}, "dst": {"url": f"sqlite+aiosqlite:///{tmp_path / 'dst.db'}"},
+                  "ubl": {"url": "http://u@ubl.test"}, "ubl_bcs": {"url": "http://u@ubl-bcs.test"}},
+        "connectors": {"ubl": {"type": "api", "server": "ubl", "pool": "ubl", "targets": {"ubl_bcs": {"server": "ubl_bcs"}}}}}))
+    iface = itf.Interface.model_validate({
+        "source": {"pool": "src", "table": "f0101"},
+        "mapping": [{"target": "env", "rule": "constant", "args": {"value": "#ENVIRONMENT.ubl#"}, "type": "text", "size": 20},
+                    {"target": "id", "source": "aban8", "type": "integer"}, {"target": "name", "source": "abalph", "rule": "trim", "type": "text"}],
+        "target": {"pool": "dst", "table": "partners", "mode": "merge", "keys": ["env", "id"], "create": True,
+                   "missing": "delete", "missing_where": "env = '#ENVIRONMENT.ubl#'"}})
+
+    async def go(pool: str | None) -> dict:
+        token = current_pool.set(pool)
+        try:
+            return await itf.run(reg, iface, name="partners")
+        finally:
+            current_pool.reset(token)
+
+    async def scenario() -> None:
+        async with reg.pools.engine("src").begin() as c:
+            await c.execute(text("CREATE TABLE f0101 (aban8 INTEGER, abalph VARCHAR(40))"))
+            await c.execute(text("INSERT INTO f0101 VALUES (1, 'Acme'), (2, 'Bolt'), (3, 'Cogs')"))
+        assert "environment" in await go(None)                                   # no environment: the connector's own
+        assert (await go("ubl_bcs"))["environment"] == "ubl_bcs"
+        async with reg.pools.engine("src").begin() as c:
+            await c.execute(text("DELETE FROM f0101 WHERE aban8 = 3"))
+        await go("ubl_bcs")                                                      # 3 gone from that environment only
+        await go("dst")                                                          # a pool not of the connector: its own
+        async with reg.pools.engine("dst").connect() as c:
+            rows = [tuple(r) for r in (await c.execute(text("SELECT env, id FROM partners ORDER BY env, id"))).all()]
+        assert rows == [("ubl", 1), ("ubl", 2), ("ubl_bcs", 1), ("ubl_bcs", 2)]
+        await reg.aclose()
+    asyncio.run(scenario())
+
+    # a delta's watermark: under its name on the connector's own environment, per environment on another
+    assert itf.mark_key("ar", {"ubl": ("ubl", True)}) == "ar"
+    assert itf.mark_key("ar", {"ubl": ("ubl_bcs", False)}) == "ar@ubl_bcs"
+    assert itf.mark_key("ar", {}) == "ar"
+    with pytest.raises(itf.InterfaceError, match="no connector 'nope'"):
+        itf.environment_of(ConnectorRegistry(ConnectorsFile()), "nope")

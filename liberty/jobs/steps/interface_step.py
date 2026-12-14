@@ -46,5 +46,6 @@ class InterfaceStepExecutor:
         said = (f"{done['read']} row(s) read" + (f" through {done['calls']} call(s)" if "calls" in done else "")
                 + ("" if found.load != "delta" else f" (delta since {done['since']})" if done.get("load") == "delta" else " (full)")
                 + f", {done['written']} written to {done['target']}"
+                + (f" (environment {done['environment']})" if done.get("environment") else "")
                 + (f", {done['deleted']} removed (deleted at the source)" if "deleted" in done else ""))
         return StepResult(rows_affected=done["written"], extras=done, log_excerpt=said + (f" — {done['note']}" if done.get("note") else ""))

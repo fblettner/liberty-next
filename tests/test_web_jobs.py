@@ -371,6 +371,18 @@ def test_run_now_fires_and_returns_run_id(env) -> None:
         assert row.triggered_by == "admin"
 
 
+def test_run_now_on_another_environment(env) -> None:
+    """``pool`` in the body: this fire runs on that environment (the run says it); a pool the installation lacks is
+    refused; who only runs the job does not change its environment."""
+    app, _ = env
+    with TestClient(app) as client:
+        h = _h(client, "admin")
+        run_id = client.post("/admin/jobs/ping/run", json={"pool": "default"}, headers=h).json()["run_id"]
+        assert _wait_for_terminal(app, run_id).pool == "default"
+        assert client.post("/admin/jobs/ping/run", json={"pool": "nowhere"}, headers=h).status_code == 422
+        assert client.post("/admin/jobs/ping/run", json={"pool": "default"}, headers=_h(client, "operator")).status_code == 403
+
+
 def test_run_now_for_unknown_job_returns_404(env) -> None:
     app, _ = env
     with TestClient(app) as client:

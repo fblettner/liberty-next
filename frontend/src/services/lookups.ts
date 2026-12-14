@@ -12,7 +12,7 @@
 // (connector, query) via the module-level promise cache.
 import { useEffect, useState } from 'react'
 import i18n from 'i18next'
-import { api } from '../api/client'
+import { api, environmentOf, getCurrentPool } from '../api/client'
 import type { QueryResult } from '../types/connectors'
 
 export interface LookupSpec {
@@ -113,6 +113,13 @@ function specKey(s: LookupSpec): string {
   return `${s.connector}/${s.query}/${s.value}/${s.label}?${p}${u}`
 }
 
+/** Where a list is kept in the session: per language (the server says a list's labels in the reader's language) and
+ *  per environment (the same query read on another database or instance answers other rows — NomaUBL's statuses of
+ *  one environment are not those of another), then per spec. *environment*: the pool the request goes to, '' none. */
+export function cacheKeyOf(spec: LookupSpec, language: string, environment: string | null | undefined): string {
+  return `${language}|${environment ?? ''}|${specKey(spec)}`
+}
+
 // Shared promise cache — survives unmounts, lasts the session. A failed fetch
 // drops the entry so a re-render gets another shot.
 const cache = new Map<string, Promise<LookupData>>()
@@ -151,9 +158,10 @@ async function fetchUnion(spec: LookupSpec): Promise<LookupData> {
 }
 
 function fetchLookup(spec: LookupSpec): Promise<LookupData> {
-  // per language: a list's labels are said in the reader's language by the server (the dictionary's, an endpoint's
-  // ``LIBERTY_LANG``), so a list read in English must not serve a reader who switched to French
-  const key = `${i18n.language ?? ''}|${specKey(spec)}`
+  // per language and per environment (cacheKeyOf): a list read in English, or on another environment, must not serve
+  // a reader who switched; a union's parts go to their own connectors, so its key follows the environment picked
+  const multi = !!spec.sources && spec.sources.length > 1
+  const key = cacheKeyOf(spec, i18n.language ?? '', multi ? getCurrentPool() : environmentOf(spec.connector))
   let p = cache.get(key)
   if (!p) {
     // Multi-source lookups union their parts (each on its own connector) — see fetchUnion.

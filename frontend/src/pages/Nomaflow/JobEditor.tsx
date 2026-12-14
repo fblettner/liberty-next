@@ -27,6 +27,7 @@ import { useWorkspace } from '../../workspace/WorkspaceContext'
 import StepEditor from './StepEditor'
 import { KeyValueEditor, JOB_PARAM_CATALOG } from './stepFields'
 import ScheduleJobModal from './ScheduleJobModal'
+import { environmentChoices } from '../../services/jobSchedules'
 import { describeCron } from '../../services/cronText'
 import { LOG_LEVELS, PresetEditor } from './PresetEditor'
 import { RETRY_DEFAULTS, type JobConfig, type JobPreset, type JobsParsedResponse } from './types'
@@ -377,12 +378,8 @@ export default function JobEditor({ jobId }: { jobId?: string } = {}) {
     value: c, label: isKnownCategory(c) ? t(`nomaflow.category.${c}`) : c,
   })), [allJobs, t])
 
-  // the environments a job may be set on: the pools of the connectors that run on several databases
-  const environmentOptions = useMemo(() => {
-    const pools = new Set<string>()
-    for (const c of connectors ?? []) if (c.type === 'sql' && (c.pools?.length ?? 0) > 1) c.pools!.forEach((p) => pools.add(p))
-    return [...pools].sort((a, b) => a.localeCompare(b)).map((p) => ({ value: p, label: p }))
-  }, [connectors])
+  // the environments a job may be set on: the pools of the connectors that run on several databases or servers
+  const environmentOptions = useMemo(() => environmentChoices(connectors).map((p) => ({ value: p, label: p })), [connectors])
 
   // the applications a job may belong to: the connectors loaded here, and those other jobs already name (an
   // application the licence does not cover is not among the connectors)

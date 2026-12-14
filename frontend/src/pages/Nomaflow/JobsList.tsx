@@ -21,6 +21,7 @@ import { STATE_TONE, relative, uploadJobFile } from './util'
 import { ApprovalTag, useApproveJob } from './Approval'
 import { isAwaiting, keptByApprovalFilter } from '../../services/jobApproval'
 import { describeCron } from '../../services/cronText'
+import { environmentChoices } from '../../services/jobSchedules'
 import { applyPresetState } from './presetState'
 import { toMulti } from '../../services/multiChoice'
 import { byCategory, CLOSED_BY_DEFAULT, isKnownCategory, jobName, NO_CATEGORY } from '../../services/jobGroups'
@@ -177,6 +178,7 @@ export default function JobsList() {
   const [jobs, setJobs] = useState<JobSummary[] | null>(null)
   const [error, setError] = useState<string | null>(null)
   const [busyId, setBusyId] = useState<string | null>(null)   // job id with an action in flight
+  const { connectors: wsConnectors } = useWorkspace()
 
   const load = useCallback(() => {
     setError(null)
@@ -217,6 +219,7 @@ export default function JobsList() {
       logLevel: 'WARNING' | 'INFO' | 'DEBUG'
       presets: import('./types').JobPreset[]
       turnedOff: string[]
+      pool: string | null
     } | null
   >(null)
 
@@ -227,6 +230,7 @@ export default function JobsList() {
       op_kwargs?: Record<string, Record<string, unknown>>
       step_enabled?: Record<string, boolean>
       log_level?: 'WARNING' | 'INFO' | 'DEBUG'
+      pool?: string
     },
   ) => {
     setBusyId(jobId); setError(null)
@@ -238,7 +242,8 @@ export default function JobsList() {
         (body.params && Object.keys(body.params).length > 0) ||
         (body.op_kwargs && Object.keys(body.op_kwargs).length > 0) ||
         (body.step_enabled && Object.keys(body.step_enabled).length > 0) ||
-        body.log_level !== undefined
+        body.log_level !== undefined ||
+        !!body.pool
       )
       await api.post(`/admin/jobs/${encodeURIComponent(jobId)}/run`, has ? body : undefined)
       load()
@@ -265,9 +270,11 @@ export default function JobsList() {
       )
       const hasMultipleSteps = allSteps.length > 1
       const hasFileLoad = allSteps.some((s) => s.type === 'file_load')
+      // an application on several databases or servers: the environment is picked in the window
+      const hasEnvironments = environmentChoices(wsConnectors).length > 0
       const jobLogLevel: 'WARNING' | 'INFO' | 'DEBUG' =
         def?.log_level === 'DEBUG' ? 'DEBUG' : def?.log_level === 'WARNING' ? 'WARNING' : 'INFO'
-      if (!hasParams && !hasPythonKwargs && !hasMultipleSteps && !hasFileLoad) {
+      if (!hasParams && !hasPythonKwargs && !hasMultipleSteps && !hasFileLoad && !hasEnvironments) {
         // No params + single no-kwargs step — quick-fire at the job's saved
         // log_level. Nothing the modal could usefully show (no kwargs to
         // edit, no step to selectively disable).
@@ -278,13 +285,13 @@ export default function JobsList() {
       setBusyId(null)
       setParamModalJob({
         job, jobParams, steps: allSteps, logLevel: jobLogLevel,
-        presets: (def?.presets ?? []), turnedOff: (def?.disabled_steps ?? []),
+        presets: (def?.presets ?? []), turnedOff: (def?.disabled_steps ?? []), pool: def?.pool ?? null,
       })
     } catch (e) {
       setBusyId(null)
       setError(e instanceof ApiError ? e.message : String(e))
     }
-  }, [_postRun])
+  }, [_postRun, wsConnectors])
 
   // a superuser approves the steps that reach the server (shown first in the confirm dialog)
   const approveSteps = useApproveJob()
@@ -407,7 +414,6 @@ export default function JobsList() {
   const [catToggled, setCatToggled] = useState<Set<string>>(new Set())
   const [scheduling, setScheduling] = useState<{ jobId: string; create?: boolean } | null>(null)      // the job whose schedule is being set (create: a new one)
   useEffect(() => { try { localStorage.setItem(FILTER_KEY, JSON.stringify({ q, status, app: appFilter, tag: tagFilter })) } catch { /* ignore */ } }, [q, status, appFilter, tagFilter])
-  const { connectors: wsConnectors } = useWorkspace()
   // The application a job belongs to: the first it names (its Applications field), else its first tag naming a
   // connector (nomasx1, nomajde…), else the prefix of its id; framework jobs (no app) land in "Framework".
   const appOf = useCallback((j: JobSummary): string => {
@@ -600,6 +606,7 @@ export default function JobsList() {
           jobLogLevel={paramModalJob.logLevel}
           presets={paramModalJob.presets}
           turnedOff={paramModalJob.turnedOff}
+          jobPool={paramModalJob.pool}
           onCancel={() => setParamModalJob(null)}
           onSubmit={async (body) => {
             setParamModalJob(null)
@@ -645,7 +652,7 @@ export default function JobsList() {
 // and a key ending in `_connector` (or named exactly `connector`) → SearchSelect of the
 // available connectors loaded from the workspace. Saves typos vs free-text.
 function RunWithParamsModal({
-  job, jobParams, steps, jobLogLevel, presets, turnedOff, onCancel, onSubmit, onSavePreset,
+  job, jobParams, steps, jobLogLevel, presets, turnedOff, jobPool, onCancel, onSubmit, onSavePreset,
 }: {
   job: JobSummary
   jobParams: Record<string, unknown>
@@ -664,12 +671,15 @@ function RunWithParamsModal({
   presets: import('./types').JobPreset[]
   /** The job's steps turned off for this install — shown off and not selectable (the runner skips them anyway). */
   turnedOff: string[]
+  /** The job's saved environment (its `pool`); this run may take another. */
+  jobPool: string | null
   onCancel: () => void
   onSubmit: (body: {
     params?: Record<string, unknown>
     op_kwargs?: Record<string, Record<string, unknown>>
     step_enabled?: Record<string, boolean>
     log_level?: 'WARNING' | 'INFO' | 'DEBUG'
+    pool?: string
   }) => Promise<void> | void
   /** "Save current state as a preset" — parent persists into jobs.toml + reloads.
    *  The current modal state is captured as a JobPreset (log_level + params +
@@ -719,6 +729,9 @@ function RunWithParamsModal({
   )
   const [paramValues, setParamValues] = useState<Record<string, unknown>>({ ...jobParams })
   const [logLevel, setLogLevel] = useState<'WARNING' | 'INFO' | 'DEBUG'>(jobLogLevel)
+  // the environment of this run: empty = the job's own (else the page's, else each connector's main database)
+  const [pool, setPool] = useState('')
+  const environmentOptions = useMemo<SearchSelectOption[]>(() => environmentChoices(connectors).map((p) => ({ value: p, label: p })), [connectors])
   const [busy, setBusy] = useState(false)
 
   const setStepKey = (stepName: string, key: string, v: unknown) => {
@@ -825,6 +838,7 @@ function RunWithParamsModal({
       op_kwargs?: Record<string, Record<string, unknown>>
       step_enabled?: Record<string, boolean>
       log_level?: 'WARNING' | 'INFO' | 'DEBUG'
+      pool?: string
     } = {}
     if (Object.keys(paramsDiff).length > 0) body.params = paramsDiff
     if (Object.keys(stepOverrides).length > 0) body.op_kwargs = stepOverrides
@@ -834,6 +848,7 @@ function RunWithParamsModal({
     // nothing's specified (matches the operator's intent: "I left the dropdown
     // alone, so use what's in jobs.toml").
     if (logLevel !== jobLogLevel) body.log_level = logLevel
+    if (pool && pool !== (jobPool ?? '')) body.pool = pool
     setBusy(true)
     try {
       // Uploads first: a failed upload leaves the run unfired.
@@ -945,6 +960,23 @@ function RunWithParamsModal({
                 <Banner $tone="error">{savePresetError}</Banner>
               )}
             </ParamSection>
+          {/* The environment of this run — an application on several databases or servers (a schedule's own
+              environment for a scheduled fire). Left empty: the job's. */}
+          {(environmentOptions.length > 0 || !!jobPool) && (
+            <ParamSection>
+              <ParamSectionTitle>
+                <span>{t('nomaflow.editor.fieldEnvironment')}</span>
+              </ParamSectionTitle>
+              <ParamRow>
+                <ParamKey>pool</ParamKey>
+                <div data-run-pool>
+                  <SearchSelect value={pool} onChange={(v) => setPool(v ?? '')} options={environmentOptions} clearable
+                    anyLabel={jobPool ? `${t('nomaflow.scheduleJob.jobsEnvironment')} · ${jobPool}` : t('nomaflow.editor.environmentAny')}
+                    placeholder={jobPool ? `${t('nomaflow.scheduleJob.jobsEnvironment')} · ${jobPool}` : t('nomaflow.editor.environmentAny')} />
+                </div>
+              </ParamRow>
+            </ParamSection>
+          )}
           {/* Log-level override — per-fire-only. Defaults to the job's saved
               log_level from jobs.toml; submit only includes the field when the
               operator changed it. DEBUG emits the full SQL of every run_query

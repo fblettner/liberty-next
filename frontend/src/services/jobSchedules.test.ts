@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest'
-import { baseParams, newScheduleName, paramValue, scheduleMissing, scheduleOf, scheduleProblem, withSchedule, withoutSchedule } from './jobSchedules'
+import { baseParams, environmentChoices, newScheduleName, paramValue, scheduleMissing, scheduleOf, scheduleProblem, withSchedule, withoutSchedule } from './jobSchedules'
 import type { JobConfig } from '../pages/Nomaflow/types'
+import type { ConnectorMeta } from '../types/connectors'
 
 const jobs: JobConfig[] = [
   {
@@ -73,5 +74,19 @@ describe('jobSchedules', () => {
     expect(scheduleMissing(job, { preset: 'ten', params: { apps_id: ' ' } })).toEqual(['Application'])
     expect(scheduleProblem([job], 'audit', null, { ...when, enabled: true })).toBe('nomaflow.scheduleJob.needParam')
     expect(scheduleProblem([job], 'audit', null, { ...when, enabled: false })).toBeNull()     // switched off: saved as it is
+  })
+})
+
+describe('environmentChoices', () => {
+  it('offers the pools of every connector with several — databases and servers —, by name, once each', () => {
+    const connectors = [
+      { name: 'jde', type: 'sql', pools: ['jdedwards', 'jdedwards_py'], queries: [] },
+      { name: 'one', type: 'sql', pools: ['single'], queries: [] },
+      { name: 'nomaubl', type: 'api', base_url: null, auth_type: null, pool: 'nomaubl', pools: ['nomaubl', 'nomaubl_bcs'], endpoints: [] },
+      { name: 'plain', type: 'api', base_url: null, auth_type: null, pools: [], endpoints: [] },
+      { name: 'ais', type: 'api', base_url: null, auth_type: null, pool: 'jdedwards', pools: ['jdedwards', 'jdedwards_py'], endpoints: [] },
+    ] as ConnectorMeta[]
+    expect(environmentChoices(connectors)).toEqual(['jdedwards', 'jdedwards_py', 'nomaubl', 'nomaubl_bcs'])
+    expect(environmentChoices(null)).toEqual([])
   })
 })

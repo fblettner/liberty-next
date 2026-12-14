@@ -32,3 +32,14 @@ describe('paramRowFilters', () => {
     expect(paramRowFilters(undefined, cols)).toEqual([])
   })
 })
+
+describe('cacheKeyOf', () => {
+  it('keeps a list apart per environment and per language', async () => {
+    const { cacheKeyOf } = await import('./lookups')
+    const spec = { connector: 'nomaubl', query: 'statuses', value: 'code', label: 'label' }
+    // the statuses of one NomaUBL instance never serve another one opened in the same session
+    expect(cacheKeyOf(spec, 'fr', 'nomaubl_bcs')).not.toBe(cacheKeyOf(spec, 'fr', 'nomaubl_ugi'))
+    expect(cacheKeyOf(spec, 'fr', 'nomaubl_bcs')).not.toBe(cacheKeyOf(spec, 'en', 'nomaubl_bcs'))
+    expect(cacheKeyOf(spec, 'fr', null)).toBe(cacheKeyOf(spec, 'fr', ''))
+  })
+})

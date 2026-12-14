@@ -29,6 +29,12 @@ in a SQL source's condition or query are bound parameters (the day; the watermar
 day written YYYY-MM-DD — an API source reads in delta through ``{{SINCE}}``. A table may be read through a database
 link: ``#DBLINK.<KEY>#`` after its name, the source pool's ``dblinks`` (as a connector's query).
 
+**Per environment**: ``#ENVIRONMENT.<connector>#`` anywhere in an interface (a constant, a condition, a query, a
+parameter, ``missing_where``) is the environment the run is on — the job's Environment, the step's, the one picked on
+the page — when it is one of that connector's, else the connector's own pool: an application that keeps its rows per
+environment (as ``:LIBERTY_POOL`` in its queries) syncs each one with the same interface, a job (or a schedule) per
+environment. A delta keeps a watermark per environment.
+
 A run streams the source in batches and writes in one transaction: every row goes in, or — the first row a rule
 cannot turn into the target's type stops it — none does, and that row is said. :func:`preview` transforms the first
 rows and writes nothing. Not a replacement for an ETL product: no parallelism, no lookups across databases in a rule,
@@ -76,6 +82,12 @@ _IDENT = re.compile(r"^(?:(?:#SCHEMA(?:\.[A-Za-z0-9_]+)?#|[A-Za-z_][A-Za-z0-9_$#
 _LINK = re.compile(r"(?:@[A-Za-z0-9_$#.]+|#DBLINK(?:\.[A-Za-z0-9_]+)?#)$", re.IGNORECASE)
 # a column a delta reads: COL, or t.COL / a.COL (a table source's short names)
 _COLUMN = re.compile(r"^(?:[A-Za-z_][A-Za-z0-9_]*\.)?[A-Za-z_][A-Za-z0-9_$#]*$")
+#: ``#ENVIRONMENT.<connector>#``, anywhere in an interface (a constant, a condition, a query, a parameter, missing_where):
+#: the environment the run is on — the job's, the step's, the one picked on the page — when it is one of that
+#: connector's, else the connector's own pool. What an application keeping its rows per environment of another
+#: connector writes (as ``:LIBERTY_POOL`` in a query): one interface, the job's Environment says which rows
+_ENV_TOKEN = re.compile(r"#ENVIRONMENT\.([A-Za-z0-9_]+)#", re.IGNORECASE)
+_POOL_NAME = re.compile(r"^[A-Za-z0-9_.-]+$")
 
 
 class InterfaceError(ValueError):
@@ -186,7 +198,7 @@ class TargetDef(BaseModel):
     missing_where: str | None = Field(default=None, description=(
         "delete / flag: the target's rows the check covers, as a condition on its columns (e.g. origin = 'jde') — the rows "
         "this interface brings in, when the table also holds others (rows typed by hand, another source's, another "
-        "environment's). Left out: every row of the table."))
+        "environment's: env = '#ENVIRONMENT.<connector>#', the environment the job runs on). Left out: every row of the table."))
 
     @model_validator(mode="before")
     @classmethod
@@ -519,13 +531,59 @@ def transform(iface: Interface, row: dict[str, Any], target_columns: list[str] |
     return out
 
 
+def environment_of(registry: Any, connector: str) -> tuple[str, bool]:
+    """``(environment, own)`` that ``#ENVIRONMENT.<connector>#`` stands for: the pool the run is on (``current_pool``:
+    the step's, the job's, the one picked) when *connector* runs on it, else the connector's own pool (*own*)."""
+    from liberty.connectors.api import current_pool
+
+    try:
+        conn = registry.get(connector)
+    except Exception as exc:  # noqa: BLE001 — UnknownConnectorError: said as the interface's problem
+        raise InterfaceError(f"#ENVIRONMENT.{connector}#: no connector {connector!r}") from exc
+    own = str(getattr(getattr(conn, "config", None), "pool", None) or "")
+    known = {*(getattr(conn, "allowed_pools", None) or ()), *(getattr(conn, "governed_pools", None) or ())}
+    pool = current_pool.get()
+    env = pool if pool and pool in known else own
+    if not env or not _POOL_NAME.match(env):
+        raise InterfaceError(f"#ENVIRONMENT.{connector}#: the connector {connector!r} names no pool of its own")
+    return env, env == own
+
+
+def environments(registry: Any, iface: Interface) -> dict[str, tuple[str, bool]]:
+    """The connectors *iface* names in ``#ENVIRONMENT.<connector>#`` → :func:`environment_of` each."""
+    return {c: environment_of(registry, c) for c in sorted({m.group(1) for m in _ENV_TOKEN.finditer(iface.model_dump_json())})}
+
+
+def mark_key(name: str, envs: dict[str, tuple[str, bool]]) -> str:
+    """The name a delta's watermark is kept under: *name*, ``name@<environment>`` when the run is on another environment
+    than the connectors' own — each environment reads from its own last run."""
+    others = sorted({env for env, own in envs.values() if not own})
+    return f"{name}@{'+'.join(others)}" if name and others else name
+
+
+def _with_environments(iface: Interface, envs: dict[str, tuple[str, bool]]) -> Interface:
+    if not envs:
+        return iface
+
+    def sub(v: Any) -> Any:
+        if isinstance(v, str):
+            return _ENV_TOKEN.sub(lambda m: envs[m.group(1)][0], v) if "#" in v else v
+        if isinstance(v, dict):
+            return {k: sub(x) for k, x in v.items()}
+        if isinstance(v, list):
+            return [sub(x) for x in v]
+        return v
+    return Interface.model_validate(sub(iface.model_dump(exclude_unset=True)))
+
+
 def placed(registry: Any, iface: Interface, name: str = "") -> Interface:
-    """*iface* with its ``#SCHEMA.<KEY>#`` replaced by the schemas of its pools — the source's in the tables, the query
-    and the filter, the target's in its table — and the source's ``#DBLINK.<KEY>#`` by its pool's database links (as a
-    connector's query: a key the pool leaves out or blank is dropped — the table read locally). A schema key the pool
-    does not map is said."""
+    """*iface* with its ``#ENVIRONMENT.<connector>#`` replaced by the environment of the run (:func:`environment_of`),
+    its ``#SCHEMA.<KEY>#`` by the schemas of its pools — the source's in the tables, the query and the filter, the
+    target's in its table — and the source's ``#DBLINK.<KEY>#`` by its pool's database links (as a connector's query: a
+    key the pool leaves out or blank is dropped — the table read locally). A schema key the pool does not map is said."""
     from liberty.connectors.sqltext import _apply_dblink_placeholders, _apply_schema_placeholders
 
+    iface = _with_environments(iface, environments(registry, iface))
     pools = registry.pools
 
     def on(pool: str, value: str | None, *, links: bool = True) -> str | None:
@@ -949,13 +1007,14 @@ async def preview(registry: Any, iface: Interface, rows: int = PREVIEW_ROWS, *, 
     """The first *rows* source rows, transformed — nothing written: ``{sql, binds, source_columns, columns, rows}`` (an
     API source: the first page of its first calls, ``calls`` said, its ``sql`` what it reads). A delta interface named
     *name* is previewed as its next run reads (``since``: its watermark, none when it would read everything)."""
+    key = mark_key(name, environments(registry, iface))
     iface = placed(registry, iface, name)
     refuse_owned(registry, iface)
     _src_engine, tgt_engine = _engines(registry, iface)
     since: datetime | None = None
     if iface.load == "delta" and name:
         try:
-            _store, since = await _since(registry, iface, name, full=False, marks=marks)
+            _store, since = await _since(registry, iface, key, full=False, marks=marks)
         except InterfaceError:                                # no store to read: previewed as a first run
             since = None
     api = iface.source.kind == "api"
@@ -1034,9 +1093,11 @@ async def run(registry: Any, iface: Interface, *, name: str = "", full: bool = F
 
     started = time.perf_counter()
     began = datetime.now().replace(microsecond=0)
+    envs = environments(registry, iface)
+    key = mark_key(name, envs)                       # a delta on another environment: its own watermark
     iface = placed(registry, iface, name)
     _src_engine, tgt_engine = _engines(registry, iface)
-    store, since = await _since(registry, iface, name, full=full, marks=marks)
+    store, since = await _since(registry, iface, key, full=full, marks=marks)
     target = iface.target
     t_schema, t_name = _split(_checked(target.table, "target"))
     qualified = f"{t_schema}.{t_name}" if t_schema else t_name
@@ -1163,6 +1224,8 @@ async def run(registry: Any, iface: Interface, *, name: str = "", full: bool = F
     seconds = round(time.perf_counter() - started, 2)
     out: dict[str, Any] = {"read": read, "written": written, "mode": target.mode, "target": target.table, "seconds": seconds,
                            "load": "delta" if since is not None else "full", "since": _moment(since)}
+    if envs:
+        out["environment"] = ", ".join(sorted({env for env, _own in envs.values()}))
     if deleted is not None:
         out["deleted"] = deleted
     if flagged is not None:
@@ -1179,7 +1242,7 @@ async def run(registry: Any, iface: Interface, *, name: str = "", full: bool = F
             notes.append("the watermark was kept: the next run reads from the same point")
         else:
             try:
-                await store.put(name, began, load=out["load"], read=read, written=written)
+                await store.put(key, began, load=out["load"], read=read, written=written)
                 out["mark"] = _moment(began)
             except Exception as exc:  # noqa: BLE001 — the rows are written: the next run reads a little more, never less
                 notes.append(f"the watermark could not be kept ({str(getattr(exc, 'orig', exc)).splitlines()[0][:200]}): the next run reads from the previous one")

@@ -300,3 +300,17 @@ def test_the_columns_that_feed_an_endpoints_variables() -> None:
     row = {"ABAN8": 9999, "NAME": "TEST ", "TAX": "124", "ABAN8_ORIGINAL": 9999, "NAME_ORIGINAL": "TEST", "TAX_ORIGINAL": "123"}
     assert write_params(keyed, row, columns_for(keyed, hints, 2), changed_only=True) == {"AN8": 9999, "TAX": "124"}
     assert write_params(keyed, row, columns_for(keyed, hints, 2)) == {"AN8": 9999, "ALPH": "TEST", "TAX": "124"}
+
+
+def test_a_cleared_field_reaches_the_function_of_an_update_blank() -> None:
+    from liberty.connectors.api import APIConnector
+    from liberty.connectors.config import EndpointDef, ParamDef
+
+    endpoint = EndpointDef(name="save", callable="app.mod:j_save", writable=True,
+                           params=[ParamDef(name="CODE", required=True), ParamDef(name="LABEL"), ParamDef(name="NOTE"), ParamDef(name="KIND", default="")])
+    merged = {"CODE": "B2B", "LABEL": "", "NOTE": "", "KIND": ""}
+    absent = {"NOTE", "KIND"}                       # not given by the caller: blank only through the merge
+    # a call leaves every blank out (a blank filter is not a value)
+    assert APIConnector._arguments(endpoint, merged, absent) == {"CODE": "B2B"}
+    # a saved row's update: what the caller gave blank is given blank (the user cleared it), the rest stays out
+    assert APIConnector._arguments(endpoint, merged, absent, blanks=True) == {"CODE": "B2B", "LABEL": ""}

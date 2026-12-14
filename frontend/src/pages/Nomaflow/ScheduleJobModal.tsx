@@ -11,7 +11,7 @@ import { Banner, Button, Centered, Checkbox, Input, Modal, ModalBody, ModalFoote
 import { colors, fontSize } from '../../theme'
 import { useWorkspace } from '../../workspace/WorkspaceContext'
 import { jobName } from '../../services/jobGroups'
-import { baseParams, newScheduleName, paramText, paramValue, scheduleMissing, scheduleOf, scheduleProblem, withSchedule, withoutSchedule } from '../../services/jobSchedules'
+import { baseParams, environmentChoices, newScheduleName, paramText, paramValue, scheduleMissing, scheduleOf, scheduleProblem, withSchedule, withoutSchedule } from '../../services/jobSchedules'
 import ScheduleField from './ScheduleField'
 import type { JobConfig, JobSummary, JobsListResponse, JobsParsedResponse } from './types'
 
@@ -87,12 +87,8 @@ export default function ScheduleJobModal({ initial, inEditor, onClose, onSaved }
     { value: NEW, label: t('nomaflow.scheduleJob.newOne') },
   ], [job, t])
   const presetOptions = useMemo<SearchSelectOption[]>(() => (job?.presets ?? []).map((p) => ({ value: p.name, label: p.name })).sort((a, b) => a.label.localeCompare(b.label)), [job])
-  // the environments: the pools of the connectors that run on several databases
-  const poolOptions = useMemo<SearchSelectOption[]>(() => {
-    const pools = new Set<string>()
-    for (const c of connectors ?? []) if (c.type === 'sql' && (c.pools?.length ?? 0) > 1) c.pools!.forEach((p) => pools.add(p))
-    return [...pools].sort((a, b) => a.localeCompare(b)).map((p) => ({ value: p, label: p }))
-  }, [connectors])
+  // the environments: the pools of the connectors that run on several databases or servers
+  const poolOptions = useMemo<SearchSelectOption[]>(() => environmentChoices(connectors).map((p) => ({ value: p, label: p })), [connectors])
   // the job's shared parameters, each with what the job says of it (a label, a list of choices) when it does
   const declared = useMemo(() => new Map((summaries.find((j) => j.id === jobId)?.user_params ?? []).map((p) => [p.name, p])), [summaries, jobId])
   const under = useMemo(() => (job ? baseParams(job, preset || null) : {}), [job, preset])

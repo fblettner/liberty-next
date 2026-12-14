@@ -1,6 +1,29 @@
 # Liberty Next — Notes de version
 
-## 7.0.123 — non publiée
+## 7.0.124 — 2026-12-14
+
+- **Un champ vidé dans un écran enregistré par une fonction lui arrive vide.** La modification d'un écran enregistrée
+  par un point d'accès servi par une fonction d'une application n'envoie que les champs que l'utilisateur a changés ;
+  un champ vidé était laissé de côté avec ceux qui n'avaient pas changé, la fonction ne distinguait pas « vidé » de
+  « non touché ». Il arrive désormais vide ; un champ non envoyé veut toujours dire « inchangé ».
+
+- **Une interface suit l'environnement sur lequel tourne le job.** `#ENVIRONMENT.<connecteur>#`, n'importe où dans une
+  interface (une constante, une condition, une requête, un paramètre, *missing_where*), est l'environnement de
+  l'exécution — l'*Environnement* du job, celui d'une planification, celui choisi sur la page — quand c'est l'un de ceux
+  de ce connecteur, sinon le pool propre du connecteur. Une application qui garde ses lignes par environnement
+  synchronise chacun avec la même interface : un job, une planification par environnement. Un delta garde un repère
+  par environnement ; la ligne de l'exécution dit l'environnement. L'éditeur de job et *Planifier un job* proposent
+  désormais les environnements d'un connecteur API qui a un serveur par environnement (les instances de NomaUBL), pas
+  seulement les bases d'un connecteur SQL, et *Exécuter avec des paramètres* choisit l'environnement d'une exécution à la
+  main (vide : celui du job) — proposé aussi pour un job d'une seule étape quand l'installation a des environnements.
+
+- **Une liste lue dans un environnement ne sert plus un autre.** Les libellés d'une colonne de codes (une liste du
+  dictionnaire) sont gardés pour la session par langue et désormais aussi par environnement : une application qui
+  tourne sur plusieurs instances (les statuts de NomaUBL par instance) montrait, après un changement, les libellés du
+  premier environnement lu — un code que l'autre n'avait pas restait un code nu. Une liste lue avant que sa source
+  ajoute un code demande toujours de recharger la page.
+
+## 7.0.123 — 2026-12-12
 
 - **Une page rouverte pour un autre environnement charge cet environnement.** Changer l'environnement d'une
   application rouvre ses pages ; une page qui lit ses données à l'ouverture les lisait dans l'environnement PRÉCÉDENT

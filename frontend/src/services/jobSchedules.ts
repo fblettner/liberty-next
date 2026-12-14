@@ -3,6 +3,15 @@
 // of the job's shared parameters, its environment. One job, as many schedules as needed, no copy. The Schedule page
 // and the job editor set, change, rename and remove one through these helpers.
 import type { JobConfig, JobScheduleConfig } from '../pages/Nomaflow/types'
+import type { ConnectorMeta } from '../types/connectors'
+
+/** The environments a job or a schedule may run on: the pools of the connectors that have several — a SQL connector's
+ *  databases, an API connector's servers (`targets`) —, by name. */
+export function environmentChoices(connectors: readonly ConnectorMeta[] | null | undefined): string[] {
+  const pools = new Set<string>()
+  for (const c of connectors ?? []) if ((c.pools?.length ?? 0) > 1) c.pools!.forEach((p) => pools.add(p))
+  return [...pools].sort((a, b) => a.localeCompare(b))
+}
 
 /** A parameter's value as text, for a field; a list as its values separated by commas. */
 export const paramText = (value: unknown): string => (value == null ? '' : Array.isArray(value) ? value.join(', ') : String(value))

@@ -403,14 +403,21 @@ async def run_job_now(
                 )
         step_enabled_overrides = {str(s): bool(e) for s, e in raw_se.items()}
 
+    # Optional pool — the environment of this fire, in place of the job's (an application's database or server among
+    # several: what a schedule's `pool` is for a scheduled fire). One of the installation's pools.
+    pool = _fire_pool(request, body)
+    if pool is not None:
+        job = job.model_copy(update={"pool": pool})
+
     _log.info(
         "nomaflow.admin manual fire job=%s triggered_by=%s overrides=%s params=%s "
-        "step_enabled=%s log_level=%s",
+        "step_enabled=%s log_level=%s pool=%s",
         job_id, principal.username,
         sorted(overrides) if overrides else None,
         sorted(params_override) if params_override else None,
         step_enabled_overrides or None,
         log_level or "(job default)",
+        pool or "(job default)",
     )
     # fire_now_async creates the JobRun row synchronously (so we have its id to
     # return) then spawns execute_run as a background task. The runner persists
@@ -438,6 +445,18 @@ async def run_job_now(
     }
 
 
+def _fire_pool(request: Request, body: dict[str, Any] | None) -> str | None:
+    """The ``pool`` of a run's body: None when left out or empty, else one of the installation's pools (422)."""
+    raw = (body or {}).get("pool") if isinstance(body, dict) else None
+    if raw is None or raw == "":
+        return None
+    connectors = getattr(request.app.state, "connectors", None)
+    known = set(connectors.pools.names()) if connectors is not None else set()
+    if not isinstance(raw, str) or raw not in known:
+        raise HTTPException(status.HTTP_422_UNPROCESSABLE_CONTENT, detail=f"`pool`: {raw!r} is not one of the installation's pools")
+    return raw
+
+
 async def _run_as_user(job: Any, request: Request, principal: Principal, body: dict[str, Any] | None) -> dict[str, Any]:
     """``POST /admin/jobs/{id}/run`` for who holds only ``job:<id>``: the user route's rules (:func:`user_run` — the
     job's declared parameters within their choices, a file only from the job's uploads). What the Run-with-parameters
@@ -460,6 +479,8 @@ async def _run_as_user(job: Any, request: Request, principal: Principal, body: d
     level = body.get("log_level")
     if level is not None and str(level).upper() != job.log_level:
         refuse("the log level")
+    if body.get("pool") not in (None, "", job.pool):
+        refuse("the environment")
     for name, on in (body.get("step_enabled") or {}).items() if isinstance(body.get("step_enabled"), dict) else ():
         st = steps.get(name)
         if st is None or bool(on) != bool(st.enabled):

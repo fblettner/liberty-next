@@ -177,9 +177,12 @@ async def api_write(conn: APIConnector, endpoint_name: str, params: dict[str, An
     if not endpoint.writable:
         raise ApiRowsError(f"{conn.name}.{endpoint_name}: this endpoint is not marked as changing data (writable) — a screen cannot save through it")
     started = time.perf_counter()
-    # an update served by a function types only what changed; an HTTP endpoint's template needs every value
+    # an update served by a function types only what changed; an HTTP endpoint's template needs every value. What
+    # the function then receives is what the user changed: a field cleared reaches it blank (``blanks``), a field
+    # not sent was left as it was — the function keeps the record's own value there.
     only_changed = statement_type == "UPDATE" and bool(endpoint.callable)
-    result = await conn.call(endpoint_name, write_params(endpoint, params, columns, changed_only=only_changed), untrusted=True)
+    result = await conn.call(endpoint_name, write_params(endpoint, params, columns, changed_only=only_changed), untrusted=True,
+                             blanks=only_changed)
     if not result.success:
         said = (result.body or "").strip() if result.json is None else ""
         raise ApiRowsError(f"{result.error or f'HTTP {result.status_code}'}" + (f" — {said[:300]}" if said else ""))
