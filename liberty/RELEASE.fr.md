@@ -1,5 +1,11 @@
 # Liberty Next — Notes de version
 
+## 7.0.125 — 2026-12-15
+
+- **Un champ de saisie d'action dit ce que signifie son choix vide.** `empty_label` (et `empty_label_l` par langue) sur
+  un champ de saisie d'une action : le choix vide de la liste déroulante l'affiche (« Toutes les sociétés ») au lieu
+  de la description de la liste, sinon « (aucun) ». Se modifie avec les champs de saisie de l'action.
+
 ## 7.0.124 — 2026-12-14
 
 - **Un champ vidé dans un écran enregistré par une fonction lui arrive vide.** La modification d'un écran enregistrée

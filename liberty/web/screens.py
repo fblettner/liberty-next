@@ -57,6 +57,9 @@ def _resolve_prompt_field(
     Same convention :class:`liberty.connectors.sql.SQLConnector` uses to enrich result columns —
     so a prompt field renders with the exact same widget set (Checkbox / SearchSelect / Input)."""
     out = dict(raw)
+    # what a blank means here, in the reader's language: said by the dropdown's empty choice (the rule's ``title``)
+    empty = in_language(out.pop("empty_label_l", None), language) or out.pop("empty_label", None)
+    out.pop("empty_label", None)
     key = (out.get("dd") or out.get("name") or "").strip()
     if not key:
         return out  # nothing to look up — frontend falls back to plain-text widget
@@ -71,6 +74,8 @@ def _resolve_prompt_field(
         out["format"] = entry.format
     rule = dictionary.resolve_rule(entry, connector=connector, language=language)
     if rule is not None:
+        if empty and rule.get("kind") in ("enum", "lookup"):
+            rule = {**rule, "title": empty}
         out["rule"] = rule
     return out
 

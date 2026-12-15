@@ -733,3 +733,21 @@ def test_an_action_asking_the_assistant_is_offered_only_when_the_assistant_is_on
             assert full["dialog"]["tabs"][0]["actions"][0]["send"] is False
         finally:
             app.state.ai = kept
+
+
+def test_a_prompt_field_says_what_its_empty_choice_means(tmp_path) -> None:
+    """``empty_label`` (+ ``empty_label_l``) of a prompt field: the dropdown's empty choice says what a blank means
+    there — the rule's ``title``, in the reader's language — instead of the list's own description."""
+    from liberty.connectors.dictionary import load_dictionary
+    from liberty.web.screens import _resolve_prompt_field
+
+    (tmp_path / "dictionary.toml").write_text(_dictionary_toml())
+    d = load_dictionary(tmp_path / "dictionary.toml")
+    raw = {"name": "ROLE", "dd": "ROLE_ID", "empty_label": "Every role", "empty_label_l": {"fr": "Tous les rôles"}}
+    fr = _resolve_prompt_field(dict(raw), connector="app1", language="fr", dictionary=d)
+    assert fr["rule"]["kind"] == "lookup" and fr["rule"]["title"] == "Tous les rôles"
+    assert "empty_label" not in fr and "empty_label_l" not in fr
+    assert _resolve_prompt_field(dict(raw), connector="app1", language="en", dictionary=d)["rule"]["title"] == "Every role"
+    # none set: the list's own title stands (or none)
+    plain = _resolve_prompt_field({"name": "ROLE", "dd": "ROLE_ID"}, connector="app1", language="en", dictionary=d)
+    assert plain["rule"].get("title") != "Every role"

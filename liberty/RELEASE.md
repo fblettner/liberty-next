@@ -1,5 +1,11 @@
 # Liberty Next — Release notes
 
+## 7.0.125 — 2026-12-15
+
+- **A prompt field says what its empty choice means.** `empty_label` (and `empty_label_l` per language) on an action's
+  prompt field: the dropdown's empty choice reads it ("Every company") instead of the list's own description, else
+  "(none)". Edited with the action's prompt fields.
+
 ## 7.0.124 — 2026-12-14
 
 - **A field cleared in a screen saved through a function reaches it blank.** A screen's change saved through an endpoint

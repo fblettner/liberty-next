@@ -244,6 +244,12 @@ class PromptField(BaseModel):
         description="Dictionary entry override (blank → looked up under ``name``).",
     )
     label: str | None = Field(default=None, description="Display label on the prompt dialog (overrides the dictionary).")
+    empty_label: str | None = Field(
+        default=None,
+        description="What the dropdown's empty choice says when the field is not required — what a blank means "
+        "here (\"Every company\"); otherwise the list's own description, else \"none\".",
+    )
+    empty_label_l: dict[str, str] = Field(default_factory=dict, title="Translations", description="The empty choice per language.", json_schema_extra={"x_group": "Translations", "x_key_enum_ref": "SUPPORTED_LANGUAGES"})
     format: str | None = Field(
         default=None,
         description=(
