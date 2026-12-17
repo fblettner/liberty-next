@@ -267,3 +267,14 @@ def test_a_screen_entry_reads_its_counted_groups_and_changes_through_its_selecti
     assert "sql:shop:totals" in need["read"]                 # the chips above the list
     assert "sql:shop:close_order" in need["change"]          # an action on the ticked rows: a change, not a read
     assert "sql:shop:close_order" not in need["read"]
+
+
+def test_an_action_s_function_its_module_marks_reading_only_is_given_by_read(monkeypatch: pytest.MonkeyPatch) -> None:
+    """A screen's action calls a function its module lists in ``READ_ONLY`` (a download, a preview): read gives it,
+    as it gives a page's reading functions; the other functions of the same screen stay a change grant."""
+    from liberty.web import page_functions
+
+    monkeypatch.setattr(page_functions.PageFunctions, "reads_only", lambda self, ref: ref == "shop.pricing:j_reprice")
+    need = build(_state()).needs[("shop", "orders")]
+    assert "plugin:shop.pricing:j_reprice" in need["read"] and "plugin:shop.pricing:j_reprice" not in need["change"]
+    assert "plugin:shop.archive:j_archive" in need["change"]

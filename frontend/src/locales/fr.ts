@@ -2234,6 +2234,7 @@ filter: 'Seulement les lignes où', partRead: 'Ce qui est lu', partRows: 'Quelle
     savedHint: 'Enregistré. Cliquez sur Recharger pour appliquer.',
     reloaded: 'Rechargé. Connecteurs : {{connectors}} · Pools : {{pools}}',
     superuserRequired: 'Superutilisateur requis',
+    developerRequired: 'Réservé à un développeur ou un superutilisateur',
     scope: 'Connecteur',
     addScope: 'Ajouter un périmètre',
     hint: "Enregistrer valide le TOML avant écriture — une configuration invalide est rejetée. Recharger reconstruit le registre des connecteurs ; si la nouvelle configuration échoue, l'ancienne reste active.",

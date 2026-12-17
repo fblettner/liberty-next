@@ -20,7 +20,7 @@ Two levels come out of it:
 * **change** — what writes or acts: the queries and endpoints marked ``writable`` (the screen's
   update / insert / delete, a writing action), the functions its actions call
   (``plugin:<callable>``: what a function does is the application's word — a function a page
-  calls is given by "read" only when its module lists it in ``READ_ONLY``),
+  or a screen's action calls is given by "read" only when its module lists it in ``READ_ONLY``),
   and **running a job** (``job:<id>``, for an entry that is a job): "read" never starts anything.
 
 Following a row click to another screen gives that screen's READ only: changing it needs a
@@ -101,8 +101,16 @@ def _walk(state: Any, start: Seed, memo: dict[tuple[str, str | None, str], tuple
                 read.add(perm)
             if seed.kind == "api_endpoint":
                 continue                                # served by an action: the endpoint is the gate
-        if full and seed.kind in ("screen", "action"):
-            _plugins(dep.config, change)
+        if seed.kind in ("screen", "action"):
+            # the functions its actions call: one its module marks as reading only (``READ_ONLY``) is given by read,
+            # as on an application's page; the others need change
+            called: set[str] = set()
+            _plugins(dep.config, called)
+            for perm in called:
+                if funcs is not None and funcs.reads_only(perm.removeprefix("plugin:")):
+                    read.add(perm)
+                elif full:
+                    change.add(perm)
         if seed.kind == "screen":
             # a row that opens an application's page (``row_click_route = "/app/<app>/<page>?…"``): reading the
             # screen gives the page too, with its reading functions — what the page does stays a change grant

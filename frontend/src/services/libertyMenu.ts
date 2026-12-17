@@ -5,7 +5,7 @@
 import type { AppMenuTree, MenuNode } from '../types/menus'
 import type { Principal } from '../types/auth'
 import { resolveApiPath } from '../api/client'
-import { canDevelop } from './permissions'
+import { can, canDevelop } from './permissions'
 
 /** The workspace's id in the app picker — `@` cannot start a connector name, so it never clashes. */
 export const LIBERTY_APP = '@liberty'
@@ -40,6 +40,20 @@ export const libertyPath = (page: LibertyPage): string => `/liberty/${page}`
  *  look): a superuser's. A developer builds the applications without them. */
 export const ADMIN_PAGES: readonly LibertyPage[] = ['app', 'pools', 'access', 'theme']
 export const isAdminPage = (page: LibertyPage): boolean => ADMIN_PAGES.includes(page)
+
+/** The pages a person who does not build may open with a right of their own: the tests and their results
+ *  (``tests:view`` reads them, ``tests:run`` plays them, ``tests:edit`` writes them — liberty/web/admin/apptests.py),
+ *  reached from an application's menu. */
+const TEST_PAGES: readonly LibertyPage[] = ['tests', 'test-results']
+const TEST_RIGHTS = ['tests:view', 'tests:run', 'tests:edit']
+
+/** Whether *user* may open the Liberty Next page *page*: an Administer page a superuser's; the tests and their results
+ *  a developer's or whoever holds a tests right; any other a developer's (``liberty:develop``) or a superuser's. */
+export function libertyPageAllowed(page: LibertyPage, user: Pick<Principal, 'is_superuser' | 'permissions'> | null | undefined): boolean {
+  if (isAdminPage(page)) return !!user?.is_superuser
+  if (TEST_PAGES.includes(page) && TEST_RIGHTS.some((p) => can(user, p))) return true
+  return canDevelop(user)
+}
 
 // The former Settings page's `?tab=` ids that were renamed as pages.
 const RENAMED: Record<string, LibertyPage> = { reports: 'report-templates', releasenotes: 'release-notes' }

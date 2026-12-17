@@ -8,8 +8,7 @@ import { useTranslation } from 'react-i18next'
 import { Banner, Centered, HeaderSlot, HeaderSlotProvider, PageLayout } from '../../common'
 import { useAuth } from '../../auth/AuthContext'
 import { iconFor } from '../../components/SidebarMenu'
-import { isAdminPage, libertyIcon, libertyLabel, libertyMenu, libertyPath, type LibertyPage } from '../../services/libertyMenu'
-import { canDevelop } from '../../services/permissions'
+import { isAdminPage, libertyIcon, libertyLabel, libertyMenu, libertyPageAllowed, libertyPath, type LibertyPage } from '../../services/libertyMenu'
 import ReloadConfigButton from './ReloadConfigButton'
 
 type Entry = { C: LazyExoticComponent<ComponentType>; reload?: boolean; framed?: boolean }
@@ -54,9 +53,11 @@ export default function LibertyPageView({ page }: { page: LibertyPage }) {
   const { user } = useAuth()
   const { C, reload, framed } = PAGES[page]
   const [slot, setSlot] = useState<HTMLElement | null>(null)
-  // a link to an Administer page (or any page, for who does not build) says so — the server refuses it anyway
-  const allowed = isAdminPage(page) ? !!user?.is_superuser : canDevelop(user)
-  const body = allowed ? <Suspense fallback={<Centered />}><C /></Suspense> : <Banner $tone="error">{t('settings.superuserRequired')}</Banner>
+  // a link to a page the person may not open says who may (an Administer page: a superuser; any other: a developer —
+  // the tests and their results also whoever holds a tests right) — the server refuses it anyway
+  const allowed = libertyPageAllowed(page, user)
+  const refused = isAdminPage(page) ? t('settings.superuserRequired') : t('settings.developerRequired')
+  const body = allowed ? <Suspense fallback={<Centered />}><C /></Suspense> : <Banner $tone="error">{refused}</Banner>
   if (framed) return body
   const path = libertyPath(page)
   const Icon = iconFor(libertyIcon(menu, path))

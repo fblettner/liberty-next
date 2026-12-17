@@ -1,5 +1,17 @@
 # Liberty Next — Release notes
 
+## 7.0.127 — 2026-12-17
+
+- **The tests and their results open to whoever holds a tests right.** The Liberty Next pages *Tests* and *Test results*,
+  reached from an application's menu, said "Superuser required" to anyone who does not build, though the server answers
+  `tests:view` (read), `tests:run` (play) and `tests:edit` (write): they now open for these rights — a reader sees the
+  results and the cases, a developer still writes them. Another page refused to who does not build says it is for a
+  developer or a superuser (Administer's: a superuser).
+- **A screen's action that only reads is given by read.** A function a screen's action calls (`call_plugin`) that its
+  module marks as reading only (`READ_ONLY`, as for an application's page) is now given by a role's read grant on the
+  menu entry (`menu:<app>:<id>`), not only by read and change: a reader may download, preview or open what a screen
+  offers. The other functions of the screen still need read and change.
+
 ## 7.0.126 — 2026-12-17
 
 - **A page says when it is reading.** The refresh of a page (`sdk.ui.Refresh`), while the page reads (`busy`), turns its

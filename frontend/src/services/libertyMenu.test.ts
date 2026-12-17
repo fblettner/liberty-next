@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { ADMIN_PAGES, LIBERTY_APP, LIBERTY_PAGES, isAdminPage, isLibertyApp, libertyIcon, libertyLabel, libertyMenu, libertyMenuFor, libertyPageOf, settingsRedirect } from './libertyMenu'
+import { ADMIN_PAGES, LIBERTY_APP, LIBERTY_PAGES, isAdminPage, isLibertyApp, libertyIcon, libertyLabel, libertyMenu, libertyMenuFor, libertyPageAllowed, libertyPageOf, settingsRedirect } from './libertyMenu'
 import { leafPath } from './menuPath'
 import type { MenuNode } from '../types/menus'
 
@@ -55,5 +55,21 @@ describe('libertyMenu', () => {
     expect(settingsRedirect('?tab=releasenotes')).toBe('/liberty/release-notes')
     expect(settingsRedirect('')).toBe('/liberty/connectors')
     expect(settingsRedirect('?tab=bogus')).toBe('/liberty/connectors')
+  })
+})
+
+describe('libertyPageAllowed', () => {
+  const who = (permissions: string[], is_superuser = false) => ({ is_superuser, permissions })
+  it('opens the tests and their results to whoever holds a tests right, the rest to a developer, Administer to a superuser', () => {
+    const reader = who(['tests:view'])
+    expect(libertyPageAllowed('test-results', reader)).toBe(true)
+    expect(libertyPageAllowed('tests', reader)).toBe(true)
+    expect(libertyPageAllowed('tests', who(['tests:edit']))).toBe(true)
+    expect(libertyPageAllowed('screens', reader)).toBe(false)
+    expect(libertyPageAllowed('test-results', who([]))).toBe(false)
+    const developer = who(['liberty:develop'])
+    expect(libertyPageAllowed('tests', developer) && libertyPageAllowed('screens', developer)).toBe(true)
+    expect(libertyPageAllowed('access', developer)).toBe(false)
+    expect(libertyPageAllowed('access', who([], true))).toBe(true)
   })
 })

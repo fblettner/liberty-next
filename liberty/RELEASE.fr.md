@@ -1,5 +1,19 @@
 # Liberty Next — Notes de version
 
+## 7.0.127 — 2026-12-17
+
+- **Les tests et leurs résultats s'ouvrent à qui détient un droit sur les tests.** Les pages *Tests* et *Résultats des
+  tests* de Liberty Next, ouvertes depuis le menu d'une application, affichaient « Superutilisateur requis » à qui ne
+  construit pas, alors que le serveur répond à `tests:view` (lecture), `tests:run` (exécution) et `tests:edit`
+  (écriture) : elles s'ouvrent désormais pour ces droits — un lecteur voit les résultats et les cas, un développeur les
+  écrit toujours. Une autre page refusée à qui ne construit pas dit qu'elle est réservée à un développeur ou un
+  superutilisateur (celles d'Administrer : à un superutilisateur).
+- **L'action d'un écran qui ne fait que lire est accordée en lecture.** Une fonction appelée par une action d'écran
+  (`call_plugin`) que son module déclare en lecture seule (`READ_ONLY`, comme pour la page d'une application) est
+  désormais accordée par un droit de lecture sur l'entrée de menu (`menu:<app>:<id>`), et plus seulement par lecture et
+  modification : un lecteur peut télécharger, prévisualiser ou ouvrir ce qu'un écran propose. Les autres fonctions de
+  l'écran demandent toujours lecture et modification.
+
 ## 7.0.126 — 2026-12-17
 
 - **Une page dit quand elle lit.** Le rafraîchissement d'une page (`sdk.ui.Refresh`), pendant que la page lit (`busy`),
