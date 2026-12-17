@@ -128,7 +128,8 @@ export type DisplayRule =
        *  (the v1 default; the DB column must accept NULL). */
       false_value?: string
     }
-  | { kind: 'enum'; values: { value: string; label: string; /** the colour the value is shown in, as a tag */ tone?: string | null }[]; /** the enum set's name — shown as a dropdown's empty-option label */ title?: string }
+  | { kind: 'enum'; values: { value: string; label: string; /** the colour the value is shown in, as a tag */ tone?: string | null }[]; /** the enum set's name — shown as a dropdown's empty-option label */ title?: string
+      /** what a blank means here (a prompt field's `empty_label`): said by the closed field as well */ empty_label?: string }
   | {
       /** Form-layer auto-fill — seeds the field on dialog open (add mode only). ``source``
        *  is a built-in id the runtime resolves via the auth-builtins layer: ``current_date``
@@ -145,6 +146,8 @@ export type DisplayRule =
       label: string
       /** the lookup's human description — shown as a dropdown's empty-option label */
       title?: string
+      /** what a blank means here (a prompt field's `empty_label`): said by the closed field as well */
+      empty_label?: string
       /** Static parameter bindings for the lookup's query (v1 ly_dictionary_filters flt_type='VALUE').
        *  Required for queries that take `:placeholder` params to even run — without these a UDC
        *  query returns nothing because SY/RT are NULL. The fetcher passes them as ?p=v on /api/sql. */

@@ -44,8 +44,10 @@ from liberty.reports.schema import (
     ReportDef,
     ReportParam,
     UnknownReportError,
+    in_language,
 )
 from liberty.reports.render import ReportsUnavailableError, render_content
+from liberty.web.deps import request_language
 
 _log = logging.getLogger(__name__)
 
@@ -200,7 +202,7 @@ async def list_reports(
     naturally absent here."""
     registry = request.app.state.reports
     visible = [
-        d for d in registry.list_for(scope)
+        in_language(d, request_language(request)) for d in registry.list_for(scope)
         if principal.has_permission(_permission_for(d.scope, d.id))
     ]
     return ReportListResponse(reports=visible)
@@ -221,7 +223,7 @@ async def get_report(
     except UnknownReportError as exc:
         raise HTTPException(status.HTTP_404_NOT_FOUND, detail=str(exc)) from exc
     _require_run_permission(principal, scope, report_id)
-    return d
+    return in_language(d, request_language(request))
 
 
 @router.get(
@@ -251,6 +253,7 @@ async def get_param_options(
         raise HTTPException(status.HTTP_404_NOT_FOUND, detail=str(exc)) from exc
     _require_run_permission(principal, scope, report_id)
 
+    d = in_language(d, request_language(request))            # a static choice in the reader's language
     param = next((p for p in d.params if p.name == param_name), None)
     if param is None or param.options is None:
         raise HTTPException(
@@ -408,7 +411,7 @@ async def run_report(
             raw,
             body.format,
             app_name=getattr(settings.app, "name", ""),
-            report_title=d.title,
+            report_title=in_language(d, request_language(request)).title,
             branding=branding_dict,
         )
     except ReportsUnavailableError as exc:

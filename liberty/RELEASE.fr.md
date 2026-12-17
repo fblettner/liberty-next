@@ -1,5 +1,24 @@
 # Liberty Next — Notes de version
 
+## 7.0.128 — 2026-12-17
+
+- **Le choix vide d'un champ d'invite se lit aussi champ fermé.** Un champ avec `empty_label` (*Toutes les sociétés*)
+  ne l'affichait qu'une fois sa liste ouverte ; fermé et vide, il disait *Choisir…*. Il dit désormais ce que vaut un
+  champ vide à cet endroit. La description propre d'une liste reste dans la liste seulement.
+- **Les dates d'un tableau de bord dans la langue du lecteur.** Les bases de date d'une période (`basis` : *Date
+  d'émission*, *Date de mise à jour*…) prennent un `l` (`l.fr = "Date d'émission"`), comme les choix d'un filtre ; le
+  sélecteur et l'export les disent dans la langue du lecteur.
+- **Les rapports d'une application dans la langue du lecteur.** Un rapport (`ReportDef`) et ses paramètres prennent
+  un `l` : `l.fr = { title = "…", description = "…" }` sur le rapport, `l.fr = { label = "…", description = "…" }` sur
+  un paramètre, `l.fr = "…"` sur un choix fixe. La page Rapports, ses paramètres et la couverture du PDF les disent
+  dans la langue du lecteur.
+- **Interfaces : l'environnement d'un aperçu ou d'une exécution.** Le bouton **{ }** d'une condition ou d'une requête
+  propose `#ENVIRONMENT.<connecteur>#` pour chaque connecteur sur plusieurs pools, à côté des dates de l'exécution. Une
+  interface qui en nomme un affiche un *Environnement* à côté d'*Aperçu* et *Exécuter* : l'aperçu et l'exécution se
+  font sur l'environnement choisi (celui des connecteurs à défaut), la confirmation le nomme, et le repère affiché est
+  celui de cet environnement. Jusqu'ici la page s'exécutait toujours sur le pool propre des connecteurs.
+  `GET /admin/interfaces/environments` liste ces connecteurs.
+
 ## 7.0.127 — 2026-12-17
 
 - **Les tests et leurs résultats s'ouvrent à qui détient un droit sur les tests.** Les pages *Tests* et *Résultats des

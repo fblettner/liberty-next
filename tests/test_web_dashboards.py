@@ -136,7 +136,7 @@ def _dashboards_toml() -> str:
         # Table widgets — one on a readable query, one on `secret_get` (pruned for `user`).
         [dashboards.app1.ops]
         label = "Ops"
-        period = { dd = "SALES_DATE", default = "lastMonth", basis = [{ value = "doc", label = "Document date", dd = "SALES_DATE" }, { value = "paid", label = "Paid on", column = "PAID_ON" }] }
+        period = { dd = "SALES_DATE", default = "lastMonth", basis = [{ value = "doc", label = "Document date", dd = "SALES_DATE", l = { fr = "Date du document" } }, { value = "paid", label = "Paid on", column = "PAID_ON" }] }
 
           [[dashboards.app1.ops.widgets]]
           type = "table"
@@ -376,6 +376,9 @@ def test_dashboard_period_is_on_the_wire(app) -> None:
             "basis": [{"value": "doc", "label": "Document date", "dd": "SALES_DATE"}, {"value": "paid", "label": "Paid on", "column": "PAID_ON"}],
         }
         assert "period" not in client.get("/api/dashboards/app1.security_overview", headers=h).json()
+        # each date in the reader's language (its `l`), the declared label where it has none
+        fr = client.get("/api/dashboards/app1.ops", headers={**h, "X-Liberty-Lang": "fr"}).json()["period"]["basis"]
+        assert [b["label"] for b in fr] == ["Date du document", "Paid on"] and all("l" not in b for b in fr)
 
 
 def test_export_dashboard_as_xlsx_and_pdf(app) -> None:

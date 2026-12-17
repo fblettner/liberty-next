@@ -75,7 +75,7 @@ def _resolve_prompt_field(
     rule = dictionary.resolve_rule(entry, connector=connector, language=language)
     if rule is not None:
         if empty and rule.get("kind") in ("enum", "lookup"):
-            rule = {**rule, "title": empty}
+            rule = {**rule, "title": empty, "empty_label": empty}   # said in the closed field too, not "Pick…"
         out["rule"] = rule
     return out
 

@@ -38,6 +38,8 @@ interface Preview {
 }
 interface Ran { read: number; written: number; seconds: number; calls?: number; capped?: boolean; cap?: number; load?: Load; since?: string | null; deleted?: number; flagged?: number; note?: string }
 interface PoolChoice { name: string; dialect: string; dblinks?: Record<string, string> }
+/** a connector on several pools: what `#ENVIRONMENT.<connector>#` stands for (the environment picked, else `own`) */
+interface EnvConnector { name: string; own: string; environments: string[] }
 
 const Split = styled.div`display: flex; gap: 14px; flex: 1; min-height: 0; align-items: stretch;`
 const List = styled(Card)`flex: 0 0 min(300px, 30%); min-width: 0; padding: 10px; display: flex; flex-direction: column; gap: 6px; overflow: hidden;`
@@ -94,6 +96,8 @@ export default function Interfaces() {
   const [node, setNode] = useState<Node>('source')
   const [pools, setPools] = useState<PoolChoice[]>([])
   const [marks, setMarks] = useState<Record<string, InterfaceMark>>({})
+  const [envConns, setEnvConns] = useState<EnvConnector[]>([])
+  const [env, setEnv] = useState('')                 // the environment a preview / a run is on ('' = the connectors' own)
   const [targetCols, setTargetCols] = useState<string[] | null>(null)
   const [preview, setPreview] = useState<Preview | null>(null)
   const [sourceCols, setSourceCols] = useState<string[]>([])
@@ -109,6 +113,7 @@ export default function Interfaces() {
       .then(([f, p]) => { setAll(f.interfaces); setOriginal(JSON.stringify(f.interfaces)); setPools(p.pools); setSel((s) => (s && f.interfaces[s] ? s : Object.keys(f.interfaces).sort()[0] ?? null)) })
       .catch((e) => setError(e instanceof ApiError ? e.message : String(e)))
     loadMarks()
+    api.get<{ connectors: EnvConnector[] }>('/admin/interfaces/environments').then((r) => setEnvConns(r.connectors)).catch(() => setEnvConns([]))
   }
   // the delta interfaces' watermarks: the start of each one's last successful run (read only)
   const loadMarks = () => { api.get<{ marks: Record<string, InterfaceMark> }>('/admin/interfaces/marks').then((r) => setMarks(r.marks)).catch(() => setMarks({})) }
@@ -116,6 +121,18 @@ export default function Interfaces() {
   const dirty = useMemo(() => all != null && JSON.stringify(all) !== original, [all, original])
   useDirtyGuard(dirty)
   const x = sel && all ? all[sel] : null
+  // the connectors this interface names in #ENVIRONMENT.<connector>#: a preview or a run may be on one of their environments
+  const usedEnv = useMemo(() => {
+    const text = x ? JSON.stringify(x).toLowerCase() : ''
+    return envConns.filter((c) => text.includes(`#environment.${c.name.toLowerCase()}#`))
+  }, [x, envConns])
+  const envOpts: SearchSelectOption[] = [...new Set(usedEnv.flatMap((c) => c.environments))].sort().map((e) => ({ value: e, label: e }))
+  const runEnv = envOpts.some((o) => o.value === env) ? env : ''
+  // its watermark is kept per environment (`name@<environment>` off the connectors' own: liberty/etl/interfaces.mark_key)
+  const markKey = (name: string) => {
+    const others = [...new Set(usedEnv.filter((c) => runEnv && runEnv !== c.own && c.environments.includes(runEnv)).map(() => runEnv))].sort()
+    return others.length ? `${name}@${others.join('+')}` : name
+  }
   const fail = (e: unknown) => setError(e instanceof ApiError ? e.message : String(e))
   const set = (next: InterfaceDef) => { if (sel) { setAll((a) => ({ ...(a ?? {}), [sel]: next })); setStatus(null) } }
   useEffect(() => {
@@ -170,13 +187,13 @@ export default function Interfaces() {
     setOriginal(JSON.stringify(all)); setStatus({ text: t('interfaces.saved'), tone: 'ok' })
   })
   // a saved interface is previewed under its name: a delta then reads from its watermark, as its next run
-  const doPreview = () => run(async () => { if (x) setPreview(await api.post<Preview>('/admin/interfaces/preview', { interface: cleanInterface(x), ...(sel && !dirty ? { id: sel } : {}) })) })
+  const doPreview = () => run(async () => { if (x) setPreview(await api.post<Preview>('/admin/interfaces/preview', { interface: cleanInterface(x), ...(sel && !dirty ? { id: sel } : {}) }, { pool: runEnv })) })
   const doRun = (full = false) => run(async () => {
     if (!sel || !x) return
     if (dirty) { setError(t('interfaces.saveFirst')); return }
     if (!(await modals.confirm({ title: full ? t('interfaces.runFull') : t('interfaces.run'), confirmLabel: full ? t('interfaces.runFull') : t('interfaces.run'),
-      message: `${t(`interfaces.runConfirm.${x.target.mode ?? 'append'}`, { table: `${x.target.pool}.${x.target.table}` })}${full ? ` ${t('interfaces.runFullConfirm')}` : ''}` }))) return
-    const r = await api.post<Ran>('/admin/interfaces/run', { id: sel, full })
+      message: `${t(`interfaces.runConfirm.${x.target.mode ?? 'append'}`, { table: `${x.target.pool}.${x.target.table}` })}${full ? ` ${t('interfaces.runFullConfirm')}` : ''}${runEnv ? ` ${t('interfaces.runOn', { env: runEnv })}` : ''}` }))) return
+    const r = await api.post<Ran>('/admin/interfaces/run', { id: sel, full }, { pool: runEnv })
     const n = new Intl.NumberFormat(i18n.language)
     // an API source: the calls made; a delta: from when; the rows removed; where the run stopped when it reached its cap
     const ran = [t(r.calls != null ? 'interfaces.ranApi' : 'interfaces.ran', { read: n.format(r.read), written: n.format(r.written), seconds: n.format(r.seconds), calls: n.format(r.calls ?? 0) }),
@@ -283,12 +300,15 @@ export default function Interfaces() {
     { name: 'TODAY', label: t('interfaces.tokens.today') }, { name: 'TODAY-7', label: t('interfaces.tokens.ago') },
     { name: 'TODAY+1', label: t('interfaces.tokens.ahead') }, { name: 'SINCE', label: t('interfaces.tokens.since') },
   ]
-  const curly = (n: string) => `{{${n}}}`
+  // …and, for a connector on several pools, the environment of the run
+  const envTokens = envConns.map((c) => ({ name: `#ENVIRONMENT.${c.name}#`, label: t('interfaces.tokens.environment', { connector: c.name }) }))
+  const tokens = [...dateTokens, ...envTokens]
+  const curly = (n: string) => (n.startsWith('#') ? n : `{{${n}}}`)
   // full or delta: the column that says when a row changed, its kind, its time, the overlap; the watermark kept
   const reads: Load = x?.load ?? 'full'
   const delta: DeltaDef = x?.delta ?? {}
   const setDelta = (patch: Partial<DeltaDef>) => x && set({ ...x, delta: { ...delta, ...patch } })
-  const mark = sel ? marks[sel] : undefined
+  const mark = sel ? marks[markKey(sel)] : undefined
   const colOpts: SearchSelectOption[] = sourceColumns.map((c) => ({ value: c, label: c }))
   const loadPanel = x && (
     <>
@@ -329,7 +349,7 @@ export default function Interfaces() {
     <F label={t('interfaces.filter')} wide>
       <WithTokens>
         <Input ref={filterRef} value={x.source.filter ?? ''} placeholder="t.ABAT1 = 'C'" onChange={(e) => setSource({ filter: e.target.value })} />
-        <PlaceholderPicker options={dateTokens} wrap={curly} value={x.source.filter ?? ''} targetRef={filterRef} onChange={(v) => setSource({ filter: v })} />
+        <PlaceholderPicker options={tokens} wrap={curly} value={x.source.filter ?? ''} targetRef={filterRef} onChange={(v) => setSource({ filter: v })} />
       </WithTokens>
     </F>
   )
@@ -355,7 +375,7 @@ export default function Interfaces() {
           <F label={t('interfaces.query')} wide>
             <WithTokens>
               <Textarea ref={queryRef} rows={8} value={x.source.query ?? ''} placeholder="SELECT …" onChange={(e) => setSource({ query: e.target.value })} style={{ fontFamily: fonts.mono }} />
-              <PlaceholderPicker options={dateTokens} wrap={curly} value={x.source.query ?? ''} targetRef={queryRef} onChange={(v) => setSource({ query: v })} />
+              <PlaceholderPicker options={tokens} wrap={curly} value={x.source.query ?? ''} targetRef={queryRef} onChange={(v) => setSource({ query: v })} />
             </WithTokens>
           </F>
         )}
@@ -516,6 +536,10 @@ export default function Interfaces() {
                 <SearchSelect value={x.app ?? ''} allowCustom clearable sort placeholder={t('interfaces.noApp')} options={appOpts} onChange={(v) => { set({ ...x, app: v || null }); setAppSel(v || '') }} /></div>
               <div style={{ paddingBottom: 8 }} title={t('interfaces.overrideHint')}>
                 <Checkbox checked={!!x.override} label={t('interfaces.override')} onChange={(v) => set({ ...x, override: v || undefined })} data-iface-override /></div>
+              {envOpts.length > 0 && (
+                <div style={{ width: 180 }} title={t('interfaces.environmentHint')}><FieldLabel>{t('interfaces.environment')}</FieldLabel>
+                  <SearchSelect value={runEnv} options={envOpts} anyLabel={t('interfaces.envOwn')} placeholder={t('interfaces.envOwn')} onChange={(v) => setEnv(v)} data-iface-env /></div>
+              )}
               <Button $size="sm" $variant="ghost" disabled={busy || problems.length > 0} onClick={() => void doPreview()} data-iface-preview><Eye size={13} /> {t('interfaces.preview')}</Button>
               <Button $size="sm" disabled={busy || problems.length > 0} onClick={() => void doRun()} data-iface-run><Play size={13} /> {t('interfaces.run')}</Button>
               <Button $size="sm" $variant="ghost" onClick={() => void remove()} aria-label={t('common.delete')}><Trash2 size={13} /></Button>

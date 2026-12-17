@@ -746,8 +746,10 @@ def test_a_prompt_field_says_what_its_empty_choice_means(tmp_path) -> None:
     raw = {"name": "ROLE", "dd": "ROLE_ID", "empty_label": "Every role", "empty_label_l": {"fr": "Tous les rôles"}}
     fr = _resolve_prompt_field(dict(raw), connector="app1", language="fr", dictionary=d)
     assert fr["rule"]["kind"] == "lookup" and fr["rule"]["title"] == "Tous les rôles"
+    assert fr["rule"]["empty_label"] == "Tous les rôles"          # the closed field says it too, not "Pick…"
     assert "empty_label" not in fr and "empty_label_l" not in fr
     assert _resolve_prompt_field(dict(raw), connector="app1", language="en", dictionary=d)["rule"]["title"] == "Every role"
     # none set: the list's own title stands (or none)
     plain = _resolve_prompt_field({"name": "ROLE", "dd": "ROLE_ID"}, connector="app1", language="en", dictionary=d)
     assert plain["rule"].get("title") != "Every role"
+    assert "empty_label" not in plain["rule"]                     # a list's own title is not said in the closed field

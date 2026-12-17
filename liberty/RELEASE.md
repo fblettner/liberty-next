@@ -1,5 +1,22 @@
 # Liberty Next — Release notes
 
+## 7.0.128 — 2026-12-17
+
+- **A prompt field's empty choice is said in the closed field too.** A field with `empty_label` (*Every company*) showed
+  it only once its list was open; closed and blank it said *Pick…*. It now says what a blank means there (*Every company*,
+  *Toutes les sociétés*). A list's own description stays in the list only.
+- **A dashboard's dates in the reader's language.** A period's date bases (`basis`: *Issue date*, *Update date*…) take
+  an `l` (`l.fr = "Date d'émission"`), as a filter's choices do; the picker and the export say them in the reader's
+  language.
+- **An application's reports in the reader's language.** A report (`ReportDef`) and its parameters take an `l`:
+  `l.fr = { title = "…", description = "…" }` on the report, `l.fr = { label = "…", description = "…" }` on a parameter,
+  `l.fr = "…"` on a fixed choice. The Reports page, its parameters and the PDF's cover say them in the reader's language.
+- **Interfaces: the environment of a preview or a run.** The **{ }** button of a condition or a query offers
+  `#ENVIRONMENT.<connector>#` for each connector on several pools, beside the run's dates. An interface that names one
+  shows an *Environment* beside *Preview* and *Run*: the preview and the run are on the environment picked (the
+  connectors' own when none), the run's confirmation names it, and the watermark shown is that environment's. Until now
+  the page always ran on the connectors' own pool. `GET /admin/interfaces/environments` lists those connectors.
+
 ## 7.0.127 — 2026-12-17
 
 - **The tests and their results open to whoever holds a tests right.** The Liberty Next pages *Tests* and *Test results*,

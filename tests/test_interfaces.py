@@ -166,6 +166,33 @@ def test_the_studio_routes(tmp_path) -> None:
         assert bad.status_code == 422 and "keys" in bad.json()["detail"]
 
 
+def test_the_studio_previews_on_the_environment_picked(tmp_path) -> None:
+    """The connectors on several pools are listed (what ``#ENVIRONMENT.<connector>#`` may stand for); a preview sent
+    with ``X-Liberty-Pool`` puts that environment in the token, without it the connector's own pool."""
+    import re
+
+    from fastapi.testclient import TestClient
+    from _apps import superuser_app
+
+    app = superuser_app(tmp_path)
+    conn = tmp_path / "connectors.toml"
+    url = re.search(r'url = "([^"]+)"', conn.read_text()).group(1)
+    conn.write_text(conn.read_text() + f'\n[pools.other]\nurl = "{url}"\n\n[connectors.multi]\ntype = "sql"\npool = "default"\npools = ["other"]\n')
+    with TestClient(app) as client:
+        tok = client.post("/auth/login", json={"username": "admin", "password": "adminpw"}).json()["access_token"]
+        admin = {"Authorization": f"Bearer {tok}"}
+        assert client.get("/admin/interfaces/environments", headers=admin).json() == {
+            "connectors": [{"name": "multi", "own": "default", "environments": ["default", "other"]}]}
+        iface = {"source": {"pool": "default", "kind": "query", "query": "SELECT 1 AS id"},
+                 "mapping": [{"target": "id", "source": "id", "type": "integer"},
+                             {"target": "env", "rule": "constant", "args": {"value": "#ENVIRONMENT.multi#"}, "type": "text", "size": 20}],
+                 "target": {"pool": "default", "table": "envs", "create": True}}
+        on = client.post("/admin/interfaces/preview", json={"interface": iface}, headers={**admin, "X-Liberty-Pool": "other"}).json()
+        assert [r["env"] for r in on["rows"]] == ["other"], on
+        own = client.post("/admin/interfaces/preview", json={"interface": iface}, headers=admin).json()
+        assert [r["env"] for r in own["rows"]] == ["default"], own
+
+
 def test_a_schema_token_follows_the_pool() -> None:
     """``#SCHEMA.DTA#.F0101`` read in the pool's schemas — the source's in its tables, query and filter, the target's in its
     table; a key the pool does not map is said."""

@@ -354,7 +354,12 @@ def _resolve_dashboard(dashboard: Dashboard, charts: ChartsFile, principal: Prin
     if filters:
         out["filters"] = filters
     if dashboard.period is not None:
-        out["period"] = dashboard.period.model_dump(mode="json", exclude_none=True)
+        period = dashboard.period.model_dump(mode="json", exclude_none=True)
+        lang = (language or "").lower()
+        period["basis"] = [{**{k: v for k, v in b.items() if k != "l"},          # each date in the reader's language
+                            "label": ((b.get("l") or {}).get(lang) or (b.get("l") or {}).get(lang.split("-")[0]) or b["label"])}
+                           for b in period.get("basis") or []]
+        out["period"] = period
     if dashboard.refresh_seconds:
         out["refresh_seconds"] = dashboard.refresh_seconds
     if dashboard.actions:              # the bar's buttons: those the reader may run, in his language

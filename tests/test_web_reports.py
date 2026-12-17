@@ -76,7 +76,8 @@ REPORTS = [
         callable="stub.reports:gen_markdown_only",
         licensed=False,
         formats=("markdown", "pdf"),
-        params=(ReportParam(name="apps_id", label="A", type="int", required=True),),
+        params=(ReportParam(name="apps_id", label="A", type="int", required=True, l={"fr": {"label": "Appli"}}),),
+        l={"fr": {"title": "Stub en markdown"}},
     ),
     ReportDef(
         id="with-svg",
@@ -251,6 +252,20 @@ def test_get_metadata_happy_path(app_factory):
         assert body["title"] == "Stub markdown only"
         assert body["formats"] == ["markdown", "pdf"]
         assert body["params"][0]["name"] == "apps_id"
+
+
+def test_a_report_speaks_the_readers_language(app_factory):
+    """Its ``l`` blocks: the title and a parameter's label in the reader's language, in the list and the metadata;
+    the declared text where a language says nothing."""
+    app = app_factory(with_perm=True)
+    with TestClient(app) as client:
+        token = _login(client)
+        fr = {**_auth_headers(token), "X-Liberty-Lang": "fr"}
+        body = client.get("/api/reports/stub/markdown-only", headers=fr).json()
+        assert body["title"] == "Stub en markdown" and body["params"][0]["label"] == "Appli"
+        listed = {d["id"]: d["title"] for d in client.get("/api/reports", headers=fr).json()["reports"]}
+        assert listed["markdown-only"] == "Stub en markdown" and listed["with-svg"] == "Stub with SVG"
+        assert client.get("/api/reports/stub/markdown-only", headers=_auth_headers(token)).json()["title"] == "Stub markdown only"
 
 
 def test_get_metadata_unknown_returns_404(app_factory):

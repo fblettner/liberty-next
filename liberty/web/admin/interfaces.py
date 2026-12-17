@@ -208,6 +208,25 @@ async def interface_marks(request: Request, _: Developer) -> dict[str, Any]:
     return {"marks": {k: {f: (v.isoformat(sep=" ") if hasattr(v, "isoformat") else v) for f, v in m.items()} for k, m in found.items()}}
 
 
+@router.get("/interfaces/environments", summary="List the connectors with several environments")
+async def interface_environments(request: Request, _: Developer) -> dict[str, Any]:
+    """``{connectors: [{name, own, environments}]}``: each connector that runs on more than one pool — what
+    ``#ENVIRONMENT.<connector>#`` stands for: the environment picked for a preview or a run (sent as
+    ``X-Liberty-Pool``) when it is one of them, else ``own``."""
+    registry = request.app.state.connectors
+    out: list[dict[str, Any]] = []
+    for name in sorted(registry.names()):
+        try:
+            conn = registry.get(name)
+        except Exception:  # noqa: BLE001 — a connector that cannot be read is left out
+            continue
+        own = str(getattr(getattr(conn, "config", None), "pool", None) or "")
+        pools = sorted({*(getattr(conn, "allowed_pools", None) or ()), *(getattr(conn, "governed_pools", None) or ())} - {""})
+        if own and len(pools) > 1:
+            out.append({"name": name, "own": own, "environments": pools})
+    return {"connectors": out}
+
+
 @router.get("/interfaces/pools", summary="List the pools an interface reads or writes")
 async def interface_pools(request: Request, _: Developer) -> dict[str, Any]:
     """The database pools (not the HTTP servers nor the directories), each with its kind of database and its database

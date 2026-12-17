@@ -247,7 +247,7 @@ export function FieldRow({
         onChange={(v) => onChange(field.name, v === '' ? null : v)}
         options={options}
         anyLabel={required ? undefined : (effectiveRule.title || t('common.none'))}
-        placeholder={t('common.pick')}
+        placeholder={(!required && effectiveRule.empty_label) || t('common.pick')}
       />
     )
   } else if (effectiveRule?.kind === 'lookup' && lookupSpec && !suppressLookup) {
@@ -283,7 +283,7 @@ export function FieldRow({
         cellColumns={lookupCellColumns(effectiveRule)}
         anyLabel={required ? undefined : (effectiveRule.title || t('common.none'))}
         loading={!lookupData}
-        placeholder={t('common.pick')}
+        placeholder={(!required && effectiveRule.empty_label) || t('common.pick')}
       />
     )
   } else if (isPassword(column)) {

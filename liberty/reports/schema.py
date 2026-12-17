@@ -30,6 +30,7 @@ class ReportParamOption(BaseModel):
 
     value: Any = Field(description="The value submitted + passed to the callable (coerced to the param's type).")
     label: str = Field(description="What the operator sees in the dropdown.")
+    l: dict[str, str] = Field(default_factory=dict, description="The label per language (``l.fr = \"Oui\"``).", json_schema_extra={"x_key_enum_ref": "SUPPORTED_LANGUAGES"})
 
 
 class ReportParamOptions(BaseModel):
@@ -95,6 +96,9 @@ class ReportParam(BaseModel):
         default=None,
         description="When set, the UI renders a dropdown and resolves its choices via the options endpoint.",
     )
+    l: dict[str, dict[str, str]] = Field(
+        default_factory=dict, description="Its texts per language: ``l.fr = {label = \"Client\", description = \"…\"}``.", json_schema_extra={"x_key_enum_ref": "SUPPORTED_LANGUAGES"},
+    )
 
 
 class ReportDef(BaseModel):
@@ -133,6 +137,9 @@ class ReportDef(BaseModel):
         default=True,
         description="When True, the registry only loads this report when the install's license covers ``scope``.",
     )
+    l: dict[str, dict[str, str]] = Field(
+        default_factory=dict, description="Its texts per language: ``l.fr = {title = \"Audit de la base\", description = \"…\"}``.", json_schema_extra={"x_key_enum_ref": "SUPPORTED_LANGUAGES"},
+    )
 
     @field_validator("params")
     @classmethod
@@ -142,6 +149,37 @@ class ReportDef(BaseModel):
             duplicates = sorted({n for n in names if names.count(n) > 1})
             raise ValueError(f"duplicate param name(s): {duplicates}")
         return v
+
+
+def _texts(l: dict[str, dict[str, str]], language: str | None) -> dict[str, str]:
+    """The texts of *language* (``fr``, or ``fr-FR`` → ``fr``) in an ``l`` block, the empty ones left out."""
+    lang = (language or "").lower()
+    block = l.get(lang) or l.get(lang.split("-")[0]) or {}
+    return {k: v for k, v in block.items() if isinstance(v, str) and v}
+
+
+def in_language(d: ReportDef, language: str | None) -> ReportDef:
+    """*d* with its title, description, parameters' labels / descriptions and static choices in *language* — what its
+    ``l`` blocks say, the declared text where they say nothing."""
+    if not language:
+        return d
+
+    def option(o: ReportParamOption) -> ReportParamOption:
+        lang = language.lower()
+        label = o.l.get(lang) or o.l.get(lang.split("-")[0])
+        return o.model_copy(update={"label": label}) if label else o
+
+    def param(p: ReportParam) -> ReportParam:
+        texts = {k: v for k, v in _texts(p.l, language).items() if k in ("label", "description")}
+        if p.options is not None and p.options.values:
+            texts["options"] = p.options.model_copy(update={"values": tuple(option(o) for o in p.options.values)})
+        return p.model_copy(update=texts) if texts else p
+
+    texts: dict[str, Any] = {k: v for k, v in _texts(d.l, language).items() if k in ("title", "description")}
+    params = tuple(param(p) for p in d.params)
+    if params != d.params:
+        texts["params"] = params
+    return d.model_copy(update=texts) if texts else d
 
 
 @dataclass(frozen=True, slots=True)

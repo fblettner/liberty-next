@@ -494,6 +494,7 @@ class PeriodBasis(BaseModel):
     label: str = Field(description="What the picker shows.")
     column: str | None = Field(default=None, description="Result column holding this date.")
     dd: str | None = Field(default=None, description="Dictionary item holding this date (matched through the screens' column hints).")
+    l: dict[str, str] = Field(default_factory=dict, description="The label per language (``l.fr = \"Date d'émission\"``).", json_schema_extra={"x_key_enum_ref": "SUPPORTED_LANGUAGES"})
 
 
 class DashboardPeriod(BaseModel):

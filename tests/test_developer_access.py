@@ -141,6 +141,7 @@ DEVELOPER_ROUTES = {
     ("POST", "/admin/interfaces/source-columns"),
     ("POST", "/admin/interfaces/run"),
     ("GET", "/admin/interfaces/marks"),
+    ("GET", "/admin/interfaces/environments"),
     ("GET", "/admin/interfaces/pools"),
     ("GET", "/admin/interfaces/tables"),
     ("GET", "/admin/interfaces/columns"),

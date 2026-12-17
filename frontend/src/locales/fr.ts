@@ -866,7 +866,8 @@ filter: 'Seulement les lignes où', partRead: 'Ce qui est lu', partRows: 'Quelle
     ranDeleted_one: '{{n}} ligne supprimée à la source retirée.', ranDeleted_other: '{{n}} lignes supprimées à la source retirées.',
     ranFlagged_one: '{{n}} ligne absente de la source marquée.', ranFlagged_other: '{{n}} lignes absentes de la source marquées.',
     dblink: "Par un lien de base de données", noDblink: 'Aucun — lue dans la base elle-même', dblinkTo: 'Lien', dblinkTitle: "La table lue dans une autre base, par un lien du pool source (Pools → DB Links).",
-    tokens: { today: "Le jour de l'exécution", ago: 'Sept jours avant (tout nombre de jours)', ahead: 'Le lendemain', since: 'Le début de la dernière exécution réussie (un delta)' },
+    tokens: { today: "Le jour de l'exécution", ago: 'Sept jours avant (tout nombre de jours)', ahead: 'Le lendemain', since: 'Le début de la dernière exécution réussie (un delta)', environment: "L'environnement de l'exécution, pour {{connector}}" },
+    environment: 'Environnement', environmentHint: "Où un aperçu ou une exécution lit et écrit, pour les connecteurs que l'interface nomme dans #ENVIRONMENT.<connecteur>#. Une tâche l'exécute sur son propre environnement.", envOwn: 'Celui des connecteurs', runOn: "Sur l'environnement {{env}}.",
 
     missing: 'Lignes absentes de la source', missingColumn: 'La colonne marquée',
     missingKind: 'Ce que contient la marque', missingKinds: { datetime: 'Le moment où elles ont disparu (une date-heure)', jdedate: 'Le jour, en date julienne JD Edwards' },
