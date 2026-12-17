@@ -1,5 +1,14 @@
 # Liberty Next — Notes de version
 
+## 7.0.126 — 2026-12-17
+
+- **Une page dit quand elle lit.** Le rafraîchissement d'une page (`sdk.ui.Refresh`), pendant que la page lit (`busy`),
+  fait tourner son icône et dit « Lecture… » à côté de l'heure de la réponse affichée, au lieu de seulement griser le
+  bouton : une longue lecture lancée par *Relire* se voit tourner.
+- **Un tableau d'un PDF tient dans la page.** Un long nom en casse mixte dans une cellule (une fonction métier JD Edwards
+  comme `SelectSalesOrderLinesGroupByItem`) se coupe entre ses mots : sa colonne se resserre au lieu de repousser les
+  dernières colonnes au-delà de la marge droite ; un nombre (une cellule alignée à droite : `828 436`) reste sur une ligne.
+
 ## 7.0.125 — 2026-12-15
 
 - **Un champ de saisie d'action dit ce que signifie son choix vide.** `empty_label` (et `empty_label_l` par langue) sur

@@ -291,3 +291,6 @@ def test_identifiers_in_table_cells_get_break_points() -> None:
     assert "nomasx1.\u200bsecurity_\u200busers_\u200bget" in out
     assert "1.5" in out and 'href="x_y.z"' in out and "a/\u200bb" in out
     assert "<p>keep_me</p>" in out  # only inside cells
+    # a long camel-case name (a JD Edwards business function) breaks between its words; a short one is left whole
+    out = _soft_breaks_in_cells("<td><strong>SelectSalesOrderLinesGroupByItem</strong> GetF4201OrderInfo F4211</td>")
+    assert "Select\u200bSales\u200bOrder\u200bLines\u200bGroup\u200bBy\u200bItem" in out and "GetF4201OrderInfo F4211" in out

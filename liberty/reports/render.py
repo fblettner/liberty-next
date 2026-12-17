@@ -232,15 +232,24 @@ def _tag_callouts_by_color(html: str) -> str:
 
 _CELL = re.compile(r"(<td[^>]*>)(.*?)(</td>)", re.DOTALL)
 _BREAK_AFTER = re.compile(r"(?<=\w)([_./])(?=[^\W\d])")
+#: a long camel-case name (``SelectSalesOrderLinesGroupByItem``): one word a column cannot narrow
+_LONG_CAMEL = re.compile(r"\b[A-Za-z0-9]{20,}\b")
+_CAMEL_STEP = re.compile(r"(?<=[a-z0-9])(?=[A-Z][a-z])")
 
 
 def _soft_breaks_in_cells(html: str) -> str:
-    """Give the identifiers inside table cells (``nomasx1.security_users_get``, a path) a break
-    point after each ``_`` ``.`` ``/`` — a zero-width space in the text, never inside a tag — so a
-    narrow column wraps them between their words instead of overflowing the page."""
+    """Give the identifiers inside table cells (``nomasx1.security_users_get``, a path, a long
+    camel-case name such as a JD Edwards business function) a break point after each ``_`` ``.``
+    ``/`` and between the words of a camel-case name of 20 characters or more — a zero-width space
+    in the text, never inside a tag — so a narrow column wraps them between their words instead of
+    overflowing the page."""
+    def text(p: str) -> str:
+        p = _BREAK_AFTER.sub("\\1\u200b", p)
+        return _LONG_CAMEL.sub(lambda w: _CAMEL_STEP.sub("\u200b", w.group(0)), p)
+
     def cell(m: re.Match) -> str:
         parts = re.split(r"(<[^>]+>)", m.group(2))
-        return m.group(1) + "".join(p if p.startswith("<") else _BREAK_AFTER.sub("\\1\u200b", p) for p in parts) + m.group(3)
+        return m.group(1) + "".join(p if p.startswith("<") else text(p) for p in parts) + m.group(3)
     return _CELL.sub(cell, html)
 
 
@@ -650,6 +659,8 @@ html, body {{
 /* a long identifier (a query name, a column list) wraps inside its cell instead of pushing the
    table past the right margin: at the break points _soft_breaks_in_cells adds, else anywhere */
 .content td {{ overflow-wrap: break-word; }}
+/* a figure (a right-aligned cell: 828 436, 4 h 25) stays on one line */
+.content td[style*="right"] {{ white-space: nowrap; }}
 .content td code {{ font-size: 8pt; }}
 
 /* ============ CALLOUTS ============ */

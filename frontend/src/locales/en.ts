@@ -361,6 +361,7 @@ const en = {
     reload: 'Reload',
     refresh: 'Refresh',
     updatedAt: 'Updated {{time}}',
+    readingNow: 'Reading…',
     filterPlaceholder: 'Filter…',
     working: '…',
     done: 'Done',

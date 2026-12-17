@@ -363,6 +363,7 @@ const fr: Resources = {
     reload: 'Recharger',
     refresh: 'Actualiser',
     updatedAt: 'Mis à jour à {{time}}',
+    readingNow: 'Lecture…',
     filterPlaceholder: 'Filtrer…',
     working: '…',
     done: 'Terminé',

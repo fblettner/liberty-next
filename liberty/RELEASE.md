@@ -1,5 +1,14 @@
 # Liberty Next — Release notes
 
+## 7.0.126 — 2026-12-17
+
+- **A page says when it is reading.** The refresh of a page (`sdk.ui.Refresh`), while the page reads (`busy`), turns its
+  icon and says "Reading…" beside the time of the answer shown, instead of only greying the button out: a long reading
+  started by *Read again* is seen to run.
+- **A PDF table stays within the page.** A long camel-case name in a cell (a JD Edwards business function such as
+  `SelectSalesOrderLinesGroupByItem`) breaks between its words, so its column narrows instead of pushing the last columns
+  past the right margin; a figure (a right-aligned cell: `828 436`) stays on one line.
+
 ## 7.0.125 — 2026-12-15
 
 - **A prompt field says what its empty choice means.** `empty_label` (and `empty_label_l` per language) on an action's
