@@ -1,5 +1,12 @@
 # Liberty Next — Notes de version
 
+## 7.0.129 — non publiée
+
+- **Les tables d'une application complétées aussi sur Oracle et SQL Server.** Une colonne ajoutée au modèle d'une table
+  d'une application ou du framework est ajoutée à la table en place à l'installation ou à la mise à jour suivante
+  (`schema_sync`) : sur Oracle et SQL Server l'instruction disait `ADD COLUMN`, qu'ils refusent (ORA-00904 "COLUMN":
+  invalid identifier) — elle dit désormais `ADD` sur ces deux bases, `ADD COLUMN` sur PostgreSQL, SQLite et les autres.
+
 ## 7.0.128 — 2026-12-17
 
 - **Le choix vide d'un champ d'invite se lit aussi champ fermé.** Un champ avec `empty_label` (*Toutes les sociétés*)

@@ -78,6 +78,22 @@ def test_postgres_ddl_rendering() -> None:
     assert add_column_ddl(t2, t2.c.order, _Conn())[0] == 'ALTER TABLE x ADD COLUMN "order" INTEGER'
 
 
+def test_oracle_and_sql_server_add_without_the_word_column() -> None:
+    """ORA-00904 "COLUMN": invalid identifier — Oracle and SQL Server write ADD <column>, never ADD COLUMN."""
+    from sqlalchemy.dialects import mssql, oracle
+
+    md, t = _model()
+    for dialect in (oracle.dialect(), mssql.dialect()):
+        class _Conn:
+            pass
+        _Conn.dialect = dialect
+        ddl = add_column_ddl(t, t.c.note, _Conn())[0]
+        assert ddl.startswith("ALTER TABLE widgets ADD note ") and "COLUMN" not in ddl, ddl
+    class _Ora:
+        dialect = oracle.dialect()
+    assert add_column_ddl(t, t.c.kind, _Ora())[0] == "ALTER TABLE widgets ADD kind VARCHAR2(16 CHAR) DEFAULT 'auto' NOT NULL"
+
+
 def test_server_default_quotes_are_escaped() -> None:
     t = Table("x", MetaData(), Column("id", Integer, primary_key=True), Column("s", String(8), server_default="it's"))
 

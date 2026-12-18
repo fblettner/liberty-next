@@ -70,7 +70,9 @@ def add_column_ddl(table: Table, col: Column, conn: Connection) -> tuple[str, st
     q = conn.dialect.identifier_preparer.quote
     tname = q(table.name) if table.schema is None else f"{q(table.schema)}.{q(table.name)}"
     ctype = col.type.compile(dialect=conn.dialect)
-    parts = [f"ALTER TABLE {tname} ADD COLUMN {q(col.name)} {ctype}"]
+    # Oracle and SQL Server say ADD, without COLUMN (ORA-00904 "COLUMN": invalid identifier); the others ADD COLUMN
+    add = "ADD" if conn.dialect.name in ("oracle", "mssql") else "ADD COLUMN"
+    parts = [f"ALTER TABLE {tname} {add} {q(col.name)} {ctype}"]
     default = _render_default(col, conn)
     note = None
     if default is not None:

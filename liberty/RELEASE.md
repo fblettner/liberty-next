@@ -1,5 +1,12 @@
 # Liberty Next — Release notes
 
+## 7.0.129 — unreleased
+
+- **An application's tables completed on Oracle and SQL Server too.** A column added to an application's or the
+  framework's table model is added to the live table at the next install or upgrade (`schema_sync`): on Oracle and SQL
+  Server the statement said `ADD COLUMN`, which they refuse (ORA-00904 "COLUMN": invalid identifier) — it now says `ADD`
+  there, `ADD COLUMN` on PostgreSQL, SQLite and the others.
+
 ## 7.0.128 — 2026-12-17
 
 - **A prompt field's empty choice is said in the closed field too.** A field with `empty_label` (*Every company*) showed
