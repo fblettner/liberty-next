@@ -1,5 +1,22 @@
 # Liberty Next — Release notes
 
+## 7.0.130 — 2026-12-19
+
+- **An upgrade's schema step reaches an Oracle database that requires encryption.** `liberty-admin` (`migrate`,
+  `run-install-jobs` — what `./liberty upgrade` and `liberty-ops upgrade` run) built its connections without
+  `[app] oracle_thick`: on an Oracle database that requires Native Network Encryption the thin connection was refused
+  (DPY-3001), the application's step said *error*, while the server — in thick mode — worked. It now loads the
+  connectors exactly as the server does (the same `liberty.runtime.load_registry`: master key, licence, dictionary,
+  language, thick mode).
+- **A grid's export imports back when a coded column's label is its name.** The export writes a coded column twice —
+  "Active (ID)" with the code, "Active" with its description —, and the import read the second as the column's name
+  too: the description overwrote the code and every row was refused (*"Yes" is not an allowed value*). The
+  description column is now left aside, the code read from "(ID)", as for any other coded column.
+- **A record just added is known to the other screens' lists.** A lookup list (the codes a field may take) was read
+  once and kept for the whole session: an application added on one screen was refused by another one's import or
+  pick (*"ROOL" is not a valid value*) until the page was reloaded. A write through a connector's query now forgets
+  the lists read from that connector; the next check or pick reads them again.
+
 ## 7.0.129 — 2026-12-19
 
 - **What the applications' pages had each rewritten, now shared (page contract version 26).**

@@ -41,15 +41,29 @@ from typing import Awaitable, Callable
 
 from liberty.auth.authstore import ADMIN_ROLE, build_auth_backend, duplicate_user, is_last_superuser
 from liberty.auth.service import AuthError
-from liberty.config import load_settings
-from liberty.connectors import load_connectors
-from liberty.licensing import verify_license
+from liberty.config import Settings, load_settings
+from liberty.connectors import ConnectorRegistry
+from liberty.licensing import LicenseResult, verify_license
 from liberty.main import ensure_plugins_on_sys_path
 
 
 # --------------------------------------------------------------------------- #
 # context
 # --------------------------------------------------------------------------- #
+
+
+def _load_registry(settings: Settings, connectors_path: Path, license: LicenseResult) -> ConnectorRegistry:
+    """The connectors as the server loads them (:func:`liberty.runtime.load_registry`, the one place every setting is
+    passed): the master key (an ``ENC:`` password), the licence (the licensed applications' connectors), the
+    dictionary, the language — and ``[app] oracle_thick``: an Oracle database that requires Native Network Encryption
+    refuses a thin connection, so ``migrate`` / ``run-install-jobs`` during an upgrade failed where the server
+    worked. *connectors_path*: ``--config-connectors`` when given."""
+    from liberty.runtime import load_registry
+
+    if Path(connectors_path) != Path(settings.connectors.config_path):
+        settings = settings.model_copy(update={
+            "connectors": settings.connectors.model_copy(update={"config_path": Path(connectors_path)})})
+    return load_registry(settings, license)
 
 
 class _Context:
@@ -70,10 +84,7 @@ class _Context:
         # lifespan does, else the licensed connectors (nomasx1 / nomajde) are dropped and
         # `migrate` / `run-install-jobs` can't see them.
         self.license = verify_license(settings.license.key, master_key=settings.crypto.master_key)
-        self.registry = load_connectors(
-            connectors_path, master_key=settings.crypto.master_key, license=self.license,
-            pools_path=settings.connectors.pools_path,
-        )
+        self.registry = _load_registry(settings, Path(connectors_path), self.license)
         self.backend = build_auth_backend(settings, self.registry.pools)
 
     async def aclose(self) -> None:
@@ -214,13 +225,9 @@ async def _seed_default_pool(ctx: _Context, *, force: bool = False) -> bool:
     # MUST pass master_key — the newly-written pools.default carries an ENC: password
     # encrypted with this key; without it, the registry would feed the literal "ENC:..."
     # string to asyncpg and pg would reject auth.
-    from liberty.connectors import load_connectors
-    # The same load as the context's (licence, the pools_path overlay of the other pools).
+    # The same load as the context's (licence, the pools_path overlay of the other pools, Oracle thick mode).
     await ctx.registry.aclose()
-    ctx.registry = load_connectors(
-        config_path, master_key=ctx.settings.crypto.master_key, license=ctx.license,
-        pools_path=ctx.settings.connectors.pools_path,
-    )
+    ctx.registry = _load_registry(ctx.settings, Path(config_path), ctx.license)
     # The accounts store held the registry just closed: bind it to the new one.
     ctx.backend = build_auth_backend(ctx.settings, ctx.registry.pools)
     return True

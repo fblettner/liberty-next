@@ -43,3 +43,30 @@ describe('cacheKeyOf', () => {
     expect(cacheKeyOf(spec, 'fr', null)).toBe(cacheKeyOf(spec, 'fr', ''))
   })
 })
+
+describe('a write forgets the lists of its connector', () => {
+  it('reads a list again after a write through its connector, not after one through another', async () => {
+    const { vi } = await import('vitest')
+    const client = await import('../api/client')
+    const answers = [['NMB'], ['NMB', 'ROOL']]
+    const get = vi.spyOn(client.api, 'get').mockImplementation(async () =>
+      ({ columns: [{ name: 'APP_CODE' }, { name: 'APP_NAME' }], rows: (answers.shift() ?? []).map((c) => ({ APP_CODE: c, APP_NAME: c })) }) as never)
+    const { loadLookup, forgetListsOf } = await import('./lookups')
+    const spec = { connector: 'nomaexch', query: 'lookup_apps', value: 'APP_CODE', label: 'APP_NAME' }
+    expect([...(await loadLookup(spec)).map.keys()]).toEqual(['NMB'])
+    forgetListsOf('nomajde')                       // another connector written: the list is kept
+    expect([...(await loadLookup(spec)).map.keys()]).toEqual(['NMB'])
+    forgetListsOf('nomaexch')                      // a record added on one of its screens: read again
+    expect([...(await loadLookup(spec)).map.keys()]).toEqual(['NMB', 'ROOL'])
+    expect(get).toHaveBeenCalledTimes(2)
+    get.mockRestore()
+  })
+
+  it('knows which paths write through a connector', async () => {
+    const { sqlWriteConnector } = await import('../api/client')
+    expect(sqlWriteConnector('/api/sql/nomaexch/apps_post?_screen=apps&_app=nomaexch')).toBe('nomaexch')
+    expect(sqlWriteConnector('/api/sql/my%20conn/q')).toBe('my conn')
+    expect(sqlWriteConnector('/api/sql/nomaexch/_import')).toBeNull()
+    expect(sqlWriteConnector('/api/http/nomaubl/invoices')).toBeNull()
+  })
+})

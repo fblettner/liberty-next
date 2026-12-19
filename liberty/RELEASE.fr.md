@@ -1,5 +1,24 @@
 # Liberty Next — Notes de version
 
+## 7.0.130 — 2026-12-19
+
+- **L'étape de schéma d'une mise à jour atteint une base Oracle qui exige le chiffrement.** `liberty-admin`
+  (`migrate`, `run-install-jobs` — ce que lancent `./liberty upgrade` et `liberty-ops upgrade`) ouvrait ses connexions
+  sans `[app] oracle_thick` : sur une base Oracle qui exige le chiffrement réseau natif (NNE), la connexion légère était
+  refusée (DPY-3001) et l'étape de l'application disait *erreur*, alors que le serveur — en mode thick — fonctionnait.
+  Il charge désormais les connecteurs exactement comme le serveur (le même `liberty.runtime.load_registry` : clé
+  maîtresse, licence, dictionnaire, langue, mode thick).
+- **L'export d'une grille se réimporte quand le libellé d'une colonne codée est son nom.** L'export écrit une colonne
+  codée deux fois — « Actif (ID) » avec le code, « Actif » avec sa description —, et l'import lisait la seconde aussi
+  comme le nom de la colonne : la description remplaçait le code et chaque ligne était refusée (*« Oui » n'est pas une
+  valeur autorisée*). La colonne de description est désormais laissée de côté, le code lu dans « (ID) », comme pour
+  toute autre colonne codée.
+- **Un enregistrement qui vient d'être ajouté est connu des listes des autres écrans.** Une liste de valeurs (les codes
+  qu'un champ peut prendre) était lue une fois et gardée toute la session : une application ajoutée sur un écran était
+  refusée par l'import ou le choix d'un autre (*« ROOL » n'est pas une valeur valide*) jusqu'au rechargement de la
+  page. Une écriture par une requête d'un connecteur oublie désormais les listes lues de ce connecteur ; la prochaine
+  vérification ou le prochain choix les relit.
+
 ## 7.0.129 — 2026-12-19
 
 - **Ce que les pages des applications réécrivaient chacune, désormais partagé (contrat de page version 26).**

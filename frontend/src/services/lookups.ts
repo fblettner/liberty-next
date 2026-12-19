@@ -12,7 +12,7 @@
 // (connector, query) via the module-level promise cache.
 import { useEffect, useState } from 'react'
 import i18n from 'i18next'
-import { api, environmentOf, getCurrentPool } from '../api/client'
+import { api, environmentOf, getCurrentPool, onSqlWrite } from '../api/client'
 import type { QueryResult } from '../types/connectors'
 
 export interface LookupSpec {
@@ -123,6 +123,17 @@ export function cacheKeyOf(spec: LookupSpec, language: string, environment: stri
 // Shared promise cache — survives unmounts, lasts the session. A failed fetch
 // drops the entry so a re-render gets another shot.
 const cache = new Map<string, Promise<LookupData>>()
+// the connectors each kept list was read from (a union: each of its parts')
+const readFrom = new Map<string, string[]>()
+
+/** A write through *connector* (a record added on one screen): its lists are read again when next asked — a code just
+ *  added is then known to an import's check or another form's pick, in the same session. */
+export function forgetListsOf(connector: string): void {
+  for (const [key, connectors] of readFrom) {
+    if (connectors.includes(connector)) { cache.delete(key); readFrom.delete(key) }
+  }
+}
+onSqlWrite(forgetListsOf)
 
 // Multi-source UNION ALL (app-level): fetch each source on ITS OWN connector (reusing the
 // single-source cache + param filtering), then concatenate. Keys are normalised to lowercase so
@@ -168,6 +179,7 @@ function fetchLookup(spec: LookupSpec): Promise<LookupData> {
     if (spec.sources && spec.sources.length > 1) {
       p = fetchUnion(spec).catch((e) => { cache.delete(key); throw e })
       cache.set(key, p)
+      readFrom.set(key, spec.sources.map((x) => x.connector))
       return p
     }
     // Bind the lookup's static params as :placeholders on the URL (the SQL connector reads
@@ -218,6 +230,7 @@ function fetchLookup(spec: LookupSpec): Promise<LookupData> {
         throw e
       })
     cache.set(key, p)
+    readFrom.set(key, [spec.connector])
   }
   return p
 }

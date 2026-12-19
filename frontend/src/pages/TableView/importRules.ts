@@ -20,8 +20,10 @@ export function headerMap(columns: Column[], idTag: string): Map<string, string>
   const m = new Map<string, string>()
   for (const c of columns) {
     const add = (s: string | null | undefined) => { if (s) m.set(s.trim().toLowerCase(), c.name) }
-    add(c.name)
-    if (c.rule?.kind !== 'lookup' && c.rule?.kind !== 'enum') add(c.label)
+    const coded = c.rule?.kind === 'lookup' || c.rule?.kind === 'enum'
+    // a coded column whose label is its name (ACTIVE / "Active"): that header is the export's description column, not the code
+    if (!coded || c.hide_label || c.show === 'code' || (c.label ?? '').trim().toLowerCase() !== c.name.trim().toLowerCase()) add(c.name)
+    if (!coded) add(c.label)
     add(`${c.label ?? c.name} ${idTag}`); add(`${c.name} ${idTag}`)
   }
   return m

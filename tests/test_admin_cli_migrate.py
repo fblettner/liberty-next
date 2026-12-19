@@ -229,3 +229,25 @@ def test_the_tables_the_connectors_declare_are_applied(tmp_path, capsys) -> None
     assert rc == 0 and out["tables"][0]["status"] == "applied"
     rc, out = _run(base, tmp_path / "plugins", capsys=capsys)
     assert rc == 0 and out["tables"][0]["status"] == "up-to-date"
+
+
+def test_the_cli_loads_the_connectors_as_the_server_does(tmp_path, monkeypatch) -> None:
+    """``liberty-admin`` (migrate, run-install-jobs during an upgrade) passes what the server passes — Oracle thick
+    mode above all: a database that requires Native Network Encryption refuses a thin connection (DPY-3001)."""
+    import liberty.runtime as runtime
+    from liberty.admin_cli import _load_registry
+    from liberty.config import Settings
+    from liberty.licensing import LicenseResult
+
+    seen: dict = {}
+    monkeypatch.setattr(runtime, "load_connectors", lambda path, **kw: seen.update(path=Path(path), **kw) or type("R", (), {})())
+    settings = Settings()
+    settings = settings.model_copy(update={
+        "app": settings.app.model_copy(update={"oracle_thick": True}),
+        "connectors": settings.connectors.model_copy(update={"config_path": tmp_path / "connectors.toml"}),
+    })
+    lic = LicenseResult(mode="full")
+    _load_registry(settings, tmp_path / "connectors.toml", lic)
+    assert seen["oracle_thick"] is True and seen["license"] is lic and seen["path"] == tmp_path / "connectors.toml"
+    _load_registry(settings, tmp_path / "other.toml", lic)                 # --config-connectors
+    assert seen["path"] == tmp_path / "other.toml" and seen["oracle_thick"] is True

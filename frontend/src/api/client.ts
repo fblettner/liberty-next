@@ -164,8 +164,31 @@ async function request<T>(method: string, path: string, body?: unknown, asText =
     throw await parseError(res);
   }
   if (!res.ok) throw await parseError(res);
+  if (method !== "GET") wroteTo(path);
   if (res.status === 204) return undefined as T;
   return (asText ? await res.text() : await res.json()) as T;
+}
+
+// A write through a SQL connector's query (a screen's save, an import, an action's run_query): what was kept from that
+// connector's reads — the lookup lists — is told, so the next check or pick reads it again.
+const writeListeners = new Set<(connector: string) => void>();
+
+/** Called with the connector's name after each successful write through `/api/sql/<connector>/<query>`. */
+export function onSqlWrite(fn: (connector: string) => void): () => void {
+  writeListeners.add(fn);
+  return () => { writeListeners.delete(fn); };
+}
+
+/** The connector a request path writes through, or null (`_schema` / `_import` and other paths are no query). */
+export function sqlWriteConnector(path: string): string | null {
+  const m = /^\/api\/sql\/([^/?]+)\/([^/?]+)/.exec(path);
+  if (!m || m[2].startsWith("_")) return null;
+  try { return decodeURIComponent(m[1]); } catch { return m[1]; }
+}
+
+function wroteTo(path: string): void {
+  const connector = sqlWriteConnector(path);
+  if (connector) for (const fn of writeListeners) fn(connector);
 }
 
 export const api = {
