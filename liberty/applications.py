@@ -129,7 +129,7 @@ def connector_pools(cfg: Mapping[str, Any]) -> set[str]:
 
 
 #: Keys whose text is prose (a description naming a path), a sample value or a licence gate, never a reference.
-_NOT_REFERENCES = frozenset({"applications", "description", "label", "l", "help", "title", "comment", "description_l",
+_NOT_REFERENCES = frozenset({"applications", "licensed_with", "description", "label", "l", "help", "title", "comment", "description_l",
                              "example", "examples", "placeholder", "hint"})
 
 #: Keys whose value IS a name of something (a connector, an application, a pool): there, a value equal to the

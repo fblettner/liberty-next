@@ -1,7 +1,20 @@
 # Liberty Next — Release notes
 
-## 7.0.129 — unreleased
+## 7.0.129 — 2026-12-19
 
+- **What the applications' pages had each rewritten, now shared (page contract version 26).**
+  - `sdk.fill` / `sdk.when` / `sdk.num`: a sentence's values (`fill('{n} rows', { n: 3 })`), a moment the reader's way
+    (today 14:22, this year 3 Dec 14:22, else 3 Dec 2025), a number the reader's way (1 234 / 1,234, '—' for none).
+  - `ui.Beside`: a list (a grid) with the picked item's panel beside it, the list taking the whole width when nothing is
+    picked; the panel goes under the list on a narrow window.
+  - `ui.Finding` with `head` / `actions`: a finding explained at length — its heading line (a code, a name, tags), its
+    buttons at the end of that line, the body under it, the whole width. Without them a finding is the line it was.
+  - `ui.FigureTile` takes the tone `neutral` (no colour: the card's own edge), as a Tag and a Finding do.
+- **An application sold with another is unlocked by that one's licence.** A licensed connector named after its
+  application may say `licensed_with = ["<application>"]` (Connectors → Settings, *Licensed with*; the API connector
+  editor likewise): a licence key that covers one of those applications unlocks this one too — its menu, pages,
+  functions, jobs and roles, and its parts (`applications`). A key naming it still does. Never for nomasx1 / nomajde /
+  nomadoc, unlocked by their own name only. The Overview's *Available applications* says it covered the same way.
 - **An application's tables completed on Oracle and SQL Server too.** A column added to an application's or the
   framework's table model is added to the live table at the next install or upgrade (`schema_sync`): on Oracle and SQL
   Server the statement said `ADD COLUMN`, which they refuse (ORA-00904 "COLUMN": invalid identifier) — it now says `ADD`

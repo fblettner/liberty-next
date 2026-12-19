@@ -186,7 +186,8 @@ licence auditing), **nomajde** (JD Edwards administration) and **nomaflow** (the
 scheduler jobs) — are separate products: their connectors are flagged `licensed = true` and
 load only under a license key, set in Administer → App → License and checked with
 `liberty-license verify`. A key covers one application, another, or all of them: nothing of an
-application it does not cover is offered (menu, pages, jobs). Without a key the framework runs
+application it does not cover is offered (menu, pages, jobs); an application sold with another
+(`licensed_with` on its connector) is unlocked by that one's key. Without a key the framework runs
 with everything that is not licensed. Your own applications need no key.
 
 ## Operating it

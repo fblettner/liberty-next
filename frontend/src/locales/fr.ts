@@ -2671,6 +2671,8 @@ filter: 'Seulement les lignes où', partRead: 'Ce qui est lu', partRows: 'Quelle
         licensedHint: 'Le connecteur n\'est chargé que si l\'installation a une clé de licence valide.',
         applications: 'Sert les applications',
         applicationsHint: 'Les applications sous licence que ce connecteur sert : il est chargé quand la licence couvre l\'une d\'elles. Vide : il est indépendant.',
+        licensedWith: 'Sous licence avec',
+        licensedWithHint: 'Les applications sous licence avec lesquelles celle-ci est vendue : une clé de licence qui couvre l\'une d\'elles débloque aussi cette application. Vide : la clé doit la nommer.',
       },
       connection: {
         section: 'Connexion',

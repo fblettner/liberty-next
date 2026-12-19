@@ -196,6 +196,56 @@ def test_a_free_application_naming_itself_stays_with_or_without_a_key(tmp_path, 
         assert "hub" in reg.names() and "hub" not in reg.gated and offered(reg, "hub")
 
 
+def test_an_application_sold_with_another_is_unlocked_by_its_licence(tmp_path, keypair) -> None:
+    from liberty.connectors import load_connectors
+    from liberty.licensing import offered
+
+    p = tmp_path / "connectors.toml"
+    p.write_text(_SUITE_TOML + """
+[connectors.exch]
+type = "sql"
+pool = "default"
+licensed = true
+applications = ["exch"]
+licensed_with = ["admin"]     # sold with admin: admin's key unlocks it
+
+[connectors.exch_api]
+type = "api"
+licensed = true
+applications = ["exch"]       # a part of exch: it follows it
+base_url = "https://example.invalid"
+
+[connectors.nomajde]
+type = "sql"
+pool = "default"
+licensed = true
+licensed_with = ["admin"]     # always licensed: its own name only
+""")
+    priv, pub = keypair
+
+    def reg_for(apps):
+        return load_connectors(p, license=verify_license(_make_token(priv, {"customer": "Acme", "plan": "x", "apps": apps}), public_key_pem=pub))
+
+    reg = reg_for(["admin"])
+    assert {"exch", "exch_api"} <= set(reg.names()) and offered(reg, "exch")
+    assert "nomajde" in reg.gated and not offered(reg, "nomajde")
+    reg = reg_for(["exch"])                                     # named by the key itself
+    assert offered(reg, "exch") and not offered(reg, "admin")
+    reg = reg_for(["audit"])                                    # neither: left out
+    assert {"exch", "exch_api"} <= reg.gated and not offered(reg, "exch")
+    assert {"exch", "exch_api"} <= load_connectors(p).gated     # no key at all
+
+
+def test_covers_application_rules() -> None:
+    from liberty.licensing import covers_application
+
+    key = LicenseResult(mode="full", apps=["admin"])
+    assert covers_application(key, "admin") and not covers_application(key, "exch")
+    assert covers_application(key, "exch", ["admin"]) and not covers_application(key, "exch", ["audit"])
+    assert not covers_application(key, "nomajde", ["admin"])    # an always-licensed application
+    assert not covers_application(LicenseResult(), "exch", ["admin"]) and not covers_application(None, "exch", ["admin"])
+
+
 def test_without_a_key_a_part_of_a_licensed_application_is_not_loaded(tmp_path) -> None:
     from liberty.connectors import load_connectors
     p = tmp_path / "connectors.toml"

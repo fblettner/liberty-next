@@ -1080,6 +1080,16 @@ class SqlConnectorConfig(BaseModel):
         ),
         json_schema_extra={"x_enum_ref": "CONNECTOR_NAMES"},
     )
+    licensed_with: list[str] = Field(
+        default_factory=list,
+        description=(
+            "The licensed applications this one is sold with: a licence key that covers one of them unlocks this "
+            "application too (NomaExch comes with NomaJDE). Only for a licensed connector named after its "
+            "application; never for nomasx1 / nomajde / nomadoc, unlocked by their own name. Empty: the key must "
+            "name the application."
+        ),
+        json_schema_extra={"x_enum_ref": "CONNECTOR_NAMES"},
+    )
     max_rows: int | None = Field(default=None, description="Default SELECT row cap. Falls back to the pool's, then 1000. A per-screen / per-request cap takes precedence.")
     schema_defaults: dict[str, str] = Field(
         default_factory=dict,
@@ -1338,6 +1348,16 @@ class ApiConnectorConfig(BaseModel):
             "a connector that is only a part of an application (its services, its second database) follows that "
             "application; a licensed application whose data another one reads stays loaded for it — without its "
             "own menu, pages, functions and jobs being offered. Empty: the connector stands alone."
+        ),
+        json_schema_extra={"x_enum_ref": "CONNECTOR_NAMES"},
+    )
+    licensed_with: list[str] = Field(
+        default_factory=list,
+        description=(
+            "The licensed applications this one is sold with: a licence key that covers one of them unlocks this "
+            "application too (NomaExch comes with NomaJDE). Only for a licensed connector named after its "
+            "application; never for nomasx1 / nomajde / nomadoc, unlocked by their own name. Empty: the key must "
+            "name the application."
         ),
         json_schema_extra={"x_enum_ref": "CONNECTOR_NAMES"},
     )

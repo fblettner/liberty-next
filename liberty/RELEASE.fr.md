@@ -1,7 +1,23 @@
 # Liberty Next — Notes de version
 
-## 7.0.129 — non publiée
+## 7.0.129 — 2026-12-19
 
+- **Ce que les pages des applications réécrivaient chacune, désormais partagé (contrat de page version 26).**
+  - `sdk.fill` / `sdk.when` / `sdk.num` : les valeurs d'une phrase (`fill('{n} lignes', { n: 3 })`), un moment à la
+    façon du lecteur (aujourd'hui 14:22, cette année 3 déc. 14:22, sinon 3 déc. 2025), un nombre à la façon du lecteur
+    (1 234 / 1,234, « — » quand il n'y en a pas).
+  - `ui.Beside` : une liste (une grille) avec le panneau de l'élément choisi à côté, la liste prenant toute la largeur
+    quand rien n'est choisi ; le panneau passe sous la liste sur une fenêtre étroite.
+  - `ui.Finding` avec `head` / `actions` : un constat expliqué en détail — sa ligne de titre (un code, un nom, des
+    étiquettes), ses boutons au bout de cette ligne, le corps dessous, sur toute la largeur. Sans eux, un constat reste
+    la ligne qu'il était.
+  - `ui.FigureTile` accepte le ton `neutral` (sans couleur : le bord de la carte), comme une étiquette et un constat.
+- **Une application vendue avec une autre est débloquée par la licence de celle-ci.** Un connecteur sous licence qui
+  porte le nom de son application peut dire `licensed_with = ["<application>"]` (Connecteurs → Paramètres, *Sous
+  licence avec* ; de même dans l'éditeur d'un connecteur API) : une clé de licence qui couvre l'une de ces applications
+  débloque aussi celle-ci — son menu, ses pages, fonctions, tâches et rôles, et ses parties (`applications`). Une clé
+  qui la nomme la débloque toujours. Jamais pour nomasx1 / nomajde / nomadoc, débloquées par leur seul nom. Les
+  *Applications disponibles* de la vue d'ensemble la disent couverte de la même façon.
 - **Les tables d'une application complétées aussi sur Oracle et SQL Server.** Une colonne ajoutée au modèle d'une table
   d'une application ou du framework est ajoutée à la table en place à l'installation ou à la mise à jour suivante
   (`schema_sync`) : sur Oracle et SQL Server l'instruction disait `ADD COLUMN`, qu'ils refusent (ORA-00904 "COLUMN":

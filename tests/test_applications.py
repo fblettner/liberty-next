@@ -575,6 +575,11 @@ async def test_an_application_the_licence_does_not_cover_is_said(tmp_path: Path)
     assert await listed(LicenseResult(mode="full", apps=["demo"])) == {"main": True, "demo": True}
     assert await listed(LicenseResult(mode="full")) == {"main": True, "demo": True}            # no apps claim: all
     assert await listed(LicenseResult(mode="restricted", apps=["demo"])) == {"main": True, "demo": False}
+    # sold with main: main's key unlocks it too
+    for p in (s.connectors.config_path, s.connectors.config_path.parent / ".bundled" / "connectors.toml"):
+        p.write_text(p.read_text().replace("[connectors.demo]\nlicensed = true\n", '[connectors.demo]\nlicensed = true\nlicensed_with = ["main"]\n', 1))
+    assert await listed(LicenseResult(mode="full", apps=["main"])) == {"main": True, "demo": True}
+    assert await listed(LicenseResult(mode="full", apps=["other"])) == {"main": True, "demo": False}
 
 
 def test_a_common_word_is_not_a_reference_to_an_application_of_that_name() -> None:

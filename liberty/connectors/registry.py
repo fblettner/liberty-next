@@ -25,7 +25,7 @@ from liberty.connectors.db import PoolRegistry
 from liberty.connectors.dictionary import DictionaryFile, load_dictionary
 from liberty.connectors.server import with_servers
 from liberty.connectors.sql import SQLConnector
-from liberty.licensing import ALWAYS_LICENSED_CONNECTORS, LicenseResult
+from liberty.licensing import ALWAYS_LICENSED_CONNECTORS, LicenseResult, covers_application
 
 _log = logging.getLogger(__name__)
 
@@ -192,7 +192,11 @@ def load_connectors(
     cfg = load_connectors_file(path, pools_path=pools_path)
     # the licensed applications the key does not cover: nothing of theirs is offered (menu, pages, functions, jobs…)
     licensed = {n for n, c in cfg.connectors.items() if getattr(c, "licensed", False)} | set(ALWAYS_LICENSED_CONNECTORS)
-    unlicensed = {n for n in licensed if not (license is not None and license.covers(n))}
+    # (an application sold with another — `licensed_with` — is unlocked by that one's licence too)
+    unlicensed = {
+        n for n in licensed
+        if not covers_application(license, n, getattr(cfg.connectors.get(n), "licensed_with", None) or ())
+    }
     # a connector that serves applications (`applications`) is loaded when one of them is offered: a part of an
     # application follows it, and an application whose data another one reads stays loaded for that one
     gated: set[str] = set()

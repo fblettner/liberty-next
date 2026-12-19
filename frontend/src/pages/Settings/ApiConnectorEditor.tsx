@@ -111,6 +111,7 @@ export type ApiConnector = {
   type: 'api'
   licensed?: boolean
   applications?: string[]
+  licensed_with?: string[]
   show_in_switcher?: boolean
   home?: string | null
   /** A different home page for the users of a role: {role: menu entry}. */
@@ -416,6 +417,20 @@ function ConnectionTab({
           <Hint>{t('settings.api.app.applicationsHint')}</Hint>
         </div>
       </FieldRow>
+      {/* the licensed applications this one is sold with: their licence unlocks it too */}
+      {!licenceLocked && (
+        <FieldRow>
+          <label>{t('settings.api.app.licensedWith')}</label>
+          <div data-api-licensed-with>
+            <StringListEditor
+              value={value.licensed_with ?? []}
+              options={(enums?.CONNECTOR_NAMES?.values ?? []) as Array<{ value: string; label: string; mono?: string }>}
+              onChange={(v) => patch({ licensed_with: v.length ? v : undefined })}
+            />
+            <Hint>{t('settings.api.app.licensedWithHint')}</Hint>
+          </div>
+        </FieldRow>
+      )}
       <SectionHead>{t('settings.api.connection.section')}</SectionHead>
       {/* the server: a pool (Liberty → Pools, kind HTTP server) that holds the address, the account and the
           secrets — or, for a connector that names none, the address written here */}

@@ -178,6 +178,20 @@ def verify_license(
         return _restricted(f"License verification error: {exc}")
 
 
+def covers_application(license: LicenseResult | None, application: str, licensed_with: Any = ()) -> bool:
+    """Whether *license* unlocks the licensed *application*: the key names it, or one of the applications it is
+    sold with (its connector's ``licensed_with``, e.g. NomaExch with NomaJDE). An always-licensed application
+    (:data:`ALWAYS_LICENSED_CONNECTORS`) is unlocked by its own name only — a configuration cannot include it in
+    another one's licence."""
+    if license is None or not license.valid:
+        return False
+    if license.covers(application):
+        return True
+    if application in ALWAYS_LICENSED_CONNECTORS:
+        return False
+    return any(license.covers(str(a)) for a in licensed_with or () if str(a) and str(a) != application)
+
+
 def offered(connectors: Any, application: str | None) -> bool:
     """Whether *application* is offered on this installation — false only for a LICENSED application the key does
     not cover. *connectors*: the :class:`~liberty.connectors.ConnectorRegistry` (its ``unlicensed`` names, set when
@@ -196,4 +210,4 @@ def _str_or_none(v: Any) -> str | None:
     return str(v) if v not in (None, "") else None
 
 
-__all__ = ["ALWAYS_LICENSED_CONNECTORS", "LicenseResult", "application_of", "offered", "verify_license"]
+__all__ = ["ALWAYS_LICENSED_CONNECTORS", "LicenseResult", "application_of", "covers_application", "offered", "verify_license"]

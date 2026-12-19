@@ -20,6 +20,7 @@ import { useTranslation } from 'react-i18next'
 import * as ui from '../../common'
 import { api, apiBlob, apiDownload, apiUploadFiles, getCurrentPool, type UploadItem } from '../../api/client'
 import { fileKind, sizeText } from '../../services/fileKinds'
+import { fill, num, when } from '../../services/pageText'
 import { useAuth } from '../../auth/AuthContext'
 import { iconFor } from '../../components/SidebarMenu'
 import { colors, fontSize, fonts, radius, shadow } from '../../theme'
@@ -59,7 +60,9 @@ import { askAssistant } from '../../services/askAssistant'
 //     record it made shown — or, for a page drilled over another, the drill closed)
 // 25: `Diagram` takes `lines: 'picked'` (no line until a card is picked, then its own), draws a line as thick as its
 //     `weight`, and a host's card (the server's `by_host`) carries its `members`
-export const PAGE_SDK_VERSION = 25
+// 26: `fill` / `when` / `num` (a sentence's values, a moment and a number the reader's way); `ui.Beside` (a list with the
+//     picked item's panel beside it); `ui.Finding` takes `head` / `actions` (a card with a heading line and a body)
+export const PAGE_SDK_VERSION = 26
 
 /** The values a page's link carries (``/app/<app>/<page>?doc=9012``), one per tab: what ``sdk.useParams`` reads. */
 export const PageParamsContext = createContext<Record<string, string>>({})
@@ -168,6 +171,12 @@ export interface PageSdk {
   fileKind: typeof fileKind
   /** a size in words: 840 KB, 2.4 MB. Since version 20. */
   sizeText: typeof sizeText
+  /** a sentence's values: `fill('{n} rows', { n: 3 })` → "3 rows". Since version 26. */
+  fill: typeof fill
+  /** a moment the reader's way: today 14:22, this year 3 Dec 14:22, else 3 Dec 2025 — `when(iso, lang)`. Since version 26. */
+  when: typeof when
+  /** a number the reader's way (1 234 / 1,234), '—' for none — `num(n, lang)`. Since version 26. */
+  num: typeof num
   /** hook: the page's texts — *section* of its application's `locales` (plugins/<app>/locales/<code>.toml, `[<section>]`)
    *  in the language picked, every text missing there taken from English; an installation adds a language or rewords a
    *  text in its own `locales` folder. Drawn again when the language changes or the installation's texts arrive.
@@ -297,6 +306,9 @@ export function buildSdk(app: string, page: string): PageSdk {
     },
     fileKind,
     sizeText,
+    fill,
+    when,
+    num,
     pool: () => getCurrentPool(),
     useLang: () => useTranslation().i18n.language || 'en',
     useTexts: <T,>(section: string) => {

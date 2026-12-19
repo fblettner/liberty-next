@@ -8,6 +8,8 @@ import { colors, fontSize, fonts, radius, shadow } from '../theme'
 const TONES: Record<string, string> = {
   blue: colors.blue.main, green: colors.green.main, red: colors.red.main, orange: colors.orange.main,
   purple: colors.purple.main, yellow: colors.yellow.main, muted: colors.text.muted,
+  // the tones' other name for no colour (a Tag's, a Finding's): the card's own edge
+  neutral: colors.border,
 }
 
 /** A theme colour name (or a CSS colour) as the edge's colour. */

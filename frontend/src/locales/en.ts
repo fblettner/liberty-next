@@ -2674,6 +2674,8 @@ filter: 'Only the rows where', partRead: 'What is read', partRows: 'Which rows',
         licensedHint: 'The connector is loaded only when the installation holds a valid licence key.',
         applications: 'Serves the applications',
         applicationsHint: 'The licensed applications this connector serves: it is loaded when the licence covers one of them. Empty: it stands alone.',
+        licensedWith: 'Licensed with',
+        licensedWithHint: 'The licensed applications this one is sold with: a licence key that covers one of them unlocks this application too. Empty: the key must name it.',
       },
       connection: {
         section: 'Connection',

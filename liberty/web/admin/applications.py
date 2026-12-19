@@ -91,14 +91,15 @@ class _Overview:
     def covered(self, app: str, docs: Any) -> bool:
         """Whether the licence lets *app* be offered: it has no licensed connector of its own, or the key covers it
         (the rule of :func:`liberty.connectors.registry.load_connectors`, asked of the configuration given)."""
-        from liberty.licensing import ALWAYS_LICENSED_CONNECTORS
+        from liberty.licensing import ALWAYS_LICENSED_CONNECTORS, covers_application
 
         conns = (docs.get("connectors.toml") or {}).get("connectors") or {}
         own = [n for n, c in conns.items() if isinstance(c, dict)
                and (n == app or [str(a) for a in c.get("applications") or []] == [app])]
         if app not in ALWAYS_LICENSED_CONNECTORS and not any(conns[n].get("licensed") or n in ALWAYS_LICENSED_CONNECTORS for n in own):
             return True
-        return self.license is not None and bool(getattr(self.license, "valid", False)) and self.license.covers(app)
+        own_conn = conns.get(app) if isinstance(conns.get(app), dict) else {}
+        return covers_application(self.license, app, own_conn.get("licensed_with") or ())
 
     def line(self, app: str, parts: Any, docs: Any, *, installed: bool, **extra: Any) -> dict[str, Any]:
         from liberty.app_catalog import figures, load_catalog, summary
