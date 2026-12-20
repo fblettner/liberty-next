@@ -244,3 +244,28 @@ def test_the_fingerprint_survives_a_new_host_name(tmp_path, monkeypatch) -> None
 
 def test_two_installations_have_two_fingerprints(tmp_path) -> None:
     assert usage.fingerprint(_file_backend(tmp_path / "a"), None) != usage.fingerprint(_file_backend(tmp_path / "b"), None)
+
+
+def test_the_report_trusts_the_servers_own_certificates_or_none_when_told(tmp_path, monkeypatch) -> None:
+    # the operating system's store (as pip does): a company authority added to the server is trusted
+    import ssl
+
+    import truststore
+
+    settings = _settings(tmp_path, seed=False)
+    check = usage.tls_check(settings)
+    assert isinstance(check, truststore.SSLContext) and check.verify_mode == ssl.CERT_REQUIRED
+    # the last resort, that report only: the certificate is not checked
+    settings.license.usage_verify_tls = False
+    assert usage.tls_check(settings) is False
+    # and the client is built with it
+    built: list[dict] = []
+    real = httpx.AsyncClient
+    monkeypatch.setattr(usage.httpx, "AsyncClient", lambda **kw: built.append(kw) or real(transport=httpx.MockTransport(lambda r: httpx.Response(200, json={})), **kw))
+    monkeypatch.setattr(usage, "build_reports", lambda *a, **k: _reports())
+    asyncio.run(usage.send_usage_report(settings=settings, connectors=None))
+    assert built[0]["verify"] is False
+
+
+async def _reports() -> list[dict]:
+    return [{"product": "liberty-next", "version": "7", "environment": "Production", "users": 1}]

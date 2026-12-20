@@ -20,6 +20,7 @@ from __future__ import annotations
 import hashlib
 import logging
 import socket
+import ssl
 import uuid
 from pathlib import Path
 from typing import Any
@@ -54,6 +55,19 @@ def licence_key(settings: Settings) -> str:
         except Exception as exc:  # noqa: BLE001
             raise UsageReportError(f"the licence key could not be decrypted, nothing sent ({exc})") from exc
     return key
+
+
+def tls_check(settings: Settings) -> ssl.SSLContext | bool:
+    """How the report checks the address's certificate: against the operating system's store (what
+    pip does — a company authority added to the server is trusted, the public ones too), or not at
+    all when ``[license] usage_verify_tls`` is off; httpx's own list when truststore is missing."""
+    if not settings.license.usage_verify_tls:
+        return False
+    try:
+        import truststore
+    except ImportError:  # pragma: no cover - a dependency of liberty-next
+        return True
+    return truststore.SSLContext(ssl.PROTOCOL_TLS_CLIENT)
 
 
 IDENTITY_FILE = ".installation"
@@ -145,7 +159,7 @@ async def send_usage_report(*, settings: Settings, connectors: Any, **_: object)
         raise UsageReportError("no licence key, nothing sent")
     reports = await build_reports(settings, connectors)
     sent: list[str] = []
-    async with httpx.AsyncClient(timeout=TIMEOUT_SECONDS) as client:
+    async with httpx.AsyncClient(timeout=TIMEOUT_SECONDS, verify=tls_check(settings)) as client:
         for report in reports:
             try:
                 res = await client.post(url, json=report, headers={"Authorization": f"Bearer {key}"})

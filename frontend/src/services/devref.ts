@@ -102,7 +102,7 @@ export const CONFIG_LABELS: Record<string, string> = {
   'ai.api_tool': 'settings.app.aiApiTool', 'ai.scaffold_tools': 'settings.app.aiScaffoldTools', 'ai.ops_tools': 'settings.app.aiOpsTools', 'ai.write_tools': 'settings.app.aiWriteTools', 'ai.hide_sensitive': 'settings.app.aiHideSensitive', 'ai.mcp_changes': 'settings.app.aiMcpChanges',
   'ai.explorer_tools': 'settings.app.aiExplorerTools', 'ai.app_tools': 'settings.app.aiAppTools', 'ai.mcp_enabled': 'settings.app.aiMcpEnabled', 'ai.attachment_max_mb': 'settings.app.aiAttachmentMaxMb', 'ai.mcp_token_max_days': 'settings.app.aiMcpTokenDays', 'ai.sql_max_rows': 'settings.app.aiSqlMaxRows', 'ai.usage_retention_days': 'settings.app.aiUsageRetention', 'ai.allowed_connectors': 'settings.app.aiAllowedConnectors', 'ai.web_fetch_domains': 'settings.app.aiWebDomains',
   'ai.web_fetch_max_uses': 'settings.app.aiWebMaxUses', 'ai.allowed_models': 'settings.app.aiAllowedModels', 'ai.starters': 'settings.app.aiStarters',
-  'license.key': 'settings.app.licenseKey', 'license.usage_url': 'settings.app.usageUrl', 'crypto.master_key': 'developer.labels.masterKey',
+  'license.key': 'settings.app.licenseKey', 'license.usage_url': 'settings.app.usageUrl', 'license.usage_verify_tls': 'settings.app.usageVerifyTls', 'crypto.master_key': 'developer.labels.masterKey',
   'notify.enabled': 'settings.app.notifyEnabled', 'notify.pool': 'settings.app.notifyPool', 'notify.smtp_host': 'settings.app.smtpHost',
   'notify.smtp_port': 'settings.app.smtpPort', 'notify.smtp_user': 'settings.app.smtpUser', 'notify.smtp_password': 'settings.app.smtpPassword',
   'notify.smtp_from': 'settings.app.smtpFrom', 'notify.smtp_tls': 'settings.app.smtpStartTls', 'notify.smtp_ssl': 'settings.app.smtpImplicitTls',

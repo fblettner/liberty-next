@@ -91,6 +91,7 @@ interface AiSection {
 interface LicenseSection {
   key: string
   usage_url: string
+  usage_verify_tls: boolean
 }
 interface OidcSection {
   enabled: boolean
@@ -220,7 +221,7 @@ const DEFAULTS: {
     connector_tools: true, sql_max_rows: 200, usage_retention_days: 90, api_tool: false, scaffold_tools: false, ops_tools: false, write_tools: false, hide_sensitive: false, explorer_tools: true, app_tools: true, mcp_enabled: false, mcp_changes: false, mcp_token_max_days: 366, attachment_max_mb: 10, allowed_connectors: [],
     web_fetch_domains: [], web_fetch_max_uses: 5, allowed_models: [], starters: {}, api_key: '',
   },
-  license: { key: '', usage_url: 'https://nomalms.nomana-it.fr/api/usage' },
+  license: { key: '', usage_url: 'https://nomalms.nomana-it.fr/api/usage', usage_verify_tls: true },
   oidc: {
     enabled: false, discovery_url: '', client_id: '', client_secret: '',
     scopes: 'openid email profile', username_claim: 'preferred_username',
@@ -644,6 +645,9 @@ export default function AppBuilder() {
               <Input value={license.usage_url ?? ''} onChange={(e) => setLicense({ ...license, usage_url: e.target.value })}
                 style={{ fontFamily: fonts.mono }} />
             </Field>
+            <Checkbox label={t('settings.app.usageVerifyTls')}
+              checked={license.usage_verify_tls ?? true} onChange={(c) => setLicense({ ...license, usage_verify_tls: c })} />
+            <Hint>{t('settings.app.usageVerifyTlsHint')}</Hint>
           </>,
         ),
 

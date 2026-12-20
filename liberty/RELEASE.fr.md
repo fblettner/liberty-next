@@ -1,5 +1,15 @@
 # Liberty Next — Notes de version
 
+## 7.0.131 — 2026-12-20
+
+- **Le rapport d'usage de la licence passe par un réseau qui re-signe le HTTPS.** Là où le proxy de l'entreprise
+  re-signe les connexions sortantes avec sa propre autorité, le rapport quotidien vers l'outil de licences était refusé
+  (*self-signed certificate in certificate chain*) alors que pip et NomaUBL passaient. Le rapport fait désormais
+  confiance aux certificats du serveur lui-même, comme pip (le magasin du système : l'autorité de l'entreprise une fois
+  ajoutée, les autorités publiques aussi). Là où cette autorité ne peut pas être ajoutée,
+  `[license] usage_verify_tls = false` (Paramètres → App → Licence) l'envoie sans vérifier le certificat — ce rapport
+  seulement ; il contient la clé de licence.
+
 ## 7.0.130 — 2026-12-19
 
 - **L'étape de schéma d'une mise à jour atteint une base Oracle qui exige le chiffrement.** `liberty-admin`

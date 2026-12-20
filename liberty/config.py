@@ -506,6 +506,11 @@ class LicenseSettings(BaseModel):
     # Where a licensed installation sends its daily usage report (environment, version, enabled
     # accounts — liberty.licensing.usage; the nomaflow job liberty-usage-report). Blank = nothing sent.
     usage_url: str = "https://nomalms.nomana-it.fr/api/usage"
+    # Check the certificate of that address. The report trusts the server's own certificates (the
+    # operating system's store, as pip does), so a network that re-signs HTTPS with the company's
+    # authority works once that authority is in the server's store. Off = the certificate is not
+    # checked: the last resort where the authority cannot be added (the licence key is in the report).
+    usage_verify_tls: bool = True
 
 
 class ReportsBrandingSettings(BaseModel):

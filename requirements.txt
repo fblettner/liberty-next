@@ -264,6 +264,7 @@ truststore==0.10.5
     # via
     #   httpcore2
     #   httpx2
+    #   liberty-next (pyproject.toml)
 typer==0.29.3
     # via fastapi-cli
 typing-extensions==4.16.0

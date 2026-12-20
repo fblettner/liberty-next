@@ -1,6 +1,6 @@
 [project]
 name = "liberty-next"
-version = "7.0.130"
+version = "7.0.131"
 description = "Liberty Next — connector-driven low-code framework (SQL + API connectors, React admin UI, AI tool-use assistant, dependency-aware deployment packaging)"
 readme = "README.md"
 license = {text = "BUSL-1.1"}
@@ -46,6 +46,7 @@ dependencies = [
     "aiosqlite>=0.20",     # SQLite async driver — the shipped [pools.default] URL and the Light layout use it;
                            # was dev-only until 7.0.58, so the image could not open its own default pool
     "httpx>=0.27",
+    "truststore>=0.10",    # the usage report trusts the server's own certificates (liberty.licensing.usage)
     "anthropic>=0.40",
     "authlib>=1.3.2",
     "itsdangerous>=2.1",

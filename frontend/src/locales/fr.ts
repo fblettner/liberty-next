@@ -4427,6 +4427,8 @@ filter: 'Seulement les lignes où', partRead: 'Ce qui est lu', partRows: 'Quelle
       licenseKey: 'Clé de licence',
       usageHint: 'Une installation sous licence signale une fois par jour à l’outil de gestion des licences : le nom de cet environnement, sa version et son nombre de comptes actifs — rien d’autre. La tâche « liberty-usage-report » (Nomaflow → Tâches) montre chaque envoi et peut être mise en pause.',
       usageUrl: 'Adresse du rapport d’usage (vide = rien n’est envoyé)',
+      usageVerifyTls: 'Vérifier le certificat de l’adresse du rapport d’usage',
+      usageVerifyTlsHint: 'Le rapport fait confiance aux certificats de ce serveur, comme pip : une autorité d’entreprise qui re-signe le HTTPS est reconnue une fois ajoutée au serveur. Décoché : le certificat n’est pas vérifié — pour ce rapport seulement, qui contient la clé de licence.',
       aiSection: 'Assistant IA',
       aiNoKey: 'aucune clé API',
       aiDisabled: 'désactivé',

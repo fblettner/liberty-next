@@ -1,5 +1,14 @@
 # Liberty Next — Release notes
 
+## 7.0.131 — 2026-12-20
+
+- **The licence usage report goes through a network that re-signs HTTPS.** Where the company's proxy re-signs the
+  outgoing connections with its own authority, the daily report to the licence tool was refused (*self-signed
+  certificate in certificate chain*) while pip and NomaUBL went through. The report now trusts the server's own
+  certificates, as pip does (the operating system's store: the company's authority once added there, the public ones
+  too). Where that authority cannot be added, `[license] usage_verify_tls = false` (Settings → App → Licence) sends it
+  without checking the certificate — that report only; it carries the licence key.
+
 ## 7.0.130 — 2026-12-19
 
 - **An upgrade's schema step reaches an Oracle database that requires encryption.** `liberty-admin` (`migrate`,

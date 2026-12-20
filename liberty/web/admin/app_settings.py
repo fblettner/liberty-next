@@ -58,7 +58,7 @@ _AI_SAFE_KEYS = {
     "allowed_connectors", "web_fetch_domains", "web_fetch_max_uses", "allowed_models", "starters",
     "api_key",   # sensitive — encrypted on save, masked on GET
 }
-_LICENSE_SAFE_KEYS = {"key", "usage_url"}   # key: sensitive — encrypted on save, masked on GET
+_LICENSE_SAFE_KEYS = {"key", "usage_url", "usage_verify_tls"}   # key: sensitive — encrypted on save, masked on GET
 _OIDC_SAFE_KEYS = {
     "enabled", "discovery_url", "client_id", "scopes",
     "username_claim", "email_claim", "name_claim",
