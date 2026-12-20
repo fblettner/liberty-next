@@ -128,6 +128,7 @@ include = ["liberty*"]
 [tool.setuptools.package-data]
 "liberty.licensing" = ["public.pem"]
 "liberty.app_sdk" = ["sdk.d.ts"]   # the page contract's declarations, copied into each application's pages
+"liberty.app_kit" = ["CLAUDE.md", "skills/*/SKILL.md", "skills/*/references/*.md"]   # liberty-app kit: a workspace's CLAUDE.md + skills
 "liberty.ai" = ["mcpb/manifest.json", "mcpb/server/index.js", "mcpb/icon.png"]   # the Claude Desktop extension, zipped at download
 "liberty" = ["RELEASE.md", "RELEASE.fr.md", "static/**/*"]   # release notes (served at /admin/release-notes); the built web interface
 # (static/: the release workflow builds frontend/dist into it before the wheel — what a pip / pipx install serves)

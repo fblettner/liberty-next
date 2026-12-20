@@ -39,6 +39,10 @@
   there by hand counts too. Liberty → Overview shows a kept package of an application not installed under *In the
   library*, and *Update to x* on an installed application when a newer one is kept; the application's page lists its
   *Versions kept*, each with Upgrade or Go back — each one opens the import's check first.
+- **A kit for building applications with Claude outside Nomana's repositories.** `liberty-app kit` writes into a
+  workspace (a folder of application packages, kept in git) its `CLAUDE.md` — the installation, the loop export → edit
+  → check → import → pack, the rules — and the skills `build-app` (a new application from a need) and `evolve-app`
+  (change an existing one), generic editions shipped in the wheel: a customer's own applications need no key.
 
 ## 7.0.131 — 2026-12-20
 

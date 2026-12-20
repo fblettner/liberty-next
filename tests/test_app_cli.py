@@ -76,3 +76,26 @@ def test_force_takes_the_packages_version_of_what_was_changed_here(tmp_path: Pat
     assert tomllib.loads(installation.screens.config_path.read_text())["screens"]["demo"]["sales"]["label"] == "Sales (changed here)"
     assert app_cli.main(["import", str(folder / "demo"), "--force"]) == 0
     assert tomllib.loads(installation.screens.config_path.read_text())["screens"]["demo"]["sales"]["label"] == "Sales (edited in the package)"
+
+
+def test_the_kit_of_a_workspace(tmp_path: Path, capsys: pytest.CaptureFixture[str]) -> None:
+    """CLAUDE.md and the two skills, generic — none of Nomana's repositories named — written into a workspace; a file
+    the workspace changed is kept unless --force; shipped in the wheel."""
+    import tomllib
+
+    from liberty.app_kit import FILES, KIT_DIR
+
+    ws = tmp_path / "ws"
+    assert app_cli.main(["kit", str(ws)]) == 0
+    for rel in FILES:
+        text = (ws / rel).read_text()
+        assert "liberty-apps" not in text and "../liberty" not in text and "build-wheel" not in text, rel
+    assert "name: evolve-app" in (ws / ".claude/skills/evolve-app/SKILL.md").read_text()
+    (ws / "CLAUDE.md").write_text("# ours\n")
+    capsys.readouterr()
+    assert app_cli.main(["kit", str(ws)]) == 0
+    assert "kept (it differs" in capsys.readouterr().out and (ws / "CLAUDE.md").read_text() == "# ours\n"
+    assert app_cli.main(["kit", str(ws), "--force"]) == 0 and (ws / "CLAUDE.md").read_bytes() == (KIT_DIR / "CLAUDE.md").read_bytes()
+    data = tomllib.loads((Path(__file__).resolve().parent.parent / "pyproject.toml").read_text())
+    shipped = data["tool"]["setuptools"]["package-data"]["liberty.app_kit"]
+    assert "CLAUDE.md" in shipped and any("SKILL.md" in g for g in shipped)

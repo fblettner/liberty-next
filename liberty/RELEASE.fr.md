@@ -42,6 +42,11 @@
   d'une application non installée sous *Dans la bibliothèque*, et *Mettre à jour en x* sur une application installée
   quand un plus récent est conservé ; la page de l'application liste ses *Versions conservées*, chacune avec Mettre à
   jour ou Revenir — chacune ouvre d'abord la vérification de l'import.
+- **Un kit pour construire des applications avec Claude hors des dépôts de Nomana.** `liberty-app kit` écrit dans un
+  espace de travail (un dossier de paquets d'applications, suivi par git) son `CLAUDE.md` — l'installation, la boucle
+  export → modification → vérification → import → paquet, les règles — et les skills `build-app` (une nouvelle
+  application à partir d'un besoin) et `evolve-app` (modifier une application existante), éditions génériques livrées
+  dans le wheel : les applications propres d'un client ne demandent aucune clé.
 
 ## 7.0.131 — 2026-12-20
 

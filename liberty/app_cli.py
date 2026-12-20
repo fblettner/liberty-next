@@ -6,6 +6,7 @@
     liberty-app import <package> [--dry-run] [--trust-code] [--allow-older] [--force]
     liberty-app pack <folder> [-o FILE.zip]            # an application's folder (with its config/) → a package
     liberty-app build <folder> [--check]               # its pages: the contract's types copied, .tsx → .js
+    liberty-app kit [<workspace>] [--force]            # CLAUDE.md + the skills build-app / evolve-app, for Claude
 
 ``export`` / ``check`` / ``import`` work on the installation the settings describe (``LIBERTY_APP_CONFIG``,
 ``LIBERTY_APPS_DIR``…, or ``--config-app``) — files only, no database is opened. An import writes the configuration
@@ -74,7 +75,8 @@ def cmd_new(args: argparse.Namespace) -> int:
                                   pitch=args.pitch or "", author=args.author or "")
     print(f"{root}: manifest.toml, catalog/catalog.toml, __init__.py, pages/ — the application's folder.\n"
           "Next: create its connector, screens and menu in Liberty → New application (or the Studio), then\n"
-          f"  liberty-app export {args.app}        # the package to hand over")
+          f"  liberty-app export {args.app}        # the package to hand over\n"
+          "With Claude: `liberty-app kit` in the workspace writes its CLAUDE.md and the skills build-app / evolve-app.")
     return 0
 
 
@@ -169,6 +171,19 @@ def cmd_pack(args: argparse.Namespace) -> int:
             (target / INFO_FILE).write_text(json.dumps(info, indent=2, ensure_ascii=False), encoding="utf-8")
             zip_folder(target, out.resolve())
     print(out)
+    return 0
+
+
+def cmd_kit(args: argparse.Namespace) -> int:
+    from liberty.app_kit import write_kit
+
+    written, kept = write_kit(Path(args.dir), force=args.force)
+    for rel in written:
+        print(f"{Path(args.dir) / rel}")
+    for rel in kept:
+        print(f"kept (it differs; --force replaces it): {Path(args.dir) / rel}")
+    if not written and not kept:
+        print("the kit is there, up to date")
     return 0
 
 
@@ -280,6 +295,11 @@ def build_parser() -> argparse.ArgumentParser:
     k.add_argument("folder")
     k.add_argument("-o", "--output")
     k.set_defaults(func=cmd_pack)
+
+    w = sub.add_parser("kit", help="the workspace's kit for Claude: CLAUDE.md and the skills build-app / evolve-app")
+    w.add_argument("dir", nargs="?", default=".", help="the workspace (default: here)")
+    w.add_argument("--force", action="store_true", help="replace the kit's files that differ")
+    w.set_defaults(func=cmd_kit)
 
     b = sub.add_parser("build", help="build an application folder's pages (.tsx → .js)")
     b.add_argument("folder")

@@ -90,7 +90,7 @@ CONFIG_FILES = (*PART_FILES, ACTIONS_FILE)
 APPS_SNAPSHOT = "apps"
 
 #: Never part of a package.
-_SKIP_NAMES = frozenset({"__pycache__", ".DS_Store", "node_modules", ".git", ".pytest_cache", ".mypy_cache"})
+_SKIP_NAMES = frozenset({"__pycache__", ".DS_Store", "node_modules", ".git", ".pytest_cache", ".mypy_cache", ".claude"})
 _SKIP_SUFFIXES = frozenset({".pyc", ".pyo"})
 #: What runs: on the server (Python, a script) or in the users' browsers (a page).
 CODE_SUFFIXES = frozenset({".py", ".js", ".mjs", ".sh"})

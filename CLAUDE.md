@@ -94,6 +94,8 @@ liberty/                  the framework (≈44k lines, 85 test files, 1280+ test
                           `GET /admin/applications/{app}/export`, `POST /admin/applications/packages`; the LIBRARY = every package imported
                           kept in `<config>/../packages` (`library()`, `/admin/applications/library/{file}/check|DELETE`: update, go back);
                           page pages/Settings/Applications/ImportAppModal
+  app_kit/                `liberty-app kit`: a workspace's CLAUDE.md + generic editions of the skills build-app / evolve-app (shipped in
+                          the wheel; keep them in step with .claude/skills when a change is not about Nomana's repositories)
   app_sdk/sdk.d.ts        the page contract's TypeScript types (the object frontend/src/pages/AppPage/sdk.ts hands a page), shipped in the wheel;
                           the apps' builds copy it (liberty-apps scripts/build-pages.sh [--check], `liberty-app build`); drift guard:
                           pages/AppPage/sdkTypes.test.ts + tests/test_app_sdk.py
