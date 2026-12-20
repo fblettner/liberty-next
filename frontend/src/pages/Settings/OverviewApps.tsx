@@ -58,18 +58,29 @@ export function useApplications() {
 function useRunJob() {
   const { refresh } = useWorkspace()
   const modals = useModals()
-  return async (job: 'liberty-app-add' | 'liberty-app-remove', step: 'add' | 'remove', app: string, title: string) => {
+  return async (job: 'liberty-app-add' | 'liberty-app-remove' | 'liberty-app-import', step: 'add' | 'remove' | 'import',
+    key: string, kwargs: Record<string, string>, title: string) => {
     let runId: string
     try {
-      runId = (await api.post<{ run_id: string }>(`/admin/jobs/${job}/run`, { op_kwargs: { [step]: { application: app } } })).run_id
+      runId = (await api.post<{ run_id: string }>(`/admin/jobs/${job}/run`, { op_kwargs: { [step]: kwargs } })).run_id
     } catch (e) {
       await modals.alert({ title, message: e instanceof ApiError ? e.message : String(e) })
       return
     }
-    await follow({ key: `${job}:${app}`, title, poll: async () => runState(await api.get(`/admin/jobs/runs/${encodeURIComponent(runId)}`)) })
+    await follow({ key: `${job}:${key}`, title, poll: async () => runState(await api.get(`/admin/jobs/runs/${encodeURIComponent(runId)}`)) })
     refresh()                // its menu, screens, connectors came or went
     window.dispatchEvent(new Event(APPS_CHANGED))
   }
+}
+
+/** Import (or upgrade) an application from a package already uploaded and checked (ImportAppModal): the framework's job
+ *  liberty-app-import, followed like the others. */
+export function useImportApplication() {
+  const { t } = useTranslation()
+  const run = useRunJob()
+  return (pkg: string, app: string, trustCode: boolean, allowOlder = false) =>
+    run('liberty-app-import', 'import', app,
+      { package: pkg, trust_code: trustCode ? 'true' : 'false', allow_older: allowOlder ? 'true' : 'false' }, t('appPackage.importing', { app }))
 }
 
 /** A part's name: its word when the framework knows the file, else the file's own name. */
@@ -107,7 +118,7 @@ export function useRemoveApplication() {
         </>
       ),
     })
-    if (ok) await run('liberty-app-remove', 'remove', app, t('overview.removing', { app }))
+    if (ok) await run('liberty-app-remove', 'remove', app, { application: app }, t('overview.removing', { app }))
   }
 }
 
@@ -128,7 +139,7 @@ export function useAddApplication() {
         </>
       ),
     })
-    if (ok) await run('liberty-app-add', 'add', line.app, t('overview.adding', { app: line.app }))
+    if (ok) await run('liberty-app-add', 'add', line.app, { application: line.app }, t('overview.adding', { app: line.app }))
   }
 }
 

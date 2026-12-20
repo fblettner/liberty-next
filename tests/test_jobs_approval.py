@@ -146,6 +146,14 @@ async def test_trust_from_reads_the_last_shipment(tmp_path: Path) -> None:
     assert store.state_of(_job([_py("go")], id="ship"))["source"] == "delivered"
     assert store.state_of(_job([_py("go", op_kwargs={"a": 1})], id="ship"))["status"] == "awaiting"
     assert store.state_of(_job([_py(callable="liberty.databases:j_snapshot", name="snapshot")], id="liberty-databases-snapshot")) is not None
+    # a package a superuser imported (liberty.app_package): its jobs are delivered by them — trusted as they came
+    imported = config / ".bundled" / "apps" / "demo" / "config" / "jobs.toml"
+    imported.parent.mkdir(parents=True)
+    imported.write_text(f'[[jobs]]\nid = "demo-load"\napplications = ["demo"]\n[[jobs.steps]]\ntype = "python"\nname = "go"\ncallable = "{ECHO}"\n')
+    store.trust_from(settings)
+    assert store.state_of(_job([_py("go")], id="demo-load"))["source"] == "delivered"
+    assert store.state_of(_job([_py("go", op_kwargs={"a": 1})], id="demo-load"))["status"] == "awaiting"   # edited since
+    assert store.state_of(_job([_py("go")], id="ship"))["source"] == "delivered"                           # still
     await pools.dispose()
 
 

@@ -1,5 +1,40 @@
 # Liberty Next — Release notes
 
+## 7.0.132 — unreleased
+
+- **An application says what it is in its own folder.** `plugins/<app>/manifest.toml` holds its name (`id`, checked
+  against the folder), its `label` and `l`, whether it is `optional`, and `liberty`, the oldest Liberty Next it runs
+  on. It is the first piece of an application that can be handed over as one package. Its fields win over the
+  application's entry in the vendor's `applications.toml` and the `liberty` of its catalogue, which are still read
+  when an application has no manifest or leaves a field out.
+- **Adding an application to an older Liberty Next is refused.** The application's page already said *needs Liberty
+  Next x*; the job `liberty-app-add` now refuses it, before writing anything, when this server runs an older version.
+- **An application travels as one package.** Liberty → an application's page → **Export** gives it as one zip: its
+  own entities of every configuration file (secrets blanked, its connectors' servers left out), the shared actions it
+  calls, its jobs and its folder (code, pages, catalogue, manifest). Liberty → Overview → **Import an application**
+  checks a package against this installation before anything changes — new here or an upgrade, file by file what comes,
+  changes, goes and what this installation changed that stays — then the job `liberty-app-import` merges it with the
+  rules of an upgrade, writes its folder, reloads and runs its install jobs. A package may only touch its own
+  application; code it brings (Python, pages) is installed only when the superuser says they trust it; a pool's
+  password never travels. The first package of an application a customer already has from the delivery is an ordinary
+  upgrade: the delivery is its previous version.
+- **`liberty-app`, the command line of an application.** `new` (its folder: manifest, catalogue, Python package, pages),
+  `export`, `check` (what importing it would do, and whether every file loads and every reference holds once there),
+  `import` (`--dry-run`, `--trust-code`), `pack` (a folder with its `config/` as a package), `build` (its pages,
+  `--check` type-checks them first). Files only: no database is opened.
+- **A new application is a package from its first day.** Liberty → New application also makes its folder
+  (`plugins/<app>`: manifest, catalogue, Python package, pages) and refuses a name a Python module already has.
+- **The pages' contract has one set of types, the framework's.** `liberty/app_sdk/sdk.d.ts` (contract version 26)
+  describes every field a page receives; the applications' builds copy it instead of keeping their own, and a test
+  fails when the contract and its types part.
+- **A source checkout says its own version.** A development install read the version of its last `pip install -e`
+  (a laptop said 7.0.118 long after); it now reads `pyproject.toml`. An installed wheel is unchanged.
+- **An import knows the versions and what an application needs.** A package older than the installed version is
+  said *going back* and imported only when that is confirmed (a tick in the dialog, `--allow-older`); the same version
+  number with another content is said. A manifest's `requires = ["nomajde>=0.1.90"]` names the applications it needs:
+  an import or `liberty-app-add` without them is refused before anything is written, and the application's page lists
+  them under *What it needs*, each one installed or not, recent enough or not.
+
 ## 7.0.131 — 2026-12-20
 
 - **The licence usage report goes through a network that re-signs HTTPS.** Where the company's proxy re-signs the

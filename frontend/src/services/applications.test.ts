@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import {
   applicationPath, availableLines, coverTone, figureLines, mainAction, partLines, pictureUrl, runState, stateTone, stepPicture,
-  type AppLine,
+  type AppLine, canImport, importKind, importLines, type ImportPlan, type PackageCheck,
 } from './applications'
 
 describe('applications added or removed', () => {
@@ -52,5 +52,54 @@ describe("an application's card and page", () => {
     expect(stepPicture(3, 4, 1)).toBe(0)
     expect(stepPicture(1, 4, 1)).toBe(2)
     expect(stepPicture(0, 0, 1)).toBe(0)
+  })
+})
+
+describe('an application package, checked before its import', () => {
+  const file = (over: Partial<Record<string, unknown>> = {}) => ({
+    file: 'screens.toml', added: [], refreshed: [], refreshed_forced: [], removed: [], reordered: [], kept_modified: [],
+    kept_withdrawn: [], kept_override: [], unchanged: 0, ...over,
+  })
+  const plan = (over: Partial<ImportPlan> = {}): ImportPlan => ({
+    app: 'demo', version: '1.1.0', installed: true, installed_version: '1.0.0', previous: 'package', files: [], jobs: null,
+    problems: [], warnings: [], code_changed: [], code_removed: [], needs_trust: false, liberty: '', changes: 0, ...over,
+  }) as ImportPlan
+  const check = (p: ImportPlan | null, ok = true): PackageCheck => ({
+    package: 'x.zip', manifest: { id: 'demo', label: 'Demo', l: {}, version: '1.1.0', author: '', liberty: '', optional: false },
+    report: { app: 'demo', version: '1.1.0', ok, problems: ok ? [] : ['no'], warnings: [], plan: p },
+  })
+
+  it('says each file in a few numbers, the files without change left out, the jobs last', () => {
+    const p = plan({
+      files: [file({ added: ['a', 'b'], refreshed: ['c'], reordered: ['m'] }), file({ file: 'menus.toml' }),
+        file({ file: 'dashboards.toml', removed: ['d'], kept_modified: ['e'], kept_override: ['f'] })] as ImportPlan['files'],
+      jobs: file({ file: 'whatever', refreshed_forced: ['j'] }) as ImportPlan['jobs'],
+    })
+    expect(importLines(p)).toEqual([
+      { part: 'screens', added: 2, updated: 2, removed: 0, kept: 0 },
+      { part: 'dashboards', added: 0, updated: 0, removed: 1, kept: 2 },
+      { part: 'jobs', added: 0, updated: 1, removed: 0, kept: 0 },
+    ])
+    expect(importLines(null)).toEqual([])
+  })
+
+  it('tells a new application, an upgrade and the same package again', () => {
+    expect(importKind(plan({ installed: false }))).toBe('new')
+    expect(importKind(plan({ changes: 3 }))).toBe('upgrade')
+    expect(importKind(plan({ code_changed: ['x.py'] }))).toBe('upgrade')
+    expect(importKind(plan())).toBe('same')
+    expect(importKind(plan({ changes: 2, older: true }))).toBe('back')
+    expect(importKind(undefined)).toBe('new')
+  })
+
+  it('starts an import only without a problem, its code trusted when it brings some', () => {
+    expect(canImport(check(plan()), false)).toBe(true)
+    expect(canImport(check(plan({ needs_trust: true })), false)).toBe(false)
+    expect(canImport(check(plan({ needs_trust: true })), true)).toBe(true)
+    expect(canImport(check(plan(), false), true)).toBe(false)
+    expect(canImport(check(null), true)).toBe(false)
+    expect(canImport(null, true)).toBe(false)
+    expect(canImport(check(plan({ older: true })), true)).toBe(false)              // going back: confirmed first
+    expect(canImport(check(plan({ older: true })), false, true)).toBe(true)
   })
 })

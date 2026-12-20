@@ -1,6 +1,7 @@
 """Liberty → New application: the base of an application made from the page — its pool (when it is a new one), its SQL
 connector and its menu (empty, with its folders) — written in one pass, each file kept in the configuration history
-first, then the configuration reloaded. The page then adds the tables, screens and menu entries through the routes that
+first, then the configuration reloaded — and its folder ``plugins/<app>`` (manifest, catalogue, Python package, pages:
+:func:`liberty.app_package.new_application_folder`), so it is a package from its first day. The page then adds the tables, screens and menu entries through the routes that
 already do it (``/admin/config/tables/apply``, ``/admin/assistant/scaffold``) and the roles through the Access API.
 
 TOML as everywhere: the pool through :func:`~liberty.web.admin.builders.save_pool_tables` (its secrets encrypted,
@@ -82,6 +83,14 @@ async def new_application(body: NewApplicationBody, request: Request, principal:
     for taken, what in ((current.connectors, "a connector"), (menus, "a menu"), (screens, "a set of screens")):
         if app in taken:
             raise HTTPException(status.HTTP_409_CONFLICT, detail=f"{app}: {what} already has this name")
+    # its folder (plugins/<app>: manifest, catalogue, code, pages) is named after it, on Python's path: never a module's name
+    from liberty.app_manifest import plugins_dir_of
+    from liberty.app_package import shadows_a_module
+
+    plugins = plugins_dir_of(conn_path.parent)
+    where = shadows_a_module(app, plugins)
+    if where:
+        raise HTTPException(status.HTTP_409_CONFLICT, detail=f"{app}: a Python module already has this name ({where})")
 
     from liberty.web.protected_guard import pool_without_redirected_secrets, refuse_protected
 
@@ -142,10 +151,23 @@ async def new_application(body: NewApplicationBody, request: Request, principal:
     menus_path.write_text(tomli_w.dumps(menus_doc), encoding="utf-8")
     written.append(str(menus_path))
 
+    # its folder: what makes it a package from its first day (liberty.app_package — exported, imported elsewhere)
+    folder = None
+    if not (plugins / app).exists():
+        from liberty.app_package import PackageError, new_application_folder
+
+        try:
+            folder = str(new_application_folder(app, plugins, label=body.label.strip(), label_fr=body.l.get("fr", ""),
+                                                author=getattr(principal, "username", "") or ""))
+        except (PackageError, OSError) as exc:      # the configuration is written: the folder can be made later
+            import logging
+
+            logging.getLogger(__name__).warning("new application %s: its folder was not made (%s)", app, exc)
+
     reload_result = await reload_connectors(request, principal)
     return {
         "created": {"app": app, "connector": app, "pool": pool_name, "pool_added": not isinstance(body.pool, str),
                     "pools_file": str(_pools_file(request)), "menu": app, "folders": [f.id for f in body.folders], "files": written,
-                    "dropped_secrets": dropped},
+                    "dropped_secrets": dropped, "folder": folder},
         "reload": reload_result,
     }

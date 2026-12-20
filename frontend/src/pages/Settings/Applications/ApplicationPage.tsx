@@ -7,8 +7,8 @@ import { useCallback, useEffect, useState, type KeyboardEvent } from 'react'
 import { useNavigate } from 'react-router-dom'
 import { useTranslation } from 'react-i18next'
 import styled from '@emotion/styled'
-import { CheckCircle2, ChevronLeft, ChevronRight, CircleDot, Download, Mail, Package, Tag as TagIcon, Trash2, Workflow, XCircle } from 'lucide-react'
-import { api, ApiError } from '../../../api/client'
+import { CheckCircle2, ChevronLeft, ChevronRight, CircleDot, Download, FileArchive, Mail, Package, Tag as TagIcon, Trash2, Workflow, XCircle } from 'lucide-react'
+import { api, apiDownload, ApiError } from '../../../api/client'
 import { useAuth } from '../../../auth/AuthContext'
 import { Banner, Button, Centered, PageLayout, Tag } from '../../../common'
 import { figureLines, mainAction, stateTone, stepPicture, type AppPageData } from '../../../services/applications'
@@ -119,6 +119,14 @@ export default function ApplicationPage({ app }: { app: string }) {
       {data.release_notes && (
         <Button $variant="ghost" onClick={() => navigate('/liberty/release-notes', { state: { component: 'apps' } })}><TagIcon size={14} /> {t('appStore.releaseNotes')}</Button>
       )}
+      {/* the application as one package (its configuration, code, pages), for another installation: Import an application */}
+      {data.state === 'installed' && data.not_removable !== 'framework' && (
+        <Button $variant="ghost" data-app-page-export={app} title={t('appPackage.exportHint')}
+          onClick={() => void apiDownload(`/admin/applications/${encodeURIComponent(app)}/export`, `${app}.zip`)
+            .catch((e) => setError(e instanceof ApiError ? e.message : String(e)))}>
+          <FileArchive size={14} /> {t('appPackage.export')}
+        </Button>
+      )}
       {data.removable && superuser && (
         <Button $variant="ghost" onClick={() => void remove(data.line)} data-app-page-remove={app}><Trash2 size={14} /> {t('appStore.remove')}</Button>
       )}
@@ -178,6 +186,15 @@ export default function ApplicationPage({ app }: { app: string }) {
             {data.covered ? <CheckCircle2 size={15} className="ok" /> : <XCircle size={15} className="no" />}
             <span>{data.covered ? t('appStore.inLicence') : t('appStore.notInLicence')}</span>
           </div>
+          {(data.requires ?? []).map((r) => (
+            <div key={r.app} className="need" data-app-requires={r.app}>
+              {r.ok ? <CheckCircle2 size={15} className="ok" /> : <XCircle size={15} className="no" />}
+              <span>{!r.installed
+                ? t('appStore.requiresMissing', { app: r.label, version: r.oldest ? ` ${r.oldest}+` : '' })
+                : r.ok ? t('appStore.requiresOk', { app: r.label, version: r.version ?? '' })
+                  : t('appStore.requiresOld', { app: r.label, version: r.oldest, installed: r.version })}</span>
+            </div>
+          ))}
           {data.needs.map((n) => <div key={n} className="need"><CircleDot size={15} className="other" /><span>{n}</span></div>)}
           </div>
           {!data.covered && <div className="hint">{t('appStore.askHint')}</div>}

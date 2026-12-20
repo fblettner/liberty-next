@@ -116,7 +116,11 @@ async def param_choices(p: UserParam, *, connectors: Any, explorer: Any = None, 
                 from liberty.jobs.applications import addable_applications, config_dir, removable_applications
 
                 settings = getattr(connectors, "settings", None)
-                if settings is not None:
+                if settings is not None and arg == "packages":      # the packages uploaded for an import
+                    from liberty.jobs.applications import uploaded_packages
+
+                    choices += [{"value": n, "label": n} for n in uploaded_packages(settings)]
+                elif settings is not None:
                     names = addable_applications(settings) if arg == "addable" else removable_applications(settings)
                     declared = shipped_declaration(config_dir(settings))
                     for n in names:

@@ -82,6 +82,19 @@ liberty/                  the framework (≈44k lines, 85 test files, 1280+ test
                           functions, the jobs (`Job.applications`), the Explorer, the predefined roles, the assistant tools; a connector's `applications` = the licensed
                           applications it serves (a part follows its application; an application another one reads stays loaded, not offered); usage.py = the daily usage report to the licence
                           tool (environment / version / enabled accounts, NomaUBL's shape; `[license] usage_url`)
+  app_manifest.py         an application's identity card, `plugins/<app>/manifest.toml` (id = its folder, label / l, optional, liberty =
+                          the oldest framework it runs on — `liberty-app-add` refuses an older one —, version, author): laid over the vendor's
+                          `applications.toml` entry (`applications.read_declaration` / `shipped_declaration`), the catalogue's `liberty` its fallback
+  app_package.py          an application as ONE package (zip: manifest + `config/` = only its entities, secrets blanked, the shared actions it
+                          calls, its jobs + its folder): `export_application`, `open_package` (zip-safe), `plan_import` (the upgrade rules of
+                          config_merge; previous version = `.bundled/apps/<app>/` or the delivery's entities; refuses another app's entities,
+                          a module's name, an older framework, a missing `requires`; code needs trust, an older version `allow_older`), `apply_import`, `check_package` (loaders + integrity, only what it
+                          brings). The runtime keeps its single files: a package is how an app TRAVELS. CLI `liberty-app` (app_cli.py: new / export /
+                          check / import [--force: a developer's checkout] / pack / build); job `liberty-app-import` (superuser); routes
+                          `GET /admin/applications/{app}/export`, `POST /admin/applications/packages`; page pages/Settings/Applications/ImportAppModal
+  app_sdk/sdk.d.ts        the page contract's TypeScript types (the object frontend/src/pages/AppPage/sdk.ts hands a page), shipped in the wheel;
+                          the apps' builds copy it (liberty-apps scripts/build-pages.sh [--check], `liberty-app build`); drift guard:
+                          pages/AppPage/sdkTypes.test.ts + tests/test_app_sdk.py
   theme.py                theme.toml + GET /api/theme (operator branding)
   protected.py            the PROTECTED pools (`protected_pools(state)`: the pools of Liberty's own stores — auth, nomaflow, changesets,
                           inbox, views, kept, AI usage, cutover, OAuth): never reached by who is not a superuser (web/protected_guard.py:
@@ -459,7 +472,8 @@ python3.12 -m venv .venv && .venv/bin/pip install -c requirements.txt -e ".[dev]
 #   the data screens' saves checked in the database — before / after any change to the grid or the record form
 LIBERTY_E2E_USER=… LIBERTY_E2E_PASSWORD=… .venv/bin/python -m liberty.ai.evals ../liberty-apps/tests/ai_eval   # the assistant's
 #   evaluation cases on a LIVE server (paid model calls, never in CI) — before / after any change to the prompt, the model or a tool
-# CLIs: liberty-next · liberty-connectors list|describe|run · liberty-admin init-db|create-user [--attribute k=v]|set-attributes|
+# CLIs: liberty-next · liberty-app new|export|check|import|pack|build (an application as one package; `python -m liberty.app_cli`
+#       in a venv installed before 7.0.132) · liberty-connectors list|describe|run · liberty-admin init-db|create-user [--attribute k=v]|set-attributes|
 #       create-role [--scope RULE]|set-scope|list-roles|…|migrate [--dry-run]|record-upgrade
 #       liberty-ops status|doctor|start|stop|restart|logs|backup|restore|migrate|upgrade|rollback (Python installs; Docker twin = release/liberty)
 #       (migrate = each plugins/<app>/db upgrade_schema / pending_revisions; journaled as <app>-schema)
@@ -515,6 +529,8 @@ LIBERTY_E2E_USER=… LIBERTY_E2E_PASSWORD=… .venv/bin/python -m liberty.ai.eva
   SqlConnectorClient}.java`, `src/custom/ubl/web/AiAssistant.java`,
   `src/custom/ubl/auth/AuthManager.java`, `src/web-react/src/{common,pages/Explorer}`.
 - History: `docs/history/CLAUDE-2026-05-phases.md` (the full build narrative up to 7.0.26).
+- Skills (`.claude/skills/`): `build-app` (a new application from a description), `evolve-app` (change, fix, review or move
+  an existing one by working on it as a package: export → edit → `liberty-app check` → `import --force`).
 - Working docs (private, in `../liberty-apps/docs/work/`): `PLAN.md` (the roadmap — read it at the
   start of a session), `shared-components.md` (the nomaubl ledger), `UPGRADE-V1-V2.md` (the v1 → v2
   customer procedure), `archive/` (the October 2026 review and the full plan as it stood).

@@ -1,5 +1,42 @@
 # Liberty Next — Notes de version
 
+## 7.0.132 — non publiée
+
+- **Une application dit ce qu'elle est dans son propre dossier.** `plugins/<app>/manifest.toml` porte son nom (`id`,
+  vérifié par rapport au dossier), son `label` et `l`, si elle est `optional`, et `liberty`, la plus ancienne version de
+  Liberty Next sur laquelle elle tourne. C'est la première pièce d'une application livrable comme un seul paquet. Ses
+  champs l'emportent sur l'entrée de l'application dans le `applications.toml` de l'éditeur et sur le `liberty` de son
+  catalogue, toujours lus quand une application n'a pas de manifeste ou omet un champ.
+- **Ajouter une application à un Liberty Next trop ancien est refusé.** La page de l'application disait déjà *nécessite
+  Liberty Next x* ; la tâche `liberty-app-add` la refuse désormais, avant de rien écrire, quand ce serveur tourne dans
+  une version plus ancienne.
+- **Une application voyage en un seul paquet.** Liberty → la page d'une application → **Exporter** la donne en un
+  zip : ses propres entités de chaque fichier de configuration (secrets vidés, serveurs de ses connecteurs omis), les
+  actions partagées qu'elle appelle, ses tâches et son dossier (code, pages, catalogue, manifeste). Liberty → Vue
+  d'ensemble → **Importer une application** vérifie un paquet par rapport à cette installation avant tout changement —
+  nouvelle ici ou mise à jour, fichier par fichier ce qui arrive, change, part et ce que cette installation a modifié et
+  qui reste — puis la tâche `liberty-app-import` le fusionne avec les règles d'une mise à jour, écrit son dossier,
+  recharge et lance ses tâches d'installation. Un paquet ne peut toucher que sa propre application ; le code qu'il
+  apporte (Python, pages) n'est installé que si le superutilisateur dit lui faire confiance ; le mot de passe d'un pool
+  ne voyage jamais. Le premier paquet d'une application qu'un client a déjà par la livraison est une mise à jour
+  ordinaire : la livraison est sa version précédente.
+- **`liberty-app`, la ligne de commande d'une application.** `new` (son dossier : manifeste, catalogue, paquet Python,
+  pages), `export`, `check` (ce que l'importer ferait, et si chaque fichier se charge et chaque référence tient une
+  fois là), `import` (`--dry-run`, `--trust-code`), `pack` (un dossier avec son `config/` en paquet), `build` (ses pages,
+  `--check` les vérifie d'abord). Des fichiers seulement : aucune base n'est ouverte.
+- **Une nouvelle application est un paquet dès son premier jour.** Liberty → Nouvelle application crée aussi son dossier
+  (`plugins/<app>` : manifeste, catalogue, paquet Python, pages) et refuse un nom qu'a déjà un module Python.
+- **Le contrat des pages a un seul jeu de types, celui du framework.** `liberty/app_sdk/sdk.d.ts` (contrat version 26)
+  décrit chaque champ qu'une page reçoit ; les builds des applications le copient au lieu de garder le leur, et un test
+  échoue quand le contrat et ses types divergent.
+- **Une installation de développement dit sa propre version.** Elle lisait la version de son dernier `pip install -e`
+  (un portable disait 7.0.118 bien après) ; elle lit désormais `pyproject.toml`. Un wheel installé ne change pas.
+- **Un import connaît les versions et ce dont une application a besoin.** Un paquet plus ancien que la version installée
+  est annoncé *retour arrière* et n'est importé que si c'est confirmé (une case dans la fenêtre, `--allow-older`) ; le
+  même numéro de version avec un autre contenu est signalé. Le `requires = ["nomajde>=0.1.90"]` d'un manifeste nomme les
+  applications dont elle a besoin : un import ou `liberty-app-add` sans elles est refusé avant toute écriture, et la page
+  de l'application les liste sous *Ce dont elle a besoin*, chacune installée ou non, assez récente ou non.
+
 ## 7.0.131 — 2026-12-20
 
 - **Le rapport d'usage de la licence passe par un réseau qui re-signe le HTTPS.** Là où le proxy de l'entreprise

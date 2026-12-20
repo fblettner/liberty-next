@@ -50,6 +50,8 @@ def _seed(db_url: str) -> None:
 
 @pytest.fixture
 def env(tmp_path: Path) -> tuple[Any, Path]:
+    tmp_path = tmp_path / "config"         # the configuration in its folder, the applications' plugins/ beside it
+    tmp_path.mkdir()
     db_url = f"sqlite+aiosqlite:///{tmp_path / 'app.db'}"
     conn = tmp_path / "connectors.toml"
     conn.write_text(textwrap.dedent(f"""
@@ -110,6 +112,12 @@ def test_the_base_on_a_pool_that_exists(env) -> None:
         menu = tomllib.loads((folder / "menus.toml").read_text())["menus"]["orders_app"]
         assert menu["label"] == "Orders" and menu["l"] == {"fr": "Commandes"}
         assert menu["items"] == [{"id": "sales", "label": "Sales", "l": {"fr": "Ventes"}}]
+        # its folder, so it is a package from its first day: its manifest (its names, who made it), its catalogue
+        made = Path(r.json()["created"]["folder"])
+        assert made == folder.parent / "plugins" / "orders_app"
+        manifest = tomllib.loads((made / "manifest.toml").read_text())
+        assert manifest["id"] == "orders_app" and manifest["label"] == "Orders" and manifest["l"] == {"fr": "Commandes"}
+        assert manifest["author"] == "admin" and (made / "catalog" / "catalog.toml").is_file()
         # reloaded: the connector is live
         assert "orders_app" in r.json()["reload"]["connectors"]
         assert client.get("/admin/config/menus/parsed", headers=h).json()["menus"]["orders_app"]["label"] == "Orders"
@@ -126,12 +134,14 @@ def test_the_base_refuses_before_writing_anything(env) -> None:
         post = lambda b: client.post("/admin/applications/new", json={"label": "X", "pool": "default", **b}, headers=h)  # noqa: E731
         assert post({"app": "Bad-Id"}).status_code == 422
         assert post({"app": "db"}).status_code == 409                        # a connector has the name
+        assert post({"app": "json"}).status_code == 409                      # a Python module has the name
         assert post({"app": "ok", "pool": "nowhere"}).status_code == 404
         assert post({"app": "ok", "pool": {"name": "default", "config": {"url": "sqlite+aiosqlite://"}}}).status_code == 409
         assert post({"app": "ok", "folders": [{"id": "a", "label": "A"}, {"id": "a", "label": "B"}]}).status_code == 422
         assert post({"app": "ok", "label": " "}).status_code == 422
     assert (folder / "connectors.toml").read_text() == before
     assert not (folder / "menus.toml").exists()
+    assert not (folder.parent / "plugins").exists()
 
 
 def test_the_base_with_a_new_pool_encrypts_its_password(env) -> None:

@@ -254,9 +254,10 @@ def test_the_choice_is_recorded_beside_the_others(tmp_path: Path) -> None:
 
 
 def test_only_a_superuser_holds_the_jobs_that_change_the_configuration() -> None:
-    assert SUPERUSER_ONLY == {"job:liberty-app-add", "job:liberty-app-remove"}
-    everything = Principal(id="1", username="ops", permissions=("*", "job:*", "job:liberty-app-remove"))
+    assert SUPERUSER_ONLY == {"job:liberty-app-add", "job:liberty-app-remove", "job:liberty-app-import"}
+    everything = Principal(id="1", username="ops", permissions=("*", "job:*", "job:liberty-app-remove", "job:liberty-app-import"))
     assert not everything.has_permission("job:liberty-app-remove") and not everything.has_permission("job:liberty-app-add")
+    assert not everything.has_permission("job:liberty-app-import")
     assert everything.has_permission("job:demo-load")
     assert Principal(id="0", username="root", is_superuser=True).has_permission("job:liberty-app-add")
 
@@ -272,7 +273,15 @@ def test_the_builtin_jobs() -> None:
         assert job.steps[0].callable == callable_
         (p,) = job.user_params
         assert p.name == "application" and p.required and p.choices_from == choices and p.step == job.steps[0].name
-    assert {f"job:{APP_ADD_JOB_ID}", f"job:{APP_REMOVE_JOB_ID}"} == SUPERUSER_ONLY
+    from liberty.jobs.builtin import APP_IMPORT_JOB_ID
+
+    job = jobs[APP_IMPORT_JOB_ID]
+    assert job.steps[0].callable == "liberty.jobs.applications:import_application" and job.category == "maintenance"
+    package, trust, older = job.user_params
+    assert package.name == "package" and package.required and package.choices_from == "applications:packages"
+    assert trust.name == "trust_code" and trust.choices == ["false", "true"] and trust.default == "false"
+    assert older.name == "allow_older" and older.choices == ["false", "true"] and older.default == "false"
+    assert {f"job:{APP_ADD_JOB_ID}", f"job:{APP_REMOVE_JOB_ID}", f"job:{APP_IMPORT_JOB_ID}"} == SUPERUSER_ONLY
 
 
 # ── the jobs: remove, then add back from the last shipment ──────────────────────────────────

@@ -10,7 +10,8 @@ Today: ``liberty-usage-report``, the daily licence usage report (:mod:`liberty.l
 — only on an installation that has a licence key and an address to report to; and
 ``liberty-databases-snapshot``, the daily line of each PostgreSQL database the Databases page reads its growth from
 (:mod:`liberty.databases`) — on every installation; ``liberty-app-add`` / ``liberty-app-remove``, an application
-added from the last shipment (its install jobs run) or removed from the configuration (its data kept) —
+added from the last shipment (its install jobs run) or removed from the configuration (its data kept), and
+``liberty-app-import``, one imported or upgraded from a package (:mod:`liberty.app_package`) —
 :mod:`liberty.jobs.applications`, a superuser's only (:data:`liberty.auth.principal.SUPERUSER_ONLY`).
 """
 
@@ -24,6 +25,7 @@ USAGE_JOB_ID = "liberty-usage-report"
 DATABASES_JOB_ID = "liberty-databases-snapshot"
 APP_ADD_JOB_ID = "liberty-app-add"
 APP_REMOVE_JOB_ID = "liberty-app-remove"
+APP_IMPORT_JOB_ID = "liberty-app-import"
 
 
 def builtin_jobs(settings: Any) -> list[Job]:
@@ -85,6 +87,29 @@ def builtin_jobs(settings: Any) -> list[Job]:
         "steps": [{"type": "python", "name": "remove", "callable": "liberty.jobs.applications:remove_application"}],
         "user_params": [{"name": "application", "label": "Application", "l": {"fr": "Application"}, "step": "remove",
                          "required": True, "choices_from": "applications:removable"}],
+    }))
+    jobs.append(Job.model_validate({
+        "id": APP_IMPORT_JOB_ID,
+        "label": "Import an application", "l": {"fr": "Importer une application"}, "category": "maintenance",
+        "description": (
+            "Imports an application from a package (Liberty → Overview → Import an application), or upgrades it: its "
+            "configuration is merged as an upgrade does (what this installation changed is kept, what the package "
+            "withdrew is removed when untouched; each file kept in its history first), its folder (code, pages, "
+            "catalogue) is written, the configuration reloaded, its database checked, then its install jobs run. "
+            "Refused, nothing written, for a package that would touch another application. Code it brings is "
+            "installed only when trusted."
+        ),
+        "tags": ["applications", "maintenance"],
+        "timeout_seconds": 3600,
+        "steps": [{"type": "python", "name": "import", "callable": "liberty.jobs.applications:import_application"}],
+        "user_params": [
+            {"name": "package", "label": "Package", "l": {"fr": "Paquet"}, "step": "import", "required": True,
+             "choices_from": "applications:packages"},
+            {"name": "trust_code", "label": "Trust its code", "l": {"fr": "Faire confiance à son code"}, "step": "import",
+             "choices": ["false", "true"], "default": "false"},
+            {"name": "allow_older", "label": "Go back to an older version", "l": {"fr": "Revenir à une version plus ancienne"},
+             "step": "import", "choices": ["false", "true"], "default": "false"},
+        ],
     }))
     return jobs
 

@@ -14,7 +14,7 @@ from typing import Any
 from fastapi import HTTPException, Request, status
 from fastapi.responses import FileResponse
 
-from liberty.web.admin._base import Developer, router
+from liberty.web.admin._base import Developer, Superuser, router
 
 #: An application's state on the Overview: installed here; in the delivery and in the licence; in the delivery only.
 INSTALLED, READY, UNLICENSED = "installed", "ready", "unlicensed"
@@ -27,21 +27,6 @@ def _summary(parts: Any) -> dict[str, Any]:
         "jobs": list(parts.jobs), "pools": list(parts.pools),
         "shared": list(parts.shared), "dependents": list(parts.dependents),
     }
-
-
-def version_tuple(v: str | None) -> tuple[int, ...]:
-    """``7.0.107`` → (7, 0, 107); what is not a number stops the reading (``7.0.107rc1`` → (7, 0, 107))."""
-    out: list[int] = []
-    for part in str(v or "").strip().split("."):
-        digits = ""
-        for ch in part:
-            if not ch.isdigit():
-                break
-            digits += ch
-        if not digits:
-            break
-        out.append(int(digits))
-    return tuple(out)
 
 
 class _Overview:
@@ -165,11 +150,14 @@ async def application_catalog(app: str, request: Request, _: Developer) -> dict[
     language (``pitch``, ``description``, ``points``, ``needs``, ``installing``, ``pictures`` = ``[{file, caption}]``),
     its ``figures`` counted from the configuration it lives in (the live one when installed, else the last shipment),
     its ``state``, ``removable`` (false for the framework's own: ``not_removable`` says why), ``delivery`` (the version
-    of the applications' bundle), ``liberty`` (the oldest Liberty it runs on, when its catalogue says) against
-    ``running``, ``release_notes`` and ``line`` = its line of ``GET /admin/applications`` (what adding or removing it
-    does). 404 for an application neither installed nor delivered."""
+    of the applications' bundle), ``liberty`` (the oldest Liberty it runs on, when its manifest or its catalogue says)
+    against ``running`` (``liberty_ok`` false only for a running version known and older), ``requires`` (the applications it
+    needs: ``{app, label, oldest, installed, version, ok}``), ``release_notes`` and
+    ``line`` = its line of ``GET /admin/applications`` (what adding or removing it does). 404 for an application
+    neither installed nor delivered."""
     from liberty import __version__
     from liberty.app_catalog import load_catalog
+    from liberty.app_manifest import framework_too_old, required_liberty
     from liberty.config_merge import apps_version
     from liberty.jobs.applications import addable_applications, removable_applications
 
@@ -186,15 +174,33 @@ async def application_catalog(app: str, request: Request, _: Developer) -> dict[
     catalog = load_catalog(app, ov.root)
     text = catalog.in_language(ov.language) if catalog is not None else {
         "label": "", "pitch": "", "description": "", "points": [], "needs": [], "installing": "", "liberty": None, "pictures": []}
-    needed = text.pop("liberty")
+    text.pop("liberty")
     text.pop("label")
+    needed = required_liberty(app, ov.root)
+    # the applications it needs (its manifest's ``requires``): each said installed or not, recent enough or not
+    from liberty.app_manifest import load_manifest, version_tuple
+    from liberty.app_package import Places, installed_version
+    from liberty.applications import FRAMEWORK_APPS, label_of, present_applications
+
+    requires: list[dict[str, Any]] = []
+    manifest = load_manifest(app, ov.root)
+    if manifest is not None and manifest.requires:
+        present = present_applications({f: d for f, d in ov.live.items() if f != "actions.toml"}) | FRAMEWORK_APPS
+        places = Places.of(ov.settings)
+        for need, oldest in manifest.requirements():
+            here = need in present
+            have = installed_version(places, need) if here else ""
+            requires.append({"app": need, "label": label_of(need, ov.declaration, ov.language), "oldest": oldest,
+                             "installed": here, "version": have or None,
+                             "ok": here and not (oldest and have and version_tuple(have) < version_tuple(oldest))})
     delivery = apps_version(ov.cdir)
     return {
         "app": app, "label": line["label"], "state": line["state"], "covered": line["covered"], "catalog": catalog is not None,
         **text, "figures": line["figures"], "removable": removable,
         "not_removable": None if removable or line["state"] != INSTALLED else "framework",
         "delivery": delivery, "liberty": needed, "running": __version__,
-        "liberty_ok": None if not needed else version_tuple(__version__) >= version_tuple(needed),
+        "liberty_ok": None if not needed else not framework_too_old(needed, __version__),
+        "requires": requires,
         "release_notes": delivery is not None, "line": line,
     }
 
@@ -210,3 +216,79 @@ async def application_picture(app: str, file: str, request: Request, _: Develope
     if path is None:
         raise HTTPException(status.HTTP_404_NOT_FOUND, detail=f"No picture {file} in the catalogue of {app}.")
     return FileResponse(path, media_type=PICTURE_TYPES[Path(path).suffix.lower()], headers={"Cache-Control": "private, max-age=300"})
+
+
+# ── an application as a package: exported, uploaded and checked before its import ────────────
+@router.get("/applications/{app}/export", summary="Export an application")
+async def export_application_route(app: str, request: Request, principal: Developer, version: str | None = None) -> FileResponse:
+    """The application *app* of this installation as a package (a zip, :mod:`liberty.app_package`): its own
+    entities of every configuration file — secrets blanked, its connectors' servers left out —, the shared actions it
+    calls, its jobs and its folder (code, pages, catalogue, manifest). What another installation imports from
+    Liberty → Overview → Import an application. 404 for an application that has nothing here."""
+    import tempfile
+
+    from starlette.background import BackgroundTask
+
+    from liberty.app_package import PackageError, export_application, package_name
+
+    tmp = Path(tempfile.mkdtemp(prefix="liberty-export-"))
+    try:
+        res = export_application(app, request.app.state.settings, tmp / "package.zip", version=version or None,
+                                 who=principal.username)
+    except PackageError as exc:
+        import shutil
+
+        shutil.rmtree(tmp, ignore_errors=True)
+        raise HTTPException(status.HTTP_404_NOT_FOUND, detail=str(exc)) from exc
+
+    def _cleanup() -> None:
+        import shutil
+
+        shutil.rmtree(tmp, ignore_errors=True)
+
+    return FileResponse(res.path, media_type="application/zip", filename=package_name(app, res.version),
+                        background=BackgroundTask(_cleanup))
+
+
+@router.post("/applications/packages", summary="Upload an application package")
+async def upload_package(request: Request, principal: Superuser) -> dict[str, Any]:
+    """A package (a zip) uploaded for an import: kept in the import job's uploads, opened and checked against this
+    installation (:func:`liberty.app_package.check_package` — nothing is written to the configuration). Answers
+    ``{package, report}``: the stored name the job ``liberty-app-import`` takes, and what importing it would do
+    (``report.plan``: the files' changes, ``needs_trust`` / ``code_changed`` when it brings code), its ``problems``
+    (refused) and ``warnings``. The size is capped by ``[jobs] max_upload_mb``."""
+    from starlette.datastructures import UploadFile
+
+    from liberty.app_package import PackageError, check_package, open_package
+    from liberty.jobs.applications import IMPORT_JOB_ID
+    from liberty.jobs.files import upload_target
+
+    settings = request.app.state.settings
+    limit = settings.jobs.max_upload_mb * 1024 * 1024
+    length = int(request.headers.get("content-length") or 0)
+    if length > limit:
+        raise HTTPException(status.HTTP_413_CONTENT_TOO_LARGE, detail=f"upload exceeds {settings.jobs.max_upload_mb} MB")
+    async with request.form() as form:
+        upload = form.get("file")
+        if not isinstance(upload, UploadFile) or not upload.filename:
+            raise HTTPException(status.HTTP_422_UNPROCESSABLE_CONTENT, detail="send the package as the form field `file`")
+        if Path(upload.filename).suffix.lower() != ".zip":
+            raise HTTPException(status.HTTP_422_UNPROCESSABLE_CONTENT, detail="a package is a .zip file")
+        target = upload_target(settings, IMPORT_JOB_ID, upload.filename)
+        size = 0
+        with target.open("wb") as out:
+            while chunk := await upload.read(1 << 20):
+                size += len(chunk)
+                if size > limit:
+                    out.close()
+                    target.unlink(missing_ok=True)
+                    raise HTTPException(status.HTTP_413_CONTENT_TOO_LARGE, detail=f"upload exceeds {settings.jobs.max_upload_mb} MB")
+                out.write(chunk)
+    try:
+        with open_package(target) as pkg:
+            report = await check_package(pkg, settings)
+            manifest = pkg.manifest.model_dump()
+    except PackageError as exc:
+        target.unlink(missing_ok=True)
+        raise HTTPException(status.HTTP_422_UNPROCESSABLE_CONTENT, detail=str(exc)) from exc
+    return {"package": target.name, "manifest": manifest, "report": report.to_dict()}

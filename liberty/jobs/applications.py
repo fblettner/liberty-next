@@ -10,7 +10,9 @@ The users' roles are left as they are; the permissions that named the applicatio
 Add takes the application's entities from the last shipment (``<config>/.bundled/``, what ``liberty-apps install``
 recorded — no wheel needed), writes the ones the live files lack, records ``added``, reloads, checks that its
 databases answer, then runs its install jobs (its jobs tagged ``install``: those with an ``install_step`` in that
-order, then the others in the file's order), one after the other — a failure stops there and is said.
+order, then the others in the file's order), one after the other — a failure stops there and is said. Refused, nothing
+written, when the application needs a newer Liberty Next than this one (its manifest's or catalogue's ``liberty``:
+:func:`liberty.app_manifest.required_liberty`).
 
 Both are a superuser's (:data:`liberty.auth.principal.SUPERUSER_ONLY`): they change the configuration.
 """
@@ -28,6 +30,8 @@ from typing import Any, Callable
 import tomli_w
 import tomlkit
 
+from liberty import __version__
+from liberty.app_manifest import framework_too_old, load_manifest, plugins_dir_of, required_liberty
 from liberty.applications import (
     FRAMEWORK_APPS,
     PART_FILES,
@@ -303,6 +307,16 @@ async def add_application(application: str, *, settings: Any, ctx: Any = None, a
     parts = application_parts(ship_docs, app, jobs=ship_jobs, keep_pools=framework_pools(settings))
     if not parts.count:
         raise StepFailed(f"{app!r} is not in the last shipment ({bundled}): nothing to add")
+    manifest = load_manifest(app, plugins_dir_of(cdir))
+    if manifest is not None and manifest.requires:
+        here = present_applications(load_docs(live_paths(settings), strict=False))
+        missing = [n for n, _ in manifest.requirements() if n not in here and n not in FRAMEWORK_APPS]
+        if missing:
+            raise StepFailed(f"{app} needs the application(s) {', '.join(missing)}: add them first. Nothing was changed.")
+    needed = required_liberty(app, plugins_dir_of(cdir))
+    if framework_too_old(needed, __version__):
+        raise StepFailed(f"{app} needs Liberty Next {needed} or later; this server runs {__version__}. "
+                         "Upgrade Liberty Next first. Nothing was changed.")
 
     paths = live_paths(settings)
     versions = _versions(settings, app_state)
@@ -460,3 +474,72 @@ def install_jobs(jobs: Any, app: str) -> list[Any]:
     mine = [j for j in jobs if list(j.applications) == [app] and "install" in j.tags]
     stepped = sorted((j for j in mine if j.install_step is not None), key=lambda j: j.install_step)
     return [*stepped, *(j for j in mine if j.install_step is None)]
+
+
+# ── import a package ──────────────────────────────────────────────────────────────────────────
+#: The framework's job that imports an application from a package (liberty.jobs.builtin).
+IMPORT_JOB_ID = "liberty-app-import"
+
+
+def packages_dir(settings: Any) -> Path:
+    """Where the packages uploaded for an import wait: the jobs' work area, ``<files>/liberty-app-import/uploads``."""
+    from liberty.jobs.files import job_dir
+
+    return job_dir(settings, IMPORT_JOB_ID) / "uploads"
+
+
+def package_file(settings: Any, name: str) -> Path | None:
+    """The uploaded package *name* (a plain file name of :func:`packages_dir`), None for any other name."""
+    from liberty.jobs.files import safe_name
+
+    name = (name or "").strip()
+    if not name or name != safe_name(name) or not name.endswith(".zip"):
+        return None
+    p = packages_dir(settings) / name
+    return p if p.is_file() else None
+
+
+def uploaded_packages(settings: Any) -> list[str]:
+    """The packages waiting for an import, the newest first."""
+    d = packages_dir(settings)
+    return sorted((p.name for p in d.glob("*.zip")), reverse=True) if d.is_dir() else []
+
+
+def _yes(value: Any) -> bool:
+    return value is True or str(value).strip().lower() in ("1", "true", "yes", "on", "oui")
+
+
+async def import_application(package: str, trust_code: Any = False, allow_older: Any = False, *, settings: Any,
+                             ctx: Any = None, app_state: Any = None) -> dict[str, Any]:
+    """Import (or upgrade) an application from an uploaded package (:mod:`liberty.app_package`): its configuration
+    merged with the rules of an upgrade, its folder written, the configuration reloaded, its databases checked, its
+    install jobs run. *trust_code*: the code it brings (Python, pages) is installed — required when it differs from
+    the one installed. *allow_older*: a version older than the installed one is imported (going back). Refused,
+    nothing written, on any problem the plan finds."""
+    from liberty.app_package import PackageError, apply_import, open_package, plan_import
+
+    run = getattr(ctx, "run_id", None)
+    who = _who(ctx)
+    path = package_file(settings, package)
+    if path is None:
+        raise StepFailed(f"no package {package!r} uploaded for an import (Liberty → Overview → Import an application)")
+    try:
+        with open_package(path) as pkg:
+            plan = plan_import(pkg, settings)
+            for line in plan.summary().splitlines():
+                _log.info("applications run=%s %s", run, line.strip())
+            res = apply_import(pkg, settings, trust_code=_yes(trust_code), who=who, versions=_versions(settings, app_state),
+                               plan=plan, allow_older=_yes(allow_older))
+    except PackageError as exc:
+        raise StepFailed(str(exc)) from exc
+    app = res.app
+    _log.info("applications run=%s %s %s imported: %s; %d file(s) of its folder written, %d removed", run, app,
+              res.version or "", ", ".join(res.written) or "configuration unchanged", res.code_written, res.code_removed)
+    for w in plan.warnings:
+        _log.info("applications run=%s note: %s", run, w)
+    await _reload(app_state, run)
+    docs = load_docs(live_paths(settings))
+    jobs_doc = load_docs({"jobs.toml": jobs_path(settings)})["jobs.toml"]
+    parts = application_parts(docs, app, jobs=jobs_doc, keep_pools=framework_pools(settings))
+    ran = await _check_and_install(app, parts, settings=settings, ctx=ctx, app_state=app_state)
+    return {"application": app, **res.to_dict(), "install_jobs": ran}

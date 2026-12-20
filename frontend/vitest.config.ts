@@ -5,6 +5,8 @@
 import { defineConfig } from "vitest/config";
 
 export default defineConfig({
+  // the page contract's declarations live in the Python package (pages/AppPage/sdkTypes.test.ts reads them)
+  server: { fs: { allow: [".", "../liberty/app_sdk"] } },
   test: {
     environment: "jsdom",
     include: ["src/**/*.test.{ts,tsx}"],

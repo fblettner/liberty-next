@@ -192,7 +192,7 @@ async def test_a_picture_is_served_only_when_listed(install: Any) -> None:
 
 
 def test_versions_compare_by_their_numbers() -> None:
-    from liberty.web.admin.applications import version_tuple
+    from liberty.app_manifest import version_tuple
 
     assert version_tuple("7.0.107") > version_tuple("7.0.99") and version_tuple("7.0.107rc1") == (7, 0, 107)
     assert version_tuple(None) == () and version_tuple("0.0.0+dev") == (0, 0, 0)

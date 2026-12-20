@@ -8,7 +8,7 @@ import { useLocation, useNavigate } from 'react-router-dom'
 import { useTranslation } from 'react-i18next'
 import styled from '@emotion/styled'
 import {
-  AlertTriangle, ArrowRight, BarChart3, BookOpen, Database, FlaskConical, Folder, LayoutGrid, Package, Plus, ShieldAlert, ShieldCheck, Users, Wand2, Workflow,
+  AlertTriangle, ArrowRight, BarChart3, BookOpen, Database, FlaskConical, Folder, LayoutGrid, Package, PackageOpen, Plus, ShieldAlert, ShieldCheck, Users, Wand2, Workflow,
 } from 'lucide-react'
 import { Banner, Button, Centered } from '../../common'
 import { api, ApiError } from '../../api/client'
@@ -17,8 +17,10 @@ import { AvailableApps } from './Applications/AvailableApps'
 import { applicationPath, availableLines } from '../../services/applications'
 import { colors, fontSize, fonts, radius, media } from '../../theme'
 import { useTabs } from '../../tabs/TabsContext'
+import { useAuth } from '../../auth/AuthContext'
 
 const ScreenAssistantModal = lazy(() => import('../ScreenAssistant'))
+const ImportAppModal = lazy(() => import('./Applications/ImportAppModal'))
 
 type Tone = 'blue' | 'green' | 'orange' | 'purple' | 'yellow'
 interface AppLine { app: string; screens: number; forms: number; menu: number; data: number; services: number; dashboards: number; unreached: number; unused: number; missing: number }
@@ -80,6 +82,9 @@ export default function LibertyOverview() {
   const [data, setData] = useState<Overview | null>(null)
   const [error, setError] = useState<string | null>(null)
   const [assistant, setAssistant] = useState(false)
+  const [importing, setImporting] = useState(false)
+  // importing an application runs its code on the server: a superuser's (the job liberty-app-import is too)
+  const superuser = !!useAuth().user?.is_superuser
   const loadOverview = () => { api.get<Overview>('/admin/studio/overview').then(setData).catch((e) => setError(e instanceof ApiError ? e.message : String(e))) }
   useEffect(loadOverview, [])
   const applications = useApplications()
@@ -106,6 +111,9 @@ export default function LibertyOverview() {
         <Button $variant="ghost" data-overview-new-app
           onClick={() => navigate('/liberty/new-application', drill)}><Plus size={15} /> {t('overview.newApplication')}</Button>
         <Button $variant="ghost" onClick={() => setAssistant(true)}><Wand2 size={15} /> {t('overview.newScreen')}</Button>
+        {superuser && (
+          <Button $variant="ghost" onClick={() => setImporting(true)} data-overview-import-app><PackageOpen size={15} /> {t('appPackage.importButton')}</Button>
+        )}
         <span style={{ flex: 1 }} />
         <State type="button" $tone={data.integrity.errors ? 'red' : issues ? 'orange' : 'green'} onClick={() => navigate('/liberty/integrity')}>
           {issues ? <ShieldAlert size={15} /> : <ShieldCheck size={15} />}
@@ -172,6 +180,7 @@ export default function LibertyOverview() {
         {step(8, 'yellow', <Package size={17} />, 'deliver', '/liberty/package', t('overview.deliverHave'))}
       </Path>
       {assistant && <Suspense fallback={null}><ScreenAssistantModal onClose={() => setAssistant(false)} /></Suspense>}
+      {importing && <Suspense fallback={null}><ImportAppModal onClose={() => setImporting(false)} /></Suspense>}
     </Wrap>
   )
 }

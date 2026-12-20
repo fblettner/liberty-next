@@ -164,8 +164,9 @@ class JobApprovals:
         self._trusted = trusted
 
     def trust_from(self, settings: Any) -> None:
-        """The built-in jobs and the last shipment's jobs of *settings*' installation. A shipment that cannot be
-        read trusts nothing of it (its jobs then need an approval) — said in the log."""
+        """The built-in jobs, the last shipment's jobs and the jobs of the packages imported here of *settings*'
+        installation. A shipment that cannot be read trusts nothing of it (its jobs then need an approval) — said in
+        the log."""
         from liberty.jobs.builtin import builtin_jobs
 
         delivered: list[Job] = []
@@ -178,6 +179,21 @@ class JobApprovals:
                 delivered = load_jobs(shipped).jobs()
         except Exception as exc:  # noqa: BLE001 — a broken snapshot must not stop nomaflow
             _log.warning("nomaflow.approval: the last shipment's jobs cannot be read (%s) — none is trusted as delivered", exc)
+        # the jobs of the packages a superuser imported (liberty.app_package: <config>/.bundled/apps/<app>/config/jobs.toml)
+        # are delivered by them: trusted as they came, a later edit needs an approval like any delivered job's
+        try:
+            from liberty.app_package import APPS_SNAPSHOT, CONFIG_DIR, JOBS_FILE
+            from liberty.config_merge import BUNDLED_DIR
+            from liberty.jobs.applications import config_dir
+            from liberty.jobs.registry import load_jobs
+
+            for path in sorted((config_dir(settings) / BUNDLED_DIR / APPS_SNAPSHOT).glob(f"*/{CONFIG_DIR}/{JOBS_FILE}")):
+                try:
+                    delivered += load_jobs(path).jobs()
+                except Exception as exc:  # noqa: BLE001 — that package's jobs then need an approval
+                    _log.warning("nomaflow.approval: the jobs of the package %s cannot be read (%s)", path.parent.parent.name, exc)
+        except Exception as exc:  # noqa: BLE001
+            _log.warning("nomaflow.approval: the imported packages' jobs are not trusted (%s)", exc)
         self.set_trusted(builtins=builtin_jobs(settings), delivered=delivered)
 
     def digest(self, job: Job) -> str | None:

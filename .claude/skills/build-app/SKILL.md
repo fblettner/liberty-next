@@ -47,6 +47,15 @@ build, in order:
 
 Then state the plan as a list of the modules below that apply, and build in that order.
 
+## 0b. The application's folder — it is a package from its first day
+
+`liberty-app new <app> --label "…" --label-fr "…" --author "…" --plugins ../liberty-apps/plugins` (or Liberty → New
+application, which also writes the connector and the menu) makes `plugins/<app>/`: `manifest.toml` (`id`, `label`,
+`l.fr`, `version`, `liberty` = the oldest Liberty Next it needs, `optional = true` for an app not installed by default,
+`author`), `catalog/catalog.toml` (the pitch, the description, the points — never `label` nor `liberty`: the manifest
+says them), `__init__.py`, `pages/`. Never write an `[applications.<app>]` entry in `config/applications.toml`: the
+manifest is the one place. Its id must not be a Python module's name (`liberty-app new` refuses one).
+
 ## 1. The model — only when the app owns tables
 
 `plugins/<app>/db/models.py`: SQLAlchemy declarative, lowercase columns (unquoted Postgres),
@@ -160,7 +169,18 @@ column synthesised deterministically, several periods sampled around the real on
 ## 12. Validate, then hand over
 
 Before any run, validate every file with the framework's loaders (snippet in
-`references/shapes.md`) and import the plugin. Then tell the user what to do: create the
+`references/shapes.md`) and import the plugin. Then check the application as a package — the
+same checks an installation receiving it runs:
+
+    LIBERTY_APPS_DIR=$PWD/../liberty-apps/config .venv/bin/python -m liberty.app_cli export <app> -o /tmp/<app>.zip
+    LIBERTY_APPS_DIR=$PWD/../liberty-apps/config .venv/bin/python -m liberty.app_cli check /tmp/<app>.zip
+
+`check` loads every file as the server does and walks every reference, reporting only what
+the app brings; "uses, and does not carry" in the export lists what the receiving installation
+must already have (a connector shared with another app). Pages: `scripts/build-pages.sh --check`
+in liberty-apps type-checks them against the framework's contract (`liberty/app_sdk/sdk.d.ts`)
+before building. A partner or another installation receives the zip and imports it from
+Liberty → Overview → Import an application. Then tell the user what to do: create the
 database (own tables), restart (plugin) or Settings → Reload config (TOML; a new file is not
 watched until then), run init-db, the loads or copies, the accounts job; try each account.
 Commit in liberty-apps **by explicit path**, never `git add -A` (`config/.nomaflow/` and the

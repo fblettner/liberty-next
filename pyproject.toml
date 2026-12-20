@@ -1,6 +1,6 @@
 [project]
 name = "liberty-next"
-version = "7.0.131"
+version = "7.0.132"
 description = "Liberty Next — connector-driven low-code framework (SQL + API connectors, React admin UI, AI tool-use assistant, dependency-aware deployment packaging)"
 readme = "README.md"
 license = {text = "BUSL-1.1"}
@@ -101,6 +101,7 @@ dev = [
 liberty-next = "liberty.main:run"
 liberty-connectors = "liberty.cli:main"
 liberty-admin = "liberty.admin_cli:main"
+liberty-app = "liberty.app_cli:main"              # an application as one package: new, export, check, import, pack, build
 liberty-migrate = "liberty.migrate_cli:main"
 liberty-crypto = "liberty.crypto_cli:main"
 liberty-license = "liberty.license_cli:main"
@@ -126,6 +127,7 @@ include = ["liberty*"]
 
 [tool.setuptools.package-data]
 "liberty.licensing" = ["public.pem"]
+"liberty.app_sdk" = ["sdk.d.ts"]   # the page contract's declarations, copied into each application's pages
 "liberty.ai" = ["mcpb/manifest.json", "mcpb/server/index.js", "mcpb/icon.png"]   # the Claude Desktop extension, zipped at download
 "liberty" = ["RELEASE.md", "RELEASE.fr.md", "static/**/*"]   # release notes (served at /admin/release-notes); the built web interface
 # (static/: the release workflow builds frontend/dist into it before the wheel — what a pip / pipx install serves)

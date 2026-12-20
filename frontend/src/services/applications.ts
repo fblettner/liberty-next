@@ -23,6 +23,8 @@ export interface AppPageData {
   figures: Record<string, number>
   removable: boolean; not_removable: 'framework' | null
   delivery: string | null; liberty: string | null; running: string; liberty_ok: boolean | null; release_notes: boolean
+  /** the applications it needs installed first (its manifest's `requires`) */
+  requires?: { app: string; label: string; oldest: string | null; installed: boolean; version: string | null; ok: boolean }[]
   line: AppLine
 }
 
@@ -94,4 +96,50 @@ export function applicationPath(app: string): string {
 /** The picture shown after a step of *delta* from *index* among *count*: round the ends. */
 export function stepPicture(index: number, count: number, delta: number): number {
   return count ? (((index + delta) % count) + count) % count : 0
+}
+
+// ── an application package: uploaded, checked, imported (POST /admin/applications/packages → job liberty-app-import) ──
+/** One file's changes in an import's plan (liberty.config_merge.FileMergeReport, as the server says it). */
+export interface PackageFileReport {
+  file: string; added: string[]; refreshed: string[]; refreshed_forced: string[]; removed: string[]; reordered: string[]
+  kept_modified: string[]; kept_withdrawn: string[]; kept_override: string[]; unchanged: number
+}
+/** What importing a package would do (liberty.app_package.ImportPlan). */
+export interface ImportPlan {
+  app: string; version: string; installed: boolean; installed_version: string; previous: 'package' | 'delivery' | 'none'
+  files: PackageFileReport[]; jobs: PackageFileReport | null; problems: string[]; warnings: string[]
+  code_changed: string[]; code_removed: string[]; needs_trust: boolean; older?: boolean; liberty: string; changes: number
+}
+/** The check of an uploaded package: ``package`` = its stored name, what the import job takes. */
+export interface PackageCheck {
+  package: string
+  manifest: { id: string; label: string; l: Record<string, string>; version: string; author: string; liberty: string; optional: boolean }
+  report: { app: string; version: string; ok: boolean; problems: string[]; warnings: string[]; plan: ImportPlan | null }
+}
+
+/** A file's changes in a few numbers: added / updated / removed / kept as changed here (the files without any left out),
+ *  the jobs last. ``part`` is the file's stem (the key of its name: overview.part.<part>). */
+export function importLines(plan: ImportPlan | null | undefined): { part: string; added: number; updated: number; removed: number; kept: number }[] {
+  if (!plan) return []
+  const reports = [...plan.files, ...(plan.jobs ? [{ ...plan.jobs, file: 'jobs.toml' }] : [])]
+  return reports
+    .map((r) => ({
+      part: r.file.replace(/\.toml$/, ''), added: r.added.length, updated: r.refreshed.length + r.refreshed_forced.length + r.reordered.length,
+      removed: r.removed.length, kept: r.kept_modified.length + r.kept_withdrawn.length + r.kept_override.length,
+    }))
+    .filter((l) => l.added + l.updated + l.removed + l.kept > 0)
+}
+
+/** What kind of import it is: a new application here, an upgrade, going back to an older version, or the same again. */
+export function importKind(plan: ImportPlan | null | undefined): 'new' | 'upgrade' | 'back' | 'same' {
+  if (!plan || !plan.installed) return 'new'
+  if (plan.changes === 0 && plan.code_changed.length === 0 && plan.code_removed.length === 0) return 'same'
+  return plan.older ? 'back' : 'upgrade'
+}
+
+/** Whether the import may be started: no problem, the code it brings trusted when it brings some, going back to an
+ *  older version confirmed. */
+export function canImport(check: PackageCheck | null | undefined, trusted: boolean, goBack = false): boolean {
+  if (!check || !check.report.ok || !check.report.plan) return false
+  return (!check.report.plan.needs_trust || trusted) && (!check.report.plan.older || goBack)
 }

@@ -9,7 +9,8 @@ files as dicts in, the entity keys of :mod:`liberty.config_merge` out); what ano
 shares is never taken, and what another application uses is the reason it cannot be removed.
 
 Two small files record the rest — one the vendor's, one the installation's, so an upgrade never
-overwrites the installation's choice:
+overwrites the installation's choice. The vendor's part may also be said by each application in its own folder,
+``plugins/<app>/manifest.toml`` (:mod:`liberty.app_manifest`): a field its manifest sets wins over its entry here.
 
 ``applications.toml`` (shipped in the applications' bundle; vendor-owned, refreshed at each install)::
 
@@ -42,6 +43,7 @@ from typing import Any, Collection, Iterable, Iterator, Mapping
 
 import tomli_w
 
+from liberty.app_manifest import plugins_dir_of, with_manifests
 from liberty.config_merge import BUNDLED_DIR, EntityKey, flatten
 
 VENDOR_FILE = "applications.toml"
@@ -318,16 +320,20 @@ def _read(path: Path) -> dict[str, Any]:
 
 
 def read_declaration(config_dir: Path | str) -> dict[str, dict[str, Any]]:
-    """The vendor's ``[applications.<id>]`` of *config_dir* (a shipment's config folder, or a live one)."""
-    return _read(Path(config_dir) / VENDOR_FILE)
+    """The vendor's ``[applications.<id>]`` of *config_dir* (a shipment's config folder, or a live one), each
+    application's manifest (``../plugins/<app>/manifest.toml``, :mod:`liberty.app_manifest`) laid over it."""
+    return with_manifests(_read(Path(config_dir) / VENDOR_FILE), plugins_dir_of(config_dir))
 
 
 def shipped_declaration(config_dir: Path | str) -> dict[str, dict[str, Any]]:
     """The declaration of the last shipment (``<config>/.bundled/applications.toml``), else the live folder's own
-    (a development checkout, whose config folder is the shipment itself)."""
+    (a development checkout, whose config folder is the shipment itself) — the manifests laid over it either way
+    (the plugins folder is the last shipment's: the installer copies it whole)."""
     config_dir = Path(config_dir)
     bundled = config_dir / BUNDLED_DIR / VENDOR_FILE
-    return _read(bundled) if bundled.is_file() else read_declaration(config_dir)
+    if not bundled.is_file():
+        return read_declaration(config_dir)
+    return with_manifests(_read(bundled), plugins_dir_of(config_dir))
 
 
 def read_choices(config_dir: Path | str) -> dict[str, dict[str, Any]]:
@@ -335,9 +341,11 @@ def read_choices(config_dir: Path | str) -> dict[str, dict[str, Any]]:
     return _read(Path(config_dir) / CHOICE_FILE)
 
 
-def record_choice(config_dir: Path | str, app: str, state: str, *, who: str | None = None, now: datetime | None = None) -> Path:
+def record_choice(config_dir: Path | str, app: str, state: str, *, who: str | None = None, now: datetime | None = None,
+                  extra: Mapping[str, Any] | None = None) -> Path:
     """Write *state* (added | removed) for *app* into ``<config_dir>/applications.local.toml`` — the other
-    applications' lines kept. Returns the file's path."""
+    applications' lines kept. *extra*: more of the line (an imported package's ``source`` and ``version``; an empty
+    value left out). Returns the file's path."""
     if state not in STATES:
         raise ValueError(f"state must be one of {STATES}, not {state!r}")
     path = Path(config_dir) / CHOICE_FILE
@@ -345,6 +353,7 @@ def record_choice(config_dir: Path | str, app: str, state: str, *, who: str | No
     entry: dict[str, Any] = {"state": state, "at": (now or datetime.now(timezone.utc)).isoformat(timespec="seconds")}
     if who:
         entry["by"] = who
+    entry.update({k: v for k, v in (extra or {}).items() if v not in (None, "")})
     choices[app] = entry
     head = ("# The applications this installation added or removed (Liberty Next → Jobs → liberty-app-add /\n"
             "# liberty-app-remove). An upgrade honours it: a removed application is not brought back.\n")

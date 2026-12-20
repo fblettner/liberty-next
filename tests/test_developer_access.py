@@ -41,6 +41,8 @@ SUPERUSER_ROUTES = {
     # Monitoring: the log exported / downloaded, a level changed, a retention purge — and the AI usage (an audit record)
     ("GET", "/admin/logs/export"), ("GET", "/admin/logs/download"), ("POST", "/admin/logs/levels"),
     ("POST", "/admin/retention/{store}/run"), ("GET", "/admin/ai-usage"),
+    # an application imported from a package: its code runs on the server (the import job is a superuser's too)
+    ("POST", "/admin/applications/packages"),
 }
 
 #: What builds the applications — a developer's (or a superuser's).
@@ -125,6 +127,7 @@ DEVELOPER_ROUTES = {
     ("GET", "/admin/applications"),
     ("GET", "/admin/applications/{app}/catalog"),
     ("GET", "/admin/applications/{app}/catalog/pictures/{file}"),
+    ("GET", "/admin/applications/{app}/export"),
     ("POST", "/admin/applications/new"),
     ("GET", "/admin/databases"),
     ("GET", "/admin/environments/{app}"),

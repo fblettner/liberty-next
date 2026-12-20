@@ -30,6 +30,7 @@ FRAMEWORK_JOB_CALLABLES: frozenset[str] = frozenset({
     "liberty.databases:j_snapshot",
     "liberty.jobs.applications:add_application",
     "liberty.jobs.applications:remove_application",
+    "liberty.jobs.applications:import_application",
     "liberty.kept:j_keep",
     "liberty.jobs.dictionary:refresh_model_dictionary",
     "liberty.jobs.maintenance:purge_config_versions",
