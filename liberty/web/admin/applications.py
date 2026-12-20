@@ -135,13 +135,17 @@ async def list_applications(request: Request, _: Developer) -> dict[str, Any]:
     addable one what adding it brings (from the last shipment). ``covered`` false for a licensed application the
     licence key does not cover (added, it would stay hidden: the page does not offer it); ``state`` installed | ready
     | unlicensed; ``catalog`` = ``{label, pitch, cover}`` of its catalogue (None without one); ``figures`` = what it
-    holds, counted. ``shipment`` false when no shipment is on record."""
+    holds, counted. ``shipment`` false when no shipment is on record. ``library`` = the packages kept here
+    (:func:`liberty.app_package.library`: each ``{file, app, version, label, l, author, pitch, figures, state = new |
+    newer | older | installed | unknown, installed_version}``)."""
     from liberty.jobs.applications import addable_applications, removable_applications
+
+    from liberty.app_package import library
 
     ov = _Overview(request)
     installed = [ov.installed_line(app) for app in removable_applications(ov.settings)]
     addable = [ov.addable_line(app) for app in addable_applications(ov.settings)] if ov.bundled.is_dir() else []
-    return {"installed": installed, "addable": addable, "shipment": ov.bundled.is_dir()}
+    return {"installed": installed, "addable": addable, "shipment": ov.bundled.is_dir(), "library": library(ov.settings)}
 
 
 @router.get("/applications/{app}/catalog", summary="Describe an application")
@@ -259,7 +263,6 @@ async def upload_package(request: Request, principal: Superuser) -> dict[str, An
     (refused) and ``warnings``. The size is capped by ``[jobs] max_upload_mb``."""
     from starlette.datastructures import UploadFile
 
-    from liberty.app_package import PackageError, check_package, open_package
     from liberty.jobs.applications import IMPORT_JOB_ID
     from liberty.jobs.files import upload_target
 
@@ -284,6 +287,13 @@ async def upload_package(request: Request, principal: Superuser) -> dict[str, An
                     target.unlink(missing_ok=True)
                     raise HTTPException(status.HTTP_413_CONTENT_TOO_LARGE, detail=f"upload exceeds {settings.jobs.max_upload_mb} MB")
                 out.write(chunk)
+    return await _checked(target, settings)
+
+
+async def _checked(target: Path, settings: Any) -> dict[str, Any]:
+    """A stored package (the import job's uploads) checked against this installation; removed when it is no package."""
+    from liberty.app_package import PackageError, check_package, open_package
+
     try:
         with open_package(target) as pkg:
             report = await check_package(pkg, settings)
@@ -292,3 +302,36 @@ async def upload_package(request: Request, principal: Superuser) -> dict[str, An
         target.unlink(missing_ok=True)
         raise HTTPException(status.HTTP_422_UNPROCESSABLE_CONTENT, detail=str(exc)) from exc
     return {"package": target.name, "manifest": manifest, "report": report.to_dict()}
+
+
+@router.post("/applications/library/{file}/check", summary="Check a kept package")
+async def check_library_package(file: str, request: Request, _: Superuser) -> dict[str, Any]:
+    """A package of the library (:func:`liberty.app_package.library`) made ready for an import: copied into the import
+    job's uploads and checked against this installation — the answer of ``POST /admin/applications/packages``. 404
+    for a name that is no package of the library."""
+    import shutil
+
+    from liberty.app_package import library_file
+    from liberty.jobs.applications import IMPORT_JOB_ID
+    from liberty.jobs.files import upload_target
+
+    settings = request.app.state.settings
+    source = library_file(settings, file)
+    if source is None:
+        raise HTTPException(status.HTTP_404_NOT_FOUND, detail=f"No package {file} in the library.")
+    target = upload_target(settings, IMPORT_JOB_ID, source.name)
+    shutil.copy2(source, target)
+    return await _checked(target, settings)
+
+
+@router.delete("/applications/library/{file}", summary="Remove a kept package")
+async def delete_library_package(file: str, request: Request, _: Superuser) -> dict[str, Any]:
+    """Take a package out of the library (the application installed from it stays as it is). 404 for a name that is no
+    package of the library."""
+    from liberty.app_package import library_file
+
+    source = library_file(request.app.state.settings, file)
+    if source is None:
+        raise HTTPException(status.HTTP_404_NOT_FOUND, detail=f"No package {file} in the library.")
+    source.unlink()
+    return {"deleted": file}

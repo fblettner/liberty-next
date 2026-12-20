@@ -449,6 +449,7 @@ class Package:
     info: dict[str, Any]
     files: list[str]
     _tmp: Any = None
+    source: Path | None = None                         # the zip it was opened from (None: a folder)
 
     @property
     def app(self) -> str:
@@ -547,7 +548,8 @@ def open_package(path: Path | str) -> Package:
                 info = json.loads((root / INFO_FILE).read_text(encoding="utf-8"))
             except (OSError, ValueError):
                 info = {}
-        return Package(root=root, manifest=manifest, docs=docs, jobs=jobs, info=info, files=folder_files(root), _tmp=tmp)
+        return Package(root=root, manifest=manifest, docs=docs, jobs=jobs, info=info, files=folder_files(root), _tmp=tmp,
+                       source=path if path.is_file() else None)
     except BaseException:
         if tmp is not None:
             tmp.cleanup()
@@ -1023,9 +1025,126 @@ def apply_import(pkg: Package, settings: Any, *, trust_code: bool = False, who: 
         "imported_by": who or "", "files": {rel: _digest(pkg.root / rel) for rel in pkg.files},
     }, indent=2), encoding="utf-8")
     record_choice(places.config_dir, app, "added", who=who, extra={"source": "package", "version": pkg.version})
+    if pkg.source is not None:                          # kept: the versions of an application, to go back to one
+        try:
+            keep_in_library(pkg.source, places.config_dir)
+        except OSError as exc:
+            _log.warning("app package: %s not kept in the library (%s)", pkg.source.name, exc)
     forget_modules(app)
     _log.info("app package: %s %s imported (%s)", app, pkg.version, ", ".join(result.written) or "configuration unchanged")
     return result
+
+
+# ── the library: the packages kept here ───────────────────────────────────────────────────────
+#: The packages an installation keeps — each one imported here, and any put there by hand: ``<config>/../packages``
+#: (beside plugins/ and data/; ``/apps/packages`` in the Docker layout, inside the mounted volume).
+LIBRARY_DIR = "packages"
+#: A package's figures, from its package.json counts: the file → the key Liberty → Overview names it by.
+_FIGURE_OF = {"screens.toml": "screens", "menus.toml": "menu", "dashboards.toml": "dashboards", "explorer.toml": "explorer",
+              JOBS_FILE: "jobs", "roles.toml": "roles", "interfaces.toml": "interfaces"}
+_LIBRARY_CACHE: dict[tuple[str, int, int], dict[str, Any] | None] = {}
+
+
+def library_dir(config_dir: Path | str) -> Path:
+    return Path(config_dir).parent / LIBRARY_DIR
+
+
+def keep_in_library(zip_path: Path, config_dir: Path | str) -> Path:
+    """Keep a package in the library as ``<app>-<version>.zip`` (the same bytes already there: nothing to do; another
+    package of the same name: the new one stamped). Returns where it is."""
+    info = package_info(zip_path)
+    if info is None:
+        raise OSError(f"{zip_path.name} is not a package")
+    lib = library_dir(config_dir)
+    lib.mkdir(parents=True, exist_ok=True)
+    target = lib / package_name(info["app"], info["version"] or None)
+    if target.is_file():
+        if _digest(target) == _digest(zip_path):
+            return target
+        target = lib / f"{target.stem}-{datetime.now(timezone.utc).strftime('%Y%m%d%H%M%S')}.zip"
+    shutil.copy2(zip_path, target)
+    return target
+
+
+def package_info(zip_path: Path) -> dict[str, Any] | None:
+    """What a zipped package says of itself, read without unpacking it: ``{file, app, version, label, l, author,
+    liberty, requires, pitch, pitch_l, figures, size, at}`` — None for a file that is no package. Cached per file
+    (name, size, time)."""
+    try:
+        st = zip_path.stat()
+    except OSError:
+        return None
+    key = (str(zip_path), st.st_size, int(st.st_mtime))
+    if key in _LIBRARY_CACHE:
+        return _LIBRARY_CACHE[key]
+    out: dict[str, Any] | None = None
+    try:
+        with zipfile.ZipFile(zip_path) as zf:
+            names = zf.namelist()
+            tops = {n.split("/", 1)[0] for n in names if "/" in n}
+            app = next((t for t in sorted(tops) if f"{t}/{MANIFEST_FILE}" in names), None)
+            if app is not None:
+                manifest = AppManifest.model_validate(tomllib.loads(zf.read(f"{app}/{MANIFEST_FILE}").decode("utf-8")))
+                info = json.loads(zf.read(f"{app}/{INFO_FILE}")) if f"{app}/{INFO_FILE}" in names else {}
+                catalog = (tomllib.loads(zf.read(f"{app}/catalog/catalog.toml").decode("utf-8"))
+                           if f"{app}/catalog/catalog.toml" in names else {})
+                counts = info.get("config") or {}
+                if manifest.id == app:
+                    out = {
+                        "file": zip_path.name, "app": app, "version": manifest.version or str(info.get("version") or ""),
+                        "label": manifest.label or app, "l": dict(manifest.l), "author": manifest.author,
+                        "liberty": manifest.liberty, "requires": list(manifest.requires),
+                        "pitch": str(catalog.get("pitch") or ""),
+                        "pitch_l": {k: str(v.get("pitch")) for k, v in (catalog.get("l") or {}).items()
+                                    if isinstance(v, dict) and v.get("pitch")},
+                        "figures": {key: int(counts[f]) for f, key in _FIGURE_OF.items() if counts.get(f)},
+                        "size": st.st_size, "at": datetime.fromtimestamp(st.st_mtime, timezone.utc).isoformat(timespec="seconds"),
+                    }
+    except (zipfile.BadZipFile, OSError, KeyError, ValueError, tomllib.TOMLDecodeError):
+        out = None
+    _LIBRARY_CACHE[key] = out
+    return out
+
+
+def library(settings: Any) -> list[dict[str, Any]]:
+    """The packages kept here, each said against this installation: ``state`` = ``new`` (the application is not
+    here), ``newer`` / ``older`` than the installed version, ``installed`` (that version), ``unknown`` (no version to
+    compare); the newest first per application."""
+    places = Places.of(settings)
+    lib = library_dir(places.config_dir)
+    if not lib.is_dir():
+        return []
+    live = places.docs(strict=False)
+    present = present_applications({f: d for f, d in live.items() if f != ACTIONS_FILE})
+    out: list[dict[str, Any]] = []
+    for path in sorted(lib.glob("*.zip")):
+        info = package_info(path)
+        if info is None:
+            continue
+        entry = dict(info)
+        if info["app"] not in present:
+            entry["state"], entry["installed_version"] = "new", None
+        else:
+            have = installed_version(places, info["app"])
+            entry["installed_version"] = have or None
+            if not have or not info["version"]:
+                entry["state"] = "unknown"
+            else:
+                a, b = version_tuple(info["version"]), version_tuple(have)
+                entry["state"] = "newer" if a > b else "older" if a < b else "installed"
+        out.append(entry)
+    out.sort(key=lambda e: (e["app"], version_tuple(e["version"])), reverse=True)
+    out.sort(key=lambda e: e["app"])
+    return out
+
+
+def library_file(settings: Any, name: str) -> Path | None:
+    """The kept package *name* (a plain ``.zip`` file name of the library), None for any other name."""
+    name = (name or "").strip()
+    if not name or "/" in name or "\\" in name or name.startswith(".") or not name.endswith(".zip"):
+        return None
+    p = library_dir(Places.of(settings).config_dir) / name
+    return p if p.is_file() else None
 
 
 # ── check ─────────────────────────────────────────────────────────────────────────────────────

@@ -67,7 +67,8 @@ On the receiving side: Liberty → Overview → Import an application (a superus
 what changes and what this installation changed that stays, asks to trust code — or `liberty-app check` then
 `liberty-app import --trust-code`, then `liberty-admin run-install-jobs --app <app>`. A pool's password never travels:
 set it in Liberty Next → Pools. The first package of an application the customer has from the delivery is an ordinary
-upgrade (the delivery is its previous version).
+upgrade (the delivery is its previous version). Every package imported is kept in the library (`<config>/../packages`): the
+application's page lists the versions kept — going back to one is one click (checked first, confirmed).
 
 ## Refusals and what they mean
 

@@ -13,8 +13,8 @@ import {
 import { Banner, Button, Centered } from '../../common'
 import { api, ApiError } from '../../api/client'
 import { AppMore, useApplications, useAppsChanged } from './OverviewApps'
-import { AvailableApps } from './Applications/AvailableApps'
-import { applicationPath, availableLines } from '../../services/applications'
+import { AvailableApps, LibraryApps } from './Applications/AvailableApps'
+import { applicationPath, availableLines, libraryNew, updateOf } from '../../services/applications'
 import { colors, fontSize, fonts, radius, media } from '../../theme'
 import { useTabs } from '../../tabs/TabsContext'
 import { useAuth } from '../../auth/AuthContext'
@@ -61,6 +61,7 @@ const App = styled.button`
   & .name { display: flex; align-items: center; gap: 8px; font-size: ${fontSize.md}; font-weight: 600; color: ${colors.text.primary}; font-family: ${fonts.mono}; }
   & .name .links { margin-left: auto; display: inline-flex; align-items: center; gap: 12px; }
   & .name .links span { display: inline-flex; align-items: center; gap: 4px; font-family: ${fonts.sans}; font-weight: 400; font-size: ${fontSize.sm}; color: ${colors.blue.main}; }
+  & .name .links .update { color: ${colors.purple.main}; font-weight: 600; }
   & .figures { display: grid; grid-template-columns: repeat(4, 1fr); gap: 6px; }
   & .fig { display: flex; flex-direction: column; }
   & .fig b { font-size: ${fontSize.lg}; font-weight: 600; color: ${colors.text.primary}; font-variant-numeric: tabular-nums; }
@@ -82,7 +83,8 @@ export default function LibertyOverview() {
   const [data, setData] = useState<Overview | null>(null)
   const [error, setError] = useState<string | null>(null)
   const [assistant, setAssistant] = useState(false)
-  const [importing, setImporting] = useState(false)
+  // the Import dialog: open (with a kept package of the library, or to pick one)
+  const [importing, setImporting] = useState<false | { library?: string }>(false)
   // importing an application runs its code on the server: a superuser's (the job liberty-app-import is too)
   const superuser = !!useAuth().user?.is_superuser
   const loadOverview = () => { api.get<Overview>('/admin/studio/overview').then(setData).catch((e) => setError(e instanceof ApiError ? e.message : String(e))) }
@@ -112,7 +114,7 @@ export default function LibertyOverview() {
           onClick={() => navigate('/liberty/new-application', drill)}><Plus size={15} /> {t('overview.newApplication')}</Button>
         <Button $variant="ghost" onClick={() => setAssistant(true)}><Wand2 size={15} /> {t('overview.newScreen')}</Button>
         {superuser && (
-          <Button $variant="ghost" onClick={() => setImporting(true)} data-overview-import-app><PackageOpen size={15} /> {t('appPackage.importButton')}</Button>
+          <Button $variant="ghost" onClick={() => setImporting({})} data-overview-import-app><PackageOpen size={15} /> {t('appPackage.importButton')}</Button>
         )}
         <span style={{ flex: 1 }} />
         <State type="button" $tone={data.integrity.errors ? 'red' : issues ? 'orange' : 'green'} onClick={() => navigate('/liberty/integrity')}>
@@ -131,11 +133,18 @@ export default function LibertyOverview() {
       <Apps>
         {data.apps.map((a) => {
           const loose = a.unreached + a.missing
+          const update = superuser ? updateOf(applications.data, a.app) : null     // a newer package kept in the library
           return (
             <div key={a.app} style={{ position: 'relative', display: 'flex' }}>
             <App type="button" style={{ flex: 1 }} onClick={() => navigate(`/liberty/studio?app=${encodeURIComponent(a.app)}`)}>
               {/* a click on the card opens the Studio; "About" opens the application's page (a link inside the card's button) */}
               <div className="name">{a.app}<span className="links">
+                {update && (
+                  <span role="link" tabIndex={0} className="update" data-app-update={a.app} title={t('appPackage.updateHint')}
+                    onClick={(e) => { e.stopPropagation(); setImporting({ library: update.file }) }}
+                    onKeyDown={(e) => { if (e.key === 'Enter') { e.stopPropagation(); e.preventDefault(); setImporting({ library: update.file }) } }}>
+                    {t('appPackage.update', { version: update.version })}</span>
+                )}
                 <span role="link" tabIndex={0} data-app-about-link={a.app} onClick={(e) => { e.stopPropagation(); openApp(a.app) }}
                   onKeyDown={(e) => { if (e.key === 'Enter') { e.stopPropagation(); e.preventDefault(); openApp(a.app) } }}>{t('overview.about')}</span>
                 <span>{t('overview.inStudio')} <ArrowRight size={13} /></span></span></div>
@@ -167,6 +176,14 @@ export default function LibertyOverview() {
             : <Lead data-app-no-delivery>{t('overview.noDelivery')}</Lead>}
         </>
       )}
+      {/* the packages kept here (the library, <config>/../packages) of applications not installed: each one checked for
+          an import (a superuser's) */}
+      {superuser && libraryNew(applications.data).length > 0 && (
+        <>
+          <Title>{t('appPackage.library')}<small>{t('appPackage.libraryHint')}</small></Title>
+          <LibraryApps entries={libraryNew(applications.data)} onPick={(file) => setImporting({ library: file })} />
+        </>
+      )}
 
       <Title>{t('overview.path')}<small>{t('overview.pathHint')}</small></Title>
       <Path>
@@ -180,7 +197,7 @@ export default function LibertyOverview() {
         {step(8, 'yellow', <Package size={17} />, 'deliver', '/liberty/package', t('overview.deliverHave'))}
       </Path>
       {assistant && <Suspense fallback={null}><ScreenAssistantModal onClose={() => setAssistant(false)} /></Suspense>}
-      {importing && <Suspense fallback={null}><ImportAppModal onClose={() => setImporting(false)} /></Suspense>}
+      {importing && <Suspense fallback={null}><ImportAppModal library={importing.library} onClose={() => setImporting(false)} /></Suspense>}
     </Wrap>
   )
 }

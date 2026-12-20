@@ -34,6 +34,11 @@
   number with another content is said. A manifest's `requires = ["nomajde>=0.1.90"]` names the applications it needs:
   an import or `liberty-app-add` without them is refused before anything is written, and the application's page lists
   them under *What it needs*, each one installed or not, recent enough or not.
+- **The package library: each version of an application kept, to update or go back.** Every package imported is
+  kept in `<config>/../packages/` (`/apps/packages` in the Docker layout: in the volume, in the backup); a zip put
+  there by hand counts too. Liberty → Overview shows a kept package of an application not installed under *In the
+  library*, and *Update to x* on an installed application when a newer one is kept; the application's page lists its
+  *Versions kept*, each with Upgrade or Go back — each one opens the import's check first.
 
 ## 7.0.131 — 2026-12-20
 

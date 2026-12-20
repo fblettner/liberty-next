@@ -3,7 +3,7 @@
 // pitch, description, points, needs, pictures), its figures counted from the configuration, what it needs, and the
 // action that fits its state: Install (the add flow of OverviewApps), Open it (the Studio) and Remove (the remove flow
 // of OverviewApps), or — not in the licence — a disabled "Ask Nomana". GET /admin/applications/{app}/catalog.
-import { useCallback, useEffect, useState, type KeyboardEvent } from 'react'
+import { lazy, Suspense, useCallback, useEffect, useState, type KeyboardEvent } from 'react'
 import { useNavigate } from 'react-router-dom'
 import { useTranslation } from 'react-i18next'
 import styled from '@emotion/styled'
@@ -11,11 +11,13 @@ import { CheckCircle2, ChevronLeft, ChevronRight, CircleDot, Download, FileArchi
 import { api, apiDownload, ApiError } from '../../../api/client'
 import { useAuth } from '../../../auth/AuthContext'
 import { Banner, Button, Centered, PageLayout, Tag } from '../../../common'
-import { figureLines, mainAction, stateTone, stepPicture, type AppPageData } from '../../../services/applications'
+import { figureLines, mainAction, stateTone, stepPicture, versionsOf, type AppPageData } from '../../../services/applications'
 import { useTabTitle } from '../../../tabs/tabTitles'
 import { colors, fontSize, fonts, media, radius } from '../../../theme'
-import { useAddApplication, useAppsChanged, useRemoveApplication } from '../OverviewApps'
+import { useAddApplication, useApplications, useAppsChanged, useRemoveApplication } from '../OverviewApps'
 import { DrawnCover, usePicture } from './AppCover'
+
+const ImportAppModal = lazy(() => import('./ImportAppModal'))
 
 // the page holds on one screen: the picture is sized by the screen's height (16:9 kept), the text beside it tight, the
 // figures a strip under the text
@@ -62,6 +64,12 @@ const Figures = styled.div`display: flex; flex-wrap: wrap; gap: 6px; margin-top:
     background: ${colors.bg.input}; font-size: ${fontSize.sm}; color: ${colors.text.muted}; }
   & .fig b { color: ${colors.text.primary}; font-weight: 600; font-variant-numeric: tabular-nums; }`
 const Head = styled.span`display: inline-flex; align-items: center; gap: 10px; flex-wrap: wrap;`
+// the versions of the application kept in the library: one line each, what it would do
+const Versions = styled.div`display: flex; flex-direction: column; border: 1px solid ${colors.border}; border-radius: ${radius.md};
+  & > div { display: flex; align-items: center; gap: 10px; padding: 6px 10px; border-bottom: 1px solid ${colors.border}; font-size: ${fontSize.sm}; }
+  & > div:last-of-type { border-bottom: none; }
+  & .v { font-family: ${fonts.mono}; color: ${colors.text.primary}; min-width: 70px; }
+  & .when { color: ${colors.text.muted}; flex: 1; }`
 
 /** A picture of the catalogue, from memory (fetched with the session); the drawn cover while none is there. */
 function Picture({ app, file, alt }: { app: string; file: string; alt: string }) {
@@ -92,6 +100,8 @@ export default function ApplicationPage({ app }: { app: string }) {
   const remove = useRemoveApplication()
   // installing or removing an application is a superuser's (the jobs liberty-app-add / -remove): a developer reads the page
   const superuser = !!useAuth().user?.is_superuser
+  const applications = useApplications()
+  const [pick, setPick] = useState<string | null>(null)      // a kept package, opened in the Import dialog
 
   if (error) return <PageLayout icon={<Package size={18} />} title={app}><Banner $tone="error">{error}</Banner></PageLayout>
   if (!data) return <Centered />
@@ -206,8 +216,29 @@ export default function ApplicationPage({ app }: { app: string }) {
               {figures.map((f) => <span key={f.key} className="fig" data-figure><b>{f.n}</b> {t(`appStore.figure.${f.key}`)}</span>)}
             </Figures>
           )}
+          {superuser && versionsOf(applications.data, app).length > 0 && (
+            <>
+              <h4>{t('appPackage.versions')}</h4>
+              <Versions data-app-versions>
+                {versionsOf(applications.data, app).map((v) => (
+                  <div key={v.file}>
+                    <span className="v">{v.version || '—'}</span>
+                    <span className="when">{[v.at.slice(0, 10), v.author].filter(Boolean).join(' · ')}</span>
+                    {v.state === 'installed'
+                      ? <Tag $tone="blue" $sans>{t('appPackage.state.installed')}</Tag>
+                      : (
+                        <Button $size="sm" $variant="ghost" onClick={() => setPick(v.file)} data-app-version={v.version}>
+                          {t(v.state === 'older' ? 'appPackage.back' : v.state === 'newer' ? 'appPackage.upgrade' : 'appPackage.import')}
+                        </Button>
+                      )}
+                  </div>
+                ))}
+              </Versions>
+            </>
+          )}
         </Text>
       </Hero>
+      {pick && <Suspense fallback={null}><ImportAppModal library={pick} onClose={() => setPick(null)} /></Suspense>}
     </PageLayout>
   )
 }

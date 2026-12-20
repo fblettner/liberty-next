@@ -91,7 +91,9 @@ liberty/                  the framework (≈44k lines, 85 test files, 1280+ test
                           a module's name, an older framework, a missing `requires`; code needs trust, an older version `allow_older`), `apply_import`, `check_package` (loaders + integrity, only what it
                           brings). The runtime keeps its single files: a package is how an app TRAVELS. CLI `liberty-app` (app_cli.py: new / export /
                           check / import [--force: a developer's checkout] / pack / build); job `liberty-app-import` (superuser); routes
-                          `GET /admin/applications/{app}/export`, `POST /admin/applications/packages`; page pages/Settings/Applications/ImportAppModal
+                          `GET /admin/applications/{app}/export`, `POST /admin/applications/packages`; the LIBRARY = every package imported
+                          kept in `<config>/../packages` (`library()`, `/admin/applications/library/{file}/check|DELETE`: update, go back);
+                          page pages/Settings/Applications/ImportAppModal
   app_sdk/sdk.d.ts        the page contract's TypeScript types (the object frontend/src/pages/AppPage/sdk.ts hands a page), shipped in the wheel;
                           the apps' builds copy it (liberty-apps scripts/build-pages.sh [--check], `liberty-app build`); drift guard:
                           pages/AppPage/sdkTypes.test.ts + tests/test_app_sdk.py

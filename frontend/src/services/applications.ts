@@ -13,7 +13,13 @@ export interface AppLine {
   app: string; label: string; optional: boolean; removed: boolean; covered: boolean; parts: AppParts; data?: string[]
   state: AppState; catalog: CardCatalog | null; figures: Record<string, number>
 }
-export interface Applications { installed: AppLine[]; addable: AppLine[]; shipment: boolean }
+/** A package kept in the library (<config>/../packages), said against what is installed. */
+export interface LibraryEntry {
+  file: string; app: string; version: string; label: string; l: Record<string, string>; author: string; liberty: string
+  requires: string[]; pitch: string; pitch_l: Record<string, string>; figures: Record<string, number>; size: number; at: string
+  state: 'new' | 'newer' | 'older' | 'installed' | 'unknown'; installed_version: string | null
+}
+export interface Applications { installed: AppLine[]; addable: AppLine[]; shipment: boolean; library?: LibraryEntry[] }
 
 /** An application's page: its catalogue in the user's language, its figures, what may be done with it. */
 export interface AppPageData {
@@ -142,4 +148,55 @@ export function importKind(plan: ImportPlan | null | undefined): 'new' | 'upgrad
 export function canImport(check: PackageCheck | null | undefined, trusted: boolean, goBack = false): boolean {
   if (!check || !check.report.ok || !check.report.plan) return false
   return (!check.report.plan.needs_trust || trusted) && (!check.report.plan.older || goBack)
+}
+
+// ── the package library ───────────────────────────────────────────────────────────────────────
+/** An entry's name and pitch in *lang* (its first language's when it has none in that one). */
+export function libraryText(e: LibraryEntry, lang: string): { label: string; pitch: string } {
+  const code = lang.split('-')[0]
+  return { label: e.l?.[code] || e.label || e.app, pitch: e.pitch_l?.[code] || e.pitch }
+}
+
+/** The library's applications not installed here: one card each, its newest version; by name. */
+export function libraryNew(data: Applications | null | undefined): LibraryEntry[] {
+  const best = new Map<string, LibraryEntry>()
+  for (const e of data?.library ?? []) {
+    if (e.state !== 'new') continue
+    const have = best.get(e.app)
+    if (!have || compareVersions(e.version, have.version) > 0) best.set(e.app, e)
+  }
+  return [...best.values()].sort((a, b) => a.label.localeCompare(b.label))
+}
+
+/** The newest kept package of an installed application that is newer than the installed version, or null. */
+export function updateOf(data: Applications | null | undefined, app: string): LibraryEntry | null {
+  let best: LibraryEntry | null = null
+  for (const e of data?.library ?? []) {
+    if (e.app === app && e.state === 'newer' && (!best || compareVersions(e.version, best.version) > 0)) best = e
+  }
+  return best
+}
+
+/** The kept packages of one application, the newest first. */
+export function versionsOf(data: Applications | null | undefined, app: string): LibraryEntry[] {
+  return (data?.library ?? []).filter((e) => e.app === app).sort((a, b) => compareVersions(b.version, a.version))
+}
+
+/** ``1.10.0`` against ``1.9.2`` by their numbers (what is not a number stops the reading): negative, 0 or positive. */
+export function compareVersions(a: string, b: string): number {
+  const nums = (v: string) => {
+    const out: number[] = []
+    for (const part of (v || '').trim().split('.')) {
+      const m = /^\d+/.exec(part)
+      if (!m) break
+      out.push(Number(m[0]))
+    }
+    return out
+  }
+  const x = nums(a), y = nums(b)
+  for (let i = 0; i < Math.max(x.length, y.length); i++) {
+    const d = (x[i] ?? -1) - (y[i] ?? -1)
+    if (d) return d
+  }
+  return 0
 }

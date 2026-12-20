@@ -36,6 +36,12 @@
   même numéro de version avec un autre contenu est signalé. Le `requires = ["nomajde>=0.1.90"]` d'un manifeste nomme les
   applications dont elle a besoin : un import ou `liberty-app-add` sans elles est refusé avant toute écriture, et la page
   de l'application les liste sous *Ce dont elle a besoin*, chacune installée ou non, assez récente ou non.
+- **La bibliothèque de paquets : chaque version d'une application conservée, pour mettre à jour ou revenir.** Chaque
+  paquet importé est conservé dans `<config>/../packages/` (`/apps/packages` dans l'installation Docker : dans le volume,
+  dans la sauvegarde) ; un zip déposé là à la main compte aussi. Liberty → Vue d'ensemble montre un paquet conservé
+  d'une application non installée sous *Dans la bibliothèque*, et *Mettre à jour en x* sur une application installée
+  quand un plus récent est conservé ; la page de l'application liste ses *Versions conservées*, chacune avec Mettre à
+  jour ou Revenir — chacune ouvre d'abord la vérification de l'import.
 
 ## 7.0.131 — 2026-12-20
 

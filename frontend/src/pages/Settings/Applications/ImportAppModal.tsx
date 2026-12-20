@@ -4,11 +4,11 @@
 // by file what comes, changes, goes, and what this installation changed that stays —, its problems (refused) and
 // notes; the code it brings trusted explicitly. Import then starts the framework's job liberty-app-import, followed in
 // the shared window (OverviewApps.useImportApplication). Logic in services/applications.ts, tested.
-import { useState } from 'react'
+import { useEffect, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import styled from '@emotion/styled'
 import { PackageOpen } from 'lucide-react'
-import { apiUpload, ApiError } from '../../../api/client'
+import { api, apiUpload, ApiError } from '../../../api/client'
 import { Banner, Button, Checkbox, FileInput, Modal, ModalBody, ModalFooter, ModalHeader, Overlay, SpinnerRing, Tag } from '../../../common'
 import { canImport, importKind, importLines, type PackageCheck } from '../../../services/applications'
 import { colors, fontSize, fonts, radius } from '../../../theme'
@@ -30,7 +30,8 @@ const Lines = styled.div`display: flex; flex-direction: column; border: 1px soli
 const Trust = styled.div`display: flex; flex-direction: column; gap: 8px; padding: 10px 12px; border-radius: ${radius.md};
   background: ${colors.orange.bg}; border: 1px solid ${colors.orange.border}; color: ${colors.text.primary}; font-size: ${fontSize.sm}; line-height: 1.45;`
 
-export function ImportAppModal({ onClose }: { onClose: () => void }) {
+/** *library*: a package kept here (the library, <config>/../packages) — checked at once, nothing to upload. */
+export function ImportAppModal({ onClose, library }: { onClose: () => void; library?: string }) {
   const { t, i18n } = useTranslation()
   const importApp = useImportApplication()
   const [file, setFile] = useState<File | null>(null)
@@ -54,6 +55,17 @@ export function ImportAppModal({ onClose }: { onClose: () => void }) {
     }
   }
 
+  useEffect(() => {
+    if (!library) return
+    let live = true
+    setBusy(true)
+    api.post<PackageCheck>(`/admin/applications/library/${encodeURIComponent(library)}/check`)
+      .then((c) => { if (live) setCheck(c) })
+      .catch((e) => { if (live) setError(e instanceof ApiError ? e.message : String(e)) })
+      .finally(() => { if (live) setBusy(false) })
+    return () => { live = false }
+  }, [library])
+
   const plan = check?.report.plan ?? null
   const kind = importKind(plan)
   const lines = importLines(plan)
@@ -72,7 +84,9 @@ export function ImportAppModal({ onClose }: { onClose: () => void }) {
         <ModalBody>
           <Body>
             <div className="lead">{t('appPackage.importLead')}</div>
-            <FileInput value={file} onChange={(f) => void pick(f)} accept=".zip" disabled={busy} placeholder={t('appPackage.pick')} />
+            {library
+              ? <div className="lead" data-import-library>{t('appPackage.fromLibrary', { file: library })}</div>
+              : <FileInput value={file} onChange={(f) => void pick(f)} accept=".zip" disabled={busy} placeholder={t('appPackage.pick')} />}
             {busy && <div className="busy"><SpinnerRing size={16} /> {t('appPackage.checking')}</div>}
             {error && <Banner $tone="error">{error}</Banner>}
             {check && m && (

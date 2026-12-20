@@ -43,6 +43,7 @@ SUPERUSER_ROUTES = {
     ("POST", "/admin/retention/{store}/run"), ("GET", "/admin/ai-usage"),
     # an application imported from a package: its code runs on the server (the import job is a superuser's too)
     ("POST", "/admin/applications/packages"),
+    ("POST", "/admin/applications/library/{file}/check"), ("DELETE", "/admin/applications/library/{file}"),
 }
 
 #: What builds the applications — a developer's (or a superuser's).

@@ -102,3 +102,29 @@ def test_the_application_page_says_what_it_requires(web, tmp_path: Path, monkeyp
         {"app": "main", "label": "Main", "oldest": "0.1.90", "installed": True, "version": "0.1.80", "ok": False},
         {"app": "billing", "label": "billing", "oldest": None, "installed": False, "version": None, "ok": False},
     ]
+
+
+async def test_the_library_keeps_each_version_and_offers_to_go_back(web, tmp_path: Path) -> None:
+    """Each package imported is kept (<config>/../packages); the list says each one against what is installed; a kept
+    one is checked for an import again (going back is then said), or taken out of the library."""
+    from liberty.jobs.applications import import_application
+
+    client, s = web
+    for version in ("1.0.0", "2.0.0"):
+        blob = client.get(f"/admin/applications/demo/export?version={version}").content
+        body = client.post("/admin/applications/packages", files={"file": (f"demo-{version}.zip", blob)}).json()
+        await import_application(body["package"], "true", "true", settings=s, ctx=_ctx())
+    lib = tmp_path / "packages"
+    assert sorted(p.name for p in lib.glob("*.zip")) == ["demo-1.0.0.zip", "demo-2.0.0.zip"]
+    (lib / "notes.zip").write_bytes(b"not a package")                              # left aside
+    library = client.get("/admin/applications").json()["library"]
+    assert [(e["file"], e["state"], e["installed_version"]) for e in library] == [
+        ("demo-2.0.0.zip", "installed", "2.0.0"), ("demo-1.0.0.zip", "older", "2.0.0")]
+    assert library[0]["figures"]["screens"] == 1 and library[0]["label"] == "Demo"
+    # going back from the library: checked as an upload is, the plan says it is older
+    body = client.post("/admin/applications/library/demo-1.0.0.zip/check").json()
+    assert body["report"]["plan"]["older"] is True and body["manifest"]["version"] == "1.0.0"
+    assert client.post("/admin/applications/library/../etc.zip/check").status_code == 404
+    assert client.post("/admin/applications/library/nothing.zip/check").status_code == 404
+    assert client.delete("/admin/applications/library/demo-1.0.0.zip").json() == {"deleted": "demo-1.0.0.zip"}
+    assert [e["file"] for e in client.get("/admin/applications").json()["library"]] == ["demo-2.0.0.zip"]

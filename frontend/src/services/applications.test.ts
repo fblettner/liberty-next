@@ -1,7 +1,8 @@
 import { describe, expect, it } from 'vitest'
 import {
   applicationPath, availableLines, coverTone, figureLines, mainAction, partLines, pictureUrl, runState, stateTone, stepPicture,
-  type AppLine, canImport, importKind, importLines, type ImportPlan, type PackageCheck,
+  type AppLine, canImport, compareVersions, importKind, importLines, libraryNew, libraryText, updateOf, versionsOf,
+  type Applications, type ImportPlan, type LibraryEntry, type PackageCheck,
 } from './applications'
 
 describe('applications added or removed', () => {
@@ -101,5 +102,39 @@ describe('an application package, checked before its import', () => {
     expect(canImport(null, true)).toBe(false)
     expect(canImport(check(plan({ older: true })), true)).toBe(false)              // going back: confirmed first
     expect(canImport(check(plan({ older: true })), false, true)).toBe(true)
+  })
+})
+
+describe('the package library', () => {
+  const e = (app: string, version: string, state: LibraryEntry['state'], over: Partial<LibraryEntry> = {}): LibraryEntry => ({
+    file: `${app}-${version}.zip`, app, version, label: app.toUpperCase(), l: {}, author: '', liberty: '', requires: [], pitch: '',
+    pitch_l: {}, figures: {}, size: 1, at: '', state, installed_version: null, ...over,
+  })
+  const data = (library: LibraryEntry[]): Applications => ({ installed: [], addable: [], shipment: true, library })
+
+  it('compares versions by their numbers', () => {
+    expect(compareVersions('1.10.0', '1.9.2')).toBeGreaterThan(0)
+    expect(compareVersions('1.2', '1.2.0')).toBeLessThan(0)
+    expect(compareVersions('2.0.0', '2.0.0')).toBe(0)
+    expect(compareVersions('', '0.1')).toBeLessThan(0)
+  })
+
+  it('offers each new application once, its newest version, by name', () => {
+    const d = data([e('zeta', '1.0.0', 'new'), e('alpha', '1.0.0', 'new'), e('alpha', '1.2.0', 'new'), e('beta', '2.0', 'installed')])
+    expect(libraryNew(d).map((x) => x.file)).toEqual(['alpha-1.2.0.zip', 'zeta-1.0.0.zip'])
+    expect(libraryNew(null)).toEqual([])
+  })
+
+  it('says the newest update of an installed application, and lists its versions', () => {
+    const d = data([e('demo', '1.1.0', 'newer'), e('demo', '1.3.0', 'newer'), e('demo', '1.0.0', 'installed'), e('demo', '0.9.0', 'older')])
+    expect(updateOf(d, 'demo')?.version).toBe('1.3.0')
+    expect(updateOf(d, 'other')).toBeNull()
+    expect(versionsOf(d, 'demo').map((x) => x.version)).toEqual(['1.3.0', '1.1.0', '1.0.0', '0.9.0'])
+  })
+
+  it("names a package in the reader's language", () => {
+    const x = e('demo', '1', 'new', { label: 'Demo', l: { fr: 'Démo' }, pitch: 'Sales', pitch_l: { fr: 'Ventes' } })
+    expect(libraryText(x, 'fr-FR')).toEqual({ label: 'Démo', pitch: 'Ventes' })
+    expect(libraryText(x, 'en')).toEqual({ label: 'Demo', pitch: 'Sales' })
   })
 })
