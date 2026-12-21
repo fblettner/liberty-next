@@ -1,6 +1,6 @@
 # Liberty Next — Release notes
 
-## 7.0.133 — unreleased
+## 7.0.133 — 2026-12-21
 
 - **An upgrade's log opens where you click.** Liberty → Applications → an application → *History and logs*: each
   upgrade has a **Log** button, and its log opens right under that row (before, it opened after the whole history,

@@ -1,6 +1,6 @@
 # Liberty Next — Notes de version
 
-## 7.0.133 — non publiée
+## 7.0.133 — 2026-12-21
 
 - **Le journal d'une mise à jour s'ouvre là où l'on clique.** Liberty → Applications → une application → *Historique
   et journaux* : chaque mise à jour a un bouton **Journal**, et son journal s'ouvre juste sous la ligne (avant, il
