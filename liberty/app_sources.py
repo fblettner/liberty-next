@@ -284,6 +284,8 @@ async def listing(source: Any, settings: Any, *, refresh: bool = False, connecto
                 out.packages += await _list_repo(client, a.repository, a.token, branch, folder, a.api)
     except SourceError as exc:
         out.error = str(exc)
+    except ValueError as exc:            # an answer that is not the JSON asked for (a proxy that mangled it): said, never a 500
+        out.error = f"the source's answer could not be read ({type(exc).__name__}): {str(exc)[:200]}"
     out.packages.sort(key=lambda p: (p.app, _vt(p.version)), reverse=True)
     out.packages.sort(key=lambda p: p.app)
     if out.error is None and out.repositories:

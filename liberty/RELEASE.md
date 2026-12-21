@@ -1,5 +1,17 @@
 # Liberty Next — Release notes
 
+## 7.0.135 — 2026-12-21
+
+- **A package source that cannot be read says so.** An answer that is not the JSON asked for (NomaLMS passing GitHub's
+  compressed answer on without saying it is compressed) failed the sources' route, and Liberty Next → Applications
+  showed nothing new, silently: it is now the source's error, in the banner, and a failure to read the sources is said.
+- **Upgrade all also takes what the package sources offer.** It counted only the versions kept in the library, so a
+  new version a source offers (0.1.96 through NomaLMS) showed on each application but no *Upgrade all*: the button
+  counts every application with an upgrade waiting, takes the sources' versions into the library (*Taking the
+  packages… n / m*), then opens its dialog as before.
+- **The package sources are read faster.** Their route read the whole configuration again for each package listed (a
+  source lists every version of each application): it reads it once per request.
+
 ## 7.0.134 — 2026-12-21
 
 - **An application installs on a new server.** Its import checked that its databases answer before running its

@@ -397,11 +397,16 @@ async def list_package_sources(request: Request, _: Superuser, refresh: bool = F
     present = installed_applications(places)
     kept = {(e["app"], e["version"]) for e in library(settings)}
     license = getattr(request.app.state, "license", None)
+    # read once per request, worked out once per application (a source lists every version of each: the whole
+    # configuration read again per package made the page wait seconds)
+    conns = (places.docs(strict=False).get("connectors.toml") or {}).get("connectors") or {}
+    versions = {a: installed_version(places, a) for a in present}
+    covered: dict[str, bool | None] = {}
     out = []
     for lst in listings:
         d = lst.to_dict()
         for p in d["packages"]:
-            have = installed_version(places, p["app"]) if p["app"] in present else ""
+            have = versions.get(p["app"], "")
             p["installed_version"] = have or None
             if p["app"] not in present:
                 p["state"] = "new"
@@ -411,18 +416,19 @@ async def list_package_sources(request: Request, _: Superuser, refresh: bool = F
                 a, b = version_tuple(p["version"]), version_tuple(have)
                 p["state"] = "newer" if a > b else "older" if a < b else "installed"
             p["kept"] = (p["app"], p["version"]) in kept
-            p["covered"] = _source_covered(p["app"], places, license)
+            if p["app"] not in covered:
+                covered[p["app"]] = _source_covered(p["app"], conns, license)
+            p["covered"] = covered[p["app"]]
         out.append(d)
     return {"sources": out}
 
 
-def _source_covered(app: str, places: Any, license: Any) -> bool | None:
-    """Whether the licence covers *app*, when this installation knows it as licensed (its live connectors say so);
-    None when that is not known before the package is taken (the library and the import say it then)."""
+def _source_covered(app: str, conns: dict[str, Any], license: Any) -> bool | None:
+    """Whether the licence covers *app*, when this installation knows it as licensed (its live connectors *conns* say
+    so); None when that is not known before the package is taken (the library and the import say it then)."""
     from liberty.app_package import licensing_of
     from liberty.licensing import covers_application
 
-    conns = ((places.docs(strict=False).get("connectors.toml") or {}).get("connectors") or {})
     licensed, sold_with = licensing_of(app, conns)
     if not licensed:
         return None

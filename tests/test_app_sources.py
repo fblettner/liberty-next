@@ -3,6 +3,7 @@ tool) and taken into the library — GitHub and the licence tool stood in by an 
 from __future__ import annotations
 
 import asyncio
+import gzip
 import io
 import json
 import zipfile
@@ -58,6 +59,8 @@ def github(monkeypatch):
         url = url.replace("https://lms.test/github/", "https://api.github.com/")
         if url.endswith("/repos/nomana/dist") or url.endswith("/repos/owner/ws"):
             return httpx.Response(200, json={"default_branch": "main"})
+        if "/git/trees/main" in url and state.get("mangled"):     # compressed bytes said to be JSON (no Content-Encoding)
+            return httpx.Response(200, content=gzip.compress(b'{"tree": []}'), headers={"Content-Type": "application/json"})
         if "/git/trees/main" in url:
             tree = [{"path": "apps", "type": "tree"}, {"path": "apps/demo-1.2.0.zip", "type": "blob", "size": len(PACKAGE)},
                     {"path": "apps/demo-1.1.0.zip", "type": "blob", "size": 10}, {"path": "apps/notes.txt", "type": "blob"},
@@ -193,6 +196,11 @@ def test_a_nomalms_source_through_nomalms_never_reaches_github(github, tmp_path:
     app_sources.forget()
     bad = asyncio.run(listing(PackageSource(name="b", kind="nomalms", through="nomalms", token="nlms_wrong"), _settings()))
     assert bad.error and "refused this server's token" in bad.error
+    # an answer that is not JSON (NomaLMS passing GitHub's gzip on without its Content-Encoding): said, never a 500
+    app_sources.forget()
+    github[1]["mangled"] = True
+    mangled = asyncio.run(listing(src, _settings()))
+    assert mangled.error and "could not be read" in mangled.error and mangled.packages == []
 
 
 def test_the_default_source_reads_through_nomalms() -> None:

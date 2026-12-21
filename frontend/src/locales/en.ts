@@ -1361,6 +1361,7 @@ filter: 'Only the rows where', partRead: 'What is read', partRows: 'Which rows',
   appPackage: {
     upgradeAllButton_one: 'Upgrade 1 application',
     upgradeAllButton_other: 'Upgrade all ({{count}})',
+    upgradeAllTaking: 'Taking the packages… {{n}} / {{of}}',
     upgradeAllTitle_one: 'Upgrade 1 application',
     upgradeAllTitle_other: 'Upgrade {{count}} applications',
     upgradeAllLead: 'Each one is upgraded from the package kept in the library, one after the other — what an application needs first: checked, imported as an upgrade (what this installation changed is kept), its database migrations run. One that fails does not stop the others. The run\'s log (Nomaflow → Runs) says each step.',

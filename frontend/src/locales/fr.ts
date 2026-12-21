@@ -1362,6 +1362,7 @@ filter: 'Seulement les lignes où', partRead: 'Ce qui est lu', partRows: 'Quelle
   appPackage: {
     upgradeAllButton_one: 'Mettre à jour 1 application',
     upgradeAllButton_other: 'Tout mettre à jour ({{count}})',
+    upgradeAllTaking: 'Récupération des paquets… {{n}} / {{of}}',
     upgradeAllTitle_one: 'Mettre à jour 1 application',
     upgradeAllTitle_other: 'Mettre à jour {{count}} applications',
     upgradeAllLead: 'Chacune est mise à jour depuis le paquet gardé dans la bibliothèque, l\'une après l\'autre — ce dont une application a besoin d\'abord : vérifiée, importée comme mise à jour (ce que l\'installation a modifié est gardé), les migrations de sa base exécutées. Un échec n\'arrête pas les autres. Le journal de l\'exécution (Nomaflow → Exécutions) dit chaque étape.',

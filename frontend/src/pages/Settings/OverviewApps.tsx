@@ -36,8 +36,9 @@ const Note = styled.div<{ $tone: 'blue' | 'orange' }>`margin-top: 8px; padding: 
 /** The applications this installation may add or remove, read again when one was added or removed. */
 export function useApplications() {
   const [data, setData] = useState<Applications | null>(null)
-  const load = useCallback(() => { api.get<Applications>('/admin/applications').then(setData).catch(() => setData(null)) }, [])
-  useEffect(load, [load])
+  // read again; the promise settles once read (Upgrade all waits for the packages it just took into the library)
+  const load = useCallback(() => api.get<Applications>('/admin/applications').then(setData).catch(() => setData(null)), [])
+  useEffect(() => { void load() }, [load])
   useAppsChanged(load)
   return { data, reload: load }
 }

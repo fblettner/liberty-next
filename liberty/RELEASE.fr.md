@@ -1,5 +1,19 @@
 # Liberty Next — Notes de version
 
+## 7.0.135 — 2026-12-21
+
+- **Une source de paquets illisible le dit.** Une réponse qui n'est pas le JSON demandé (NomaLMS transmettant la
+  réponse compressée de GitHub sans dire qu'elle l'est) faisait échouer la route des sources, et Liberty Next →
+  Applications ne montrait rien de nouveau, en silence : c'est désormais l'erreur de la source, dans le bandeau, et un
+  échec de lecture des sources est dit.
+- **Tout mettre à jour prend aussi ce que proposent les sources de paquets.** Le bouton ne comptait que les versions
+  conservées dans la bibliothèque : une nouvelle version proposée par une source (0.1.96 par NomaLMS) apparaissait sur
+  chaque application, sans *Tout mettre à jour*. Il compte désormais toute application qui attend une mise à jour,
+  place les versions des sources dans la bibliothèque (*Récupération des paquets… n / m*), puis ouvre sa fenêtre comme
+  avant.
+- **Les sources de paquets se lisent plus vite.** Leur route relisait toute la configuration pour chaque paquet listé
+  (une source liste chaque version de chaque application) : elle la lit une fois par requête.
+
 ## 7.0.134 — 2026-12-21
 
 - **Une application s'installe sur un serveur neuf.** Son import vérifiait que ses bases répondent avant de lancer ses

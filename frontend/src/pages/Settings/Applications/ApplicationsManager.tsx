@@ -55,7 +55,9 @@ export default function ApplicationsManager() {
     setReading(true)
     try {
       setSources((await api.get<{ sources: SourceListing[] }>(`/admin/applications/sources${refresh ? '?refresh=true' : ''}`)).sources)
-    } catch { setSources([]) } finally { setReading(false) }
+    } catch (e) {                    // the sources not read: said, never an empty list that looks like nothing new
+      setSources([]); setError(e instanceof ApiError ? e.message : String(e))
+    } finally { setReading(false) }
   }, [manage])
   useEffect(() => { void readSources(false) }, [readSources])
   useAppsChanged(useCallback(() => { void readSources(false) }, [readSources]))
@@ -63,6 +65,25 @@ export default function ApplicationsManager() {
   const lines = useMemo(() => managerLines(applications.data, sources, i18n.language), [applications.data, sources, i18n.language])
   const line = lines.find((l) => l.app === picked) ?? null
   const upgrades = pendingUpgrades(applications.data)
+  // every application with an upgrade waiting, from the library or a package source: Upgrade all takes the sources'
+  // versions into the library first (the job upgrades from the library), then opens its dialog
+  const waiting = lines.filter((l) => l.group === 'upgrade')
+  const [taking, setTaking] = useState<{ n: number; of: number } | null>(null)
+  const startUpgradeAll = async () => {
+    setError(null)
+    const fromSources = waiting.filter((l) => l.offer?.from === 'source')
+    try {
+      for (let i = 0; i < fromSources.length; i++) {
+        setTaking({ n: i + 1, of: fromSources.length })
+        await getFromSource(fromSources[i])
+      }
+      if (fromSources.length) await applications.reload()
+      setUpgradingAll(true)
+    } catch (e) {
+      setError(e instanceof ApiError ? e.message : String(e))
+      void applications.reload()
+    } finally { setTaking(null) }
+  }
   const failedSources = (sources ?? []).filter((s) => s.error)
 
   // a source's version: taken into the library first — its check answered (what the import's dialog shows too)
@@ -112,9 +133,10 @@ export default function ApplicationsManager() {
       )}
       <Button $variant="ghost" onClick={() => setWorkspace(true)} title={t('appPackage.workspaceHint')} data-apps-manager-workspace>
         <Code2 size={14} /> {t('appPackage.workspaceButton')}</Button>
-      {manage && upgrades.length > 0 && (
-        <Button $variant="primary" onClick={() => setUpgradingAll(true)} data-apps-manager-upgrade-all>
-          <ArrowUpCircle size={14} /> {t('appPackage.upgradeAllButton', { count: upgrades.length })}</Button>
+      {manage && waiting.length > 0 && (
+        <Button $variant="primary" onClick={() => void startUpgradeAll()} disabled={taking !== null} data-apps-manager-upgrade-all>
+          {taking ? <SpinnerRing size={12} thickness={2} /> : <ArrowUpCircle size={14} />}{' '}
+          {taking ? t('appPackage.upgradeAllTaking', { n: taking.n, of: taking.of }) : t('appPackage.upgradeAllButton', { count: waiting.length })}</Button>
       )}
     </>
   )
