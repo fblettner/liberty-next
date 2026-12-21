@@ -49,7 +49,7 @@ Then state the plan as a list of the modules below that apply, and build in that
 
 ## 0b. The application's folder — it is a package from its first day
 
-A workspace made by `liberty-app new <app> --label "…" --workspace .` (or Liberty → Overview → *Start in VS Code*)
+A workspace made by `liberty-app new <app> --label "…" --workspace .` (or Liberty Next → Applications → *Start in VS Code*)
 already holds a WORKING starter application in `<app>/`: a table with its structure, a screen on it, a menu with a
 page (`pages/home.tsx`) and that screen, a Python function the page calls (`functions.py`), a role. Grow it — rename
 the table and its columns, add what the need asks — rather than starting from an empty folder; `liberty-app check`
@@ -179,9 +179,10 @@ column synthesised deterministically, several periods sampled around the real on
     liberty-app import <app> --force        # into the development installation; then try it there
     liberty-app pack <app> -o <app>-<version>.zip
 
-Bump `version` in the manifest for every package that leaves. On the receiving installation: Liberty → Overview →
-Import an application (it checks first and says what changes), then the application's install jobs run. A pool's
-password never travels: it is set there in Liberty Next → Pools. Tell the user what to do on the installation (the
+Bump `version` in the manifest for every package that leaves. On the receiving installation: Liberty Next →
+Applications → Import an application (it checks first and says what changes), then the application's install jobs run
+(none: its declared tables are created). A pool's password never travels: it is set there in Liberty Next → Administer →
+Pools. Tell the user what to do on the installation (the
 database to create when the app owns tables, the accounts job) and stop: they review.
 
 ## Pitfalls met once — do not meet them twice

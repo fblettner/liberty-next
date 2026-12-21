@@ -102,7 +102,7 @@ export default function TabHost({ hidden }: { hidden: boolean }) {
                   if (tabbed) return <ScreenTabsPage app={tabbed.app} entry={tabbed.entry} />
                   const editedJob = jobEditorOf(tab.target)              // the job editor: '' = a new job
                   if (editedJob !== null) return <JobEditor jobId={editedJob} />
-                  const application = applicationPageOf(tab.target)      // an application's page (Liberty → Overview)
+                  const application = applicationPageOf(tab.target)      // an application's page (Liberty Next → Applications)
                   if (application) return <ApplicationPage app={application} />
                   const liberty = libertyPageOf(tab.target)
                   if (liberty) return <LibertyPage page={liberty} />

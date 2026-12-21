@@ -254,6 +254,13 @@ async def studio_map(request: Request, _: Developer, app: str | None = None) -> 
                 data.setdefault(f"{app}.{name}", {"key": f"{app}.{name}", "connector": app, "name": name, "kind": "query", "used": False})
     for e in getattr(own, "endpoints", None) or []:
         data.setdefault(f"{app}.{e.name}", {"key": f"{app}.{e.name}", "connector": app, "name": e.name, "kind": "endpoint", "used": False})
+    # a query the application's code reads by its name is used (the rule of Integrity and Find usages)
+    from liberty.web.usages import code_literals, code_query_usage
+
+    literals = code_literals()
+    for entry in data.values():
+        if not entry["used"] and entry["kind"] == "query" and code_query_usage(entry["connector"], entry["name"], literals) is not None:
+            entry["used"] = True
     described: dict[str, dict[str, tuple[Any, bool, Any]]] = {}
 
     def describe(connector: str) -> dict[str, tuple[Any, bool, Any]]:

@@ -64,10 +64,11 @@ build it with you. Open the folder in VS Code (with Claude Code) and say what th
     liberty-app build {app} --check    # the pages: pages/*.tsx → pages/*.js
     liberty-app pack {app} -o {app}-<version>.zip
 
-Then, on a Liberty Next installation (a development one first): Liberty → Overview → **Import an application** with
-that zip — it checks it, says what it changes, asks to trust its code. Set the pool `{app}` (Liberty Next → Pools:
-its database) and run the install jobs (they create its table). Or push this folder to a GitHub repository and name it
-in Settings → App → Package sources: Liberty → Overview → From your package sources offers each version you push
+Then, on a Liberty Next installation (a development one first): Liberty Next → Applications → **Import an
+application** with that zip — it checks it, says what it changes, asks to trust its code. Set the pool `{app}`
+(Liberty Next → Administer → Pools: its database): the import creates its table when the pool is set; set after, create
+it from its table's Structure (Apply to the database) or with `liberty-admin migrate`. Or push this folder to a GitHub
+repository and name it in Settings → App → Package sources: Liberty Next → Applications offers each version you push
 (raise `version` in `{app}/manifest.toml`).
 
 With an installation on this machine, `liberty-app import {app} --force` puts it there directly

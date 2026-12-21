@@ -1,4 +1,4 @@
-// Liberty → Overview → Upgrade all: every installed application a newer package is kept for in the library, from →
+// Liberty Next → Applications → Upgrade all: every installed application a newer package is kept for in the library, from →
 // to, upgraded one after the other by the framework's job liberty-app-upgrade-all (what an application requires
 // first; each checked, imported as an upgrade, its migrations run; the run's log — Nomaflow → Runs — says each step).
 import { useState } from 'react'

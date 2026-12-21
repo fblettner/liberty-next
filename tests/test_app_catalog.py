@@ -148,7 +148,7 @@ async def test_the_page_of_an_application_installed_or_delivered(install: Any) -
     await remove_application("demo", settings=install, ctx=_ctx())
     page = await application_catalog("demo", _req(install), None)
     assert page["state"] == "ready" and page["removable"] is False and page["pitch"] == "Sales from Excel files."
-    assert page["line"]["removed"] is True
+    assert page["line"]["removed"] is True and page["licensed"] is False
 
     main = await application_catalog("main", _req(install), None)
     assert main["catalog"] is False and main["pictures"] == [] and main["liberty"] is None and main["liberty_ok"] is None
@@ -176,7 +176,7 @@ async def test_an_application_the_licence_does_not_cover(install: Any) -> None:
         p.write_text(p.read_text().replace("[connectors.demo]\n", "[connectors.demo]\nlicensed = true\n", 1))
     await remove_application("demo", settings=install, ctx=_ctx())
     page = await application_catalog("demo", _req(install), None)
-    assert page["state"] == "unlicensed" and page["covered"] is False
+    assert page["state"] == "unlicensed" and page["covered"] is False and page["licensed"] is True
 
 
 async def test_a_picture_is_served_only_when_listed(install: Any) -> None:

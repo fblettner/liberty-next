@@ -9,6 +9,7 @@ import { useTranslation } from 'react-i18next'
 import styled from '@emotion/styled'
 import { ArrowUpCircle, Boxes, Code2, PackageOpen, RefreshCw } from 'lucide-react'
 import { api, ApiError } from '../../../api/client'
+import { useAuth } from '../../../auth/AuthContext'
 import { Banner, Button, NavList, NavPanel, NavSplit, PageLayout, SpinnerRing, Tag } from '../../../common'
 import { colors, fontSize, radius } from '../../../theme'
 import { coverTone, pendingUpgrades, type CoverTone, type PackageCheck } from '../../../services/applications'
@@ -45,12 +46,17 @@ export default function ApplicationsManager() {
   const [workspace, setWorkspace] = useState(false)
   const [error, setError] = useState<string | null>(null)
 
+  // a developer sees what builds the applications (their content, Export, a workspace); installing, upgrading and
+  // removing them — the sources, the imports, the history — are a superuser's (the routes are)
+  const { user } = useAuth()
+  const manage = !!user?.is_superuser
   const readSources = useCallback(async (refresh: boolean) => {
+    if (!manage) { setSources([]); return }
     setReading(true)
     try {
       setSources((await api.get<{ sources: SourceListing[] }>(`/admin/applications/sources${refresh ? '?refresh=true' : ''}`)).sources)
     } catch { setSources([]) } finally { setReading(false) }
-  }, [])
+  }, [manage])
   useEffect(() => { void readSources(false) }, [readSources])
   useAppsChanged(useCallback(() => { void readSources(false) }, [readSources]))
 
@@ -97,12 +103,16 @@ export default function ApplicationsManager() {
 
   const header = (
     <>
-      <Button $variant="ghost" onClick={() => void readSources(true)} disabled={reading}>
-        {reading ? <SpinnerRing size={12} thickness={2} /> : <RefreshCw size={14} />} {t('appPackage.sourcesRefresh')}</Button>
-      <Button $variant="ghost" onClick={() => setImporting('')}><PackageOpen size={14} /> {t('appPackage.importButton')}</Button>
+      {manage && (
+        <>
+          <Button $variant="ghost" onClick={() => void readSources(true)} disabled={reading}>
+            {reading ? <SpinnerRing size={12} thickness={2} /> : <RefreshCw size={14} />} {t('appPackage.sourcesRefresh')}</Button>
+          <Button $variant="ghost" onClick={() => setImporting('')}><PackageOpen size={14} /> {t('appPackage.importButton')}</Button>
+        </>
+      )}
       <Button $variant="ghost" onClick={() => setWorkspace(true)} title={t('appPackage.workspaceHint')} data-apps-manager-workspace>
         <Code2 size={14} /> {t('appPackage.workspaceButton')}</Button>
-      {upgrades.length > 0 && (
+      {manage && upgrades.length > 0 && (
         <Button $variant="primary" onClick={() => setUpgradingAll(true)} data-apps-manager-upgrade-all>
           <ArrowUpCircle size={14} /> {t('appPackage.upgradeAllButton', { count: upgrades.length })}</Button>
       )}
@@ -118,7 +128,7 @@ export default function ApplicationsManager() {
           <NavList value={picked} onPick={setPicked} groups={groups} empty={t('appsManager.none')} />
           {line ? (
             <NavPanel icon={<Badge $tone={tone(line.app)}>{initials(line.label)}</Badge>} title={line.label} wide>
-              <AppManagerPanel key={line.app} line={line} data={applications.data}
+              <AppManagerPanel key={line.app} line={line} data={applications.data} manage={manage}
                 onAct={(l) => void act(l)} onPickFile={setImporting}
                 onGetCheck={async (l) => { const got = await getFromSource(l); applications.reload(); return got }} />
             </NavPanel>

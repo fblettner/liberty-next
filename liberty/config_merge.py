@@ -779,7 +779,7 @@ class MergeReport:
             lines.append(f"  ✗ {e}")
         for a in self.handed_over:
             lines.append(f"  · application {a} is no longer in this delivery: left as it is and kept as a package (the library,"
-                         " Liberty → Overview) — its next version comes as a package (Import an application)")
+                         " Liberty Next → Applications) — its next version comes as a package from there")
         for a in self.skipped_applications:
             if a in self.handed_over:
                 continue
@@ -897,7 +897,7 @@ def carried_packages(wheel_dir: Path) -> dict[str, Carried]:
 
 def handed_over(wheel_docs: Mapping[str, Any], live_docs: Mapping[str, Any], prev_docs: Mapping[str, Any]) -> list[str]:
     """The applications the previous shipment delivered, this installation has, and this shipment no longer carries —
-    they travel as packages now (their manifest's application, imported from Liberty → Overview): the shipment leaves
+    they travel as packages now (their manifest's application, imported from Liberty Next → Applications): the shipment leaves
     them as they are (never withdrawn), whatever it says of them."""
     from liberty.applications import present_applications
 
@@ -914,7 +914,7 @@ def keep_handed_over(live_dir: Path, apps: Iterable[str], *, version: str | None
 
     - written where a package import reads the previous version (``<config>/.bundled/apps/<app>/``, with the digests of
       its code): its next package is an ordinary upgrade, what the installation changed since is kept;
-    - kept in the library (``<config>/../packages/<app>-<version>.zip``): Liberty → Overview lists it, and an
+    - kept in the library (``<config>/../packages/<app>-<version>.zip``): Liberty Next → Applications lists it, and an
       installation can be given it again or go back to it;
     - recorded as installed from a package of that version (``applications.local.toml``).
 

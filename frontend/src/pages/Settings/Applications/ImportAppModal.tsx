@@ -1,4 +1,4 @@
-// Liberty → Overview → "Import an application": a package (a zip, exported by another installation, a partner, the
+// Liberty Next → Applications → "Import an application": a package (a zip, exported by another installation, a partner, the
 // vendor — liberty.app_package) picked, uploaded and checked against this installation (POST
 // /admin/applications/packages: nothing is written yet), what it would do said — a new application or an upgrade, file
 // by file what comes, changes, goes, and what this installation changed that stays —, its problems (refused) and

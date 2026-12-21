@@ -62,6 +62,30 @@ const Clean = styled.div`
   & svg { color: ${colors.green.main}; }
 `
 
+// The server's categories (liberty/web/integrity.py) → their locale key: the title in the page's language; a category
+// not listed (a new check) shows as the server names it.
+const CATEGORY_KEYS: Record<string, string> = {
+  'Assistant playbook': 'assistantPlaybook',
+  'Broken action reference': 'brokenAction',
+  'Broken chart reference': 'brokenChart',
+  'Broken column group': 'brokenColumnGroup',
+  'Broken home': 'brokenHome',
+  'Broken menu target': 'brokenMenuTarget',
+  'Broken screen reference': 'brokenScreen',
+  'Date format not set': 'dateFormatNotSet',
+  'Endpoint action not found': 'endpointActionNotFound',
+  'Endpoint function not found': 'endpointFunctionNotFound',
+  'Generated endpoint without its generator': 'generatedEndpointOrphan',
+  'Missing connector': 'missingConnector',
+  'Missing endpoint': 'missingEndpoint',
+  'Missing environment target': 'missingEnvironmentTarget',
+  'Missing pool': 'missingPool',
+  'Missing query': 'missingQuery',
+  'Orphan screen': 'orphanScreen',
+  'Unused connector': 'unusedConnector',
+  'Unused query': 'unusedQuery',
+}
+
 export default function IntegrityBuilder() {
   const { t } = useTranslation()
   const navigate = useNavigate()
@@ -84,16 +108,17 @@ export default function IntegrityBuilder() {
   // (errors first). A Map keeps insertion order so groups render errors-first.
   const groups = useMemo(() => {
     const needle = q.trim().toLowerCase()
+    const titleOf = (c: string) => (CATEGORY_KEYS[c] ? t(`settings.integrity.category.${CATEGORY_KEYS[c]}`) : c)
     const m = new Map<string, Issue[]>()
     for (const i of data?.issues ?? []) {
       if (sev !== 'all' && i.severity !== sev) continue
-      if (needle && !(`${i.category} ${i.message}`.toLowerCase().includes(needle))) continue
+      if (needle && !(`${i.category} ${titleOf(i.category)} ${i.message}`.toLowerCase().includes(needle))) continue
       const arr = m.get(i.category) ?? []
       arr.push(i)
       m.set(i.category, arr)
     }
     return [...m.entries()]
-  }, [data, sev, q])
+  }, [data, sev, q, t])
 
   if (error && !data) return <Banner $tone="error">{error}</Banner>
   if (!data) return <Centered />
@@ -136,7 +161,7 @@ export default function IntegrityBuilder() {
             <div key={category}>
               <GroupHead>
                 {arr[0].severity === 'error' ? <XCircle size={14} color={colors.red.main} /> : <AlertTriangle size={14} color={colors.orange.main} />}
-                {category} <span className="count">({arr.length})</span>
+                {CATEGORY_KEYS[category] ? t(`settings.integrity.category.${CATEGORY_KEYS[category]}`) : category} <span className="count">({arr.length})</span>
               </GroupHead>
               {arr.map((i, idx) => {
                 const url = deepLinkToUrl(i.deep_link)

@@ -1,4 +1,4 @@
-// Settings → App → Package sources: where Liberty → Overview finds application packages (``[packages] sources``,
+// Settings → App → Package sources: where Liberty Next → Applications finds application packages (``[packages] sources``,
 // liberty/app_sources.py). One card per source: a GitHub repository read with its own token (none: public), or the
 // repositories the licence keys open through the licence tool (nomalms). Each one's packages: ``<app>-<version>.zip``
 // and application folders (``<app>/manifest.toml``) under its folder.

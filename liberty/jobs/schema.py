@@ -597,13 +597,13 @@ class Job(BaseModel):
     # so jobs without presets stay visually clean.
     presets: list[JobPreset] = Field(default_factory=list)
     # ──────────────────────────────────────────────────────────────────────
-    # Install-time ordering. When set, ``liberty-admin run-install-jobs`` fires
-    # this job during the post-install phase (in ascending step order). Jobs
-    # without ``install_step`` are ignored by the install runner — they still
-    # cron-fire / manual-fire normally. Idempotent: the install runner skips a
-    # job that already has a SUCCEEDED run (use --force to re-run).
-    # Typical usage: deploy-databases (1) → init-db (2) → init-schema (3) →
-    # import-reference (4). One-shot bootstrap of a fresh deployment.
+    # Install-time ordering. An application's first install (its package imported, or
+    # ``liberty-admin run-install-jobs --app <app>``) runs its own jobs tagged ``install``:
+    # those with ``install_step`` first, in ascending order, then the others. Without
+    # ``--app``, ``run-install-jobs`` fires every job with a step. Idempotent: that
+    # command skips a job that already has a SUCCEEDED run (use --force to re-run).
+    # Typical usage: <app>-deploy-database (1, liberty.connectors.provision:j_create_database
+    # then its schema) → <app>-import-reference (2). One-shot bootstrap of the application.
     install_step: int | None = Field(default=None, ge=1)
     # One run per value of this parameter when it holds several (a list, "1,3", or "all" = every
     # choice of the user parameter of that name) — see liberty.jobs.fanout. Each run sees one value.

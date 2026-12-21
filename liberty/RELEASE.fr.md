@@ -1,5 +1,38 @@
 # Liberty Next — Notes de version
 
+## 7.0.134 — 2026-12-21
+
+- **Une application s'installe sur un serveur neuf.** Son import vérifiait que ses bases répondent avant de lancer ses
+  tâches d'installation : sur un serveur où sa base n'existait pas encore, il s'arrêtait avant la tâche qui la crée.
+  Une base que crée l'une de ses tâches d'installation (`liberty.connectors.provision:j_create_database`) n'est plus
+  vérifiée avant.
+- **Une application sans tâche d'installation reçoit ses tables à sa première installation.** Son import lance
+  désormais ce que lance une mise à jour : ses migrations et les tables dont ses connecteurs déclarent la structure
+  (un pool pas encore réglé est passé). L'application de départ de *Démarrer dans VS Code* en est une.
+- **`liberty-admin run-install-jobs --app <app>`** lance les tâches d'installation d'une application, comme son
+  import (la commande que conseille `liberty-app import` ; l'option n'existait pas).
+- **La licence est dite juste dans Liberty Next → Applications.** Une application couverte par une clé sans date de
+  fin disait *pas de licence nécessaire* ; elle dit *Dans votre licence*, et la page d'une application libre ne dit
+  plus *Dans votre licence*. Une application que la licence ne couvre pas n'est plus proposée à l'installation : le
+  panneau dit de demander à Nomana. Un seul libellé partout : *Hors licence*.
+- **Les développeurs ont Liberty Next → Applications.** Ils voient le contenu des applications, en exportent une,
+  téléchargent son espace de travail ou un nouveau (*Démarrer dans VS Code*), l'ouvrent dans le Studio. Installer,
+  mettre à jour, retirer, les sources de paquets et l'historique restent au superutilisateur.
+- **« Livré par » dans les éditeurs de pools et de connecteurs.** Le champ `package` (le paquet d'application qui
+  livre une pièce partagée) n'était que dans l'éditeur de tâches : il est aussi dans l'étape *Pool* d'un pool, les
+  réglages d'un connecteur SQL et l'éditeur d'un connecteur API.
+- **Un tableau de bord garde les libellés de ses bases de dates dans les autres langues** quand il est enregistré
+  depuis son éditeur (le `l` d'un tableau de bord livré était perdu).
+- **Documentation développeur → Impact et le Studio comptent comme utilisée une requête que lit le code d'une
+  application**, comme Intégrité et Rechercher les usages.
+- **Français.** Les titres de groupe de Rechercher les usages et les catégories d'Intégrité sont traduits. Les textes
+  qui renvoyaient encore à *Liberty → Vue d'ensemble* nomment Liberty Next → Applications (le message de la tâche
+  d'import, l'aide des sources de paquets, le README de l'espace de travail, le CLAUDE.md et les skills du kit) ; les
+  messages nomment *Liberty Next → Administrer → Pools* ; l'aide de la licence parle de plusieurs clés ; *paquets de
+  modifications* partout ; *Licence* écrit d'une seule façon en anglais.
+- **`liberty-ops backup` garde la bibliothèque de paquets d'une installation sans dossier des applications**
+  (`packages/` à côté du dossier de configuration, restaurée avec lui).
+
 ## 7.0.133 — 2026-12-21
 
 - **Le journal d'une mise à jour s'ouvre là où l'on clique.** Liberty → Applications → une application → *Historique

@@ -1,4 +1,4 @@
-// Liberty → Overview: the applications added or removed (GET /admin/applications; the work done by the framework's
+// Liberty Next → Applications: the applications added or removed (GET /admin/applications; the work done by the framework's
 // jobs liberty-app-add / liberty-app-remove, followed in the shared window), and the page of one application (what
 // its catalogue says — GET /admin/applications/{app}/catalog —, its pictures, its figures). Pure logic, no React.
 import type { FollowState } from './follow'
@@ -28,6 +28,8 @@ export interface Applications { installed: AppLine[]; addable: AppLine[]; shipme
 /** An application's page: its catalogue in the user's language, its figures, what may be done with it. */
 export interface AppPageData {
   app: string; label: string; state: AppState; covered: boolean; catalog: boolean
+  /** a LICENSED application (one of its connectors needs a key); false: free, no licence needed */
+  licensed?: boolean
   /** a licensed application: when the key that covers it ends (epoch seconds) */
   licence_until?: number | null
   pitch: string; description: string; points: string[]; needs: string[]; installing: string

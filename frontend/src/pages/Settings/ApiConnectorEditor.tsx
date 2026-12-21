@@ -112,6 +112,8 @@ export type ApiConnector = {
   licensed?: boolean
   applications?: string[]
   licensed_with?: string[]
+  /** The application package that delivers it (``plugins/<app>``): it travels with that application. */
+  package?: string | null
   show_in_switcher?: boolean
   home?: string | null
   /** A different home page for the users of a role: {role: menu entry}. */
@@ -431,6 +433,17 @@ function ConnectionTab({
           </div>
         </FieldRow>
       )}
+      {/* the application package that delivers it (a shared connection several applications read is given one) */}
+      <FieldRow>
+        <label>{t('settings.api.app.package')}</label>
+        <div data-api-package>
+          <SearchSelect sort allowCustom clearable value={value.package ?? ''}
+            options={(enums?.CONNECTOR_NAMES?.values ?? []) as Array<{ value: string; label: string }>}
+            anyLabel={t('settings.api.app.packageNone')} placeholder={t('settings.api.app.packageNone')}
+            onChange={(v) => patch({ package: v || undefined })} />
+          <Hint>{t('settings.api.app.packageHint')}</Hint>
+        </div>
+      </FieldRow>
       <SectionHead>{t('settings.api.connection.section')}</SectionHead>
       {/* the server: a pool (Liberty → Pools, kind HTTP server) that holds the address, the account and the
           secrets — or, for a connector that names none, the address written here */}

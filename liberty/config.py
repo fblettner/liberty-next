@@ -526,7 +526,7 @@ class LicenseSettings(BaseModel):
 
 
 class PackageSource(BaseModel):
-    """Where application packages are found (Liberty → Overview → *From the package sources*; liberty.app_sources):
+    """Where application packages are found (Liberty Next → Applications; liberty.app_sources):
     a GitHub repository holding packages (``<app>-<version>.zip``) and/or application folders (``<app>/manifest.toml``:
     a workspace, as ``liberty-app kit`` lays it out) under *path*.
 

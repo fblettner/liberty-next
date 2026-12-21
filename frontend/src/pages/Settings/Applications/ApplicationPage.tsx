@@ -1,4 +1,4 @@
-// An application's page, `/liberty/applications/<app>` — its CONTENT, opened from Liberty → Overview (a card's "About")
+// An application's page, `/liberty/applications/<app>` — its CONTENT, opened from Liberty Next → Applications (a card's "About")
 // or Liberty → Applications (Its page): what its catalogue says (plugins/<app>/catalog/catalog.toml: pitch,
 // description, points, needs, pictures), its figures counted from the configuration, what it needs, its release notes.
 // What is done with it — install, upgrade, go back, export, workspace, remove, the Studio — is Liberty → Applications'
@@ -170,7 +170,8 @@ export default function ApplicationPage({ app }: { app: string }) {
           )}
           <div className="need">
             {data.covered ? <CheckCircle2 size={15} className="ok" /> : <XCircle size={15} className="no" />}
-            <span>{!data.covered ? t('appStore.notInLicence') : data.licence_until ? t('appStore.inLicenceUntil', { date: endDate(data.licence_until) }) : t('appStore.inLicence')}</span>
+            <span>{!data.covered ? t('appStore.notInLicence') : data.licence_until ? t('appStore.inLicenceUntil', { date: endDate(data.licence_until) })
+              : data.licensed === false ? t('appsManager.noLicenceNeeded') : t('appStore.inLicence')}</span>
           </div>
           {(data.requires ?? []).map((r) => (
             <div key={r.app} className="need" data-app-requires={r.app}>

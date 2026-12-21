@@ -9,7 +9,8 @@
 #      config merge.
 #   2. Updates .env: APPS_HOST_PATH + COMPOSE_FILE (adds the apps overlay).
 #   3. Restarts the stack so liberty-next picks up the new mount.
-#   4. Runs install-time jobs (deploy-databases / init-db / import-reference …).
+#   4. Runs the install jobs of what the delivery installs (the applications themselves are installed from
+#      Liberty Next → Applications, each one's install jobs creating its database there).
 #
 # Usage:
 #   ./install-apps.sh ./liberty_apps-7.0.1-py3-none-any.whl                    # local wheel
@@ -18,7 +19,7 @@
 #   ./install-apps.sh ./liberty_apps-X.Y.Z.whl --layout light                 # layer onto light stack
 #   ./install-apps.sh ./liberty_apps-X.Y.Z.whl --any-framework                # even on an older framework
 #
-# Set the license key AFTER install via the UI: Settings → App → License → Set.
+# Set the licence keys AFTER install via the UI: Settings → App → Licence.
 # (The key is encrypted at rest in app.toml with the install's LIBERTY_MASTER_KEY.)
 #
 # Re-running is idempotent: rematerializes the wheel (operator edits are preserved
@@ -221,12 +222,12 @@ for i in $(seq 1 60); do
   [ "$i" -eq 60 ] && warn "liberty-next not healthy after 120 s — continuing; check logs."
 done
 
-# ── 5. run install-time jobs (deploy-databases, init-db, import-reference, …) ─
+# ── 5. run the install jobs of what the delivery installed ────────────────────
 # Every job tagged ``install_step = N`` in the apps' jobs.toml fires here in
 # order. Idempotent: jobs with a prior SUCCEEDED run are skipped (re-running
 # the installer on an already-deployed host is a no-op for the jobs). Pass
 # --force to liberty-admin to re-run everything.
-info "Running install-time jobs (deploy-databases / init-db / init-schema / import-reference …)…"
+info "Running the install jobs of what the delivery installed…"
 if ! docker exec liberty-next liberty-admin run-install-jobs; then
   err "Install jobs failed — see the per-job output above. Recover with:"
   err "   docker exec liberty-next liberty-admin run-install-jobs           (skips done jobs)"
@@ -244,15 +245,15 @@ echo "  Apps host path:   $APPS_ABS"
 echo "  Container path:   /apps"
 echo "  LIBERTY_APPS_DIR: /apps/config"
 echo
-echo "  Next: set the license key via the UI (encrypted at rest in app.toml):"
-echo "    open http://localhost/             # Settings → App → License → Set"
+echo "  Next: set the licence keys via the UI (encrypted at rest in app.toml):"
+echo "    open http://localhost/             # Settings → App → Licence"
 echo "  Without a license key, licensed connectors stay in restricted mode."
 echo
 echo "  Verify in the UI:"
 echo "    open http://localhost/info         # 'license.mode' + 'connectors.licensed' count"
 echo
-echo "  Refresh the apps (after receiving a new wheel):"
-echo "    ./install-apps.sh /path/to/liberty_apps-NEW.whl"
+echo "  Install and upgrade the applications: Liberty Next → Applications (from the library or the package sources)."
+echo "  A new wheel (the shared base, nomaflow): ./install-apps.sh /path/to/liberty_apps-NEW.whl"
 echo
 echo "  Documentation: https://docs.nomana-it.fr/liberty/getting-started/"
 echo

@@ -62,18 +62,18 @@ them), and stop: report, the operator reviews.
 
 ## Moving an application to another installation
 
-`liberty-app export <app> -o <app>-<version>.zip --version <version>` (or Liberty → the application's page → Export).
-On the receiving side: Liberty → Overview → Import an application (a superuser) — it checks first, says new or upgrade,
+`liberty-app export <app> -o <app>-<version>.zip --version <version>` (or Liberty Next → Applications → the application → Export).
+On the receiving side: Liberty Next → Applications → Import an application (a superuser) — it checks first, says new or upgrade,
 what changes and what this installation changed that stays, asks to trust code — or `liberty-app check` then
 `liberty-app import --trust-code`, then `liberty-admin run-install-jobs --app <app>`. A pool's password never travels:
-set it in Liberty Next → Pools. The first package of an application the customer has from the delivery is an ordinary
-upgrade (the delivery is its previous version). Every package imported is kept in the library (`<config>/../packages`): the
-application's page lists the versions kept — going back to one is one click (checked first, confirmed).
+set it in Liberty Next → Administer → Pools. The first package of an application the customer has from the delivery is an ordinary
+upgrade (the delivery is its previous version). Every package imported is kept in the library (`<config>/../packages`):
+Liberty Next → Applications → the application → Versions lists the versions kept — going back to one is one click (checked first, confirmed).
 
 EVERY application travels as its package (liberty-apps 0.1.95: `APART` in build-wheel.sh = every folder with a manifest
 but nomaflow): the wheel carries the shared base and puts the packages into the installation's library;
 `publish-wheel.sh` puts them into the distribution repository's `apps/` too, which the package source *nomana* reads
-(Liberty → Overview → From your package sources → Get). Upgrades: Overview → *Upgrade all* (requires first, migrations
+(Liberty Next → Applications: *Install* / *Upgrade to x*). Upgrades: Applications → *Upgrade all* (requires first, migrations
 run) or one by one. What several applications share has an owner: `package = "<app>"` (the JD Edwards connections →
 the `jdedwards` base; the xref jobs → nomasx1 / nomajde). An installation that had them from an older wheel keeps them
 at the upgrade and they become packages there (config_merge.keep_handed_over / carried_packages).

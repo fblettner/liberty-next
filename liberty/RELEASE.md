@@ -1,5 +1,36 @@
 # Liberty Next — Release notes
 
+## 7.0.134 — 2026-12-21
+
+- **An application installs on a new server.** Its import checked that its databases answer before running its
+  install jobs, so on a server where its database did not exist yet it stopped before the job that creates it. A
+  database one of its install jobs creates (`liberty.connectors.provision:j_create_database`) is no longer checked first.
+- **An application without install jobs gets its tables at its first install.** Its import now runs what an upgrade
+  runs: its migrations and the tables its connectors declare a structure for (a pool not set up yet is passed over).
+  The starter application of *Start in VS Code* is one.
+- **`liberty-admin run-install-jobs --app <app>`** runs one application's install jobs, as its import does (the
+  command `liberty-app import` advises; the option did not exist).
+- **The licence is said right on Liberty Next → Applications.** An application covered by a key without an end date
+  said *no licence needed*; it says *In your licence*, and a free application's page no longer says *In your licence*.
+  An application the licence does not cover is no longer offered for install: the panel says to ask Nomana. One
+  wording everywhere: *Not in the licence*.
+- **Developers have Liberty Next → Applications.** They see the applications' content, export one, download its
+  workspace or a new one (*Start in VS Code*), open it in the Studio. Installing, upgrading, removing, the package
+  sources and the history stay a superuser's.
+- **"Delivered by" in the pool and connector editors.** The `package` field (which application package delivers a
+  shared piece) was only in the job editor: it is in a pool's *Pool* stage, a SQL connector's settings and an API
+  connector's editor too.
+- **A dashboard keeps its date bases' labels in other languages** when saved from its editor (a delivered dashboard's
+  `l` was dropped).
+- **Developer documentation → Impact and the Studio count a query an application's code reads as used**, as
+  Integrity and Find usages do.
+- **French.** Find usages' group titles and Integrity's categories are translated. The texts that still sent to
+  *Liberty → Overview* name Liberty Next → Applications (the import job's message, the package sources' help, the
+  workspace README, the kit's CLAUDE.md and skills); messages name *Liberty Next → Administer → Pools*; the licence's
+  help speaks of several keys; *paquets de modifications* everywhere; *Licence* spelt one way in English.
+- **`liberty-ops backup` keeps the package library of an installation without an apps directory** (`packages/`
+  beside the config directory, restored with it).
+
 ## 7.0.133 — 2026-12-21
 
 - **An upgrade's log opens where you click.** Liberty → Applications → an application → *History and logs*: each

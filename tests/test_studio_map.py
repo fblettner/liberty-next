@@ -133,3 +133,16 @@ def test_the_map_of_an_application(env) -> None:
         assert boards["overview"]["in_menu"] is True and boards["side"] == {"id": "side", "label": "side", "in_menu": False}
         # an unknown application: the first one
         assert client.get("/admin/studio/map?app=nope", headers=h).json()["app"] == "main"
+
+
+def test_a_query_the_applications_code_reads_by_its_name_is_used(env, tmp_path) -> None:
+    """The rule of Integrity and Find usages (liberty.web.usages.code_query_usage): read by the application's code,
+    a query no screen reads is used — not counted as unused on the overview either."""
+    code = tmp_path / "plugins" / "main"
+    code.mkdir(parents=True)
+    (code / "functions.py").write_text('CONNECTOR = "main"\n\nasync def f(c):\n    return await c.get(CONNECTOR).execute("forgotten")\n')
+    with TestClient(env) as client:
+        h = _h(client, "admin")
+        data = {d["key"]: d for d in client.get("/admin/studio/map?app=main", headers=h).json()["data"]}
+        assert data["main.forgotten"]["used"] is True
+        assert client.get("/admin/studio/overview", headers=h).json()["apps"][0]["unused"] == 0

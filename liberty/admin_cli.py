@@ -429,16 +429,23 @@ async def _cmd_run_install_jobs(ctx: _Context, args: argparse.Namespace) -> int:
         return 1
 
     try:
-        install_jobs = [j for j in components.registry.jobs() if j.install_step is not None]
-        install_jobs.sort(key=lambda j: (j.install_step, j.id))
+        apps = [a for a in (getattr(args, "app", None) or []) if a]
+        if apps:
+            # one application's install jobs, as its import runs them (liberty.jobs.applications.install_jobs)
+            from liberty.jobs.applications import install_jobs as app_install_jobs
+
+            install_jobs = [j for a in apps for j in app_install_jobs(components.registry.jobs(), a)]
+        else:
+            install_jobs = [j for j in components.registry.jobs() if j.install_step is not None]
+            install_jobs.sort(key=lambda j: (j.install_step, j.id))
 
         if not install_jobs:
-            print("No install jobs (no jobs.toml entries have install_step set).")
+            print(f"No install jobs for {', '.join(apps)}." if apps else "No install jobs (no jobs.toml entries have install_step set).")
             return 0
 
         print(f"Found {len(install_jobs)} install job(s):")
         for j in install_jobs:
-            print(f"  step {j.install_step}: {j.id}")
+            print(f"  step {j.install_step or '—'}: {j.id}")
         print()
 
         for job in install_jobs:
@@ -451,12 +458,12 @@ async def _cmd_run_install_jobs(ctx: _Context, args: argparse.Namespace) -> int:
                     )
                     if (await sess.execute(stmt)).scalar_one_or_none() is not None:
                         print(
-                            f"[skip] {job.id} (step {job.install_step}) — already SUCCEEDED. "
+                            f"[skip] {job.id} (step {job.install_step or '—'}) — already SUCCEEDED. "
                             "Use --force to re-run."
                         )
                         continue
 
-            print(f"[run]  {job.id} (step {job.install_step}) …", flush=True)
+            print(f"[run]  {job.id} (step {job.install_step or '—'}) …", flush=True)
             trigger = ManualTrigger(triggered_by="install")
             from liberty.jobs.approval import JobNotApproved
 
@@ -1031,6 +1038,8 @@ def build_parser() -> argparse.ArgumentParser:
         action="store_true",
         help="re-run jobs that already have a SUCCEEDED run (default: skip them)",
     )
+    p_rij.add_argument("--app", action="append",
+                       help="only this application's install jobs, as its import runs them (repeatable)")
     p_rij.set_defaults(func=_cmd_run_install_jobs)
 
     p_mig = sub.add_parser(

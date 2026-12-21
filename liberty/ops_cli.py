@@ -513,7 +513,8 @@ def _stamp() -> str:
 
 def do_backup(env: Env, dest: Path, keep_days: int | None) -> Path:
     """One timestamped directory: config.tar.gz (the config dir incl. .versions/), apps.tar.gz
-    (LIBERTY_APPS_DIR's parent: config + plugins + data), liberty.sqlite (when the default pool
+    (LIBERTY_APPS_DIR's parent: config + plugins + data + the package library) — or, with no apps directory,
+    packages.tar.gz (the package library beside the config dir) —, liberty.sqlite (when the default pool
     is SQLite), default-pool.dump (pg_dump custom format, when it is Postgres and pg_dump is on
     the PATH), plus manifest.json. The Postgres dump is best-effort: a managed database usually
     has its own backups."""
@@ -545,6 +546,8 @@ def do_backup(env: Env, dest: Path, keep_days: int | None) -> Path:
         tar_dir(env.config_dir, "config")
     if env.apps_dir is not None and env.apps_dir.parent.is_dir() and env.apps_dir.parent != env.config_dir:
         tar_dir(env.apps_dir.parent, "apps")
+    if env.apps_dir is None and (env.config_dir.parent / "packages").is_dir():
+        tar_dir(env.config_dir.parent / "packages", "packages")     # the package library (app_package.library_dir)
     db = sqlite_file(env)
     if db is not None and db.is_file():
         import sqlite3
@@ -606,6 +609,8 @@ def do_restore(env: Env, src: Path) -> list[str]:
     untar("config", env.config_dir)
     if env.apps_dir is not None:
         untar("apps", env.apps_dir.parent)
+    else:
+        untar("packages", env.config_dir.parent / "packages")
     db = sqlite_file(env)
     if db is not None and (src / "liberty.sqlite").is_file():
         db.parent.mkdir(parents=True, exist_ok=True)

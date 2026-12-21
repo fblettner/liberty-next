@@ -1,4 +1,4 @@
-"""Liberty → Overview: the applications this installation holds, and those it may add — what each brings or would
+"""Liberty Next → Applications: the applications this installation holds, and those it may add — what each brings or would
 take away, so the page asks with the facts. The work itself is done by the framework's jobs ``liberty-app-add`` /
 ``liberty-app-remove`` (:mod:`liberty.jobs.applications`), started by the page through ``POST /admin/jobs/{id}/run``
 and followed in the shared follow window: one way, whatever the installation has (nomaflow or not). Superuser.
@@ -78,26 +78,30 @@ class _Overview:
     def covered(self, app: str, docs: Any) -> bool:
         """Whether the licence lets *app* be offered: it has no licensed connector of its own, or the key covers it
         (the rule of :func:`liberty.connectors.registry.load_connectors`, asked of the configuration given)."""
-        from liberty.licensing import ALWAYS_LICENSED_CONNECTORS, covers_application
+        from liberty.licensing import covers_application
 
         conns = (docs.get("connectors.toml") or {}).get("connectors") or {}
-        own = [n for n, c in conns.items() if isinstance(c, dict)
-               and (n == app or [str(a) for a in c.get("applications") or []] == [app])]
-        if app not in ALWAYS_LICENSED_CONNECTORS and not any(conns[n].get("licensed") or n in ALWAYS_LICENSED_CONNECTORS for n in own):
+        if not self.licensed(app, docs):
             return True
         own_conn = conns.get(app) if isinstance(conns.get(app), dict) else {}
         return covers_application(self.license, app, own_conn.get("licensed_with") or ())
 
-    def licence_until(self, app: str, docs: Any) -> int | None:
-        """For a LICENSED application the licence covers: when the key that covers it ends (epoch seconds; the latest
-        of its keys when several do). None for a free application, one not covered, or a key without an end."""
-        from liberty.licensing import ALWAYS_LICENSED_CONNECTORS, covers_application
+    def licensed(self, app: str, docs: Any) -> bool:
+        """Whether *app* is a LICENSED application: one of its own connectors is ``licensed`` (or always is)."""
+        from liberty.licensing import ALWAYS_LICENSED_CONNECTORS
 
         conns = (docs.get("connectors.toml") or {}).get("connectors") or {}
         own = [n for n, c in conns.items() if isinstance(c, dict)
                and (n == app or [str(a) for a in c.get("applications") or []] == [app])]
-        if self.license is None or (app not in ALWAYS_LICENSED_CONNECTORS
-                                    and not any(conns[n].get("licensed") or n in ALWAYS_LICENSED_CONNECTORS for n in own)):
+        return app in ALWAYS_LICENSED_CONNECTORS or any(conns[n].get("licensed") or n in ALWAYS_LICENSED_CONNECTORS for n in own)
+
+    def licence_until(self, app: str, docs: Any) -> int | None:
+        """For a LICENSED application the licence covers: when the key that covers it ends (epoch seconds; the latest
+        of its keys when several do). None for a free application, one not covered, or a key without an end."""
+        from liberty.licensing import covers_application
+
+        conns = (docs.get("connectors.toml") or {}).get("connectors") or {}
+        if self.license is None or not self.licensed(app, docs):
             return None
         with_ = (conns.get(app) or {}).get("licensed_with") or () if isinstance(conns.get(app), dict) else ()
         ends = [k.expires_at for k in (self.license.keys or (self.license,)) if covers_application(k, app, with_)]
@@ -114,6 +118,7 @@ class _Overview:
                  else (catalog or {}).get("label") or app)
         return {"app": app, "label": label, "optional": declared.get("optional") is True,
                 "removed": (self.choices.get(app) or {}).get("state") == "removed", "covered": covered,
+                "licensed": self.licensed(app, docs),
                 "licence_until": self.licence_until(app, docs) if covered else None,
                 "state": INSTALLED if installed else READY if covered else UNLICENSED,
                 "catalog": catalog, "figures": figures(parts, docs, self.pages(app)),
@@ -179,7 +184,7 @@ async def list_applications(request: Request, _: Developer) -> dict[str, Any]:
 
 @router.get("/applications/{app}/catalog", summary="Describe an application")
 async def application_catalog(app: str, request: Request, _: Developer) -> dict[str, Any]:
-    """An application's page (Liberty → Overview → an application): what its catalogue says, in the request's
+    """An application's page (Liberty Next → Applications → an application): what its catalogue says, in the request's
     language (``pitch``, ``description``, ``points``, ``needs``, ``installing``, ``pictures`` = ``[{file, caption}]``),
     its ``figures`` counted from the configuration it lives in (the live one when installed, else the last shipment),
     its ``state``, ``removable`` (false for the framework's own: ``not_removable`` says why), ``delivery`` (the version
@@ -228,7 +233,7 @@ async def application_catalog(app: str, request: Request, _: Developer) -> dict[
                              "ok": here and not (oldest and have and version_tuple(have) < version_tuple(oldest))})
     delivery = apps_version(ov.cdir)
     return {
-        "app": app, "label": line["label"], "state": line["state"], "covered": line["covered"], "licence_until": line.get("licence_until"), "catalog": catalog is not None,
+        "app": app, "label": line["label"], "state": line["state"], "covered": line["covered"], "licensed": line["licensed"], "licence_until": line.get("licence_until"), "catalog": catalog is not None,
         **text, "figures": line["figures"], "removable": removable,
         "not_removable": None if removable or line["state"] != INSTALLED else "framework",
         "delivery": delivery, "liberty": needed, "running": __version__,
@@ -257,7 +262,7 @@ async def export_application_route(app: str, request: Request, principal: Develo
     """The application *app* of this installation as a package (a zip, :mod:`liberty.app_package`): its own
     entities of every configuration file — secrets blanked, its connectors' servers left out —, the shared actions it
     calls, its jobs and its folder (code, pages, catalogue, manifest). What another installation imports from
-    Liberty → Overview → Import an application. 404 for an application that has nothing here."""
+    Liberty Next → Applications → Import an application. 404 for an application that has nothing here."""
     import tempfile
 
     from starlette.background import BackgroundTask

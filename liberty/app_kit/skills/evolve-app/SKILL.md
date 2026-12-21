@@ -49,13 +49,14 @@ file is kept in the installation's history first; an `override = true` entity is
 ## 5. Deliver it
 
 Bump `version` in `<app>/manifest.toml`, then `liberty-app pack <app> -o <app>-<version>.zip`. On the receiving
-installation: Liberty → Overview → Import an application — it checks first, says new, upgrade or going back, what
+installation: Liberty Next → Applications → Import an application — it checks first, says new, upgrade or going back, what
 changes and what that installation changed that stays, asks to trust the code. Every package imported is kept there
-(the library): the application's page lists the versions kept, and going back to one is one click.
+(the library): Liberty Next → Applications → the application → Versions lists them, and going back to one is one
+click.
 
 Without a file to hand over: a GitHub repository holding the workspace (or the packages) is a *package source* of
-the installation (Settings → App → Package sources): Liberty → Overview → From your package sources offers each
-application whose version is new or newer there — *Get*, then the same import.
+the installation (Settings → App → Package sources): Liberty Next → Applications offers each
+application whose version is new or newer there — *Install* or *Upgrade to x*, through the same import.
 
 ## Refusals and what they mean
 

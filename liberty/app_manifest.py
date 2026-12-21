@@ -7,7 +7,7 @@ as one package::
     id = "nomaexch"                       # the folder's name (required: a package is checked against it)
     label = "Exchange follow-up"          # its name in Liberty (the Overview, the add / remove jobs)
     l = { fr = "Suivi des échanges" }     # that name in another language
-    optional = true                       # not installed unless the installation adds it (Liberty → Overview)
+    optional = true                       # not installed unless the installation adds it (Liberty Next → Applications)
     liberty = "7.0.132"                   # the oldest Liberty Next it runs on: adding it to an older one is refused
     version = "1.2.0"                     # its own version, carried by its package (optional)
     author = "Nomana-IT"                  # who makes it (optional)

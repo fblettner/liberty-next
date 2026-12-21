@@ -23,7 +23,7 @@ describe('libertyMenu', () => {
   it('is a developer\'s without Administer, a superuser\'s whole, nobody else\'s', () => {
     const ids = (m: ReturnType<typeof libertyMenuFor>) => m?.items.map((n) => n.id)
     const dev = libertyMenuFor({ is_superuser: false, permissions: ['liberty:develop', 'nomaflow:edit'] }, t)
-    expect(ids(dev)).toEqual(['overview', 'build', 'data', 'screens', 'logic', 'insight', 'operate', 'deploy', 'document'])
+    expect(ids(dev)).toEqual(['overview', 'applications', 'build', 'data', 'screens', 'logic', 'insight', 'operate', 'deploy', 'document'])
     const devTargets = leaves(dev!.items).map((l) => l.target)
     for (const p of ADMIN_PAGES) expect(devTargets).not.toContain(`/liberty/${p}`)
     expect(devTargets).toEqual(expect.arrayContaining(['/liberty/studio', '/liberty/connectors', '/liberty/package', '/monitoring', '/nomaflow']))

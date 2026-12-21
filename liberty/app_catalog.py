@@ -21,7 +21,7 @@ is there too). Its texts in the other languages follow the applications' own fil
     caption = "Folders and documents"
     l = { fr = { caption = "Dossiers et documents" } }
 
-Liberty → Overview reads it (:mod:`liberty.web.admin.applications`): the pitch and the first picture on the
+Liberty Next → Applications reads it (:mod:`liberty.web.admin.applications`): the pitch and the first picture on the
 application's card, the rest on its page. Only the pictures listed are served, png / jpg / webp, from that folder.
 The figures (screens, jobs, roles…) are never typed here: :func:`figures` counts them from the configuration.
 """

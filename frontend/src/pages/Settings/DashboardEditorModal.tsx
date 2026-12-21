@@ -337,6 +337,8 @@ export function DashboardEditorModal({
         const o: Raw = { value: sstr(b.value), label: sstr(b.label) }
         if (sstr(b.column)) o.column = sstr(b.column)
         if (sstr(b.dd)) o.dd = sstr(b.dd)
+        // its label in the other languages (a delivered dashboard's ``l``): not edited here, never dropped by a save
+        if (b.l && typeof b.l === 'object' && Object.keys(b.l as object).length) o.l = b.l
         return o
       })
       if (basis.length) p.basis = basis

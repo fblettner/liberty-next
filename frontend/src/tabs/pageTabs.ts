@@ -36,7 +36,7 @@ export function cutoverAppOf(pathname: string): string | null {
   return m ? m[1] : null
 }
 
-/** An application's page on Liberty → Overview: ``/liberty/applications/<app>`` (one tab per application). */
+/** An application's page on Liberty Next → Applications: ``/liberty/applications/<app>`` (one tab per application). */
 export const APPLICATION_PATH = /^\/liberty\/applications\/([a-z0-9][a-z0-9_]*)$/
 
 /** The application of an application's page path, else null. */

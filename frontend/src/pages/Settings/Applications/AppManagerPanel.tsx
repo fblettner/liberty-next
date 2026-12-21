@@ -62,9 +62,12 @@ function useSizeLine() {
     figureLines(figures, max).map((f) => t(`appStore.count.${f.key}`, { count: f.n })).join(' · ')
 }
 
-export function AppManagerPanel({ line, data, onAct, onPickFile, onGetCheck }: {
+export function AppManagerPanel({ line, data, manage = true, onAct, onPickFile, onGetCheck }: {
   line: ManagerLine
   data: Applications | null
+  /** a superuser's: install, upgrade, go back, remove, the database and the history; false (a developer): the content
+   *  and what builds it (Export, a workspace, the Studio) */
+  manage?: boolean
   /** the main action: install or upgrade to the version on offer */
   onAct: (line: ManagerLine) => void
   /** a kept version imported (upgrade or go back) */
@@ -88,11 +91,12 @@ export function AppManagerPanel({ line, data, onAct, onPickFile, onGetCheck }: {
   useEffect(() => {
     setTab('about'); setAbout(null); setDatabase(null); setHistory(null); setCheck(null); setRun(null); setError(null)
     api.get<AppPageData>(`/admin/applications/${encodeURIComponent(app)}/catalog`).then(setAbout).catch(() => setAbout(null))
+    if (!manage) return
     if (line.isInstalled) {
       api.get<Database>(`/admin/applications/${encodeURIComponent(app)}/database`).then(setDatabase).catch(() => setDatabase(null))
     }
     api.get<{ history: HistoryRow[] }>(`/admin/applications/${encodeURIComponent(app)}/history`).then((r) => setHistory(r.history)).catch(() => setHistory([]))
-  }, [app, line.isInstalled])
+  }, [app, line.isInstalled, manage])
 
   const offer = line.offer
   const loadCheck = async () => {
@@ -126,10 +130,12 @@ export function AppManagerPanel({ line, data, onAct, onPickFile, onGetCheck }: {
   const installedLine = (data?.installed ?? []).find((l) => l.app === app)
   const remove = useRemoveApplication()
   const older = versions.find((v) => v.state === 'older')
-  const licence = line.covered === false ? { cls: 'bad', text: t('appStore.notInLicence') }
+  const licence = line.covered === false || (about && !about.covered) ? { cls: 'bad', text: t('appStore.notInLicence') }
     : about?.licence_until ? { cls: 'ok', text: t('appsManager.until', { date: endDate(about.licence_until) }) }
-      : about && !about.covered ? { cls: 'bad', text: t('appStore.notInLicence') }
+      : about?.licensed ? { cls: 'ok', text: t('appStore.inLicence') }      // a key without an end
         : { cls: '', text: t('appsManager.noLicenceNeeded') }
+  // an application the licence does not cover is not installed from here: Nomana adds it to the licence first
+  const outside = !line.isInstalled && (line.covered === false || (about && !about.covered))
   const needs = about?.requires ?? []
   const dbText: Record<Database['status'], [string, string]> = {
     'up-to-date': ['ok', t('appsManager.db.upToDate')], pending: ['warn', t('appsManager.db.pending', { count: database?.pending.length ?? 0 })],
@@ -142,13 +148,13 @@ export function AppManagerPanel({ line, data, onAct, onPickFile, onGetCheck }: {
     <Wrap data-apps-manager-panel={app}>
       <div style={{ color: colors.text.secondary }}>{about?.pitch || line.pitch}</div>
       <div style={{ display: 'flex', gap: 8, alignItems: 'center', flexWrap: 'wrap' }}>
-        {offer && (
+        {manage && offer && !outside && (
           <Button $variant="primary" $size="sm" onClick={() => onAct(line)} data-apps-manager-act={app}>
             {line.isInstalled ? <ArrowUpCircle size={14} /> : <Download size={14} />}{' '}
             {line.isInstalled ? t('appsManager.upgradeTo', { version: offer.version }) : t('appsManager.install')}
           </Button>
         )}
-        {older && <Button $variant="ghost" $size="sm" onClick={() => onPickFile(older.file)}><RotateCcw size={13} /> {t('appsManager.goBack', { version: older.version })}</Button>}
+        {manage && older && <Button $variant="ghost" $size="sm" onClick={() => onPickFile(older.file)}><RotateCcw size={13} /> {t('appsManager.goBack', { version: older.version })}</Button>}
         {line.isInstalled && (
           <Button $variant="ghost" $size="sm" onClick={() => navigate(`/liberty/applications/${encodeURIComponent(app)}`)}>
             <ExternalLink size={13} /> {t('appsManager.openPage')}</Button>
@@ -168,11 +174,14 @@ export function AppManagerPanel({ line, data, onAct, onPickFile, onGetCheck }: {
               onClick={() => void apiDownload(`/admin/applications/${encodeURIComponent(app)}/workspace`, `${app}-workspace.zip`)
                 .catch((e) => setError(e instanceof ApiError ? e.message : String(e)))}>
               <Code2 size={13} /> {t('appPackage.workspaceAppButton')}</Button>
-            <Button $variant="ghost" $size="sm" onClick={() => void remove(installedLine)} data-apps-manager-remove={app}>
-              <Trash2 size={13} /> {t('overview.removeApp')}</Button>
+            {manage && (
+              <Button $variant="ghost" $size="sm" onClick={() => void remove(installedLine)} data-apps-manager-remove={app}>
+                <Trash2 size={13} /> {t('overview.removeApp')}</Button>
+            )}
           </>
         )}
       </div>
+      {manage && outside && <div style={{ color: colors.text.muted, fontSize: fontSize.sm }} data-apps-manager-ask={app}>{t('appStore.askHint')}</div>}
       <Facts>
         <div><div className="k">{t('appsManager.fact.installed')}</div><div className="v">{line.installed ?? (line.isInstalled ? '?' : '—')}</div></div>
         <div><div className="k">{t('appsManager.fact.offered')}</div>
@@ -180,14 +189,14 @@ export function AppManagerPanel({ line, data, onAct, onPickFile, onGetCheck }: {
         <div><div className="k">{t('appsManager.fact.licence')}</div><div className={`v ${licence.cls}`}>{licence.text}</div></div>
         <div><div className="k">{t('appsManager.fact.needs')}</div>
           <div className="v">{needs.length ? needs.map((r) => `${r.label || r.app} ${r.ok ? '✓' : '✗'}`).join(' · ') : '—'}</div></div>
-        {line.isInstalled && (
+        {manage && line.isInstalled && (
           <div><div className="k">{t('appsManager.fact.database')}</div>
             <div className={`v ${database ? dbText[database.status][0] : ''}`} title={database?.reason ?? undefined}>
               {database ? dbText[database.status][1] : '…'}</div></div>
         )}
       </Facts>
       <TabBar role="tablist">
-        {(['about', 'changes', 'versions', 'history'] as TabKey[]).filter((k) => k !== 'changes' || (offer && offer.from !== 'delivery')).map((k) => (
+        {(['about', 'changes', 'versions', 'history'] as TabKey[]).filter((k) => k === 'about' || (manage && (k !== 'changes' || (offer && offer.from !== 'delivery')))).map((k) => (
           <button key={k} role="tab" aria-selected={tab === k} onClick={() => setTab(k)}>
             {t(`appsManager.tab.${k}`)}{k === 'versions' && versions.length ? ` (${versions.length})` : ''}
           </button>

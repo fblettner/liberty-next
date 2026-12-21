@@ -460,6 +460,47 @@ async def test_a_database_that_does_not_answer_is_said(tmp_path: Path) -> None:
     await pools.dispose()
 
 
+async def test_a_database_its_install_job_creates_is_not_asked_to_answer_first(tmp_path: Path) -> None:
+    # a new server: the pool's database does not exist yet — the install job that creates it runs, no refusal before
+    from liberty.applications import application_parts
+    from liberty.connectors.config import PoolConfig
+    from liberty.connectors.db import PoolRegistry
+    from liberty.jobs.applications import _check_and_install, created_pools
+    from liberty.jobs.registry import JobRegistry, parse_jobs_data
+
+    deploy = parse_jobs_data(tomllib.loads('''
+[[jobs]]
+id = "demo-deploy-database"
+applications = ["demo"]
+tags = ["install"]
+install_step = 1
+[[jobs.steps]]
+type = "python"
+name = "create-database"
+callable = "liberty.connectors.provision:j_create_database"
+[jobs.steps.op_kwargs]
+pool = "demo"
+'''))
+    assert created_pools(deploy.jobs) == {"demo": "demo-deploy-database"}
+    ran: list[str] = []
+
+    class Runner:
+        async def create_run(self, job, trigger):
+            return SimpleNamespace(id=f"run-{job.id}", state="RUNNING", error_message=None)
+
+        async def execute_run(self, job, trigger, run, *, parent_chain=None):
+            ran.append(job.id)
+            return SimpleNamespace(id=run.id, state="SUCCEEDED", error_message=None)
+
+    s = _install(tmp_path)
+    parts = application_parts({"connectors.toml": tomllib.loads(CONNECTORS)}, "demo")
+    pools = PoolRegistry({"demo": PoolConfig(url=f"sqlite+aiosqlite:///{tmp_path / 'nowhere' / 'demo.db'}")})
+    state = SimpleNamespace(connectors=SimpleNamespace(pools=pools), jobs=SimpleNamespace(registry=JobRegistry(deploy), runner=Runner()))
+    assert await _check_and_install("demo", parts, settings=s, ctx=_ctx(), app_state=state) == ["demo-deploy-database"]
+    assert ran == ["demo-deploy-database"]
+    await pools.dispose()
+
+
 async def test_the_parameters_choices_read_the_installation(tmp_path: Path) -> None:
     from liberty.jobs.choices import param_choices
     from liberty.jobs.schema import UserParam

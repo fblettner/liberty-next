@@ -123,6 +123,20 @@ def test_backup_and_restore_round_trip(env, tmp_path: Path) -> None:
         assert c.execute("SELECT count(*) FROM t").fetchone()[0] == 1
 
 
+def test_without_an_apps_dir_the_package_library_is_backed_up_and_restored(env, tmp_path: Path) -> None:
+    import dataclasses
+
+    plain = dataclasses.replace(env, apps_dir=None)         # an installation with no apps directory
+    lib = plain.config_dir.parent / "packages"              # the library beside the config dir (app_package.library_dir)
+    lib.mkdir(exist_ok=True)
+    (lib / "shop-1.0.0.zip").write_bytes(b"PK")
+    target = do_backup(plain, tmp_path / "bk", keep_days=None)
+    assert (target / "packages.tar.gz").is_file() and not (target / "apps.tar.gz").exists()
+    (lib / "shop-1.0.0.zip").unlink()
+    assert "packages" in do_restore(plain, target)
+    assert (lib / "shop-1.0.0.zip").read_bytes() == b"PK"
+
+
 def test_backup_retention(env, tmp_path: Path) -> None:
     import os
     import time

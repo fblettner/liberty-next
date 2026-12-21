@@ -158,6 +158,18 @@ async def test_an_upgrade_runs_the_migrations_never_the_install_jobs(web, monkey
     up = client.post("/admin/applications/packages", files={"file": ("demo-1.0.0.zip", blob, "application/zip")}).json()
     out = await import_application(up["package"], settings=s, ctx=_ctx())         # not there: an install
     assert calls == ["upgrade demo", "install demo"] and out["install_jobs"] == ["demo-init"]
+    # an application with no install job: its first install brings its databases up as an upgrade does
+    calls.clear()
+
+    async def nothing(app, parts, **_):
+        calls.append(f"install {app}")
+        return []
+
+    monkeypatch.setattr(appjobs, "_check_and_install", nothing)
+    await remove_application("demo", settings=s, ctx=_ctx())
+    up = client.post("/admin/applications/packages", files={"file": ("demo-1.0.0.zip", blob, "application/zip")}).json()
+    out = await import_application(up["package"], settings=s, ctx=_ctx())
+    assert calls == ["install demo", "upgrade demo"] and out["schema"] == ["schema: up-to-date"]
 
 
 def test_pending_upgrades_come_in_the_order_of_their_requirements(monkeypatch) -> None:

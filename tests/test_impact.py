@@ -139,3 +139,17 @@ def test_cli_route_is_superuser_only(env) -> None:
         assert client.get("/admin/dev/cli", headers=_h(client, "reader")).status_code == 403
         body = client.get("/admin/dev/cli", headers=_h(client, "admin")).json()
         assert body["total"] >= 7 and body["commands"] == sum(len(s["commands"]) for s in body["scripts"])
+
+
+def test_a_query_an_applications_code_reads_by_its_name_is_not_unused(env, tmp_path, monkeypatch) -> None:
+    """The rule of Integrity and Find usages (liberty.web.usages.code_query_usage): a function or a page naming the
+    connector and the query reads it — not unused."""
+    code = tmp_path / "apps" / "plugins" / "foo"
+    code.mkdir(parents=True)
+    (code / "reads.py").write_text('CONNECTOR = "foo2"\n\nasync def f(c):\n    return await c.get(CONNECTOR).execute("other_get")\n')
+    with _client(env) as client:
+        h = _h(client, "admin")
+        monkeypatch.setenv("LIBERTY_APPS_DIR", str(tmp_path / "apps" / "config"))     # the plugins beside it
+        by = {(e["kind"], e["scope"], e["name"]): e for e in client.get("/admin/dev/impact", headers=h).json()["entities"]}
+        assert by[("query", "foo2", "other_get")]["used_by"] == 0
+        assert by[("query", "foo2", "other_get")]["unused"] is False

@@ -4,3 +4,4 @@ app = "__app__"
 label = "__Label__ — user"
 description = "Uses __Label__: its menu, its screens, its functions."
 permissions = ["menu:__app__:*", "plugin:__app__.functions:*"]
+l = { fr = { label = "__Label__ — utilisateur", description = "Utilise __Label__ : son menu, ses écrans, ses fonctions." } }

@@ -38,7 +38,7 @@ export const libertyPath = (page: LibertyPage): string => `/liberty/${page}`
 
 /** The pages of Administer — the installation itself (its settings, its databases' connections, who signs in, its
  *  look): a superuser's. A developer builds the applications without them. */
-export const ADMIN_PAGES: readonly LibertyPage[] = ['app', 'pools', 'access', 'theme', 'applications']
+export const ADMIN_PAGES: readonly LibertyPage[] = ['app', 'pools', 'access', 'theme']
 export const isAdminPage = (page: LibertyPage): boolean => ADMIN_PAGES.includes(page)
 
 /** The pages a person who does not build may open with a right of their own: the tests and their results
@@ -150,8 +150,8 @@ export function libertyMenu(t: T, { admin = true }: { admin?: boolean } = {}): A
       ] },
     ],
   }
-  // a developer's: without Administer, nor the installs and upgrades of the applications (a superuser's)
-  return admin ? menu : { ...menu, items: menu.items.filter((n) => n.id !== 'administer' && n.id !== 'applications') }
+  // a developer's: without Administer (the Applications page shows a developer what builds them, not installs or upgrades)
+  return admin ? menu : { ...menu, items: menu.items.filter((n) => n.id !== 'administer') }
 }
 
 /** The Liberty Next workspace's menu as *user* sees it: a superuser's whole; a developer's (`liberty:develop`)

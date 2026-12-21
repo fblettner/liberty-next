@@ -1,6 +1,6 @@
-# Its database: a pool of its own — its address and password are set on each installation (Liberty Next → Pools),
-# never in the package. The table below is created there by `liberty-admin migrate` (Liberty Next → Jobs → the
-# install jobs), from its structure.
+# Its database: a pool of its own — its address and password are set on each installation (Liberty Next →
+# Administer → Pools), never in the package. The table below is created from its structure by the import when the pool
+# is set, else by its Structure (Apply to the database) or `liberty-admin migrate`.
 [pools.__app__]
 url = ""
 

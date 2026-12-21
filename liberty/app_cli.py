@@ -12,7 +12,7 @@
 ``LIBERTY_APPS_DIR``…, or ``--config-app``) — files only, no database is opened. An import writes the configuration
 (each file kept in its history first) and the application's folder; the running server takes it on its next
 reload (Liberty Next → Reload, or ``POST /admin/reload``), then ``liberty-admin run-install-jobs --app <app>`` creates
-what it needs. From the web, Liberty → Overview → *Import an application* does all of it in one go.
+what it needs. From the web, Liberty Next → Applications → *Import an application* does all of it in one go.
 
 Exit codes: 0 done, 1 refused / problems found, 2 a usage error.
 """

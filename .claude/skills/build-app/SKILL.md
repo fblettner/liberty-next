@@ -180,7 +180,7 @@ the app brings; "uses, and does not carry" in the export lists what the receivin
 must already have (a connector shared with another app). Pages: `scripts/build-pages.sh --check`
 in liberty-apps type-checks them against the framework's contract (`liberty/app_sdk/sdk.d.ts`)
 before building. A partner or another installation receives the zip and imports it from
-Liberty → Overview → Import an application. Then tell the user what to do: create the
+Liberty Next → Applications → Import an application. Then tell the user what to do: create the
 database (own tables), restart (plugin) or Settings → Reload config (TOML; a new file is not
 watched until then), run init-db, the loads or copies, the accounts job; try each account.
 Commit in liberty-apps **by explicit path**, never `git add -A` (`config/.nomaflow/` and the

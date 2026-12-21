@@ -803,7 +803,7 @@ def plan_import(pkg: Package, settings: Any, *, places: Places | None = None, fo
     new_pools = sorted({n for _k, n in flatten(pkg.docs.get("connectors.toml") or {}, "connectors.toml")
                         if _k == "pool"} - set((live.get("connectors.toml") or {}).get("pools") or {}))
     for p in new_pools:
-        plan.warnings.append(f"pool {p} is new here: set its address and password in Liberty Next → Pools "
+        plan.warnings.append(f"pool {p} is new here: set its address and password in Liberty Next → Administer → Pools "
                              "(a package carries no password)")
     for name, conn in ((pkg.docs.get("connectors.toml") or {}).get("connectors") or {}).items():
         if isinstance(conn, dict) and conn.get("pool") in places.keep_pools:
@@ -1106,7 +1106,7 @@ def _journal(places: Places, app: str, plan: ImportPlan, version: str, *, who: s
 #: The packages an installation keeps — each one imported here, and any put there by hand: ``<config>/../packages``
 #: (beside plugins/ and data/; ``/apps/packages`` in the Docker layout, inside the mounted volume).
 LIBRARY_DIR = "packages"
-#: A package's figures, from its package.json counts: the file → the key Liberty → Overview names it by.
+#: A package's figures, from its package.json counts: the file → the key Liberty Next → Applications names it by.
 _FIGURE_OF = {"screens.toml": "screens", "menus.toml": "menu", "dashboards.toml": "dashboards", "explorer.toml": "explorer",
               JOBS_FILE: "jobs", "roles.toml": "roles", "interfaces.toml": "interfaces"}
 _LIBRARY_CACHE: dict[tuple[str, int, int], dict[str, Any] | None] = {}

@@ -1,4 +1,4 @@
-// Liberty → Overview → Start in VS Code: a workspace to build a NEW application outside this installation — a working
+// Liberty Next → Applications → Start in VS Code: a workspace to build a NEW application outside this installation — a working
 // starter application (a table, a screen, a menu with a page, a Python function, a role), the kit for Claude Code
 // (CLAUDE.md, skills), the page contract's types and a README (GET /admin/application-workspace). Nothing is written
 // here: the application comes back as a package (Import an application, or a package source).

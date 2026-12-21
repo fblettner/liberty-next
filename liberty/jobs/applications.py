@@ -382,7 +382,7 @@ async def add_application(application: str, *, settings: Any, ctx: Any = None, a
         _log.info("applications run=%s already here, kept as it is: %s", run, k)
     for p in parts.pools:
         if "connectors.toml" in added:
-            _log.info("applications run=%s pool %s: check its address and password in Liberty Next → Pools "
+            _log.info("applications run=%s pool %s: check its address and password in Liberty Next → Administer → Pools "
                       "(the shipment carries no password)", run, p)
     record_choice(cdir, app, "added", who=who)
     _log.info("applications run=%s %s recorded as added: the upgrades keep it up to date", run, app)
@@ -424,8 +424,12 @@ async def _check_and_install(app: str, parts: Any, *, settings: Any, ctx: Any, a
     mine = {n for f, keys in parts.entities.items() if f == "connectors.toml" for k, n in keys if k == "connector"}
     needed = sorted({p for n in mine for p in connector_pools((live.get("connectors") or {}).get(n) or {})})
     install = install_jobs(comps.registry.jobs(), app)
+    created = created_pools(install)
     for pool in needed:
         if not connectors.pools.has(pool):
+            continue
+        if pool in created:                   # a new server: its install job creates that database, not checked before
+            _log.info("applications run=%s pool %s: created by %s", run, pool, created[pool])
             continue
         problem = await _probe(connectors.pools, pool)
         if problem is not None:
@@ -433,7 +437,7 @@ async def _check_and_install(app: str, parts: Any, *, settings: Any, ctx: Any, a
             raise StepFailed(
                 f"the configuration of {app} is in place, but its database does not answer — pool {pool} ({url or 'no address'}): "
                 f"{problem}. Create the database and its login on that server, check the pool's address and password in "
-                f"Liberty Next → Pools, then run this job again (it adds nothing twice) to run the install jobs"
+                f"Liberty Next → Administer → Pools, then run this job again (it adds nothing twice) to run the install jobs"
                 + (f" ({', '.join(j.id for j in install)})" if install else "") + ".")
         _log.info("applications run=%s pool %s answers", run, pool)
     if not install:
@@ -466,6 +470,23 @@ async def _check_and_install(app: str, parts: Any, *, settings: Any, ctx: Any, a
         done.append(job.id)
         _log.info("applications run=%s %s succeeded", run, job.id)
     return done
+
+
+#: The step that creates an application's database at its first install (its install job's first step).
+CREATE_DATABASE = "liberty.connectors.provision:j_create_database"
+
+
+def created_pools(jobs: Any) -> dict[str, str]:
+    """The pools whose database one of *jobs* creates (a python step calling :data:`CREATE_DATABASE`), each with the job:
+    on a new server that database does not exist yet, so it is not asked to answer before its install jobs run."""
+    out: dict[str, str] = {}
+    for job in jobs:
+        for step in getattr(job, "steps", ()) or ():
+            if getattr(step, "type", None) == "python" and getattr(step, "callable", None) == CREATE_DATABASE:
+                pool = str((getattr(step, "op_kwargs", None) or {}).get("pool") or "").strip()
+                if pool:
+                    out.setdefault(pool, job.id)
+    return out
 
 
 def install_jobs(jobs: Any, app: str) -> list[Any]:
@@ -522,7 +543,7 @@ async def import_application(package: str, trust_code: Any = False, allow_older:
     who = _who(ctx)
     path = package_file(settings, package)
     if path is None:
-        raise StepFailed(f"no package {package!r} uploaded for an import (Liberty → Overview → Import an application)")
+        raise StepFailed(f"no package {package!r} uploaded for an import (Liberty Next → Applications → Import an application)")
     try:
         with open_package(path) as pkg:
             plan = plan_import(pkg, settings)
@@ -547,7 +568,12 @@ async def import_application(package: str, trust_code: Any = False, allow_older:
         schema = await upgrade_schema(app, parts, settings=settings, app_state=app_state, run=run)
         return {"application": app, **res.to_dict(), "install_jobs": [], "schema": schema}
     ran = await _check_and_install(app, parts, settings=settings, ctx=ctx, app_state=app_state)
-    return {"application": app, **res.to_dict(), "install_jobs": ran}
+    if ran:
+        return {"application": app, **res.to_dict(), "install_jobs": ran}
+    # no install job: its first install brings its databases up as an upgrade does (its migrations, the tables its
+    # connectors declare a structure for) — a database whose pool is not set up yet is passed over
+    schema = await upgrade_schema(app, parts, settings=settings, app_state=app_state, run=run)
+    return {"application": app, **res.to_dict(), "install_jobs": [], "schema": schema}
 
 
 def not_licensed(connectors: Any, app: str) -> bool:
@@ -652,7 +678,7 @@ def pending_upgrades(settings: Any, license: Any = None) -> list[dict[str, Any]]
 
 
 async def upgrade_all(trust_code: Any = False, *, settings: Any, ctx: Any = None, app_state: Any = None) -> dict[str, Any]:
-    """Upgrade every installed application a newer package is kept for in the library (Liberty → Overview → Upgrade
+    """Upgrade every installed application a newer package is kept for in the library (Liberty Next → Applications → Upgrade
     all), one after the other — what an application requires first: each one checked, imported with the rules of an
     upgrade, its migrations run (:func:`import_application`). One that fails does not stop the others — but those
     that require it are left as they are. *trust_code*: the code the packages bring is installed (required when it

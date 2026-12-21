@@ -1,4 +1,4 @@
-// The package sources as Liberty → Overview shows them (GET /admin/applications/sources, liberty/app_sources.py): what
+// The package sources as Liberty Next → Applications shows them (GET /admin/applications/sources, liberty/app_sources.py): what
 // each source offers that this installation does not have yet. No React here.
 
 export interface SourcePackage {

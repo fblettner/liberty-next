@@ -94,7 +94,7 @@ def builtin_jobs(settings: Any) -> list[Job]:
         "id": APP_IMPORT_JOB_ID,
         "label": "Import an application", "l": {"fr": "Importer une application"}, "category": "maintenance",
         "description": (
-            "Imports an application from a package (Liberty → Overview → Import an application), or upgrades it: its "
+            "Imports an application from a package (Liberty Next → Applications → Import an application), or upgrades it: its "
             "configuration is merged as an upgrade does (what this installation changed is kept, what the package "
             "withdrew is removed when untouched; each file kept in its history first), its folder (code, pages, "
             "catalogue) is written, the configuration reloaded, then its install jobs run (a first install: its "
@@ -118,8 +118,8 @@ def builtin_jobs(settings: Any) -> list[Job]:
         "id": APP_UPGRADE_ALL_JOB_ID,
         "label": "Upgrade every application", "l": {"fr": "Mettre à jour toutes les applications"}, "category": "maintenance",
         "description": (
-            "Upgrades every installed application a newer package is kept for in the library (Liberty → Overview → "
-            "Upgrade all), one after the other, what an application requires first: each checked, imported as an "
+            "Upgrades every installed application a newer package is kept for in the library (Liberty Next → "
+            "Applications → Upgrade all), one after the other, what an application requires first: each checked, imported as an "
             "upgrade (what this installation changed is kept), its migrations run. One that fails does not stop the "
             "others; those that require it are left as they are. The log says each step."
         ),

@@ -198,14 +198,20 @@ def _node(g: Graph, key: Key) -> dict[str, Any]:
 
 def catalogue(state: Any, lang: str | None = None) -> dict[str, Any]:
     """Every entity with its counts of direct references both ways; *unused* = nothing points at it
-    (entry points — menu items, jobs, rules, pools — excepted)."""
+    (entry points — menu items, jobs, rules, pools — excepted, and a query an application's code reads by its name:
+    :func:`liberty.web.usages.code_query_usage`)."""
+    from liberty.web.usages import code_literals, code_query_usage
+
     g = build_graph(state, lang)
     order = {k: i for i, k in enumerate(KINDS)}
+    literals = code_literals()
     rows = []
     for key in sorted(g.nodes, key=lambda k: (order.get(k[0], 99), k[1] or "", k[2])):
         used_by = len(g.used_by.get(key, []))
+        # a query an application's function or page reads by its name is used (the rule of Integrity and Find usages)
+        by_code = used_by == 0 and key[0] == "query" and code_query_usage(key[1] or "", key[2], literals) is not None
         rows.append({**_node(g, key), "uses": len(g.uses.get(key, [])), "used_by": used_by,
-                     "unused": used_by == 0 and key[0] not in ROOTS})
+                     "unused": used_by == 0 and key[0] not in ROOTS and not by_code})
     broken = sorted({t for refs in g.uses.values() for t, _ in refs if not g.exists(t)})
     return {"entities": rows, "total": len(rows), "kinds": [k for k in KINDS if any(r["kind"] == k for r in rows)],
             "broken": [_node(g, k) for k in broken]}
