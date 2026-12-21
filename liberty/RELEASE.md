@@ -1,5 +1,12 @@
 # Liberty Next — Release notes
 
+## 7.0.133 — unreleased
+
+- **An upgrade's log opens where you click.** Liberty → Applications → an application → *History and logs*: each
+  upgrade has a **Log** button, and its log opens right under that row (before, it opened after the whole history,
+  out of sight). It shows that application's steps only (an upgrade of every application logs them all), with
+  **Whole log** to see the full run.
+
 ## 7.0.132 — 2026-12-21
 
 - **An application says what it is in its own folder.** `plugins/<app>/manifest.toml` holds its name (`id`, checked

@@ -3,10 +3,10 @@
 // pitch, description, points, pictures, figures), What changes (the import's check of the version on offer), Versions
 // (those kept in the library) and History and logs (its installs and upgrades, each run's log).
 // GET /admin/applications/{app}/catalog · …/database · …/history · POST …/library/{file}/check · /admin/jobs/runs/{id}.
-import { useEffect, useState } from 'react'
+import { Fragment, useEffect, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import styled from '@emotion/styled'
-import { ArrowUpCircle, Code2, Download, ExternalLink, FileArchive, RotateCcw, Trash2, Workflow } from 'lucide-react'
+import { ArrowUpCircle, Code2, Download, ExternalLink, FileArchive, RotateCcw, ScrollText, Trash2, Workflow } from 'lucide-react'
 import { useNavigate } from 'react-router-dom'
 import { api, apiDownload, ApiError } from '../../../api/client'
 import { Banner, Button, SpinnerRing, Tag } from '../../../common'
@@ -16,7 +16,7 @@ import {
   type AppPageData, type Applications, type PackageCheck,
 } from '../../../services/applications'
 import { endDate } from '../../../services/licenseKeys'
-import type { ManagerLine } from '../../../services/applicationsManager'
+import { appSteps, type ManagerLine } from '../../../services/applicationsManager'
 import { usePicture } from './AppCover'
 import { useRemoveApplication } from '../OverviewApps'
 
@@ -43,7 +43,9 @@ const Pics = styled.div`display: grid; grid-template-columns: repeat(auto-fill, 
 const Rows = styled.div`display: flex; flex-direction: column;
   & > div, & > button { display: flex; align-items: center; gap: 10px; padding: 7px 4px; border: none; border-bottom: 1px solid ${colors.border};
     background: none; color: ${colors.text.primary}; text-align: left; font-family: ${fonts.sans}; font-size: ${fontSize.sm}; }
-  & > button { cursor: pointer; } & > button[aria-pressed='true'] { background: ${colors.blue.bg}; }
+  & > div[aria-current] { background: ${colors.blue.bg}; }
+  & > div:has(> pre) { display: block; border-bottom: none; padding: 6px 0 10px; }
+  & > div:has(> pre) > pre { margin-bottom: 6px; }
   .v { font-family: ${fonts.mono}; } .m { color: ${colors.text.muted}; flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }`
 const Log = styled.pre`margin: 0; padding: 10px 12px; border-radius: ${radius.md}; border: 1px solid ${colors.border}; background: ${colors.bg.base};
   font-family: ${fonts.mono}; font-size: ${fontSize.micro}; line-height: 1.6; color: ${colors.text.secondary}; white-space: pre-wrap; max-height: 420px; overflow: auto;`
@@ -106,14 +108,17 @@ export function AppManagerPanel({ line, data, onAct, onPickFile, onGetCheck }: {
   }
   useEffect(() => { if (tab === 'changes' && !check && !checking) void loadCheck() }, [tab]) // eslint-disable-line react-hooks/exhaustive-deps
 
+  const [loadingRun, setLoadingRun] = useState<string | null>(null)
+  const [whole, setWhole] = useState(false)          // the run's whole log, not only this application's steps
   const openRun = async (id: string) => {
     if (run?.id === id) { setRun(null); return }
+    setLoadingRun(id); setWhole(false)
     try {
       const r = await api.get<{ logs: string }>(`/admin/jobs/runs/${encodeURIComponent(id)}`)
       setRun({ id, logs: r.logs || t('appsManager.noLog') })
     } catch (e) {
       setRun({ id, logs: e instanceof ApiError ? e.message : String(e) })
-    }
+    } finally { setLoadingRun(null) }
   }
 
   const versions = versionsOf(data, app)
@@ -250,13 +255,33 @@ export function AppManagerPanel({ line, data, onAct, onPickFile, onGetCheck }: {
                   <span className="m">{[h.at.slice(0, 16).replace('T', ' '), h.source === 'delivery' ? t('appsManager.from.delivery') : '', h.who].filter(Boolean).join(' · ')}</span>
                 </>
               )
-              return h.run
-                ? <button key={i} aria-pressed={run?.id === h.run} onClick={() => void openRun(h.run!)}>{body}<span className="m" style={{ flex: 'none' }}>{t('appsManager.log')}</span></button>
-                : <div key={i}>{body}</div>
+              const open = !!h.run && run?.id === h.run
+              return (
+                <Fragment key={i}>
+                  <div aria-current={open || undefined}>
+                    {body}
+                    {h.run && (
+                      <Button $variant="ghost" $size="sm" onClick={() => void openRun(h.run!)} data-apps-manager-log-button={h.run}
+                        disabled={loadingRun === h.run}>
+                        {loadingRun === h.run ? <SpinnerRing size={12} thickness={2} /> : <ScrollText size={13} />}{' '}
+                        {open ? t('appsManager.hideLog') : t('appsManager.log')}
+                      </Button>
+                    )}
+                  </div>
+                  {/* the run's log right under its line: this application's steps (its check, import, database), or the
+                      whole log of the run (an Upgrade all's: every application, the framework's own lines) */}
+                  {open && (
+                    <div>
+                      <Log data-apps-manager-log>{(whole ? run!.logs : appSteps(run!.logs, app).join('\n')) || run!.logs}</Log>
+                      <Button $variant="ghost" $size="sm" onClick={() => setWhole((w) => !w)} data-apps-manager-whole-log>
+                        {whole ? t('appsManager.stepsOnly') : t('appsManager.wholeLog')}</Button>
+                    </div>
+                  )}
+                </Fragment>
+              )
             })}
           </Rows>
           {history && history.length === 0 && <Text>{t('appsManager.noHistory')}</Text>}
-          {run && <Log data-apps-manager-log>{run.logs}</Log>}
         </div>
       )}
     </Wrap>

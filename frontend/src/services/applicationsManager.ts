@@ -85,3 +85,22 @@ export function initials(label: string): string {
   const w = words[0] ?? '?'
   return (/^noma/i.test(w) && w.length > 4 ? w.slice(4, 6) : w.slice(0, 2)).toUpperCase()
 }
+
+/** An application's steps out of a run's log (an import's, or an Upgrade all's that upgraded several): the lines the
+ *  installs write (liberty.jobs.applications, liberty.app_package), each as ``<time> <message>``, the run's own prefix
+ *  left out; in a run of several applications, only the section of *app* (from its ``── <app> `` line to the next) and
+ *  the run's summary. Empty when the log says nothing of it (the page offers the whole log then). */
+export function appSteps(logs: string, app: string): string[] {
+  const LINE = /^(\d{2}:\d{2}:\d{2})\s+(?:\w+)\s+liberty\.(?:jobs\.applications|app_package)\s+[—-]\s+(?:applications run=\S+\s+|app package:\s+)?(.*)$/
+  const steps = logs.split('\n').map((l) => LINE.exec(l)).filter((m): m is RegExpExecArray => !!m).map((m) => ({ at: m[1], text: m[2] }))
+  const sections = steps.some((s) => s.text.startsWith('── '))
+  if (!sections) return steps.map((s) => `${s.at} ${s.text}`)
+  const out: string[] = []
+  let mine = false
+  for (const s of steps) {
+    if (s.text.startsWith('── ')) mine = s.text.slice(3).split(' ')[0] === app
+    else if (/^to upgrade, in this order/.test(s.text)) { out.push(`${s.at} ${s.text}`); continue }
+    if (mine) out.push(`${s.at} ${s.text}`)
+  }
+  return out
+}

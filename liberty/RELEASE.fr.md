@@ -1,5 +1,12 @@
 # Liberty Next — Notes de version
 
+## 7.0.133 — non publiée
+
+- **Le journal d'une mise à jour s'ouvre là où l'on clique.** Liberty → Applications → une application → *Historique
+  et journaux* : chaque mise à jour a un bouton **Journal**, et son journal s'ouvre juste sous la ligne (avant, il
+  s'ouvrait après tout l'historique, hors de vue). Il ne montre que les étapes de cette application (une mise à jour
+  de toutes les applications les journalise toutes), avec **Journal complet** pour voir toute l'exécution.
+
 ## 7.0.132 — 2026-12-21
 
 - **Une application dit ce qu'elle est dans son propre dossier.** `plugins/<app>/manifest.toml` porte son nom (`id`,
