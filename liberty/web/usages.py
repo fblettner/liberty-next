@@ -34,6 +34,7 @@ Kinds supported:
 from __future__ import annotations
 
 import re
+from contextvars import ContextVar
 from dataclasses import dataclass, field
 from collections.abc import Iterable, Iterator
 from typing import Any, Literal
@@ -357,6 +358,69 @@ def _dictionary_scan_usage(connector: str, query: str) -> Usage | None:
     if query in per_table or (connector, query) == items:
         return Usage(type="dictionary_scan_query", label="the dictionary's \"Scan a table\" (read by its name)",
                      deep_link={"editor": "dictionary"})
+    return None
+
+
+# ── what the applications' code names (their Python and pages) ─────────────────────────────────────────────
+
+_CODE_SUFFIXES = (".py", ".ts", ".tsx", ".js", ".jsx")
+_CODE_SKIP = {"node_modules", "__pycache__", ".git", "catalog"}
+_LITERAL = re.compile(r"""["']([A-Za-z_][\w.\-]{0,127})["']""")
+_code_cache: dict[str, tuple[tuple, dict[str, dict[str, str]]]] = {}
+#: More applications' code to read than the installation's (``{app: its folder}``) — a package being checked
+#: (liberty.app_package.check_package): its own code names its queries too.
+EXTRA_CODE: ContextVar[dict[str, Any] | None] = ContextVar("liberty_extra_code", default=None)
+
+
+def _code_files(app_dir: Any) -> list[Any]:
+    out = []
+    for path in sorted(app_dir.rglob("*")):
+        if path.suffix in _CODE_SUFFIXES and path.is_file() and not (_CODE_SKIP & set(path.relative_to(app_dir).parts)):
+            out.append(path)
+    return out
+
+
+def code_literals(root: Any = None) -> dict[str, dict[str, str]]:
+    """``{application: {string literal: the first file naming it}}`` — every quoted name in each application's code
+    (``plugins/<app>/``: its Python, its pages' sources and builds). Read again only when a file changed."""
+    from pathlib import Path
+
+    from liberty.plugins.invoke import plugins_root
+
+    base = Path(root) if root is not None else plugins_root()
+    extra = {str(app): Path(folder) for app, folder in (EXTRA_CODE.get() or {}).items() if Path(folder).is_dir()}
+    files = ({d.name: _code_files(d) for d in sorted(base.iterdir()) if d.is_dir() and not d.name.startswith((".", "_"))}
+             if base.is_dir() else {})
+    files.update({app: _code_files(folder) for app, folder in extra.items()})
+    stamp = tuple((str(f), f.stat().st_mtime_ns) for fs in files.values() for f in fs)
+    cached = None if extra else _code_cache.get(str(base))
+    if cached is not None and cached[0] == stamp:
+        return cached[1]
+    out: dict[str, dict[str, str]] = {}
+    for app, fs in files.items():
+        names: dict[str, str] = {}
+        for f in fs:
+            try:
+                text = f.read_text(encoding="utf-8", errors="replace")
+            except OSError:
+                continue
+            where = str(f.relative_to(extra[app].parent)) if app in extra else str(f.relative_to(base))
+            for m in _LITERAL.finditer(text):
+                names.setdefault(m.group(1), where)
+        out[app] = names
+    if not extra:
+        _code_cache[str(base)] = (stamp, out)
+    return out
+
+
+def code_query_usage(connector: str, query: str, literals: dict[str, dict[str, str]] | None = None) -> Usage | None:
+    """The application whose code names both *connector* and *query* (``CONNECTOR = "nomaubl_db"`` …
+    ``_rows(connectors, "integration_ids")``): its functions or pages read the query by its name, nothing in the
+    configuration points at it. None when no application's code names both."""
+    for app, names in (code_literals() if literals is None else literals).items():
+        if connector in names and query in names:
+            return Usage(type="code_query", label=f"{app}'s code — {names[query]} (read by its name)",
+                         deep_link={"editor": "code", "app": app, "file": names[query]})
     return None
 
 
@@ -719,12 +783,16 @@ def _find_query_usages(state: Any, connector: str, query: str) -> list[Usage]:
     scan = _dictionary_scan_usage(connector, query)
     if scan is not None:
         out.append(scan)
+    code = code_query_usage(connector, query)
+    if code is not None:
+        out.append(code)
     return out
 
 
 def unused_queries(state: Any, queries: Iterable[tuple[str, str]]) -> list[tuple[str, str]]:
     """Those of *queries* (``(connector, query)``) nothing references — what Find usages would call
-    "0 references" for each, from one walk of the configuration."""
+    "0 references" for each, from one walk of the configuration — and of the applications' code (a query an
+    application's function or page reads by its name is used: :func:`code_query_usage`)."""
     used: set[tuple[str | None, str]] = set()
     anywhere: set[str] = set()
     for on, named, _usage in _iter_query_refs(state):
@@ -732,8 +800,10 @@ def unused_queries(state: Any, queries: Iterable[tuple[str, str]]) -> list[tuple
             anywhere.add(named)
         else:
             used.add((on, named))
+    literals = code_literals()
     return [(c, q) for c, q in queries
-            if (c, q) not in used and q not in anywhere and _dictionary_scan_usage(c, q) is None]
+            if (c, q) not in used and q not in anywhere and _dictionary_scan_usage(c, q) is None
+            and code_query_usage(c, q, literals) is None]
 
 
 # ── connector usages ─────────────────────────────────────────────────────────────────────

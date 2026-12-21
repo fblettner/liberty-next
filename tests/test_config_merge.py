@@ -708,3 +708,108 @@ def test_the_jobs_of_an_application_not_taken() -> None:
     got = {j["id"]: j for j in merged["jobs"]}
     assert [s["name"] for s in got["demo-load"]["steps"]] == ["old"]          # as it is: neither refreshed nor withdrawn
     assert rep.kept_custom == [] and rep.removed == [] and rep.refreshed == []
+
+
+def test_an_application_no_longer_in_the_shipment_is_handed_over_to_its_packages(tmp_path: Path) -> None:
+    """A delivery that stops carrying an application (it travels as a package now): an installation that has it keeps it
+    as it is — nothing withdrawn, its jobs untouched — and the version last delivered becomes the previous version of
+    its first package (<config>/.bundled/apps/<app>/config), so that import is an ordinary upgrade."""
+    from liberty.app_package import APPS_SNAPSHOT, CONFIG_DIR
+
+    wheel1, wheel2, live = tmp_path / "w1", tmp_path / "w2", tmp_path / "live"
+    both = {k: v for k, v in _APPS_WHEEL.items() if k != "applications.toml"}       # demo delivered, not optional
+    _write(wheel1, both)
+    merge_config_dir(wheel1, live, version="1")
+    assert "demo" in tomllib.loads((live / "screens.toml").read_text())["screens"]
+    # the operator changes a demo screen, then a delivery without demo arrives
+    screens = (live / "screens.toml").read_text().replace('label = "Sales v2"', 'label = "Our sales"')
+    (live / "screens.toml").write_text(screens)
+    _write(live / BUNDLED_DIR / "plugins" / "nomaflow", {"jobs.toml": '[[jobs]]\nid = "demo-load"\napplications = ["demo"]\n'})
+    _write(tmp_path / "plugins" / "demo", {"plugin.py": "def f():\n    return 1\n"})               # its code as installed
+    _write(wheel2, {
+        "connectors.toml": '[connectors.main]\ntype = "sql"\npool = "main"\n[pools.main]\nurl = "postgresql+asyncpg://u@pg/main"\n',
+        "screens.toml": '[screens.main.users]\nlabel = "Users 2"\nread_query = "q"\n',
+        "menus.toml": '[menus.main]\nlabel = "Main"\n[[menus.main.items]]\nid = "users"\ntype = "screen"\ntarget = "users"\n',
+        "dictionary.toml": '[entries.CODE]\nlabel = "Code"\n',
+    })
+    dry = merge_config_dir(wheel2, live, version="2", dry_run=True)
+    assert dry.handed_over == ["demo"] and "demo" in dry.skipped_applications and "no longer in this delivery" in dry.format_plan()
+    assert not (live / BUNDLED_DIR / APPS_SNAPSHOT).exists()                       # a dry run writes nothing
+    rep = merge_config_dir(wheel2, live, version="2")
+    assert rep.handed_over == ["demo"]
+    after = tomllib.loads((live / "screens.toml").read_text())["screens"]
+    assert after["demo"]["sales"]["label"] == "Our sales" and set(after["demo"]) == {"sales", "new"}   # nothing withdrawn
+    assert after["main"]["users"]["label"] == "Users 2"                                                  # the rest upgraded
+    conn = tomllib.loads((live / "connectors.toml").read_text())
+    assert "demo" in conn["connectors"] and "demo" in conn["pools"]
+    snap = live / BUNDLED_DIR / APPS_SNAPSHOT / "demo" / CONFIG_DIR
+    delivered = tomllib.loads((snap / "screens.toml").read_text())["screens"]["demo"]
+    assert delivered["sales"]["label"] == "Sales v2"                                # the version DELIVERED, not the operator's
+    assert [j["id"] for j in tomllib.loads((snap / "jobs.toml").read_text())["jobs"]] == ["demo-load"]
+    # it became a package of this installation: in the library, versioned with the delivery it came with, its code's
+    # digests on record, installed from a package of that version
+    import json
+
+    from liberty.app_package import library_dir, package_info
+    from liberty.applications import read_choices
+
+    kept = sorted(library_dir(live).glob("demo-*.zip"))
+    assert [k.name for k in kept] == ["demo-1.zip"] and package_info(kept[0])["version"] == "1"
+    info = json.loads((snap.parent / "package.json").read_text())
+    assert info["version"] == "1" and "plugin.py" in info["files"]
+    assert read_choices(live)["demo"]["source"] == "package" and read_choices(live)["demo"]["version"] == "1"
+    # the next delivery: still handed over (the previous shipment no longer has it, the baseline stays as written)
+    (snap / "screens.toml").write_text((snap / "screens.toml").read_text())
+    rep3 = merge_config_dir(wheel2, live, version="3")
+    assert "demo" in tomllib.loads((live / "screens.toml").read_text())["screens"]
+    assert rep3.files and all(f.removed == [] for f in rep3.files)
+
+
+def test_what_a_carried_package_brings_is_never_withdrawn_shared_pieces_included(tmp_path: Path) -> None:
+    """The shipment carries every application as a package (``<wheel>/../packages``) and ships none of their entities:
+    an installation keeps each one as it is — even a piece no application owned before (a connection several of them
+    used, now delivered by a base package) — and each package's previous version is what the previous shipment held
+    for exactly its keys and jobs. Their jobs are said (``package_jobs``) for the jobs merge."""
+    import json
+    import zipfile
+
+    from liberty.app_package import APPS_SNAPSHOT, CONFIG_DIR
+
+    shared = ('[connectors.common]\ntype = "sql"\npool = "common"\napplications = ["demo", "main"]\n'
+              '[pools.common]\nurl = "postgresql+asyncpg://u@pg/common"\n')
+    wheel1, wheel2, live = tmp_path / "w1" / "config", tmp_path / "w2" / "config", tmp_path / "live"
+    first = {k: v for k, v in _APPS_WHEEL.items() if k != "applications.toml"}
+    first["connectors.toml"] = first["connectors.toml"] + shared
+    _write(wheel1, first)
+    merge_config_dir(wheel1, live, version="1")
+    assert "common" in tomllib.loads((live / "connectors.toml").read_text())["connectors"]
+    # the next shipment: only main's config; demo and the base (owning `common` outright) travel as packages
+    _write(wheel2, {
+        "connectors.toml": '[connectors.main]\ntype = "sql"\npool = "main"\n[pools.main]\nurl = "postgresql+asyncpg://u@pg/main"\n',
+        "screens.toml": '[screens.main.users]\nlabel = "Users"\nread_query = "q"\n',
+        "menus.toml": '[menus.main]\nlabel = "Main"\n[[menus.main.items]]\nid = "users"\ntype = "screen"\ntarget = "users"\n',
+    })
+    packages = tmp_path / "w2" / "packages"
+    packages.mkdir()
+
+    def pack(app: str, files: dict[str, str]) -> None:
+        with zipfile.ZipFile(packages / f"{app}-2.zip", "w") as zf:
+            zf.writestr(f"{app}/manifest.toml", f'id = "{app}"\nversion = "2"\n')
+            zf.writestr(f"{app}/package.json", json.dumps({"version": "2"}))
+            for name, text in files.items():
+                zf.writestr(f"{app}/config/{name}", text)
+
+    pack("base", {"connectors.toml": shared.replace('applications = ["demo", "main"]\n', 'applications = ["demo", "main"]\npackage = "base"\n'),
+                  "jobs.toml": '[[jobs]]\nid = "common-refresh"\napplications = ["demo", "main"]\npackage = "base"\n'})
+    pack("demo", {"screens.toml": '[screens.demo.sales]\nlabel = "Sales v3"\nread_query = "q"\n'})
+    rep = merge_config_dir(wheel2, live, version="2")
+    assert rep.handed_over == ["base", "demo"] and rep.package_jobs == ["common-refresh"]
+    conn = tomllib.loads((live / "connectors.toml").read_text())
+    assert "common" in conn["connectors"] and "common" in conn["pools"]                 # never withdrawn
+    assert all(f.removed == [] for f in rep.files)
+    base = tomllib.loads((live / BUNDLED_DIR / APPS_SNAPSHOT / "base" / CONFIG_DIR / "connectors.toml").read_text())
+    assert set(base["connectors"]) == {"common"} and set(base["pools"]) == {"common"}   # as the previous shipment held it
+    # an installation that never had demo: nothing of it is added by the shipment (its package is in the library)
+    fresh = tmp_path / "fresh"
+    rep = merge_config_dir(wheel2, fresh, version="2")
+    assert rep.handed_over == [] and "demo" not in tomllib.loads((fresh / "screens.toml").read_text())["screens"]

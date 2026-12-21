@@ -48,14 +48,18 @@ enumeration below.
 from __future__ import annotations
 
 import json
+import logging
 import re
 import shutil
 import tomllib
+from collections.abc import Iterable, Mapping
 from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Any, Iterator
 
 import tomli_w
+
+_log = logging.getLogger(__name__)
 
 MERGEABLE = frozenset({
     "connectors.toml", "dictionary.toml", "screens.toml", "menus.toml",
@@ -517,7 +521,7 @@ def _merge_job(wheel: dict[str, Any], live: dict[str, Any], prev: dict[str, Any]
 
 def merge_jobs(
     wheel: dict[str, Any], live: dict[str, Any] | None, bundled_prev: dict[str, Any] | None,
-    *, filename: str = "jobs.toml", force_vendor: bool = False, skip_apps: Any = (),
+    *, filename: str = "jobs.toml", force_vendor: bool = False, skip_apps: Any = (), skip_ids: Any = (),
 ) -> tuple[dict[str, Any], FileMergeReport]:
     """Merge a shipped ``jobs.toml`` into the live one. Per job (keyed by ``id``):
 
@@ -539,7 +543,7 @@ def merge_jobs(
     rep = FileMergeReport(file=filename, had_snapshot=bundled_prev is not None)
     from liberty.jobs.schema import with_schedules      # every side in the shape of the moment (see JOB_OPERATOR_FIELDS)
 
-    skip_ids: set[str] = set()
+    skip_ids = {str(i) for i in skip_ids or ()}     # the jobs a package carried with the shipment brings: its own
     for app in skip_apps or ():
         for doc in (wheel, live, bundled_prev):
             skip_ids |= {str(j["id"]) for j in (doc or {}).get("jobs") or []
@@ -608,7 +612,8 @@ def merge_jobs(
 
 
 def merge_jobs_file(wheel_path: Path, live_doc: dict[str, Any] | None, dst: Path, snapshot: Path,
-                    *, force_vendor: bool = False, dry_run: bool = False, skip_apps: Any = ()) -> FileMergeReport:
+                    *, force_vendor: bool = False, dry_run: bool = False, skip_apps: Any = (),
+                    skip_ids: Any = ()) -> FileMergeReport:
     """File-level :func:`merge_jobs` for the apps installer: *live_doc* is the operator's jobs file
     read BEFORE the plugin package was replaced, *snapshot* the previous shipment's copy (under
     ``<config>/.bundled/``). Writes the merged file to *dst* and records the shipment in
@@ -616,7 +621,7 @@ def merge_jobs_file(wheel_path: Path, live_doc: dict[str, Any] | None, dst: Path
     :attr:`MergeReport.skipped_applications`)."""
     wheel = _load_toml(wheel_path) or {}
     merged, rep = merge_jobs(wheel, live_doc, _load_toml(snapshot), filename=str(dst.name), force_vendor=force_vendor,
-                             skip_apps=skip_apps)
+                             skip_apps=skip_apps, skip_ids=skip_ids)
     if not dry_run:
         dst.parent.mkdir(parents=True, exist_ok=True)
         dst.write_text(tomli_w.dumps(merged, multiline_strings=True), encoding="utf-8")
@@ -724,6 +729,12 @@ class MergeReport:
     snapshot_dir: str | None = None
     errors: list[str] = field(default_factory=list)
     skipped_applications: list[str] = field(default_factory=list)   # optional and not added, or removed here
+    # delivered before, no longer in this shipment (they travel as packages now): left as they are, their last delivered
+    # version kept as the previous version of their first package (<config>/.bundled/apps/<app>/) — also in skipped_applications
+    handed_over: list[str] = field(default_factory=list)
+    # the jobs the packages carried with the shipment bring (``<wheel>/../packages``): never added, refreshed nor
+    # withdrawn by the shipment — the apps installer hands them to the jobs merge
+    package_jobs: list[str] = field(default_factory=list)
 
     @property
     def needs_review(self) -> list[str]:
@@ -738,6 +749,7 @@ class MergeReport:
             "files": [f.to_dict() for f in self.files], "copied": list(self.copied),
             "refreshed_files": list(self.refreshed_files), "preserved": list(self.preserved),
             "needs_review": self.needs_review, "skipped_applications": list(self.skipped_applications),
+            "handed_over": list(self.handed_over), "package_jobs": list(self.package_jobs),
         }
 
     def format_plan(self) -> str:
@@ -765,7 +777,12 @@ class MergeReport:
             lines.append(f"  = {x} (kept — differs from the shipment)")
         for e in self.errors:
             lines.append(f"  ✗ {e}")
+        for a in self.handed_over:
+            lines.append(f"  · application {a} is no longer in this delivery: left as it is and kept as a package (the library,"
+                         " Liberty → Overview) — its next version comes as a package (Import an application)")
         for a in self.skipped_applications:
+            if a in self.handed_over:
+                continue
             lines.append(f"  · application {a} not installed here (optional, or removed): its configuration is left out"
                          " — Jobs → liberty-app-add installs it")
         if self.needs_review:
@@ -785,24 +802,196 @@ def skipped_parts(wheel_dir: Path, live_dir: Path, skip_apps: Any = None) -> tup
     """The applications an install of *wheel_dir* into *live_dir* leaves out (*skip_apps*, else what
     :func:`liberty.applications.skipped_applications` says from the shipment's ``applications.toml`` and the
     installation's ``applications.local.toml``) and their entity keys per file — found in the shipment, the
+    live files and the previous shipment alike. The applications the shipment
+    no longer carries that the installation has (:func:`handed_over`) are among them."""
+    apps, keys, _handed, _jobs = _skipped(wheel_dir, live_dir, skip_apps)
+    return apps, keys
+
+
+def _skipped(wheel_dir: Path, live_dir: Path, skip_apps: Any = None
+             ) -> tuple[list[str], dict[str, set[EntityKey]], list[str], list[str]]:
+    """The applications an install of *wheel_dir* into *live_dir* leaves out (*skip_apps*, else what
+    :func:`liberty.applications.skipped_applications` says from the shipment's ``applications.toml`` and the
+    installation's ``applications.local.toml``) and their entity keys per file — found in the shipment, the
     live files and the previous shipment alike."""
     from liberty.applications import (
         application_parts, dir_docs, present_applications, read_choices, read_declaration, skipped_applications,
     )
 
     declaration, choices = read_declaration(wheel_dir), read_choices(live_dir)
-    if skip_apps is None and not choices and not any(d.get("optional") is True for d in declaration.values()):
-        return [], {}                                       # nothing optional, nothing chosen: every file read once, as before
+    previous = (live_dir / BUNDLED_DIR).is_dir()
+    carried = carried_packages(wheel_dir) if skip_apps is None else {}
+    if (skip_apps is None and not choices and not previous and not carried
+            and not any(d.get("optional") is True for d in declaration.values())):
+        return [], {}, [], []                               # nothing optional, nothing chosen: every file read once, as before
     if skip_apps is not None and not skip_apps:
-        return [], {}
+        return [], {}, [], []
     wheel_docs, live_docs, prev_docs = (dir_docs(d, strict=False) for d in (wheel_dir, live_dir, live_dir / BUNDLED_DIR))
-    apps = set(skip_apps) if skip_apps is not None else skipped_applications(declaration, choices, present_applications(live_docs))
+    handed = [] if skip_apps is not None else handed_over(wheel_docs, live_docs, prev_docs)
+    live_flat = {f: set(flatten(d, f)) for f, d in live_docs.items() if d}
+    for app, c in carried.items():           # a package the shipment carries: installed here when the live holds any of it
+        if app not in handed and any(c.keys.get(f, set()) & live_flat.get(f, set()) for f in c.keys):
+            handed.append(app)
+    handed.sort()
+    apps = set(skip_apps) if skip_apps is not None else (
+        skipped_applications(declaration, choices, present_applications(live_docs)) | set(handed) | set(carried))
     keys: dict[str, set[EntityKey]] = {}
     for app in apps:
         for docs in (wheel_docs, live_docs, prev_docs):
             for f, ks in application_parts(docs, app).entities.items():
                 keys.setdefault(f, set()).update(ks)
-    return sorted(apps), keys
+    for c in carried.values():               # exactly what each package brings, whoever owned it before
+        for f, ks in c.keys.items():
+            keys.setdefault(f, set()).update(ks)
+    jobs = sorted({j for c in carried.values() for j in c.jobs})
+    return sorted(apps), keys, handed, jobs
+
+
+@dataclass
+class Carried:
+    """A package the shipment carries (``<wheel config>/../packages/<app>-<version>.zip``): its application, version,
+    entity keys per file and job ids — what the shipment itself leaves alone."""
+
+    app: str
+    version: str
+    path: Path
+    keys: dict[str, set[EntityKey]] = field(default_factory=dict)
+    jobs: set[str] = field(default_factory=set)
+
+
+def carried_packages(wheel_dir: Path) -> dict[str, Carried]:
+    """The packages carried beside the shipment's config folder (``../packages``), read without unpacking: ``{app:
+    Carried}`` (the highest version when several). A file that is no package is passed over."""
+    import zipfile
+
+    from liberty.app_manifest import version_tuple
+
+    out: dict[str, Carried] = {}
+    folder = Path(wheel_dir).parent / "packages"
+    for path in sorted(folder.glob("*.zip")) if folder.is_dir() else []:
+        try:
+            with zipfile.ZipFile(path) as zf:
+                names = zf.namelist()
+                app = next((n.split("/", 1)[0] for n in names if n.count("/") == 1 and n.endswith("/manifest.toml")), None)
+                if app is None:
+                    continue
+                manifest = tomllib.loads(zf.read(f"{app}/manifest.toml").decode("utf-8"))
+                info = json.loads(zf.read(f"{app}/package.json")) if f"{app}/package.json" in names else {}
+                c = Carried(app=app, version=str(manifest.get("version") or info.get("version") or ""), path=path)
+                for n in names:
+                    if not (n.startswith(f"{app}/config/") and n.endswith(".toml")) or n.count("/") != 2:
+                        continue
+                    filename = n.rsplit("/", 1)[1]
+                    doc = tomllib.loads(zf.read(n).decode("utf-8"))
+                    if filename == "jobs.toml":
+                        c.jobs |= {str(j["id"]) for j in doc.get("jobs") or [] if isinstance(j, dict) and j.get("id")}
+                    elif filename in MERGEABLE:
+                        c.keys[filename] = set(flatten(doc, filename))
+        except (zipfile.BadZipFile, OSError, KeyError, ValueError, tomllib.TOMLDecodeError):
+            continue
+        had = out.get(app)
+        if had is None or version_tuple(c.version) > version_tuple(had.version):
+            out[app] = c
+    return out
+
+
+def handed_over(wheel_docs: Mapping[str, Any], live_docs: Mapping[str, Any], prev_docs: Mapping[str, Any]) -> list[str]:
+    """The applications the previous shipment delivered, this installation has, and this shipment no longer carries —
+    they travel as packages now (their manifest's application, imported from Liberty → Overview): the shipment leaves
+    them as they are (never withdrawn), whatever it says of them."""
+    from liberty.applications import present_applications
+
+    before = present_applications(prev_docs)
+    return sorted((before & present_applications(live_docs)) - present_applications(wheel_docs)) if before else []
+
+
+def keep_handed_over(live_dir: Path, apps: Iterable[str], *, version: str | None = None,
+                     carried: Mapping[str, Carried] | None = None) -> list[str]:
+    """Each of *apps* (:func:`handed_over`) with no package imported yet BECOMES a package on this installation, the
+    version last delivered: its entities as the previous shipment delivered them (``<config>/.bundled/`` and the
+    plugins' ``jobs.toml`` there) and its code as installed (``<config>/../plugins/<app>``, which the new shipment
+    no longer touches) —
+
+    - written where a package import reads the previous version (``<config>/.bundled/apps/<app>/``, with the digests of
+      its code): its next package is an ordinary upgrade, what the installation changed since is kept;
+    - kept in the library (``<config>/../packages/<app>-<version>.zip``): Liberty → Overview lists it, and an
+      installation can be given it again or go back to it;
+    - recorded as installed from a package of that version (``applications.local.toml``).
+
+    *version*: the previous shipment's (``<config>/.bundled/manifest.json``). *carried*: the packages the shipment
+    carries (:func:`carried_packages`) — an application among them takes from the previous shipment exactly the
+    entities and jobs its package brings (what it owns now, shared before), the others what was theirs then.
+    Call BEFORE the new shipment is recorded. Returns the applications that became packages."""
+    import tempfile
+    from datetime import datetime, timezone
+
+    from liberty.app_package import (
+        ACTIONS_FILE, APPS_SNAPSHOT, CONFIG_DIR, CONFIG_FILES, INFO_FILE, JOBS_FILE, PackageError, _digest,
+        collect_app_config, folder_files, keep_in_library, write_package_folder, zip_folder,
+    )
+    from liberty.applications import load_docs, record_choice
+
+    bundled = live_dir / BUNDLED_DIR
+    plugins = live_dir.parent / "plugins"
+    version = version or bundled_version(live_dir) or "0"
+    written: list[str] = []
+    docs = load_docs({f: bundled / f for f in CONFIG_FILES}, strict=False)
+    actions = docs.pop(ACTIONS_FILE, None)
+    jobs: list[Any] = []
+    for jf in sorted((bundled / "plugins").glob(f"*/{JOBS_FILE}")):
+        jobs += (_load_toml(jf) or {}).get("jobs") or []
+    for app in apps:
+        snap = bundled / APPS_SNAPSHOT / app
+        if (snap / CONFIG_DIR).exists():
+            continue                                        # a package was imported already: its version is the previous one
+        c = (carried or {}).get(app)
+        if c is not None:
+            from liberty.app_package import AppConfig
+
+            config = AppConfig(app=app, jobs={"jobs": [j for j in jobs if str(j.get("id")) in c.jobs]} if c.jobs else None)
+            for filename, keys in c.keys.items():
+                prev = docs.get(filename)
+                if not prev:
+                    continue
+                kept = without_entities(prev, set(flatten(prev, filename)) - keys, filename)
+                if flatten(kept, filename):
+                    config.docs[filename] = kept
+            if not config.docs and not config.jobs:
+                continue
+        else:
+            try:
+                config = collect_app_config(docs, actions, {"jobs": jobs}, app)
+            except PackageError:
+                continue
+        (snap / CONFIG_DIR).mkdir(parents=True)
+        for filename, doc in config.docs.items():
+            (snap / CONFIG_DIR / filename).write_text(tomli_w.dumps(doc, multiline_strings=True), encoding="utf-8")
+        if config.jobs:
+            (snap / CONFIG_DIR / JOBS_FILE).write_text(tomli_w.dumps(config.jobs, multiline_strings=True), encoding="utf-8")
+        files: dict[str, str] = {}
+        with tempfile.TemporaryDirectory(prefix="liberty-handover-") as tmp:
+            folder = write_package_folder(Path(tmp), config, plugins_root=plugins, version=version,
+                                          exported_by=f"the applications' delivery {version}")
+            files = {rel: _digest(folder / rel) for rel in folder_files(folder)}
+            try:
+                keep_in_library(zip_folder(folder, Path(tmp) / f"{app}-{version}.zip"), live_dir)
+            except OSError as exc:                          # the configuration is what matters: said, not fatal
+                _log.warning("delivery: %s's package not kept in the library (%s)", app, exc)
+        (snap / INFO_FILE).write_text(json.dumps({
+            "app": app, "version": version, "imported_at": datetime.now(timezone.utc).isoformat(timespec="seconds"),
+            "imported_by": f"the applications' delivery {version}", "files": files,
+        }, indent=2), encoding="utf-8")
+        record_choice(live_dir, app, "added", who="liberty-apps", extra={"source": "package", "version": version})
+        try:                                                # its history starts here (Liberty → Applications)
+            from liberty.versioning import ConfigVersionStore
+
+            ConfigVersionStore(live_dir).record_upgrade(
+                component=app, kind="install", from_version=None, to_version=version, who="liberty-apps",
+                summary=f"came with the applications' delivery {version}: kept as a package of this installation")
+        except Exception as exc:  # noqa: BLE001 — the journal never fails an upgrade
+            _log.warning("delivery: %s's handover not journaled (%s)", app, exc)
+        written.append(app)
+    return written
 
 
 def merge_config_dir(
@@ -821,7 +1010,7 @@ def merge_config_dir(
     report = MergeReport(dry_run=dry_run)
     bundled = live_dir / BUNDLED_DIR
     staged: list[tuple[Path, Path]] = []  # (wheel file, live target) to snapshot after writing
-    report.skipped_applications, skip_keys = skipped_parts(wheel_dir, live_dir, skip_apps)
+    report.skipped_applications, skip_keys, report.handed_over, report.package_jobs = _skipped(wheel_dir, live_dir, skip_apps)
 
     for src in sorted(p for p in wheel_dir.rglob("*") if p.is_file()):
         rel = src.relative_to(wheel_dir)
@@ -881,6 +1070,9 @@ def merge_config_dir(
         staged.append((src, dst))
 
     if not dry_run:
+        if report.handed_over:
+            keep_handed_over(live_dir, report.handed_over, carried=carried_packages(wheel_dir))   # before the new shipment
+            # replaces the previous one (its version)
         bundled.mkdir(parents=True, exist_ok=True)
         for src, _dst in staged:
             out = bundled / src.relative_to(wheel_dir)

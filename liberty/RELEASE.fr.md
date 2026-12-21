@@ -1,6 +1,6 @@
 # Liberty Next — Notes de version
 
-## 7.0.132 — non publiée
+## 7.0.132 — 2026-12-21
 
 - **Une application dit ce qu'elle est dans son propre dossier.** `plugins/<app>/manifest.toml` porte son nom (`id`,
   vérifié par rapport au dossier), son `label` et `l`, si elle est `optional`, et `liberty`, la plus ancienne version de
@@ -47,6 +47,76 @@
   export → modification → vérification → import → paquet, les règles — et les skills `build-app` (une nouvelle
   application à partir d'un besoin) et `evolve-app` (modifier une application existante), éditions génériques livrées
   dans le wheel : les applications propres d'un client ne demandent aucune clé.
+- **Une clé de licence par application.** Une installation peut détenir plusieurs clés de licence (Paramètres → App
+  → Clés de licence : une ligne chacune, *Ajouter une clé*), lues comme une seule licence : une application fonctionne
+  dès qu'une clé valide la couvre, une clé qui se termine n'arrête donc que les applications qu'elle couvre. Chaque
+  clé dit à qui elle est, ce qu'elle couvre et jusqu'à quand ; la page d'une application dit *Dans votre licence,
+  jusqu'au…*. Une clé renouvelée (la même licence) remplace, à l'enregistrement, celle qu'elle renouvelle. Le rapport
+  d'usage quotidien part sous chaque clé. `liberty-license status` liste chaque clé ; la fonction d'une application en
+  ajoute une avec `instance.add_license_key` (nomahub la prend ainsi dans NomaLMS). Une seule clé fonctionne comme
+  avant ; `[license] keys` s'ajoute à `[license] key`, chacune chiffrée.
+- **Une mise à jour n'échoue plus sur une application que l'installation n'utilise pas.** `liberty-admin migrate` (et
+  la mise à jour qui le lance) dit `not-set-up` — et continue — pour une application dont le pool de base n'a pas
+  d'adresse, et pour une table déclarée sur un tel pool, au lieu d'une erreur.
+- **Une application qui quitte la livraison des applications devient un paquet de l'installation.** Quand une
+  livraison ne porte plus une application qu'une installation possède (elle voyage désormais comme son propre paquet),
+  la mise à jour la laisse telle quelle — rien de retiré, ses tâches et son code intacts — et en fait un paquet de
+  cette installation : gardé dans la bibliothèque à la version dernièrement livrée, noté installé depuis un paquet,
+  cette version étant la précédente de son prochain paquet (ce que l'installation a modifié est gardé, comme dans
+  toute mise à jour).
+- **Un paquet que la licence ne couvre pas est signalé.** La bibliothèque le marque *Hors de votre licence*, et son
+  import prévient que l'application reste masquée tant qu'aucune clé ne la couvre.
+- **Intégrité : une requête que le code des applications lit est utilisée.** Une requête qu'aucune configuration ne
+  nomme mais que le Python ou les pages d'une application appellent par son nom (avec le nom de son connecteur)
+  n'est plus signalée inutilisée ; Rechercher les utilisations la liste sous *Code des applications*, et sa
+  suppression est protégée de même.
+- **Des applications installées et mises à jour depuis git, sans ligne de commande.** Paramètres → App → *Sources de
+  paquets* : un dépôt GitHub contenant des paquets (`<app>-<version>.zip`) ou des dossiers d'application
+  (`<app>/manifest.toml`, un espace de travail tel que `liberty-app kit` le dispose), lu avec son propre jeton en
+  lecture seule (aucun pour un dépôt public) — et, par défaut, *nomana* : les dépôts que les clés de licence de
+  l'installation ouvrent, via l'outil de licences (un jeton d'une heure en lecture seule par clé ; rien de conservé).
+  Liberty → Vue d'ensemble → *Depuis vos sources de paquets* liste ce qu'elles proposent et qui n'est pas installé ou
+  est plus récent ; *Obtenir* le place dans la bibliothèque et ouvre la vérification de l'import — mêmes règles,
+  confiance et retour arrière que pour tout paquet. Lu par l'API de GitHub : pas de `git` sur le serveur.
+- **La source de paquets *nomana* par NomaLMS, pour un serveur qui n'atteint pas GitHub.** Son réglage *Lire* :
+  *tout par NomaLMS* envoie chaque lecture à l'outil de licences (son `/github/…`, licences-management) avec le jeton
+  NomaLMS de ce serveur (le pool `nomalms`, où l'enrôlement de nomahub le place) ou les clés de licence — seuls les
+  fichiers demandés voyagent, jamais tout le dépôt.
+- **Démarrer une application dans VS Code.** Liberty → Vue d'ensemble → *Démarrer dans VS Code* (ou
+  `liberty-app new <app> --workspace`) télécharge un espace de travail : une petite application QUI FONCTIONNE, à faire
+  grandir — une table créée depuis sa structure, un écran dessus, un menu avec une page et cet écran, une fonction
+  Python que la page appelle, un rôle —, les compétences dont Claude Code a besoin, le contrat des pages et un README
+  (vérifier, construire, empaqueter sur ce poste avec `pip install liberty-next`). La page d'une application donne de
+  même l'application installée (*Espace de travail*), pour la faire évoluer là. Elle revient comme paquet : Importer
+  une application, ou une source de paquets.
+- **Chaque application mise à jour depuis Liberty → Vue d'ensemble, sa base avec elle.** *Tout mettre à jour* met à
+  jour chaque application installée dont un paquet plus récent est gardé, l'une après l'autre — ce dont une
+  application a besoin d'abord — : chacune vérifiée, importée comme mise à jour (ce que l'installation a modifié est
+  gardé), les migrations de sa base exécutées ; un échec n'arrête pas les autres. Elle s'exécute comme la tâche
+  `liberty-app-upgrade-all`, dont le journal dit chaque étape. Chaque application peut toujours être mise à jour seule
+  (*Mettre à jour en x*).
+- **Un paquet qui met à jour une application exécute ses migrations, jamais plus ses tâches d'installation.** Une
+  application déjà installée reçoit ce que `liberty-admin migrate` exécute pour elle (son schéma, ses tables
+  déclarées) ; ses tâches d'installation (un chargement de données de référence, le point de départ d'une piste
+  d'audit) ne s'exécutent qu'à sa première installation.
+- **Ce que plusieurs applications partagent est livré par l'une d'elles.** `package = "<app>"` sur un connecteur, un
+  pool ou une tâche dit quel paquet d'application le livre (Paramètres : *Livré par*) ; la licence suit toujours
+  `applications`. Une application sans menu propre (une base que d'autres exigent) compte comme installée par ce
+  qu'elle livre. Un paquet peut reprendre une pièce qu'aucune application ne possédait ; ce qu'apporte un paquet porté
+  par la livraison n'est jamais retiré par celle-ci, et sa version précédente se lit par ses propres clés.
+- **La tâche d'installation d'une application crée sa propre base.** L'étape `liberty.connectors.provision:j_create_database`
+  crée le compte et la base qu'un pool atteint (PostgreSQL), sans le code d'une autre application.
+- **Liberty → Applications : installer, mettre à jour et suivre chaque application sur une seule page.** À gauche,
+  les applications groupées — mise à jour en attente, à jour, à installer (la bibliothèque, les sources de paquets, la
+  livraison) ; à droite, la page de celle choisie : *Installer* / *Mettre à jour en x* / *Revenir*, ses repères
+  (installée, proposée et d'où, licence, ce dont elle a besoin, les migrations de sa base) et quatre onglets — *À
+  propos* (sa description, ce qu'elle fait, ses images, ce qu'elle contient), *Ce qui change* (la vérification de
+  l'import avant que rien ne s'exécute), *Versions* (celles gardées) et *Historique et journaux* (chaque installation et
+  mise à jour, le journal de chaque exécution). *Tout mettre à jour*, *Importer une application* et relire les sources
+  de paquets dans son en-tête ; la Vue d'ensemble, plus simple, est consacrée à la construction
+  (le Studio, une nouvelle application ou un nouvel écran, les cartes des applications, les étapes) et y mène avec le nombre de
+  mises à jour en attente ; *Démarrer dans VS Code* et la suppression d'une application y ont été déplacées. Chaque import de
+  paquet figure désormais au journal des mises à jour (qui, de → à, son exécution). Réservé au super-utilisateur.
 
 ## 7.0.131 — 2026-12-20
 

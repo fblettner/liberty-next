@@ -12,18 +12,24 @@ export interface CardCatalog { label: string | null; pitch: string; cover: strin
 export interface AppLine {
   app: string; label: string; optional: boolean; removed: boolean; covered: boolean; parts: AppParts; data?: string[]
   state: AppState; catalog: CardCatalog | null; figures: Record<string, number>
+  /** installed: its version here (the last package imported, its manifest's, the delivery's) */
+  version?: string | null
 }
 /** A package kept in the library (<config>/../packages), said against what is installed. */
 export interface LibraryEntry {
   file: string; app: string; version: string; label: string; l: Record<string, string>; author: string; liberty: string
   requires: string[]; pitch: string; pitch_l: Record<string, string>; figures: Record<string, number>; size: number; at: string
   state: 'new' | 'newer' | 'older' | 'installed' | 'unknown'; installed_version: string | null
+  /** false: a licensed application the licence does not cover (imported, it would stay hidden) */
+  covered?: boolean
 }
 export interface Applications { installed: AppLine[]; addable: AppLine[]; shipment: boolean; library?: LibraryEntry[] }
 
 /** An application's page: its catalogue in the user's language, its figures, what may be done with it. */
 export interface AppPageData {
   app: string; label: string; state: AppState; covered: boolean; catalog: boolean
+  /** a licensed application: when the key that covers it ends (epoch seconds) */
+  licence_until?: number | null
   pitch: string; description: string; points: string[]; needs: string[]; installing: string
   pictures: { file: string; caption: string }[]
   figures: Record<string, number>
@@ -199,4 +205,18 @@ export function compareVersions(a: string, b: string): number {
     if (d) return d
   }
   return 0
+}
+
+/** An application's name as typed for a new workspace: trimmed; ``ok`` when the server takes it (a letter first, then
+ *  lower-case letters, digits and _; not the framework's own). */
+export function workspaceName(typed: string): { app: string; ok: boolean } {
+  const app = typed.trim()
+  return { app, ok: /^[a-z][a-z0-9_]*$/.test(app) && !['liberty', 'nomaflow', 'default', 'shared'].includes(app) }
+}
+
+/** The upgrades waiting in the library: per installed application, its newest kept package newer than the installed
+ *  version (what Upgrade all does), by application name. */
+export function pendingUpgrades(data: Applications | null | undefined): LibraryEntry[] {
+  const apps = [...new Set((data?.library ?? []).filter((e) => e.state === 'newer').map((e) => e.app))].sort()
+  return apps.map((a) => updateOf(data, a)).filter((e): e is LibraryEntry => e !== null)
 }

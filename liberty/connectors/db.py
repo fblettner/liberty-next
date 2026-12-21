@@ -131,6 +131,12 @@ class PoolRegistry:
     def has(self, name: str) -> bool:
         return name in self._configs
 
+    def is_set(self, name: str) -> bool:
+        """Whether pool *name* is defined AND has an address (a pool the delivery declares and the installation never
+        set up has an empty url: nothing can run on it)."""
+        cfg = self._configs.get(name)
+        return cfg is not None and bool(cfg.url.strip())
+
     def _config(self, name: str) -> PoolConfig:
         cfg = self._configs.get(name)
         if cfg is None:

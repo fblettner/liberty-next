@@ -529,7 +529,7 @@ async def import_application(package: str, trust_code: Any = False, allow_older:
             for line in plan.summary().splitlines():
                 _log.info("applications run=%s %s", run, line.strip())
             res = apply_import(pkg, settings, trust_code=_yes(trust_code), who=who, versions=_versions(settings, app_state),
-                               plan=plan, allow_older=_yes(allow_older))
+                               plan=plan, allow_older=_yes(allow_older), run=run)
     except PackageError as exc:
         raise StepFailed(str(exc)) from exc
     app = res.app
@@ -541,5 +541,163 @@ async def import_application(package: str, trust_code: Any = False, allow_older:
     docs = load_docs(live_paths(settings))
     jobs_doc = load_docs({"jobs.toml": jobs_path(settings)})["jobs.toml"]
     parts = application_parts(docs, app, jobs=jobs_doc, keep_pools=framework_pools(settings))
+    if plan.installed:
+        # an UPGRADE: what `liberty-admin migrate` runs for it (its schema, its declared tables) — never its install jobs,
+        # which install it (a reference data load, an audit trail's starting point): they ran when it was installed
+        schema = await upgrade_schema(app, parts, settings=settings, app_state=app_state, run=run)
+        return {"application": app, **res.to_dict(), "install_jobs": [], "schema": schema}
     ran = await _check_and_install(app, parts, settings=settings, ctx=ctx, app_state=app_state)
     return {"application": app, **res.to_dict(), "install_jobs": ran}
+
+
+def not_licensed(connectors: Any, app: str) -> bool:
+    """Whether *app* is a licensed application this installation's licence does not cover: its own connector is
+    held back (``gated``) or loaded only for another application's sake (``unlicensed``)."""
+    held = set(getattr(connectors, "gated", None) or ()) | set(getattr(connectors, "unlicensed", None) or ())
+    return app in held
+
+
+async def upgrade_schema(app: str, parts: Any, *, settings: Any, app_state: Any, run: Any = None) -> list[str]:
+    """What an upgrade of *app* runs on its databases — what ``liberty-admin migrate`` runs for it: its schema
+    migrations (``plugins/<app>/db``: ``upgrade_schema``, journaled) and the tables its connectors declare a structure
+    for (created, completed). A database not set up here (its pool has no address) is passed over, as migrate does.
+    Returns what was done, a line each; raises :class:`StepFailed` when a migration fails."""
+    import importlib.util
+    from types import SimpleNamespace
+
+    from liberty.admin_cli import MIGRATE_MODULE, _migrate_one
+    from liberty.connectors import ddl
+
+    connectors = getattr(app_state, "connectors", None)
+    if connectors is None:
+        _log.warning("applications run=%s run `liberty-admin migrate --app %s` by hand (no server runtime here)", run, app)
+        return []
+    done: list[str] = []
+    if not_licensed(connectors, app):
+        # nothing of it runs here (the licence does not cover it): its database is brought up to date once a key does
+        # (the next upgrade, or `liberty-admin migrate --app <app>`) — passed over, never a failure
+        _log.info("applications run=%s %s upgrade: database left as it is — not licensed here", run, app)
+        return ["database: not licensed here"]
+    try:
+        has_db = importlib.util.find_spec(f"{app}.{MIGRATE_MODULE}") is not None
+    except (ImportError, ValueError):
+        has_db = False
+    if has_db:
+        ctx = SimpleNamespace(registry=connectors, connectors_path=Path(settings.connectors.config_path))
+        try:
+            res = await _migrate_one(ctx, app, target="", revision="head", dry_run=False)
+        except Exception as exc:  # noqa: BLE001 — said as the step's failure
+            raise StepFailed(f"the schema migration of {app} failed: {type(exc).__name__}: {exc}. Its configuration and "
+                             f"code are in place; fix it, then `liberty-admin migrate --app {app}`.") from exc
+        if res.get("status") == "error":
+            raise StepFailed(f"the schema migration of {app} failed: {res.get('reason')}")
+        done.append(f"schema: {res.get('status')}" + (f" ({len(res.get('pending') or [])} revision(s))" if res.get("pending") else ""))
+    mine = sorted({n for f, keys in parts.entities.items() if f == "connectors.toml" for k, n in keys if k == "connector"})
+    for name in mine:
+        try:
+            conn = connectors.get(name)
+        except Exception:  # noqa: BLE001 — not loaded (unlicensed): nothing to do
+            continue
+        for td in [t for t in (getattr(getattr(conn, "config", None), "tables", None) or []) if t.structure is not None]:
+            for pool in sorted(getattr(conn, "allowed_pools", None) or ()):
+                if not connectors.pools.is_set(pool):
+                    continue
+                try:
+                    out = await ddl.apply(connectors.pools.engine(pool), td)
+                except Exception as exc:  # noqa: BLE001
+                    raise StepFailed(f"the table {ddl.table_name(td)} of {app} could not be brought up to date on {pool}: "
+                                     f"{type(exc).__name__}: {str(exc).splitlines()[0][:300]}") from exc
+                if out["statements"]:
+                    done.append(f"table {ddl.table_name(td)} on {pool}: {len(out['statements'])} change(s)")
+    for line in done:
+        _log.info("applications run=%s %s upgrade: %s", run, app, line)
+    return done
+
+
+# ── upgrade every application a newer package is kept for ─────────────────────────────────────
+#: The framework's job that upgrades every installed application from the library (liberty.jobs.builtin).
+UPGRADE_ALL_JOB_ID = "liberty-app-upgrade-all"
+
+
+def pending_upgrades(settings: Any, license: Any = None) -> list[dict[str, Any]]:
+    """The upgrades waiting in the library: per installed application, its newest kept package when newer than the
+    installed version — ordered so that what an application requires comes before it. ``[{app, file, version,
+    installed_version, requires}]``."""
+    from liberty.app_manifest import version_tuple
+    from liberty.app_package import library
+
+    best: dict[str, dict[str, Any]] = {}
+    for e in library(settings, license):
+        if e["state"] != "newer":
+            continue
+        had = best.get(e["app"])
+        if had is None or version_tuple(e["version"]) > version_tuple(had["version"]):
+            best[e["app"]] = e
+    ordered: list[dict[str, Any]] = []
+    seen: set[str] = set()
+
+    def visit(app: str, trail: tuple[str, ...] = ()) -> None:
+        if app in seen or app in trail or app not in best:
+            return
+        for need in best[app].get("requires") or []:
+            visit(str(need).split(">=", 1)[0].strip(), (*trail, app))
+        seen.add(app)
+        e = best[app]
+        ordered.append({"app": app, "file": e["file"], "version": e["version"],
+                        "installed_version": e.get("installed_version"), "requires": list(e.get("requires") or [])})
+
+    for app in sorted(best):
+        visit(app)
+    return ordered
+
+
+async def upgrade_all(trust_code: Any = False, *, settings: Any, ctx: Any = None, app_state: Any = None) -> dict[str, Any]:
+    """Upgrade every installed application a newer package is kept for in the library (Liberty → Overview → Upgrade
+    all), one after the other — what an application requires first: each one checked, imported with the rules of an
+    upgrade, its migrations run (:func:`import_application`). One that fails does not stop the others — but those
+    that require it are left as they are. *trust_code*: the code the packages bring is installed (required when it
+    differs from the installed one). The run's log says each step; it fails at the end when one did."""
+    import shutil
+
+    from liberty.app_package import library_file
+    from liberty.jobs.files import upload_target
+
+    run = getattr(ctx, "run_id", None)
+    todo = pending_upgrades(settings, getattr(app_state, "license", None))
+    if not todo:
+        _log.info("applications run=%s nothing to upgrade: every installed application is at its newest kept version", run)
+        return {"upgraded": [], "failed": {}, "skipped": {}}
+    _log.info("applications run=%s to upgrade, in this order: %s", run,
+              ", ".join(f"{u['app']} {u['installed_version'] or '?'} → {u['version']}" for u in todo))
+    upgraded: list[str] = []
+    failed: dict[str, str] = {}
+    skipped: dict[str, str] = {}
+    for u in todo:
+        app = u["app"]
+        blocked = [r for r in (str(x).split(">=", 1)[0].strip() for x in u["requires"]) if r in failed or r in skipped]
+        if blocked:
+            skipped[app] = f"it requires {', '.join(blocked)}, which was not upgraded"
+            _log.warning("applications run=%s %s left as it is: %s", run, app, skipped[app])
+            continue
+        source = library_file(settings, u["file"])
+        if source is None:
+            failed[app] = f"{u['file']} is no longer in the library"
+            continue
+        target = upload_target(settings, IMPORT_JOB_ID, source.name)
+        shutil.copy2(source, target)
+        _log.info("applications run=%s ── %s %s → %s", run, app, u["installed_version"] or "?", u["version"])
+        try:
+            out = await import_application(target.name, trust_code, settings=settings, ctx=ctx, app_state=app_state)
+        except StepFailed as exc:
+            failed[app] = str(exc)
+            _log.warning("applications run=%s %s NOT upgraded: %s", run, app, exc)
+            continue
+        upgraded.append(f"{app} {u['version']}")
+        _log.info("applications run=%s %s upgraded to %s%s", run, app, u["version"],
+                  f" — {'; '.join(out.get('schema') or [])}" if out.get("schema") else "")
+    result = {"upgraded": upgraded, "failed": failed, "skipped": skipped}
+    if failed:
+        raise StepFailed(f"upgraded: {', '.join(upgraded) or 'none'}; not upgraded: "
+                         + "; ".join(f"{a} — {why}" for a, why in failed.items())
+                         + (f"; left as they are: {', '.join(skipped)}" if skipped else ""))
+    return result

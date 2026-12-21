@@ -43,7 +43,7 @@ from liberty.auth.authstore import ADMIN_ROLE, build_auth_backend, duplicate_use
 from liberty.auth.service import AuthError
 from liberty.config import Settings, load_settings
 from liberty.connectors import ConnectorRegistry
-from liberty.licensing import LicenseResult, verify_license
+from liberty.licensing import LicenseResult, settings_license
 from liberty.main import ensure_plugins_on_sys_path
 
 
@@ -83,7 +83,7 @@ class _Context:
         # literal password and pg auth fails. The license is verified like the web
         # lifespan does, else the licensed connectors (nomasx1 / nomajde) are dropped and
         # `migrate` / `run-install-jobs` can't see them.
-        self.license = verify_license(settings.license.key, master_key=settings.crypto.master_key)
+        self.license = settings_license(settings)
         self.registry = _load_registry(settings, Path(connectors_path), self.license)
         self.backend = build_auth_backend(settings, self.registry.pools)
 
@@ -564,6 +564,12 @@ async def _migrate_one(ctx: _Context, app: str, *, target: str, revision: str, d
             "reason": f"no connector or pool named {target!r} (the plugin resolves its database through "
                       f"connectors.pools.engine(target_connector)) — pass --target-connector",
         }
+    unset = _pools_not_set(ctx, target)
+    if unset:
+        # the application's database was never set up here (its pool has no address): nothing to migrate yet — said,
+        # not a failure (an upgrade must not stop on an application the installation does not use)
+        return {"app": app, "status": "not-set-up", "target_connector": target,
+                "reason": f"pool {', '.join(unset)} has no address: {app}'s database is not set up here"}
     out: dict = {"app": app, "target_connector": target, "revision": revision}
 
     if stamp:
@@ -606,6 +612,21 @@ async def _migrate_one(ctx: _Context, app: str, *, target: str, revision: str, d
     return out
 
 
+def _pools_not_set(ctx: _Context, target: str) -> list[str]:
+    """The pools behind *target* (a pool, or a connector's pools) that have no address — [] when one has, or when
+    *target* is not known here (the caller says that)."""
+    pools = ctx.registry.pools
+    if target in ctx.registry.names():
+        try:
+            names = sorted(getattr(ctx.registry.get(target), "allowed_pools", None) or [])
+        except Exception:  # noqa: BLE001 — not loaded (unlicensed): its pools are not asked
+            return []
+    else:
+        names = [target]
+    names = [n for n in names if pools.has(n)]
+    return [] if not names or any(pools.is_set(n) for n in names) else names
+
+
 def _record_schema_upgrade(ctx: _Context, app: str, out: dict) -> None:
     """Journal the applied revisions in the upgrade history (Liberty Next → Deploy → History → Upgrades),
     next to the framework / apps version bumps. Best-effort: the migration already ran."""
@@ -643,6 +664,10 @@ async def _declared_tables(ctx: _Context, *, dry_run: bool) -> list[dict]:
         for td in [t for t in (getattr(conn.config, "tables", None) or []) if t.structure is not None]:
             for pool in sorted(conn.allowed_pools):
                 row: dict = {"connector": name, "pool": pool, "table": ddl.table_name(td)}
+                if not ctx.registry.pools.is_set(pool):
+                    row.update(status="not-set-up", reason=f"pool {pool} has no address")
+                    out.append(row)
+                    continue
                 try:
                     engine = ctx.registry.pools.engine(pool)
                     done = await (ddl.plan(engine, td) if dry_run else ddl.apply(engine, td))

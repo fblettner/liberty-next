@@ -104,7 +104,7 @@ A host needs only the `release/` directory:
 git clone --depth 1 --filter=blob:none --sparse https://github.com/fblettner/liberty-next.git
 cd liberty-next && git sparse-checkout set release && cd release
 ./liberty install full                # light = the server + SQLite; full = + Postgres, Traefik, pgAdmin, Portainer
-./liberty apps /path/to/liberty_apps-X.Y.Z.whl   # licensed customers: the apps bundle (merge plan + migrations)
+./liberty apps /path/to/liberty_apps-X.Y.Z.whl   # once: the applications' area and their packages (then Liberty → Applications)
 ./liberty ssl letsencrypt --domain liberty.example.com --email ops@example.com   # optional: TLS
 ```
 
@@ -125,9 +125,9 @@ liberty-admin init-db                 # the auth store + the admin user (prints 
 liberty-next                          # API + UI on http://localhost:8000
 ```
 
-The licensed apps on a pipx install: `pipx inject liberty-next liberty_apps-X.Y.Z.whl`,
-then `liberty-apps install --target <dir>`, `export LIBERTY_APPS_DIR=<dir>` and
-`liberty-admin run-install-jobs`. `liberty-ops` is the Python install's counterpart of the
+The applications on a pipx install: `pipx inject liberty-next liberty_apps-X.Y.Z.whl`,
+then `liberty-apps install --target <dir>` and `export LIBERTY_APPS_DIR=<dir>` — once; each application is then
+installed and upgraded from Liberty → Applications. `liberty-ops` is the Python install's counterpart of the
 Docker `liberty` command (status, doctor, backup, restore, migrate, upgrade, rollback).
 
 ### From source
@@ -174,18 +174,22 @@ AES-256-GCM key behind every `ENC:` value).
 
 ## Framework and applications
 
-The framework is this repository. Applications are configuration plus optional Python, and
-ship as a wheel that is merged into the live configuration per entity: new entities are
-added, untouched ones refreshed, the operator's own changes kept. Liberty → Overview removes an
-application (its data stays) or adds one of the delivery back; an upgrade honours the choice, and an
-application the delivery declares optional is installed only when asked. Each application has its own page there —
-pictures, what it brings and needs, its figures counted from the delivery — with Install, Open or Remove.
+The framework is this repository; it is installed and upgraded on its own (`./liberty upgrade`, `liberty-ops
+upgrade`). An application is configuration plus optional Python and pages, and travels as **one package** (a zip:
+its manifest, its own configuration, its code): exported from an installation, kept in its library, imported with the
+rules of an upgrade — new entities added, untouched ones refreshed, the operator's own changes kept, its database
+migrations run. **Liberty → Applications** is where each one is installed, upgraded (one by one, or *Upgrade all*),
+taken back to a kept version or removed, with its content, what an upgrade changes, its licence, its database and the
+history and log of every install and upgrade. Packages come from a file, from the library, or from a package source:
+a GitHub repository, or Nomana's distribution read through NomaLMS with the licence key. *Start in VS Code* gives a
+workspace to build a new application with Claude Code (`liberty-app`: new, check, build, pack, import).
 
 Nomana-IT's applications — **nomasx1** (JD Edwards security, segregation of duties and
 licence auditing), **nomajde** (JD Edwards administration) and **nomaflow** (the ETL and
 scheduler jobs) — are separate products: their connectors are flagged `licensed = true` and
 load only under a license key, set in Administer → App → License and checked with
-`liberty-license verify`. A key covers one application, another, or all of them: nothing of an
+`liberty-license verify`. An installation may hold several keys (one per application sold apart). A key covers one
+application, another, or all of them: nothing of an
 application it does not cover is offered (menu, pages, jobs); an application sold with another
 (`licensed_with` on its connector) is unlocked by that one's key. Without a key the framework runs
 with everything that is not licensed. Your own applications need no key.

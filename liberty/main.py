@@ -30,7 +30,7 @@ from liberty.runtime import build_ai_usage, build_cutover, build_kept, build_oau
 from liberty.config import AuthSettings, Settings, load_settings
 from liberty.connectors import ConnectorRegistry
 from liberty.connectors.base import ConnectorError
-from liberty.licensing import verify_license
+from liberty.licensing import settings_license
 from liberty.actions import load_actions
 from liberty.charts import load_charts
 from liberty.dashboards import load_dashboards
@@ -225,11 +225,11 @@ def create_app(settings: Settings | None = None) -> FastAPI:
         except Exception as exc:  # noqa: BLE001 — an unwritable log folder must not stop the server
             app.state.log_handler = None
             logging.getLogger("liberty").warning("server log file unavailable: %s", exc)
-        app.state.license = verify_license(settings.license.key, master_key=settings.crypto.master_key)
+        app.state.license = settings_license(settings)
         # what an application's function may change on the installation itself (the licence key, a pool's secret)
         from liberty.web.instance import Instance
         app.state.instance = Instance(app)
-        if app.state.license.error and settings.license.key.strip():
+        if app.state.license.error and settings.license.all_keys():
             logging.getLogger("liberty.licensing").warning("license: %s", app.state.license.error)
         # Every later rebuild (Liberty Next → reload the configuration, the file watcher, a license rotation)
         # goes through liberty.runtime.rebuild_runtime — one lock, one code path.

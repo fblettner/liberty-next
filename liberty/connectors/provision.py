@@ -153,3 +153,19 @@ async def drop_postgres_database(engine: AsyncEngine, *, database: str) -> dict[
 def _url_text(url: URL) -> str:
     """The URL as a pool holds it: the driver, the account, the server and the database — no password."""
     return url.render_as_string(hide_password=False)
+
+
+async def j_create_database(*, connectors: Any, pool: str, admin_connector: str = "default", **_: object) -> dict[str, Any]:
+    """Job step (an application's install job): the account and the database the pool *pool* reaches — its URL's
+    account, password and database —, created (or completed) on the server of the admin pool *admin_connector*. What
+    exists is kept; nothing is dropped. The way an application installed from its package creates its own database,
+    with no other application's code."""
+    if not connectors.pools.has(pool):
+        raise ProvisionError(f"there is no pool {pool!r}")
+    url = connectors.pools.resolved_url(pool)
+    if url.get_backend_name() != "postgresql":
+        return {"skipped": f"pool {pool} is not PostgreSQL: its database is created by whoever runs that server"}
+    if not url.database or not url.username:
+        raise ProvisionError(f"pool {pool}: its address names no database or no account")
+    return await create_postgres_database(connectors.pools.engine(admin_connector), database=url.database,
+                                          owner=url.username, password=url.password or "")

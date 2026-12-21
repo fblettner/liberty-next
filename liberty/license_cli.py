@@ -1,8 +1,8 @@
 """``liberty-license`` — inspect a license key (RS256 JWT — see :mod:`liberty.licensing`).
 
     liberty-license verify 'eyJ…'        # verify a key → JSON status (mode + claims); exit 0 if full, 1 if restricted
-    liberty-license verify               # verify the configured key ([license] key / LIBERTY_LICENSE_KEY); reads stdin if none
-    liberty-license status               # same as `verify` with no key — the configured key's status
+    liberty-license verify               # verify the configured keys ([license] key + keys / LIBERTY_LICENSE_KEY); reads stdin if none
+    liberty-license status               # same as `verify` with no key — the configured keys read as one licence, each key's state in `keys`
 
 The verification key is the one embedded in the build (``liberty/licensing/public.pem``);
 ``--public-key PATH`` overrides it (for testing against another key-pair).
@@ -15,17 +15,26 @@ import sys
 from pathlib import Path
 
 from liberty.config import load_settings
-from liberty.licensing import verify_license
+from liberty.licensing import LicenseResult, verify_license, verify_licenses
 
 
-def _key(args: argparse.Namespace) -> str:
+def _given_key(args: argparse.Namespace) -> str:
+    """The key given as the argument or on stdin; "" when none (the configured keys are read then)."""
     if getattr(args, "key", None):
         return args.key
     if not sys.stdin.isatty():
         piped = sys.stdin.read().strip()
         if piped:
             return piped
-    return (load_settings(args.config) if args.config else load_settings()).license.key
+    return ""
+
+
+def _result(args: argparse.Namespace, pem: bytes | None) -> LicenseResult:
+    given = _given_key(args)
+    if given:
+        return verify_license(given, public_key_pem=pem)
+    settings = load_settings(args.config) if args.config else load_settings()
+    return verify_licenses(settings.license.all_keys(), public_key_pem=pem, master_key=settings.crypto.master_key)
 
 
 def build_parser() -> argparse.ArgumentParser:
@@ -44,7 +53,7 @@ def main(argv: list[str] | None = None) -> int:
     args = build_parser().parse_args(argv)
 
     pem = Path(args.public_key).read_bytes() if args.public_key else None
-    result = verify_license(_key(args), public_key_pem=pem)
+    result = _result(args, pem)
     print(json.dumps(result.public_dict(), indent=2))
     return 0 if result.valid else 1
 

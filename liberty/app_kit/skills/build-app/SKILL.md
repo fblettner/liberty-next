@@ -49,6 +49,12 @@ Then state the plan as a list of the modules below that apply, and build in that
 
 ## 0b. The application's folder — it is a package from its first day
 
+A workspace made by `liberty-app new <app> --label "…" --workspace .` (or Liberty → Overview → *Start in VS Code*)
+already holds a WORKING starter application in `<app>/`: a table with its structure, a screen on it, a menu with a
+page (`pages/home.tsx`) and that screen, a Python function the page calls (`functions.py`), a role. Grow it — rename
+the table and its columns, add what the need asks — rather than starting from an empty folder; `liberty-app check`
+says at each step whether it still loads.
+
 `liberty-app new <app> --label "…" --label-fr "…" --author "…" --plugins .` (or Liberty → New application on the
 installation, which also writes the connector and the menu, then `liberty-app export <app> --folder .`) makes `<app>/`: `manifest.toml` (`id`, `label`,
 `l.fr`, `version`, `liberty` = the oldest Liberty Next it needs, `optional = true` for an app not installed by default,

@@ -35,6 +35,10 @@ pages/TableView/       the data screen: index (params, streaming run), ResultTab
                        color: link, mailto, swatch — safe values only, services/cells.formatLink), FilterPanel (a date column = a
                        period, logic in services/serverFilters.ts, tested),
                        actionRunner.ts (chain / if / loop / return runtime), Summary / Tree / Chart views
+pages/Settings/Applications/  Liberty → Applications (ApplicationsManager: list + AppManagerPanel — About / What changes / Versions /
+                      History and logs; logic in services/applicationsManager.ts), ApplicationPage (/liberty/applications/<app>),
+                      ImportAppModal, UpgradeAllModal, NewWorkspaceModal (Start in VS Code), SourceApps, LicenseKeys / PackageSources
+                      live beside AppBuilder
 pages/Settings/        one *Builder per config section + the Visual Designer (ScreenEditor = a screen as six stages drawn as
                        a flow: ScreenStages + services/screenStages.ts, tested; its columns as a list with the picked column's
                        settings beside: ScreenColumnsPane; the record form's builder: ScreenVisualBuilder; its actions as a tree: ActionTreeView, their kinds in actionKinds.ts), ApiConnectorEditor, wizards, ConfigVersions,

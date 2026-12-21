@@ -31,10 +31,12 @@ FRAMEWORK_JOB_CALLABLES: frozenset[str] = frozenset({
     "liberty.jobs.applications:add_application",
     "liberty.jobs.applications:remove_application",
     "liberty.jobs.applications:import_application",
+    "liberty.jobs.applications:upgrade_all",
     "liberty.kept:j_keep",
     "liberty.jobs.dictionary:refresh_model_dictionary",
     "liberty.jobs.maintenance:purge_config_versions",
     "liberty.cutover.samples:j_sample_plans",
+    "liberty.connectors.provision:j_create_database",
 })
 
 #: Top-level names never taken as an application's module, whatever the installation holds.

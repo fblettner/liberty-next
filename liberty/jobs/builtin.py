@@ -26,13 +26,15 @@ DATABASES_JOB_ID = "liberty-databases-snapshot"
 APP_ADD_JOB_ID = "liberty-app-add"
 APP_REMOVE_JOB_ID = "liberty-app-remove"
 APP_IMPORT_JOB_ID = "liberty-app-import"
+APP_UPGRADE_ALL_JOB_ID = "liberty-app-upgrade-all"
 
 
 def builtin_jobs(settings: Any) -> list[Job]:
     """The built-in jobs that apply to this installation."""
     jobs: list[Job] = []
     license_ = getattr(settings, "license", None)
-    if license_ is not None and (license_.key or "").strip() and (license_.usage_url or "").strip():
+    keys = [k for k in [getattr(license_, "key", ""), *(getattr(license_, "keys", None) or [])] if str(k or "").strip()]
+    if license_ is not None and keys and (license_.usage_url or "").strip():
         jobs.append(Job.model_validate({
             "id": USAGE_JOB_ID,
             "label": "Licence usage report", "l": {"fr": "Rapport d'utilisation de la licence"}, "category": "maintenance",
@@ -95,7 +97,8 @@ def builtin_jobs(settings: Any) -> list[Job]:
             "Imports an application from a package (Liberty → Overview → Import an application), or upgrades it: its "
             "configuration is merged as an upgrade does (what this installation changed is kept, what the package "
             "withdrew is removed when untouched; each file kept in its history first), its folder (code, pages, "
-            "catalogue) is written, the configuration reloaded, its database checked, then its install jobs run. "
+            "catalogue) is written, the configuration reloaded, then its install jobs run (a first install: its "
+            "database checked first) or its database migrations (an upgrade: never its install jobs again). "
             "Refused, nothing written, for a package that would touch another application. Code it brings is "
             "installed only when trusted."
         ),
@@ -109,6 +112,23 @@ def builtin_jobs(settings: Any) -> list[Job]:
              "choices": ["false", "true"], "default": "false"},
             {"name": "allow_older", "label": "Go back to an older version", "l": {"fr": "Revenir à une version plus ancienne"},
              "step": "import", "choices": ["false", "true"], "default": "false"},
+        ],
+    }))
+    jobs.append(Job.model_validate({
+        "id": APP_UPGRADE_ALL_JOB_ID,
+        "label": "Upgrade every application", "l": {"fr": "Mettre à jour toutes les applications"}, "category": "maintenance",
+        "description": (
+            "Upgrades every installed application a newer package is kept for in the library (Liberty → Overview → "
+            "Upgrade all), one after the other, what an application requires first: each checked, imported as an "
+            "upgrade (what this installation changed is kept), its migrations run. One that fails does not stop the "
+            "others; those that require it are left as they are. The log says each step."
+        ),
+        "tags": ["applications", "maintenance"],
+        "timeout_seconds": 7200,
+        "steps": [{"type": "python", "name": "upgrade", "callable": "liberty.jobs.applications:upgrade_all"}],
+        "user_params": [
+            {"name": "trust_code", "label": "Trust their code", "l": {"fr": "Faire confiance à leur code"}, "step": "upgrade",
+             "choices": ["false", "true"], "default": "false"},
         ],
     }))
     return jobs

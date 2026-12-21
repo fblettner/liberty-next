@@ -1,10 +1,10 @@
 // The App editor's sections, in the order an installation is set up — not the alphabet's: what it is, who
 // signs in, what is switched on, how it is run. No React here.
-export type AppSectionKey = 'app' | 'display' | 'links' | 'license' | 'ai' | 'oidc' | 'notify' | 'branding' | 'log' | 'auth' | 'jobs' | 'changesets' | 'readonly'
+export type AppSectionKey = 'app' | 'display' | 'links' | 'license' | 'packages' | 'ai' | 'oidc' | 'notify' | 'branding' | 'log' | 'auth' | 'jobs' | 'changesets' | 'readonly'
 export type AppSectionGroupId = 'installation' | 'signin' | 'features' | 'operate'
 
 export const APP_SECTION_GROUPS: { id: AppSectionGroupId; keys: AppSectionKey[] }[] = [
-  { id: 'installation', keys: ['app', 'display', 'links', 'branding', 'license'] },
+  { id: 'installation', keys: ['app', 'display', 'links', 'branding', 'license', 'packages'] },
   { id: 'signin', keys: ['auth', 'oidc'] },
   { id: 'features', keys: ['ai', 'notify', 'jobs', 'changesets'] },
   { id: 'operate', keys: ['log', 'readonly'] },

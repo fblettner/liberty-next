@@ -79,7 +79,8 @@ liberty/                  the framework (≈44k lines, 85 test files, 1280+ test
                           lock, rebinds every pool holder, disposes the old registry last
   config.py               Settings (app.toml): one *Settings class per section, see below
   crypto.py / crypto_cli  AES-256-GCM "ENC:" field encryption, byte-compatible with v1
-  licensing/              RS256 licence keys, `offered(connectors, app)` (THE question), the daily usage report → skill `liberty-security`
+  licensing/              RS256 licence keys (several, one per application sold apart: `verify_licenses`), `offered(connectors, app)` (THE
+                          question), the daily usage report → skill `liberty-security`
   app_manifest.py         an application's identity card, `plugins/<app>/manifest.toml` (id = its folder, label / l, optional, liberty =
                           the oldest framework it runs on — `liberty-app-add` refuses an older one —, version, author): laid over the vendor's
                           `applications.toml` entry (`applications.read_declaration` / `shipped_declaration`), the catalogue's `liberty` its fallback
@@ -92,8 +93,16 @@ liberty/                  the framework (≈44k lines, 85 test files, 1280+ test
                           `GET /admin/applications/{app}/export`, `POST /admin/applications/packages`; the LIBRARY = every package imported
                           kept in `<config>/../packages` (`library()`, `/admin/applications/library/{file}/check|DELETE`: update, go back);
                           page pages/Settings/Applications/ImportAppModal
+  app_sources.py          the PACKAGE SOURCES (`[packages] sources`, Settings → App): GitHub repositories holding packages / app folders,
+                          read through GitHub's API with their token, or `nomalms` (the licence keys → the licence tool's
+                          `/api/git-credential` → a one-hour token; `through = "nomalms"`: every read through the tool's `/github/…`,
+                          the server's `nlms_` token / pool `nomalms`); `listing` / `fetch` (→ the library); routes `/admin/applications/sources`
+                          (+ `/{source}/get`); Overview section pages/Settings/Applications/SourceApps.tsx
   app_kit/                `liberty-app kit`: a workspace's CLAUDE.md + generic editions of the skills build-app / evolve-app (shipped in
-                          the wheel; keep them in step with .claude/skills when a change is not about Nomana's repositories)
+                          the wheel; keep them in step with .claude/skills when a change is not about Nomana's repositories);
+                          `starter/` = a WORKING new application (`__app__` filled in: table + screen + page + function + role),
+                          `write_workspace` (kit + README + the starter or an exported app) — `liberty-app new <app> --workspace`,
+                          `GET /admin/application-workspace` (Overview → Start in VS Code), `GET /admin/applications/{app}/workspace`
   app_sdk/sdk.d.ts        the page contract's TypeScript types (the object frontend/src/pages/AppPage/sdk.ts hands a page), shipped in the wheel;
                           the apps' builds copy it (liberty-apps scripts/build-pages.sh [--check], `liberty-app build`); drift guard:
                           pages/AppPage/sdkTypes.test.ts + tests/test_app_sdk.py
@@ -161,7 +170,14 @@ liberty/                  the framework (≈44k lines, 85 test files, 1280+ test
   config_merge.py         per-entity additive merge of a shipped config into the live one (the apps
                           installer + Package & Deploy): override / untouched-vs-.bundled snapshot /
                           custom / withdrawn rules, secrets always from the live connectors.toml; a menu takes the
-                          shipment's order when nobody moved an entry, else keeps the operator's (`menu_order`)
+                          shipment's order when nobody moved an entry, else keeps the operator's (`menu_order`); an application the
+                          shipment no longer carries is HANDED OVER (`handed_over` / `keep_handed_over`: left as it is, made a package of
+                          the installation — library, `.bundled/apps/<app>/`, choice source=package); what a package CARRIED with the
+                          shipment brings (`<wheel>/../packages`, `carried_packages`) is never withdrawn, its jobs left to the jobs merge
+                          (`package_jobs` → `skip_ids`). Ownership: `package = "<app>"` on a connector / pool / job wins
+                          (`applications.application_parts`; the licence still follows `applications`). Upgrades:
+                          `jobs/applications.py` `import_application` (an installed app → `upgrade_schema` = migrate, never its install
+                          jobs), `upgrade_all` (job liberty-app-upgrade-all, Overview → Upgrade all, requires first)
   schema_sync.py          create_all + forward-add model columns on the framework's own tables
   observability.py        X-Request-ID middleware (ASGI), request-id log filter, JSON formatter
   logfile.py              the server log on disk (rotating JSON lines, repeats collapsed, `[app] log_levels`),

@@ -44,6 +44,7 @@ _TRANSLATIONS_FR: Label = ("Traductions", "Le libellé dans les autres langues."
 LABELS: dict[str, dict[str, Label]] = {
     # ── pools ────────────────────────────────────────────────────────────────────────────────
     "PoolConfig": {
+        "package": ("Delivered by", "The application package that installs and upgrades it; empty: its own application."),
         "url": ("Address", "Where the database or the server is: its type, host, port and name."),
         "password": ("Password", "The account's password, kept apart from the address and stored encrypted."),
         "dialect": ("Database type", "Oracle, PostgreSQL… Leave blank to read it from the address."),
@@ -66,6 +67,7 @@ LABELS: dict[str, dict[str, Label]] = {
     },
     # ── connectors (SQL) ─────────────────────────────────────────────────────────────────────
     "SqlConnectorConfig": {
+        "package": ("Delivered by", "The application package that installs and upgrades it; empty: its own application."),
         "type": ("Type", "A database connector."),
         "pool": ("Database", "The database this application's queries run on."),
         "pools": ("Other databases", "The other databases a user may switch to: same screens, another environment."),
@@ -220,6 +222,7 @@ LABELS: dict[str, dict[str, Label]] = {
 LABELS_FR: dict[str, dict[str, Label]] = {
     # ── pools ────────────────────────────────────────────────────────────────────────────────
     "PoolConfig": {
+        "package": ("Livré par", "Le paquet d’application qui l’installe et le met à jour ; vide : sa propre application."),
         "url": ("Adresse", "Où se trouve la base ou le serveur : son type, son hôte, son port et son nom."),
         "password": ("Mot de passe", "Le mot de passe du compte, tenu à part de l’adresse et stocké chiffré."),
         "dialect": ("Type de base", "Oracle, PostgreSQL… Laissez vide pour le déduire de l’adresse."),
@@ -242,6 +245,7 @@ LABELS_FR: dict[str, dict[str, Label]] = {
     },
     # ── connectors (SQL) ─────────────────────────────────────────────────────────────────────
     "SqlConnectorConfig": {
+        "package": ("Livré par", "Le paquet d’application qui l’installe et le met à jour ; vide : sa propre application."),
         "type": ("Type", "Un connecteur de base de données."),
         "pool": ("Base de données", "La base sur laquelle s’exécutent les requêtes de cette application."),
         "pools": ("Autres bases de données", "Les autres bases vers lesquelles un utilisateur peut basculer : mêmes écrans, autre environnement."),
@@ -1437,6 +1441,7 @@ LABELS_FR.update({
 # ── API connectors (their editor is drawn by hand: the words of a field the catalogue holds) ──────────────────
 LABELS.update({
     "ApiConnectorConfig": {
+        "package": ("Delivered by", "The application package that installs and upgrades it; empty: its own application."),
         "acting_user_all": ("Every call as the signed-in user", "Name the signed-in user on every endpoint, not only those marked; a job stays the connector's."),
         "acting_user_skip_roles": ("Never named: these roles", "Their holders' calls go as the connector's own account, on every endpoint (the server's administrators)."),
         "acting_user_skip_superusers": ("Never named: superusers", "Liberty superusers' calls go as the connector's own account too."),
@@ -1446,6 +1451,7 @@ LABELS.update({
 })
 LABELS_FR.update({
     "ApiConnectorConfig": {
+        "package": ("Livré par", "Le paquet d’application qui l’installe et le met à jour ; vide : sa propre application."),
         "acting_user_all": ("Tout appel au nom de l’utilisateur", "Nommer l’utilisateur connecté sur chaque point d’accès, pas seulement ceux marqués ; une tâche reste le connecteur."),
         "acting_user_skip_roles": ("Jamais nommés : ces rôles", "Les appels de leurs titulaires passent par le compte du connecteur, sur chaque point d’accès (les administrateurs du serveur)."),
         "acting_user_skip_superusers": ("Jamais nommés : superutilisateurs", "Les appels des superutilisateurs de Liberty passent aussi par le compte du connecteur."),

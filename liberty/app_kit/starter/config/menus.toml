@@ -1,0 +1,19 @@
+# The application's menu: a page (pages/home.tsx) and a screen (config/screens.toml).
+[menus.__app__]
+label = "__Label__"
+
+[[menus.__app__.items]]
+id = "home"
+label = "Home"
+l = { fr = "Accueil" }
+icon = "layoutdashboard"
+type = "page"
+target = "/app/__app__/home"
+
+[[menus.__app__.items]]
+id = "items"
+label = "Items"
+l = { fr = "Éléments" }
+icon = "list"
+type = "screen"
+target = "items"

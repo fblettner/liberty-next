@@ -165,3 +165,60 @@ def test_a_function_is_handed_the_instance_when_it_asks() -> None:
     marker = object()
     assert build_kwargs(asks, {}, injections=(("instance", marker),))["instance"] is marker
     assert "instance" not in build_kwargs(does_not, {}, injections=(("instance", marker),))
+
+
+def test_a_licence_key_is_added_beside_the_others(install, monkeypatch) -> None:
+    """One key per application sold apart: add_license_key keeps the others (the first one, when there is none, is
+    the [license] key — as set_license_key sets it), a renewal replaces the key it renews."""
+    app, folder = install
+    priv = rsa.generate_private_key(public_exponent=65537, key_size=2048)
+    monkeypatch.setattr(licensing, "_cached_key", priv.public_key())
+    now = int(time.time())
+    sx1 = _key(priv, {"customer": "Acme", "apps": ["sx1"], "jti": "S", "exp": now + 3600})
+    jde = _key(priv, {"customer": "Acme", "apps": ["jde"], "jti": "J", "exp": now + 3600})
+    jde_renewed = _key(priv, {"customer": "Acme", "apps": ["jde"], "jti": "J", "exp": now + 400 * 86400})
+    with TestClient(app) as client:
+        instance = app.state.instance
+        with pytest.raises(PermissionError):
+            client.portal.call(_as(USER, lambda: instance.add_license_key(sx1)))
+        for k in (sx1, jde):
+            client.portal.call(_as(ADMIN, lambda k=k: instance.add_license_key(k)))
+        lic = instance.license()
+        assert lic.valid and lic.apps == ["sx1", "jde"] and [k.licence_id for k in lic.keys] == ["S", "J"]
+        got = client.portal.call(_as(ADMIN, lambda: instance.add_license_key(jde_renewed)))
+        assert [k.licence_id for k in got.keys] == ["S", "J"] and got.keys[1].expires_at == now + 400 * 86400
+        saved = tomllib.loads((folder / "app.toml").read_text())["license"]
+        assert decrypt(saved["key"], MASTER) == sx1 and [decrypt(k, MASTER) for k in saved["keys"]] == [jde_renewed]
+        with pytest.raises(ValueError):
+            client.portal.call(_as(ADMIN, lambda: instance.add_license_key("not-a-key")))
+
+
+def test_the_settings_save_encrypts_each_key_and_keeps_one_per_licence(install, monkeypatch) -> None:
+    app, folder = install
+    priv = rsa.generate_private_key(public_exponent=65537, key_size=2048)
+    monkeypatch.setattr(licensing, "_cached_key", priv.public_key())
+    now = int(time.time())
+    sx1_old = _key(priv, {"customer": "Acme", "apps": ["sx1"], "jti": "S", "exp": now - 60})
+    sx1_new = _key(priv, {"customer": "Acme", "apps": ["sx1"], "jti": "S", "exp": now + 200 * 86400})
+    jde = _key(priv, {"customer": "Acme", "apps": ["jde"], "jti": "J", "exp": now + 3600})
+    with TestClient(app) as client:
+        tok = client.post("/auth/login", json={"username": "admin", "password": "adminpw"}).json()["access_token"]
+        h = {"Authorization": f"Bearer {tok}"}
+        r = client.put("/admin/config/app/parsed", json={"license": {"key": sx1_old, "keys": [jde, sx1_new, ""]}}, headers=h)
+        assert r.status_code == 200, r.text
+        text = (folder / "app.toml").read_text()
+        saved = tomllib.loads(text)["license"]
+        assert decrypt(saved["key"], MASTER) == sx1_new and [decrypt(k, MASTER) for k in saved["keys"]] == [jde]
+        assert all(k not in text for k in (sx1_old, sx1_new, jde))                              # never in the clear
+        status = client.get("/api/license", headers=h).json()
+        assert status["valid"] and status["apps"] == ["sx1", "jde"]
+        assert [k["licence_id"] for k in status["keys"]] == ["S", "J"]                           # the renewal in its place
+        # the form saved again untouched (the ciphertext round-trips): the keys do not change
+        got = client.get("/admin/config/app/parsed", headers=h).json()["license"]
+        assert got["keys"] == saved["keys"]
+        assert client.put("/admin/config/app/parsed", json={"license": got}, headers=h).status_code == 200
+        again = tomllib.loads((folder / "app.toml").read_text())["license"]
+        assert (again["key"], again["keys"]) == (saved["key"], saved["keys"])
+        # every key removed: restricted, nothing left
+        assert client.put("/admin/config/app/parsed", json={"license": {"key": "", "keys": []}}, headers=h).status_code == 200
+        assert "keys" not in tomllib.loads((folder / "app.toml").read_text())["license"] and not app.state.license.valid

@@ -71,6 +71,23 @@ def _print(obj: Any, as_json: bool) -> None:
 
 
 def cmd_new(args: argparse.Namespace) -> int:
+    if args.workspace is not None:
+        from liberty import __version__
+        from liberty.app_kit import write_workspace
+        from liberty.app_manifest import version_tuple
+        from liberty.app_package import _APP, FRAMEWORK_APPS
+
+        if not _APP.match(args.app or "") or args.app in FRAMEWORK_APPS:
+            raise PackageError(f"{args.app!r} cannot be an application's name (lower-case letters, digits and _)")
+        running = ".".join(str(n) for n in version_tuple(__version__)) if any(version_tuple(__version__)) else ""
+        try:
+            root = write_workspace(Path(args.workspace), args.app, label=args.label or "", liberty=running)
+        except FileExistsError as exc:
+            raise PackageError(str(exc)) from exc
+        print(f"{root}: a working application to grow — a table, a screen, a menu with a page, a Python function, a role.\n"
+              f"The workspace ({args.workspace}): CLAUDE.md and .claude/skills for Claude Code, README.md for the loop:\n"
+              f"  liberty-app check {args.app}   ·   liberty-app build {args.app} --check   ·   liberty-app pack {args.app}")
+        return 0
     root = new_application_folder(args.app, _plugins_dir(args), label=args.label or "", label_fr=args.label_fr or "",
                                   pitch=args.pitch or "", author=args.author or "")
     print(f"{root}: manifest.toml, catalog/catalog.toml, __init__.py, pages/ — the application's folder.\n"
@@ -112,10 +129,12 @@ def cmd_check(args: argparse.Namespace) -> int:
     if args.json:
         _print(rep.to_dict(), True)
         return 0 if rep.ok else 1
+    shown = set(rep.plan.warnings) if rep.plan is not None else set()
     if rep.plan is not None:
-        print(rep.plan.summary())
+        print(rep.plan.summary())                         # its warnings among its lines
     for w in rep.warnings:
-        print(f"warning: {w}")
+        if w not in shown:
+            print(f"warning: {w}")
     for p in rep.problems:
         print(f"PROBLEM: {p}")
     print("OK — it can be imported" if rep.ok else f"{len(rep.problems)} problem(s): not importable as it is")
@@ -146,7 +165,10 @@ def cmd_import(args: argparse.Namespace) -> int:
                            versions=_versions(settings, None), plan=plan, allow_older=args.allow_older)
     print(f"imported: {', '.join(res.written) or 'configuration unchanged'}; {res.code_written} file(s) of its folder "
           f"written, {res.code_removed} removed")
-    print("next: reload the server (Liberty Next → Reload), then  liberty-admin run-install-jobs --app " + res.app)
+    if plan.installed:                                  # an upgrade: its migrations, never its install jobs again
+        print("next: reload the server (Liberty Next → Reload), then  liberty-admin migrate --app " + res.app)
+    else:
+        print("next: reload the server (Liberty Next → Reload), then  liberty-admin run-install-jobs --app " + res.app)
     return 0
 
 
@@ -268,6 +290,9 @@ def build_parser() -> argparse.ArgumentParser:
     n.add_argument("--pitch")
     n.add_argument("--author")
     n.add_argument("--plugins", help="the applications' folder (default: the installation's plugins/)")
+    n.add_argument("--workspace", nargs="?", const=".", default=None, metavar="DIR",
+                   help="a workspace to build it in, no installation needed: a working starter application, the kit for "
+                        "Claude Code (CLAUDE.md, skills), a README (default: here)")
     n.set_defaults(func=cmd_new)
 
     e = sub.add_parser("export", help="an application of this installation as a package")

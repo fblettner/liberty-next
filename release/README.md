@@ -281,7 +281,7 @@ docker compose -f docker-compose.full.yml up -d
 git pull                                   # the scripts of the new release (main = releases only)
 ./liberty upgrade                          # doctor → backup → pull → recreate → migrations → status
 ./liberty upgrade --tag 7.0.57             # pin a release (written to .env as LIBERTY_IMAGE_TAG)
-./liberty upgrade --apps liberty_apps-….whl  # framework + a new apps wheel in one go
+./liberty upgrade --apps liberty_apps-….whl  # framework + a new wheel (its packages into the library: Liberty → Applications)
 ```
 
 **Never `docker compose -f docker-compose.full.yml pull / up -d` by hand.** A `-f` names only
@@ -459,6 +459,17 @@ The merge runs inside a throwaway container from the liberty-next image you alre
 The apps land at `./apps/config/` + `./apps/plugins/` on the host. The
 [`docker-compose.apps.yml`](docker-compose.apps.yml) overlay bind-mounts `./apps`
 into the container at `/apps` (read-write: the config builders write there) and sets `LIBERTY_APPS_DIR=/apps/config`.
+
+### After that: Liberty → Applications
+
+`./liberty apps` is needed **once**: it creates the applications' area (`./apps`, mounted at `/apps`: their
+configuration, their code, their **library** of packages) and puts every application's package into the library —
+installing none of them on a new host. Each application is then installed and upgraded from **Liberty →
+Applications** (*Install*, *Upgrade to x*, *Upgrade all*: what an application requires first, its database migrations
+run, a log per run), its next versions coming from the package sources (Nomana's distribution, read through NomaLMS
+with the licence key — Administer → App → Package sources) or from a zip (*Import an application*). An installation
+that had the applications from an older wheel keeps them as they are at its next `./liberty apps` / `./liberty upgrade
+--apps`, each one becoming a package of the installation (*Upgrade all* then brings the new versions).
 
 ### Common variations
 

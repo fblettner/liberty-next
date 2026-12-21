@@ -286,9 +286,9 @@ async def rebuild_runtime(
         if license_result is not None:
             app.state.license = license_result
         elif "license" in wanted:
-            from liberty.licensing import verify_license
+            from liberty.licensing import settings_license
 
-            app.state.license = verify_license(settings.license.key, master_key=settings.crypto.master_key)
+            app.state.license = settings_license(settings)
         result.license = getattr(app.state, "license", None)
 
         # ── connectors + everything that holds their pools ────────────────────────

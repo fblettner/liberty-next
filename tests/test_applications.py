@@ -254,7 +254,7 @@ def test_the_choice_is_recorded_beside_the_others(tmp_path: Path) -> None:
 
 
 def test_only_a_superuser_holds_the_jobs_that_change_the_configuration() -> None:
-    assert SUPERUSER_ONLY == {"job:liberty-app-add", "job:liberty-app-remove", "job:liberty-app-import"}
+    assert SUPERUSER_ONLY == {"job:liberty-app-add", "job:liberty-app-remove", "job:liberty-app-import", "job:liberty-app-upgrade-all"}
     everything = Principal(id="1", username="ops", permissions=("*", "job:*", "job:liberty-app-remove", "job:liberty-app-import"))
     assert not everything.has_permission("job:liberty-app-remove") and not everything.has_permission("job:liberty-app-add")
     assert not everything.has_permission("job:liberty-app-import")
@@ -281,7 +281,7 @@ def test_the_builtin_jobs() -> None:
     assert package.name == "package" and package.required and package.choices_from == "applications:packages"
     assert trust.name == "trust_code" and trust.choices == ["false", "true"] and trust.default == "false"
     assert older.name == "allow_older" and older.choices == ["false", "true"] and older.default == "false"
-    assert {f"job:{APP_ADD_JOB_ID}", f"job:{APP_REMOVE_JOB_ID}", f"job:{APP_IMPORT_JOB_ID}"} == SUPERUSER_ONLY
+    assert {f"job:{APP_ADD_JOB_ID}", f"job:{APP_REMOVE_JOB_ID}", f"job:{APP_IMPORT_JOB_ID}", "job:liberty-app-upgrade-all"} == SUPERUSER_ONLY
 
 
 # ── the jobs: remove, then add back from the last shipment ──────────────────────────────────

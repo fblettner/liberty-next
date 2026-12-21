@@ -32,7 +32,7 @@ def test_export_check_import(tmp_path: Path, installation, capsys: pytest.Captur
     assert app_cli.main(["import", str(out)]) == 1
     assert "--trust-code" in capsys.readouterr().out
     assert app_cli.main(["import", str(out), "--trust-code"]) == 0
-    assert "run-install-jobs --app demo" in capsys.readouterr().out
+    assert "migrate --app demo" in capsys.readouterr().out     # an upgrade: its migrations, not its install jobs
     assert "return 1" in (tmp_path / "plugins" / "demo" / "load.py").read_text()
     assert app_cli.main(["export", "nomaflow", "-o", str(tmp_path / "x.zip")]) == 1
 

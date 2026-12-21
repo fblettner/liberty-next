@@ -571,8 +571,14 @@ def foreign_entities(pkg: Package) -> list[str]:
             if (kind, name) not in parts.keys(filename):
                 out.append(f"{filename} — {kind}: {name}")
     for job in (pkg.jobs or {}).get("jobs") or []:
-        if isinstance(job, dict) and [str(a) for a in job.get("applications") or []] != [app]:
-            out.append(f"{JOBS_FILE} — job: {job.get('id')} (its applications must be [\"{app}\"])")
+        if not isinstance(job, dict):
+            continue
+        owner = job.get("package")
+        if owner:
+            if owner != app:
+                out.append(f"{JOBS_FILE} — job: {job.get('id')} (delivered by {owner})")
+        elif [str(a) for a in job.get("applications") or []] != [app]:
+            out.append(f"{JOBS_FILE} — job: {job.get('id')} (its applications must be [\"{app}\"], or package = \"{app}\")")
     return out
 
 
@@ -629,9 +635,12 @@ class ImportPlan:
         return "\n".join(lines)
 
 
-def _snapshot_of(places: Places, app: str) -> tuple[dict[str, dict[str, Any] | None], dict[str, Any] | None, str]:
+def _snapshot_of(places: Places, app: str, pkg: Package | None = None
+                 ) -> tuple[dict[str, dict[str, Any] | None], dict[str, Any] | None, str]:
     """The previous version of *app*'s configuration: the last package imported, else the delivery's entities of it
-    (the applications' bundle, ``<config>/.bundled/``), else nothing."""
+    (the applications' bundle, ``<config>/.bundled/``) — those the package *pkg* carries, by their keys, when it is
+    given (a piece several applications shared, which this package now delivers, is the delivery's too) —, else
+    nothing."""
     snap = places.snapshot_dir / app / CONFIG_DIR
     if snap.is_dir():
         docs = {f: _load_toml(snap / f) for f in CONFIG_FILES}
@@ -641,6 +650,20 @@ def _snapshot_of(places: Places, app: str) -> tuple[dict[str, dict[str, Any] | N
         bdocs = load_docs({f: bundled / f for f in CONFIG_FILES}, strict=False)
         bactions = bdocs.pop(ACTIONS_FILE, None)
         bjobs = _load_toml(bundled / "plugins" / places.jobs.parent.name / places.jobs.name)
+        if pkg is not None:
+            from liberty.config_merge import without_entities
+
+            docs: dict[str, Any] = {}
+            for filename, doc in pkg.docs.items():
+                prev = bdocs.get(filename) if filename != ACTIONS_FILE else bactions
+                if not prev:
+                    continue
+                kept = without_entities(prev, set(flatten(prev, filename)) - set(flatten(doc, filename)), filename)
+                if flatten(kept, filename):
+                    docs[filename] = kept
+            ids = {str(j.get("id")) for j in (pkg.jobs or {}).get("jobs") or []}
+            jobs = {"jobs": [j for j in (bjobs or {}).get("jobs") or [] if str(j.get("id")) in ids]} if bjobs else None
+            return docs, jobs, "delivery"
         try:
             config = collect_app_config(bdocs, bactions, bjobs, app, keep_pools=places.keep_pools)
         except PackageError:
@@ -648,6 +671,15 @@ def _snapshot_of(places: Places, app: str) -> tuple[dict[str, dict[str, Any] | N
         # secrets are blanked in the delivery already; compared with the live values restored (config_merge)
         return dict(config.docs), config.jobs, "delivery"
     return {}, None, "none"
+
+
+def installed_applications(places: Places) -> set[str]:
+    """The applications installed here: those the configuration holds, and those recorded as installed from a package
+    (an application handed over by the delivery is one before its configuration names it as its own)."""
+    live = places.docs(strict=False)
+    present = present_applications({f: d for f, d in live.items() if f != ACTIONS_FILE})
+    return present | {a for a, c in read_choices(places.config_dir).items()
+                      if c.get("state") == "added" and c.get("source") == "package"}
 
 
 def installed_version(places: Places, app: str) -> str:
@@ -686,7 +718,7 @@ def plan_import(pkg: Package, settings: Any, *, places: Places | None = None, fo
     app = pkg.app
     live = places.docs(strict=False)
     live_jobs = places.jobs_doc()
-    present = present_applications({f: d for f, d in live.items() if f != ACTIONS_FILE})
+    present = present_applications({f: d for f, d in live.items() if f != ACTIONS_FILE}) | installed_applications(places)
     installed = app in present
     plan = ImportPlan(app=app, version=pkg.version, installed=installed,
                       installed_version=installed_version(places, app) if installed else "", liberty=pkg.manifest.liberty)
@@ -717,9 +749,16 @@ def plan_import(pkg: Package, settings: Any, *, places: Places | None = None, fo
                              f"({PACKAGE_FORMAT}): upgrade Liberty Next first")
     plan.problems += [f"not {app}'s: {f}" for f in foreign_entities(pkg)]
 
-    # an entity of another application by the same name is never taken over
-    live_parts = application_parts({f: d for f, d in live.items() if f != ACTIONS_FILE}, app, jobs=live_jobs,
-                                   keep_pools=places.keep_pools)
+    # an entity of another application by the same name is never taken over — one no application owns here (a
+    # piece several of them shared, which this package now delivers: `package = "<app>"`) is
+    live_docs = {f: d for f, d in live.items() if f != ACTIONS_FILE}
+    others_keys: dict[str, set[Any]] = {}
+    others_jobs: set[str] = set()
+    for other in sorted(present - {app}):
+        op = application_parts(live_docs, other, jobs=live_jobs, keep_pools=places.keep_pools)
+        for f, ks in op.entities.items():
+            others_keys.setdefault(f, set()).update(ks)
+        others_jobs |= set(op.jobs)
     for filename, doc in pkg.docs.items():
         if filename == ACTIONS_FILE:
             continue
@@ -728,16 +767,14 @@ def plan_import(pkg: Package, settings: Any, *, places: Places | None = None, fo
             kind, name = key
             if kind == "pool" or kind.endswith("/shared") or key not in here:
                 continue
-            if key not in live_parts.keys(filename):
+            if key in others_keys.get(filename, set()):
                 plan.problems.append(f"{filename} — {kind}: {name} exists here and is not {app}'s")
-    live_job_owner = {str(j.get("id")): [str(a) for a in j.get("applications") or []]
-                      for j in (live_jobs or {}).get("jobs") or [] if isinstance(j, dict)}
     for job in (pkg.jobs or {}).get("jobs") or []:
         jid = str(job.get("id"))
-        if jid in live_job_owner and live_job_owner[jid] != [app]:
+        if jid in others_jobs:
             plan.problems.append(f"{JOBS_FILE} — job: {jid} exists here and is not {app}'s")
 
-    prev_docs, prev_jobs, plan.previous = _snapshot_of(places, app)
+    prev_docs, prev_jobs, plan.previous = _snapshot_of(places, app, pkg)
     # a secret the export blanked takes this installation's own value (connectors.toml: config_merge does it); one
     # still blank is said — it is set here after the import
     pkg_docs = {f: (d if f == "connectors.toml" else _with_live_values(d, live.get(f), f)) for f, d in pkg.docs.items()}
@@ -771,6 +808,17 @@ def plan_import(pkg: Package, settings: Any, *, places: Places | None = None, fo
     for name, conn in ((pkg.docs.get("connectors.toml") or {}).get("connectors") or {}).items():
         if isinstance(conn, dict) and conn.get("pool") in places.keep_pools:
             plan.warnings.append(f"connector {name} runs on Liberty's own database (pool {conn.get('pool')})")
+    licensed, sold_with = licensing_of(app, (pkg.docs.get("connectors.toml") or {}).get("connectors") or {})
+    if licensed:
+        from liberty.licensing import covers_application, settings_license
+
+        try:
+            held = settings_license(settings)
+        except AttributeError:                              # settings without a licence section: none held
+            held = None
+        if not covers_application(held, app, sold_with):
+            plan.warnings.append(f"{app} needs a licence this installation does not have: imported, it stays hidden until "
+                                 "a licence key covers it (Settings → App → Licence keys)")
 
     # code: what is new or different from what is installed
     dest = places.plugins / app
@@ -979,7 +1027,7 @@ class ImportResult:
 
 def apply_import(pkg: Package, settings: Any, *, trust_code: bool = False, who: str | None = None,
                  versions: Any = None, plan: ImportPlan | None = None, force: bool = False,
-                 allow_older: bool = False) -> ImportResult:
+                 allow_older: bool = False, run: str | None = None) -> ImportResult:
     """Import *pkg* into the installation *settings* describes (:func:`plan_import` first — refused, nothing
     written, on a problem, or on changed code without *trust_code*). Each file is kept in the configuration history
     before it is written; the package's configuration is recorded under ``<config>/.bundled/apps/<app>/`` (the
@@ -1025,6 +1073,7 @@ def apply_import(pkg: Package, settings: Any, *, trust_code: bool = False, who: 
         "imported_by": who or "", "files": {rel: _digest(pkg.root / rel) for rel in pkg.files},
     }, indent=2), encoding="utf-8")
     record_choice(places.config_dir, app, "added", who=who, extra={"source": "package", "version": pkg.version})
+    _journal(places, app, plan, pkg.version, who=who, run=run, written=result.written)
     if pkg.source is not None:                          # kept: the versions of an application, to go back to one
         try:
             keep_in_library(pkg.source, places.config_dir)
@@ -1033,6 +1082,24 @@ def apply_import(pkg: Package, settings: Any, *, trust_code: bool = False, who: 
     forget_modules(app)
     _log.info("app package: %s %s imported (%s)", app, pkg.version, ", ".join(result.written) or "configuration unchanged")
     return result
+
+
+def _journal(places: Places, app: str, plan: ImportPlan, version: str, *, who: str | None, run: str | None,
+             written: dict[str, int]) -> None:
+    """The import in the upgrade journal (Liberty Next → Deploy → History → Upgrades, and the application's own history
+    on Liberty → Applications): component *app*, ``install`` / ``upgrade`` / ``rollback``, from → to, who, the run whose
+    log it is (``run <id>`` in the summary). Best effort: the import is done."""
+    try:
+        from liberty.versioning import ConfigVersionStore
+
+        kind = "install" if not plan.installed else "rollback" if plan.older else "upgrade"
+        summary = ("package import — " + (", ".join(written) or "configuration unchanged")
+                   + (f" (run {run})" if run else ""))
+        ConfigVersionStore(places.config_dir).record_upgrade(
+            component=app, kind=kind, from_version=plan.installed_version or None, to_version=version or "?",
+            summary=summary, who=who or "liberty-app")
+    except Exception as exc:  # noqa: BLE001 — the journal never fails an import
+        _log.warning("app package: %s's import not journaled (%s)", app, exc)
 
 
 # ── the library: the packages kept here ───────────────────────────────────────────────────────
@@ -1089,6 +1156,7 @@ def package_info(zip_path: Path) -> dict[str, Any] | None:
                 catalog = (tomllib.loads(zf.read(f"{app}/catalog/catalog.toml").decode("utf-8"))
                            if f"{app}/catalog/catalog.toml" in names else {})
                 counts = info.get("config") or {}
+                licensed, licensed_with = _licensing_of(app, zf, names)
                 if manifest.id == app:
                     out = {
                         "file": zip_path.name, "app": app, "version": manifest.version or str(info.get("version") or ""),
@@ -1099,6 +1167,7 @@ def package_info(zip_path: Path) -> dict[str, Any] | None:
                                     if isinstance(v, dict) and v.get("pitch")},
                         "figures": {key: int(counts[f]) for f, key in _FIGURE_OF.items() if counts.get(f)},
                         "size": st.st_size, "at": datetime.fromtimestamp(st.st_mtime, timezone.utc).isoformat(timespec="seconds"),
+                        "licensed": licensed, "licensed_with": licensed_with,
                     }
     except (zipfile.BadZipFile, OSError, KeyError, ValueError, tomllib.TOMLDecodeError):
         out = None
@@ -1106,22 +1175,46 @@ def package_info(zip_path: Path) -> dict[str, Any] | None:
     return out
 
 
-def library(settings: Any) -> list[dict[str, Any]]:
+def _licensing_of(app: str, zf: zipfile.ZipFile, names: list[str]) -> tuple[bool, list[str]]:
+    """Whether the package's application is LICENSED (a connector of its own says ``licensed``, or is one the framework
+    always licenses) and the applications it is sold with (its connector's ``licensed_with``) — from its
+    ``config/connectors.toml``."""
+    path = f"{app}/{CONFIG_DIR}/connectors.toml"
+    return licensing_of(app, (tomllib.loads(zf.read(path).decode("utf-8")).get("connectors") or {}) if path in names else {})
+
+
+def licensing_of(app: str, conns: dict[str, Any]) -> tuple[bool, list[str]]:
+    """Whether *app* is LICENSED by its connectors (*conns*: ``[connectors]`` of a configuration — one of its own says
+    ``licensed``, or is one the framework always licenses) and the applications it is sold with (``licensed_with``)."""
+    from liberty.licensing import ALWAYS_LICENSED_CONNECTORS
+
+    own = [n for n, c in conns.items() if isinstance(c, dict)
+           and (n == app or [str(a) for a in c.get("applications") or []] == [app])]
+    licensed = app in ALWAYS_LICENSED_CONNECTORS or any(
+        conns[n].get("licensed") is True or n in ALWAYS_LICENSED_CONNECTORS for n in own)
+    with_ = conns.get(app, {}).get("licensed_with") if isinstance(conns.get(app), dict) else None
+    return licensed, [str(a) for a in with_ or []]
+
+
+def library(settings: Any, license: Any = None) -> list[dict[str, Any]]:
     """The packages kept here, each said against this installation: ``state`` = ``new`` (the application is not
     here), ``newer`` / ``older`` than the installed version, ``installed`` (that version), ``unknown`` (no version to
-    compare); the newest first per application."""
+    compare); ``covered`` = false for a licensed application *license* does not cover (imported, it would stay
+    hidden); the newest first per application."""
+    from liberty.licensing import covers_application
+
     places = Places.of(settings)
     lib = library_dir(places.config_dir)
     if not lib.is_dir():
         return []
-    live = places.docs(strict=False)
-    present = present_applications({f: d for f, d in live.items() if f != ACTIONS_FILE})
+    present = installed_applications(places)
     out: list[dict[str, Any]] = []
     for path in sorted(lib.glob("*.zip")):
         info = package_info(path)
         if info is None:
             continue
         entry = dict(info)
+        entry["covered"] = not info.get("licensed") or covers_application(license, info["app"], info.get("licensed_with") or ())
         if info["app"] not in present:
             entry["state"], entry["installed_version"] = "new", None
         else:
@@ -1253,6 +1346,10 @@ async def check_package(pkg: Package, settings: Any) -> CheckReport:
             (after / filename).write_text(tomli_w.dumps(merged, multiline_strings=True), encoding="utf-8")
         s_before, err_before = _state_of(before, settings)
         s_after, err_after = _state_of(after, settings)
+        from liberty.web.usages import EXTRA_CODE
+
+        # the package's own code reads queries by their name too: its folder counts with the installation's
+        token = EXTRA_CODE.set({pkg.app: pkg.root})
         try:
             rep.problems += [f"would not load — {e}" for e in err_after if e not in err_before]
             old = {(i.severity, i.message) for i in _integrity(s_before)}
@@ -1261,6 +1358,7 @@ async def check_package(pkg: Package, settings: Any) -> CheckReport:
                     continue
                 (rep.problems if issue.severity == "error" else rep.warnings).append(f"{issue.category}: {issue.message}")
         finally:
+            EXTRA_CODE.reset(token)
             await _aclose(s_before)
             await _aclose(s_after)
     if plan.merged_jobs is not None:

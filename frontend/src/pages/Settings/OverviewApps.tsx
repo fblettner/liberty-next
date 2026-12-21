@@ -1,20 +1,17 @@
-// Liberty → Overview: an application removed from this installation, or one of the delivery added — the "…" of an
-// application's card (its page, the Studio, Remove the application…) and an application's page (Install / Remove,
-// pages/Settings/Applications/ApplicationPage.tsx). The page asks with the facts (GET /admin/applications: what goes or
+// The installs, upgrades and removals of the applications — Liberty → Applications (Applications/ApplicationsManager)
+// and an application's page (Install / Remove, pages/Settings/Applications/ApplicationPage.tsx). The page asks with the facts (GET /admin/applications: what goes or
 // comes, where the data stays, what uses it), then starts the framework's job (liberty-app-remove / liberty-app-add,
 // POST /admin/jobs/{id}/run) and follows it in the shared window (services/follow, common/FollowWindow); when it ends,
 // every page that shows the applications reads them again (APPS_CHANGED). Logic in services/applications.ts, tested.
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import styled from '@emotion/styled'
-import { Info, MoreHorizontal, Trash2, Workflow } from 'lucide-react'
 import { api, ApiError } from '../../api/client'
-import { PortalPanel, useModals } from '../../common'
+import { useModals } from '../../common'
 import { follow } from '../../services/follow'
 import { partLines, runState, type AppLine, type Applications } from '../../services/applications'
 import { useWorkspace } from '../../workspace/WorkspaceContext'
-import { useAuth } from '../../auth/AuthContext'
-import { colors, fontSize, fonts, radius } from '../../theme'
+import { colors, fontSize, radius } from '../../theme'
 
 /** Sent on `window` when an application was added or removed: the overview and the applications' pages read again. */
 export const APPS_CHANGED = 'liberty:applications-changed'
@@ -30,14 +27,6 @@ export function useAppsChanged(fn: () => void) {
   }, [])
 }
 
-const More = styled.button`
-  position: absolute; right: 12px; bottom: 12px; display: inline-flex; align-items: center; justify-content: center; width: 30px; height: 26px;
-  border-radius: ${radius.md}; border: 1px solid ${colors.border}; background: ${colors.bg.input}; color: ${colors.text.secondary}; cursor: pointer;
-  &:hover { color: ${colors.text.primary}; border-color: ${colors.blue.border}; }`
-const Item = styled.button<{ $danger?: boolean }>`
-  display: flex; align-items: center; gap: 8px; width: 100%; padding: 8px 14px; border: none; background: none; cursor: pointer; text-align: left;
-  font-family: ${fonts.sans}; font-size: ${fontSize.sm}; color: ${(p) => (p.$danger ? colors.red.main : colors.text.primary)};
-  &:hover { background: var(--hover-subtle); }`
 const Lines = styled.div`display: flex; flex-direction: column; margin: 8px 0;
   & > div { display: flex; justify-content: space-between; gap: 16px; padding: 5px 0; border-bottom: 1px solid ${colors.border}; font-size: ${fontSize.sm}; }
   & span { color: ${colors.text.muted}; font-variant-numeric: tabular-nums; }`
@@ -58,7 +47,8 @@ export function useApplications() {
 function useRunJob() {
   const { refresh } = useWorkspace()
   const modals = useModals()
-  return async (job: 'liberty-app-add' | 'liberty-app-remove' | 'liberty-app-import', step: 'add' | 'remove' | 'import',
+  return async (job: 'liberty-app-add' | 'liberty-app-remove' | 'liberty-app-import' | 'liberty-app-upgrade-all',
+    step: 'add' | 'remove' | 'import' | 'upgrade',
     key: string, kwargs: Record<string, string>, title: string) => {
     let runId: string
     try {
@@ -81,6 +71,15 @@ export function useImportApplication() {
   return (pkg: string, app: string, trustCode: boolean, allowOlder = false) =>
     run('liberty-app-import', 'import', app,
       { package: pkg, trust_code: trustCode ? 'true' : 'false', allow_older: allowOlder ? 'true' : 'false' }, t('appPackage.importing', { app }))
+}
+
+/** Upgrade every installed application a newer package is kept for (the framework's job liberty-app-upgrade-all: what an
+ *  application requires first, each one checked, imported, its migrations run — the run's log says each step). */
+export function useUpgradeAll() {
+  const { t } = useTranslation()
+  const run = useRunJob()
+  return (trustCode: boolean) => run('liberty-app-upgrade-all', 'upgrade', 'all',
+    { trust_code: trustCode ? 'true' : 'false' }, t('appPackage.upgradingAll'))
 }
 
 /** A part's name: its word when the framework knows the file, else the file's own name. */
@@ -141,27 +140,4 @@ export function useAddApplication() {
     })
     if (ok) await run('liberty-app-add', 'add', line.app, { application: line.app }, t('overview.adding', { app: line.app }))
   }
-}
-
-/** The "…" of an installed application's card: its page, the Studio, or remove it (when it may be removed: *line*). */
-export function AppMore({ app, line, onAbout, onStudio }: { app: string; line: AppLine | undefined; onAbout: () => void; onStudio: () => void }) {
-  const { t } = useTranslation()
-  const [open, setOpen] = useState(false)
-  const btn = useRef<HTMLButtonElement>(null)
-  const remove = useRemoveApplication()
-  const superuser = !!useAuth().user?.is_superuser   // removing an application is a superuser's
-  return (
-    <>
-      <More ref={btn} type="button" aria-label={t('overview.more')} title={t('overview.more')} onClick={(e) => { e.stopPropagation(); setOpen((o) => !o) }} data-app-more={app}>
-        <MoreHorizontal size={15} />
-      </More>
-      {open && (
-        <PortalPanel triggerRef={btn} minWidth={220} roomBelow={150} onDismiss={() => setOpen(false)}>
-          <Item type="button" onClick={() => { setOpen(false); onAbout() }} data-app-about={app}><Info size={14} /> {t('appStore.about')}</Item>
-          <Item type="button" onClick={() => { setOpen(false); onStudio() }}><Workflow size={14} /> {t('overview.openInStudio')}</Item>
-          {line && superuser && <Item type="button" $danger onClick={() => { setOpen(false); void remove(line) }} data-app-remove={app}><Trash2 size={14} /> {t('overview.removeApp')}</Item>}
-        </PortalPanel>
-      )}
-    </>
-  )
 }

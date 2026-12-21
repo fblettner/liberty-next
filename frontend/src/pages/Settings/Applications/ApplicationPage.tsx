@@ -7,11 +7,12 @@ import { lazy, Suspense, useCallback, useEffect, useState, type KeyboardEvent } 
 import { useNavigate } from 'react-router-dom'
 import { useTranslation } from 'react-i18next'
 import styled from '@emotion/styled'
-import { CheckCircle2, ChevronLeft, ChevronRight, CircleDot, Download, FileArchive, Mail, Package, Tag as TagIcon, Trash2, Workflow, XCircle } from 'lucide-react'
+import { CheckCircle2, ChevronLeft, ChevronRight, CircleDot, Code2, Download, FileArchive, Mail, Package, Tag as TagIcon, Trash2, Workflow, XCircle } from 'lucide-react'
 import { api, apiDownload, ApiError } from '../../../api/client'
 import { useAuth } from '../../../auth/AuthContext'
 import { Banner, Button, Centered, PageLayout, Tag } from '../../../common'
 import { figureLines, mainAction, stateTone, stepPicture, versionsOf, type AppPageData } from '../../../services/applications'
+import { endDate } from '../../../services/licenseKeys'
 import { useTabTitle } from '../../../tabs/tabTitles'
 import { colors, fontSize, fonts, media, radius } from '../../../theme'
 import { useAddApplication, useApplications, useAppsChanged, useRemoveApplication } from '../OverviewApps'
@@ -137,6 +138,14 @@ export default function ApplicationPage({ app }: { app: string }) {
           <FileArchive size={14} /> {t('appPackage.export')}
         </Button>
       )}
+      {/* the same as a workspace: to evolve it in VS Code with Claude Code (the kit, the page contract, a README) */}
+      {data.state === 'installed' && data.not_removable !== 'framework' && (
+        <Button $variant="ghost" data-app-page-workspace={app} title={t('appPackage.workspaceAppHint')}
+          onClick={() => void apiDownload(`/admin/applications/${encodeURIComponent(app)}/workspace`, `${app}-workspace.zip`)
+            .catch((e) => setError(e instanceof ApiError ? e.message : String(e)))}>
+          <Code2 size={14} /> {t('appPackage.workspaceAppButton')}
+        </Button>
+      )}
       {data.removable && superuser && (
         <Button $variant="ghost" onClick={() => void remove(data.line)} data-app-page-remove={app}><Trash2 size={14} /> {t('appStore.remove')}</Button>
       )}
@@ -194,7 +203,7 @@ export default function ApplicationPage({ app }: { app: string }) {
           )}
           <div className="need">
             {data.covered ? <CheckCircle2 size={15} className="ok" /> : <XCircle size={15} className="no" />}
-            <span>{data.covered ? t('appStore.inLicence') : t('appStore.notInLicence')}</span>
+            <span>{!data.covered ? t('appStore.notInLicence') : data.licence_until ? t('appStore.inLicenceUntil', { date: endDate(data.licence_until) }) : t('appStore.inLicence')}</span>
           </div>
           {(data.requires ?? []).map((r) => (
             <div key={r.app} className="need" data-app-requires={r.app}>
@@ -224,6 +233,7 @@ export default function ApplicationPage({ app }: { app: string }) {
                   <div key={v.file}>
                     <span className="v">{v.version || '—'}</span>
                     <span className="when">{[v.at.slice(0, 10), v.author].filter(Boolean).join(' · ')}</span>
+                    {v.covered === false && <Tag $tone="orange" $sans>{t('appStore.notInLicence')}</Tag>}
                     {v.state === 'installed'
                       ? <Tag $tone="blue" $sans>{t('appPackage.state.installed')}</Tag>
                       : (

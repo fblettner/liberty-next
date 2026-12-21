@@ -97,6 +97,13 @@ def present_applications(docs: Mapping[str, Mapping[str, Any] | None]) -> set[st
     for role in ((docs.get("roles.toml") or {}).get("roles") or {}).values():
         if isinstance(role, dict) and role.get("app"):
             out.add(str(role["app"]))
+    # an application with no menu of its own (a base others require: JD Edwards' common connections) is there when a
+    # connector or a pool it delivers is (``package``)
+    conns = docs.get("connectors.toml") or {}
+    for section in ("connectors", "pools"):
+        for v in (conns.get(section) or {}).values():
+            if isinstance(v, dict) and v.get("package"):
+                out.add(str(v["package"]))
     return out - FRAMEWORK_APPS
 
 
@@ -200,6 +207,9 @@ def application_parts(
       triggered by one of the application's screens, and its notice source ``sources.<app>``;
     - jobs — a job whose ``applications`` is ``[app]`` alone.
 
+    ``package = "<app>"`` on a connector, a pool or a job says it outright, before every rule above: it is *app*'s
+    (``package`` naming another application: never *app*'s) — what is shared is given an owner that way.
+
     What names *app* but serves another application too (a connector or a job of several applications) is not
     taken: it is listed in ``shared``. An entity of another application that uses what is taken (a screen on
     the application's connector, a menu entry opening one of its screens, a job calling its functions) is
@@ -216,6 +226,14 @@ def application_parts(
         if kind != "connector" or not isinstance(cfg, dict):
             continue
         apps = [str(a) for a in cfg.get("applications") or []]
+        owner = cfg.get("package")
+        if owner:
+            if owner == app:
+                taken_conns.add(name)
+                taken["connectors.toml"].add((kind, name))
+            elif app in apps or name == app:
+                parts.shared.append(f"connectors.toml — connector: {name} (delivered by {owner})")
+            continue
         if (name == app or apps == [app]) and name not in others:
             taken_conns.add(name)
             taken["connectors.toml"].add((kind, name))
@@ -248,6 +266,12 @@ def application_parts(
     job_list = _jobs(jobs)
     for j in job_list:
         apps = job_applications(j)
+        if j.get("package"):
+            if j["package"] == app:
+                parts.jobs.append(str(j["id"]))
+            elif app in apps:
+                parts.shared.append(f"jobs — job: {j['id']} (delivered by {j['package']})")
+            continue
         if apps == [app]:
             parts.jobs.append(str(j["id"]))
         elif app in apps:
@@ -288,7 +312,11 @@ def application_parts(
     candidates = {p for c in taken_conns for p in connector_pools(conn_doc.get(("connector", c)) or {})}
     if app in pools_doc:
         candidates.add(app)
-    for pool in sorted(candidates):
+    owned = {p for p, v in pools_doc.items() if isinstance(v, dict) and v.get("package")}
+    for pool in sorted(p for p in owned if pools_doc[p].get("package") == app):   # said outright: its own
+        parts.pools.append(pool)
+        taken["connectors.toml"].add(("pool", pool))
+    for pool in sorted(candidates - owned):
         if pool not in pools_doc:
             continue
         users = sorted(name for (kind, name), cfg in conn_doc.items()

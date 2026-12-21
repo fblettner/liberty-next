@@ -18,7 +18,8 @@ from dataclasses import dataclass, field
 
 #: Permissions no role gives — not ``*``, not ``job:*``, not a menu grant: only a superuser holds them. The framework's
 #: jobs that change the configuration (an application added or removed: liberty.jobs.applications).
-SUPERUSER_ONLY = frozenset({"job:liberty-app-add", "job:liberty-app-remove", "job:liberty-app-import"})
+SUPERUSER_ONLY = frozenset({"job:liberty-app-add", "job:liberty-app-remove", "job:liberty-app-import",
+                            "job:liberty-app-upgrade-all"})
 
 #: A developer: the Liberty Next workspace — building the applications (connectors, screens, menus, actions, the
 #: Studio, packages…) — without its administration (App settings, pools, access, theme, the server). Held BY NAME

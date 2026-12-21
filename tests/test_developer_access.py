@@ -44,6 +44,8 @@ SUPERUSER_ROUTES = {
     # an application imported from a package: its code runs on the server (the import job is a superuser's too)
     ("POST", "/admin/applications/packages"),
     ("POST", "/admin/applications/library/{file}/check"), ("DELETE", "/admin/applications/library/{file}"),
+    ("GET", "/admin/applications/sources"), ("POST", "/admin/applications/sources/{source}/get"),
+    ("GET", "/admin/applications/{app}/history"), ("GET", "/admin/applications/{app}/database"),
 }
 
 #: What builds the applications — a developer's (or a superuser's).
@@ -129,6 +131,7 @@ DEVELOPER_ROUTES = {
     ("GET", "/admin/applications/{app}/catalog"),
     ("GET", "/admin/applications/{app}/catalog/pictures/{file}"),
     ("GET", "/admin/applications/{app}/export"),
+    ("GET", "/admin/applications/{app}/workspace"), ("GET", "/admin/application-workspace"),
     ("POST", "/admin/applications/new"),
     ("GET", "/admin/databases"),
     ("GET", "/admin/environments/{app}"),

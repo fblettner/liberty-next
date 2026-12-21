@@ -1,0 +1,42 @@
+# Its database: a pool of its own — its address and password are set on each installation (Liberty Next → Pools),
+# never in the package. The table below is created there by `liberty-admin migrate` (Liberty Next → Jobs → the
+# install jobs), from its structure.
+[pools.__app__]
+url = ""
+
+[connectors.__app__]
+type = "sql"
+pool = "__app__"
+licensed = false
+
+[[connectors.__app__.tables]]
+name = "__app___item"
+label = "Items"
+
+[connectors.__app__.tables.structure]
+columns = [
+    { name = "item_code", type = "text", size = 20, key = true, nullable = false },
+    { name = "item_name", type = "text", size = 100 },
+    { name = "status", type = "text", size = 16, default = "open" },
+    { name = "note", type = "text", size = 400 },
+]
+
+[connectors.__app__.tables.get]
+sql = "SELECT item_code, item_name, status, note FROM __app___item ORDER BY item_code"
+
+[connectors.__app__.tables.post]
+sql = "INSERT INTO __app___item (item_code, item_name, status, note) VALUES (:ITEM_CODE, :ITEM_NAME, :STATUS, :NOTE)"
+writable = true
+
+[connectors.__app__.tables.put]
+sql = "UPDATE __app___item SET item_name = :ITEM_NAME, status = :STATUS, note = :NOTE WHERE item_code = :ITEM_CODE_ORIGINAL"
+writable = true
+
+[connectors.__app__.tables.delete]
+sql = "DELETE FROM __app___item WHERE item_code = :ITEM_CODE"
+writable = true
+
+[[connectors.__app__.queries]]
+name = "item_counts"
+label = "Items per status"
+sql = "SELECT status, COUNT(*) AS items FROM __app___item GROUP BY status ORDER BY status"

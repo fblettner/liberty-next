@@ -269,3 +269,27 @@ def test_the_report_trusts_the_servers_own_certificates_or_none_when_told(tmp_pa
 
 async def _reports() -> list[dict]:
     return [{"product": "liberty-next", "version": "7", "environment": "Production", "users": 1}]
+
+
+def test_several_keys_each_send_the_report(tmp_path, lms) -> None:
+    """One key per application sold apart: the licence tool files a report under the key it comes with — each gets it."""
+    seen, _ = lms
+    s = _settings(tmp_path, key="key.one.a")
+    s.license.keys = ["key.two.b", "key.one.a"]                       # a repeat counts once
+    assert [j.id for j in builtin_jobs(_settings(tmp_path, key="", seed=False)) if j.id == USAGE_JOB_ID] == []
+    s2 = _settings(tmp_path, key="", seed=False)
+    s2.license.keys = ["key.two.b"]
+    assert [j.id for j in builtin_jobs(s2) if j.id == USAGE_JOB_ID] == [USAGE_JOB_ID]   # a key in `keys` alone is enough
+    from liberty.runtime import load_registry
+
+    async def go():
+        reg = load_registry(s, None)
+        try:
+            return await usage.send_usage_report(settings=s, connectors=reg)
+        finally:
+            await reg.aclose()
+
+    out = asyncio.run(go())
+    per_key = {a: len([x for x in seen if x["auth"] == a]) for a in ("Bearer key.one.a", "Bearer key.two.b")}
+    assert per_key["Bearer key.one.a"] == per_key["Bearer key.two.b"] == len(seen) // 2 >= 1
+    assert "(key 1 of 2)" in out["sent"] and "(key 2 of 2)" in out["sent"]

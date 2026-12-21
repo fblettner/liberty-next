@@ -89,6 +89,7 @@ const TYPE_TITLES: Record<string, string> = {
   notification_action_query: 'Notification rules (action)',
   ai_playbook_query: 'Assistant playbooks (named in the text)',
   dictionary_scan_query: 'Dictionary scan',
+  code_query: 'Applications\' code (read by its name)',
   screen_connector: 'Screens',
   nested_tab_connector: 'Nested tabs',
   action_connector: 'Actions',
@@ -169,6 +170,7 @@ export function deepLinkToUrl(link: Record<string, unknown>): string | null {
     return editorUrl('dashboards', qp)
   }
   // Editors without a selection parameter (the Impact view's other kinds): the page itself.
+  if (editor === 'code') return link.app ? `/liberty/applications/${encodeURIComponent(String(link.app))}` : null
   if (editor === 'jobs') return link.job ? `/nomaflow/jobs/${encodeURIComponent(String(link.job))}` : '/nomaflow'
   if (editor === 'pools' || editor === 'actions' || editor === 'explorer' || editor === 'notifications' || editor === 'ai') return editorUrl(editor, qp)
   return null

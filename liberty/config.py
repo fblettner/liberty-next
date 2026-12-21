@@ -503,6 +503,9 @@ class LicenseSettings(BaseModel):
     aren't loaded). Supply it via the env var, not hard-coded."""
 
     key: str = ""   # ${LIBERTY_LICENSE_KEY}
+    # More keys, read with `key` as one licence (liberty.licensing.verify_licenses): one per application sold apart,
+    # each with its own end date — a key that expires switches off only the applications it covers. Each ENC:.
+    keys: list[str] = []
     # Where a licensed installation sends its daily usage report (environment, version, enabled
     # accounts — liberty.licensing.usage; the nomaflow job liberty-usage-report). Blank = nothing sent.
     usage_url: str = "https://nomalms.nomana-it.fr/api/usage"
@@ -511,6 +514,45 @@ class LicenseSettings(BaseModel):
     # authority works once that authority is in the server's store. Off = the certificate is not
     # checked: the last resort where the authority cannot be added (the licence key is in the report).
     usage_verify_tls: bool = True
+
+    def all_keys(self) -> list[str]:
+        """Every key configured, ``key`` first, blanks and repeats left out."""
+        out: list[str] = []
+        for k in [self.key, *self.keys]:
+            k = str(k or "").strip()
+            if k and k not in out:
+                out.append(k)
+        return out
+
+
+class PackageSource(BaseModel):
+    """Where application packages are found (Liberty → Overview → *From the package sources*; liberty.app_sources):
+    a GitHub repository holding packages (``<app>-<version>.zip``) and/or application folders (``<app>/manifest.toml``:
+    a workspace, as ``liberty-app kit`` lays it out) under *path*.
+
+    - ``github``: *repository* (``owner/name``) read with *token* (a read-only token; empty for a public repository);
+    - ``nomalms``: the repositories the licence keys give access to — each key is sent to the licence tool (*url*;
+      empty: the one of ``[license] usage_url``), which answers with a one-hour read-only token for its product's
+      repository; nothing is stored. *through* ``nomalms``: for a server that cannot reach GitHub, every read goes
+      through the licence tool (its ``/github/…``) — with this server's NomaLMS token (*token*, ``nlms_…``; empty:
+      the password of the pool ``nomalms``, where nomahub's enrolment stores it), else the licence keys."""
+
+    name: str
+    kind: Literal["github", "nomalms"] = "github"
+    repository: str = ""      # owner/name (github; nomalms: the tool says it)
+    branch: str = ""          # empty: the repository's default branch
+    path: str = ""            # the folder holding the packages (nomalms: "apps" when empty)
+    token: str = ""           # github: its token; nomalms through nomalms: the server's nlms_ token — ENC: at rest
+    url: str = ""             # nomalms: the licence tool's address
+    # nomalms: everything through NomaLMS (the default: only the licence tool need be reachable, as for the usage
+    # report), or read from GitHub directly (a token per licence key from the tool, then github.com)
+    through: Literal["github", "nomalms"] = "nomalms"
+
+
+class PackagesSettings(BaseModel):
+    """``[packages]``: the package sources this installation takes applications from (Settings → App)."""
+
+    sources: list[PackageSource] = Field(default_factory=lambda: [PackageSource(name="nomana", kind="nomalms", through="nomalms")])
 
 
 class ReportsBrandingSettings(BaseModel):
@@ -683,6 +725,7 @@ class Settings(BaseModel):
     ai: AISettings = Field(default_factory=AISettings)
     crypto: CryptoSettings = Field(default_factory=CryptoSettings)
     license: LicenseSettings = Field(default_factory=LicenseSettings)
+    packages: PackagesSettings = Field(default_factory=PackagesSettings)
     jobs: JobsSettings = Field(default_factory=JobsSettings)
     reports: ReportsSettings = Field(default_factory=ReportsSettings)
     changesets: ChangeSetsSettings = Field(default_factory=ChangeSetsSettings)

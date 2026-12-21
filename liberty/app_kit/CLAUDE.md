@@ -29,6 +29,8 @@ production receives packages through Liberty → Overview → Import an applicat
 4. `liberty-app build <app> --check` when pages changed
 5. `liberty-app import <app> --force` into the development installation, reload it (Liberty Next → Reload), try it
 6. bump `version` in the manifest, `liberty-app pack <app> -o <app>-<version>.zip`, deliver
+   — or push the workspace to a GitHub repository: an installation that names it in Settings → App → Package
+     sources offers each application (its manifest's version) in Liberty → Overview → From your package sources.
 
 ## Rules
 

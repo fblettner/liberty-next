@@ -53,6 +53,10 @@ installation: Liberty → Overview → Import an application — it checks first
 changes and what that installation changed that stays, asks to trust the code. Every package imported is kept there
 (the library): the application's page lists the versions kept, and going back to one is one click.
 
+Without a file to hand over: a GitHub repository holding the workspace (or the packages) is a *package source* of
+the installation (Settings → App → Package sources): Liberty → Overview → From your package sources offers each
+application whose version is new or newer there — *Get*, then the same import.
+
 ## Refusals and what they mean
 
 - `not <app>'s: …` — the package carries another application's entity: a package only brings its own.

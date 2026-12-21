@@ -1,6 +1,6 @@
 # Liberty Next — Release notes
 
-## 7.0.132 — unreleased
+## 7.0.132 — 2026-12-21
 
 - **An application says what it is in its own folder.** `plugins/<app>/manifest.toml` holds its name (`id`, checked
   against the folder), its `label` and `l`, whether it is `optional`, and `liberty`, the oldest Liberty Next it runs
@@ -43,6 +43,67 @@
   workspace (a folder of application packages, kept in git) its `CLAUDE.md` — the installation, the loop export → edit
   → check → import → pack, the rules — and the skills `build-app` (a new application from a need) and `evolve-app`
   (change an existing one), generic editions shipped in the wheel: a customer's own applications need no key.
+- **One licence key per application.** An installation may hold several licence keys (Settings → App → Licence
+  keys: one row each, *Add a key*), read as one licence: an application runs when one valid key covers it, so a key
+  that ends switches off only the applications it covers. Each key says whose it is, what it covers and until when;
+  an application's page says *In your licence, until…*. A renewed key (the same licence) replaces the one it renews
+  when saved. The daily usage report is sent under each key. `liberty-license status` lists every key; an
+  application's function adds one with `instance.add_license_key` (nomahub takes it from NomaLMS that way). A
+  single key works as before; `[license] keys` sits beside `[license] key`, each one encrypted.
+- **An upgrade no longer fails on an application this installation does not use.** `liberty-admin migrate` (and the
+  upgrade that runs it) says `not-set-up` — and goes on — for an application whose database pool has no address, and
+  for a table declared on such a pool, instead of an error.
+- **An application that leaves the applications' delivery becomes a package of the installation.** When a delivery
+  no longer carries an application an installation has (it travels as its own package now), the upgrade leaves it as
+  it is — nothing withdrawn, its jobs and code untouched — and makes it a package of that installation: kept in the
+  library at the version last delivered, recorded as installed from a package, that version being the previous one
+  of its next package (what the installation changed is kept, as in any upgrade).
+- **A package the licence does not cover is said.** The library marks it *Not in your licence*, and importing it
+  warns that the application stays hidden until a key covers it.
+- **Integrity: a query the applications' code reads is in use.** A query that no configuration names but that an
+  application's Python or pages call by its name (with its connector's name) is no longer reported as unused; Find
+  usages lists it under *Applications' code*, and deleting it is guarded the same way.
+- **Applications installed and upgraded from git, without a command line.** Settings → App → *Package sources*: a
+  GitHub repository holding packages (`<app>-<version>.zip`) or application folders (`<app>/manifest.toml`, a
+  workspace as `liberty-app kit` lays it out), read with a read-only token of its own (none for a public one) — and,
+  by default, *nomana*: the repositories the installation's licence keys open, through the licence tool (a one-hour
+  read-only token per key; nothing stored). Liberty → Overview → *From your package sources* lists what they offer
+  that is not installed or is newer; *Get* takes it into the library and opens the import's check — the same rules,
+  trust and going back as any package. Read through GitHub's API: no `git` on the server.
+- **The package source *nomana* through NomaLMS, for a server that cannot reach GitHub.** Its *Read* setting:
+  *everything through NomaLMS* sends every read to the licence tool (its `/github/…`, licences-management) with this
+  server's NomaLMS token (the pool `nomalms`, where nomahub's enrolment puts it) or the licence keys — only the files
+  asked travel, never the whole repository.
+- **Start an application in VS Code.** Liberty → Overview → *Start in VS Code* (or `liberty-app new <app> --workspace`)
+  downloads a workspace: a small WORKING application to grow — a table created from its structure, a screen on it, a
+  menu with a page and that screen, a Python function the page calls, a role —, the skills Claude Code needs, the
+  pages' contract and a README (check, build, pack on that machine with `pip install liberty-next`). An application's
+  page gives the installed application the same way (*Workspace*), to evolve it there. It comes back as a package:
+  Import an application, or a package source.
+- **Every application upgraded from Liberty → Overview, its database with it.** *Upgrade all* upgrades every installed
+  application a newer package is kept for, one after the other — what an application requires first —: each checked,
+  imported as an upgrade (what the installation changed is kept), its database migrations run; one that fails does
+  not stop the others. It runs as the job `liberty-app-upgrade-all`, whose log says each step. Each application can
+  still be upgraded on its own (*Update to x*).
+- **A package that upgrades an application runs its migrations, never its install jobs again.** An application
+  already installed gets what `liberty-admin migrate` runs for it (its schema, its declared tables); its install
+  jobs (a reference data load, an audit trail's starting point) run only at its first install.
+- **What several applications share is delivered by one of them.** `package = "<app>"` on a connector, a pool or a
+  job says which application's package delivers it (Settings: *Delivered by*); the licence still follows
+  `applications`. An application with no menu of its own (a base others require) counts as installed through what it
+  delivers. A package may take over a piece no application owned before; what a package carried with the delivery
+  brings is never withdrawn by the delivery, and its previous version is read by its own keys.
+- **An application's install job creates its own database.** The job step `liberty.connectors.provision:j_create_database`
+  creates the account and the database a pool reaches (PostgreSQL), with no other application's code.
+- **Liberty → Applications: install, upgrade and follow every application in one page.** On the left, the
+  applications grouped — an upgrade waiting, up to date, available to install (the library, the package sources, the
+  delivery); on the right, the picked one's page: *Install* / *Upgrade to x* / *Go back*, its facts (installed, on
+  offer and from where, licence, what it needs, its database migrations) and four tabs — *About* (its description,
+  what it does, its pictures, what it holds), *What changes* (the import's check before anything runs), *Versions*
+  (those kept) and *History and logs* (every install and upgrade, each run's log). *Upgrade all*, *Import an
+  application* and reading the package sources again in its header; the Overview, simpler, is about building
+  (the Studio, a new application or screen, the applications' maps, the steps) and links to it with the count of upgrades
+  waiting; *Start in VS Code* and removing an application moved there too. Each package import is now in the upgrade journal (who, from → to, its run). A superuser's.
 
 ## 7.0.131 — 2026-12-20
 

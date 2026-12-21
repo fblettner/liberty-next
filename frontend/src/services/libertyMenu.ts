@@ -14,7 +14,7 @@ export const isLibertyApp = (app: string | null | undefined): boolean => app ===
 
 /** The pages served at `/liberty/<page>`, in menu order. */
 export const LIBERTY_PAGES = [
-  'overview', 'studio', 'new-application', 'interfaces',
+  'overview', 'applications', 'studio', 'new-application', 'interfaces',
   'connectors', 'dictionary',
   'screens', 'menus',
   'actions', 'tests', 'notifications', 'ai',
@@ -38,7 +38,7 @@ export const libertyPath = (page: LibertyPage): string => `/liberty/${page}`
 
 /** The pages of Administer — the installation itself (its settings, its databases' connections, who signs in, its
  *  look): a superuser's. A developer builds the applications without them. */
-export const ADMIN_PAGES: readonly LibertyPage[] = ['app', 'pools', 'access', 'theme']
+export const ADMIN_PAGES: readonly LibertyPage[] = ['app', 'pools', 'access', 'theme', 'applications']
 export const isAdminPage = (page: LibertyPage): boolean => ADMIN_PAGES.includes(page)
 
 /** The pages a person who does not build may open with a right of their own: the tests and their results
@@ -85,6 +85,8 @@ export function libertyMenu(t: T, { admin = true }: { admin?: boolean } = {}): A
     items: [
       // the first thing seen: the applications and how one is built
       page('overview', t('overview.title'), 'layoutdashboard'),
+      // install, upgrade and follow every application: versions, licence, database, history and logs
+      page('applications', t('appsManager.title'), 'package'),
       // Build was one long folder; it is now the steps an application is built in, as the overview tells them
       { id: 'build', label: t('liberty.build'), icon: 'wrench', items: [
         // the Studio: an application as a whole, edited in place — and the assistant that starts a screen
@@ -148,7 +150,8 @@ export function libertyMenu(t: T, { admin = true }: { admin?: boolean } = {}): A
       ] },
     ],
   }
-  return admin ? menu : { ...menu, items: menu.items.filter((n) => n.id !== 'administer') }
+  // a developer's: without Administer, nor the installs and upgrades of the applications (a superuser's)
+  return admin ? menu : { ...menu, items: menu.items.filter((n) => n.id !== 'administer' && n.id !== 'applications') }
 }
 
 /** The Liberty Next workspace's menu as *user* sees it: a superuser's whole; a developer's (`liberty:develop`)

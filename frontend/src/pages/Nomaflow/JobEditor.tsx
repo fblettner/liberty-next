@@ -580,6 +580,17 @@ export default function JobEditor({ jobId }: { jobId?: string } = {}) {
                   />
                 </div>
               </FieldWrap>
+              {/* the application package that delivers it: shown when one is set, or when the job serves several applications */}
+              {(!!job.package || (job.applications ?? []).length > 1) && (
+                <FieldWrap>
+                  <FieldLabel>{t('nomaflow.editor.fieldPackage')}</FieldLabel>
+                  <div data-job-package>
+                    <SearchSelect value={job.package ?? ''} onChange={(v) => patch({ package: v || undefined })}
+                      options={applicationNames.map((a) => ({ value: a, label: a }))} anyLabel={t('nomaflow.editor.packageNone')} clearable allowCustom />
+                  </div>
+                  <FieldHint>{t('nomaflow.editor.fieldPackageHint')}</FieldHint>
+                </FieldWrap>
+              )}
               {(environmentOptions.length > 0 || !!job.pool) && (
                 <FieldWrap>
                   <FieldLabel>{t('nomaflow.editor.fieldEnvironment')}</FieldLabel>

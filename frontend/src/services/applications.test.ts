@@ -1,5 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import {
+  pendingUpgrades,
+  workspaceName,
   applicationPath, availableLines, coverTone, figureLines, mainAction, partLines, pictureUrl, runState, stateTone, stepPicture,
   type AppLine, canImport, compareVersions, importKind, importLines, libraryNew, libraryText, updateOf, versionsOf,
   type Applications, type ImportPlan, type LibraryEntry, type PackageCheck,
@@ -136,5 +138,24 @@ describe('the package library', () => {
     const x = e('demo', '1', 'new', { label: 'Demo', l: { fr: 'Démo' }, pitch: 'Sales', pitch_l: { fr: 'Ventes' } })
     expect(libraryText(x, 'fr-FR')).toEqual({ label: 'Démo', pitch: 'Ventes' })
     expect(libraryText(x, 'en')).toEqual({ label: 'Demo', pitch: 'Sales' })
+  })
+})
+
+describe('a new workspace\'s application name', () => {
+  it('takes what the server takes', () => {
+    expect(workspaceName(' shop ')).toEqual({ app: 'shop', ok: true })
+    for (const bad of ['Shop', '1shop', 'my-shop', '', 'nomaflow']) expect(workspaceName(bad).ok).toBe(false)
+  })
+})
+
+describe('the upgrades waiting in the library', () => {
+  it('takes each installed application\'s newest newer package', () => {
+    const e = (app: string, version: string, state: 'newer' | 'installed' | 'new' | 'older') =>
+      ({ file: `${app}-${version}.zip`, app, version, state }) as unknown as LibraryEntry
+    const data: Applications = { installed: [], addable: [], shipment: true,
+      library: [e('nomasx1', '0.1.96', 'newer'), e('nomasx1', '0.1.97', 'newer'), e('nomasx1', '0.1.95', 'installed'),
+        e('jdedwards', '0.1.96', 'newer'), e('shop', '1.0', 'new'), e('nomajde', '0.1.90', 'older')] }
+    expect(pendingUpgrades(data).map((u) => u.file)).toEqual(['jdedwards-0.1.96.zip', 'nomasx1-0.1.97.zip'])
+    expect(pendingUpgrades(null)).toEqual([])
   })
 })

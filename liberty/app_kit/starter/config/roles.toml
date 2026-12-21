@@ -1,0 +1,6 @@
+# A predefined role the installation can add (Access → Roles → Add a predefined role).
+[roles.__app___user]
+app = "__app__"
+label = "__Label__ — user"
+description = "Uses __Label__: its menu, its screens, its functions."
+permissions = ["menu:__app__:*", "plugin:__app__.functions:*"]

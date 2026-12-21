@@ -227,6 +227,7 @@ from liberty.web.admin.app_settings import (
     _LICENSE_SAFE_KEYS,
     _NOTIFY_SAFE_KEYS,
     _OIDC_SAFE_KEYS,
+    _PACKAGES_SAFE_KEYS,
     _PREVIEW_ROW_CAP,
     _app_config_path,
     _encrypt_sensitives,
@@ -320,7 +321,7 @@ from liberty.web.admin.clone_app import (
 )
 from liberty.web.admin.applications import (  # noqa: E402
     application_catalog, application_picture, check_library_package, delete_library_package, export_application_route,
-    list_applications, upload_package,
+    application_database, application_history, application_workspace, get_from_source, list_applications, list_package_sources, new_application_workspace, upload_package,
 )
 from liberty.web.admin.new_application import NewApplicationBody, new_application
 from liberty.web.admin.databases import backup_database, drop_database, get_databases

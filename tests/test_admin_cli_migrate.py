@@ -158,6 +158,21 @@ def test_an_application_not_installed_here_is_said_not_an_error(env, capsys, tmp
     assert _calls(plugins) == []  # the plugin is never asked
 
 
+def test_an_application_whose_database_is_not_set_up_is_said_not_an_error(env, capsys) -> None:
+    # the delivery declares the application's pool, the installation never gave it an address (an application it does
+    # not use): the upgrade's migrations go on — "not-set-up", exit 0, the plugin never asked
+    base, plugins = env
+    conn_toml = Path(base[3])
+    conn_toml.write_text(conn_toml.read_text().replace('[connectors.fakeapp]\ntype = "sql"\npool = "default"',
+                                                       '[pools.fakeapp]\nurl = ""\n\n[connectors.fakeapp]\ntype = "sql"\npool = "fakeapp"'))
+    for args in ((), ("--dry-run",)):
+        rc, out = _run(base, plugins, *args, capsys=capsys)
+        assert rc == 0, (args, out)
+        assert out["errors"] == 0 and out["apps"][0]["status"] == "not-set-up"
+        assert "pool fakeapp has no address" in out["apps"][0]["reason"]
+    assert _calls(plugins) == []
+
+
 def test_unknown_app_fails_fast(env, capsys) -> None:
     base, plugins = env
     rc = main([*base, "migrate", "--plugins-dir", str(plugins), "--app", "bareapp"])

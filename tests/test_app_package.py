@@ -468,3 +468,23 @@ async def test_adding_an_application_needs_what_it_requires(tmp_path: Path) -> N
         await add_application("demo", settings=s, ctx=_ctx())
     (tmp_path / "plugins" / "demo" / "manifest.toml").write_text('id = "demo"\nrequires = ["main"]\n')
     assert (await add_application("demo", settings=s, ctx=_ctx()))["added"]
+
+
+def test_a_licensed_package_the_licence_does_not_cover_is_said(tmp_path: Path) -> None:
+    """The library and the import say when a package's application needs a licence this installation lacks: imported,
+    it would stay hidden until a key covers it."""
+    from liberty.app_package import keep_in_library, library
+    from liberty.licensing import LicenseResult
+
+    s = _settings(tmp_path)
+    conn = s.connectors.config_path
+    conn.write_text(conn.read_text().replace('[connectors.demo]\n', '[connectors.demo]\nlicensed = true\n', 1))
+    res = export_application("demo", s, tmp_path / "out" / "demo.zip", version="2.0.0")
+    keep_in_library(res.path, conn.parent)
+    (entry,) = [e for e in library(s) if e["app"] == "demo"]
+    assert entry["licensed"] is True and entry["covered"] is False
+    assert [e["covered"] for e in library(s, LicenseResult(mode="full", apps=["demo"])) if e["app"] == "demo"] == [True]
+    assert [e["covered"] for e in library(s, LicenseResult(mode="full", apps=["other"])) if e["app"] == "demo"] == [False]
+    with open_package(res.path) as pkg:
+        plan = plan_import(pkg, s)
+    assert any("needs a licence this installation does not have" in w for w in plan.warnings)

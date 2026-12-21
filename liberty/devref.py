@@ -56,7 +56,7 @@ def _app_editor_keys() -> dict[str, str]:
     for section, keys in (("app", admin._APP_SAFE_KEYS), ("ai", admin._AI_SAFE_KEYS), ("license", admin._LICENSE_SAFE_KEYS),
                           ("oidc", admin._OIDC_SAFE_KEYS), ("notify", admin._NOTIFY_SAFE_KEYS),
                           ("auth", admin._AUTH_SAFE_KEYS), ("jobs", admin._JOBS_SAFE_KEYS),
-                          ("changesets", admin._CHANGESETS_SAFE_KEYS)):
+                          ("changesets", admin._CHANGESETS_SAFE_KEYS), ("packages", admin._PACKAGES_SAFE_KEYS)):
         for k in keys:
             out[f"{section}.{k}"] = "Liberty Next → Administer → App"
     return out

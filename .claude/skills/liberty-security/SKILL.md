@@ -9,6 +9,8 @@ Moved verbatim from liberty-next's CLAUDE.md map on 2026-12-20 (it is loaded onl
 
 ```
   licensing/              RS256 license-key verification (embedded public.pem); the key's `apps` = the licensed applications it covers (a plan: one, another, all) —
+                          SEVERAL keys (`[license] key` + `keys`, one per application sold apart) read as one by `verify_licenses` / `settings_license`
+                          (covered when one valid key covers; `.keys` = each key's state; `latest_per_licence`: one key per `jti` at a save) —
                           `offered(connectors, app)` is THE question (registry `.unlicensed` / `.gated`, set by load_connectors): asked by the menus, the apps' pages and
                           functions, the jobs (`Job.applications`), the Explorer, the predefined roles, the assistant tools; a connector's `applications` = the licensed
                           applications it serves (a part follows its application; an application another one reads stays loaded, not offered); usage.py = the daily usage report to the licence

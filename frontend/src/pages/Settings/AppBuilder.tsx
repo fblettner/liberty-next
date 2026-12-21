@@ -13,7 +13,7 @@ import styled from '@emotion/styled'
 import {
   Save, Undo2, Settings as SettingsIcon, Sparkles, AlertTriangle, X,
   KeyRound, ShieldCheck, FileText, RefreshCw, Bell, ScrollText, Workflow, GitCompare, Lock, Plus,
-  Monitor, ExternalLink,
+  Monitor, ExternalLink, Package,
 } from 'lucide-react'
 import { api, ApiError } from '../../api/client'
 import { failureOf, type SaveFailure } from '../../services/saveProblems'
@@ -25,6 +25,10 @@ import { AiStartersEditor, ModelsPicker } from './AiStartersEditor'
 import { groupedSections, pickedSection, splitLabel, type AppSectionKey } from '../../services/appSections'
 import { NavList, NavPanel, NavSplit } from '../../common/NavList'
 import { useDirtyGuard } from '../../tabs/dirtyGuard'
+import type { LicenseInfo } from '../../types/license'
+import { keysOf, type LicenseFields } from '../../services/licenseKeys'
+import { LicenseKeys } from './LicenseKeys'
+import { PackageSources, type PackageSource } from './PackageSources'
 
 interface AppSection {
   name: string
@@ -88,11 +92,7 @@ interface AiSection {
    *  pools / API connectors use for their password / auth_token fields. */
   api_key: string
 }
-interface LicenseSection {
-  key: string
-  usage_url: string
-  usage_verify_tls: boolean
-}
+type LicenseSection = LicenseFields
 interface OidcSection {
   enabled: boolean
   discovery_url: string
@@ -160,6 +160,7 @@ interface AppParsed {
   auth?: AuthSection
   jobs?: JobsSection
   changesets?: ChangesetsSection
+  packages?: { sources: PackageSource[] }
   readonly?: ReadonlyRow[]
   choices: Choices
 }
@@ -212,7 +213,7 @@ const PERIOD_PRESETS = ['thisMonth', 'lastMonth', 'thisQuarter', 'thisYear', 'la
 
 const DEFAULTS: {
   app: AppSection; ai: AiSection; license: LicenseSection; oidc: OidcSection; notify: NotifySection; branding: BrandingFields;
-  auth: AuthSection; jobs: JobsSection; changesets: ChangesetsSection;
+  auth: AuthSection; jobs: JobsSection; changesets: ChangesetsSection; packages: { sources: PackageSource[] };
 } = {
   app: { name: 'Liberty Next', environment: '', host: '0.0.0.0', port: 8000, log_level: 'info', hot_reload: false, default_language: 'en', oracle_thick: false, default_period: 'thisMonth', default_page_size: 50, dashboard_cache_seconds: 60, tabs_multi: true, tabs_close_on_app_switch: false, tabs_max: 5, drill_inline: false, log_format: 'text', log_file: null, log_file_max_mb: 10, log_file_backups: 5, upload_max_mb: 1024, base_path: '', public_url: '', external_urls: {} },
   ai: {
@@ -221,7 +222,7 @@ const DEFAULTS: {
     connector_tools: true, sql_max_rows: 200, usage_retention_days: 90, api_tool: false, scaffold_tools: false, ops_tools: false, write_tools: false, hide_sensitive: false, explorer_tools: true, app_tools: true, mcp_enabled: false, mcp_changes: false, mcp_token_max_days: 366, attachment_max_mb: 10, allowed_connectors: [],
     web_fetch_domains: [], web_fetch_max_uses: 5, allowed_models: [], starters: {}, api_key: '',
   },
-  license: { key: '', usage_url: 'https://nomalms.nomana-it.fr/api/usage', usage_verify_tls: true },
+  license: { key: '', keys: [], usage_url: 'https://nomalms.nomana-it.fr/api/usage', usage_verify_tls: true },
   oidc: {
     enabled: false, discovery_url: '', client_id: '', client_secret: '',
     scopes: 'openid email profile', username_claim: 'preferred_username',
@@ -239,6 +240,7 @@ const DEFAULTS: {
   auth: { backend: 'toml', pool: 'default', jwt_issuer: 'liberty-next', access_token_ttl: 3600, refresh_token_ttl: 1209600, refresh_reuse_grace: 60, login_max_failures: 10, login_window_seconds: 300, api_token_max_days: 366 },
   jobs: { enabled: true, pool: 'default', run_log_max_lines: 5000, files_dir: null, max_upload_mb: 200, shutdown_wait: 30 },
   changesets: { enabled: true, pool: 'default', retention_days: 0 },
+  packages: { sources: [{ name: 'nomana', kind: 'nomalms', through: 'nomalms' }] },
 }
 
 type SectionKey = AppSectionKey
@@ -250,11 +252,14 @@ export default function AppBuilder() {
   const [app, setApp] = useState<AppSection>(DEFAULTS.app)
   const [ai, setAi] = useState<AiSection>(DEFAULTS.ai)
   const [license, setLicense] = useState<LicenseSection>(DEFAULTS.license)
+  // what the server says of each key (GET /api/license) at the last load
+  const [licenseInfo, setLicenseInfo] = useState<LicenseInfo | null>(null)
   const [oidc, setOidc] = useState<OidcSection>(DEFAULTS.oidc)
   const [notify, setNotify] = useState<NotifySection>(DEFAULTS.notify)
   const [auth, setAuth] = useState<AuthSection>(DEFAULTS.auth)
   const [jobs, setJobs] = useState<JobsSection>(DEFAULTS.jobs)
   const [changesets, setChangesets] = useState<ChangesetsSection>(DEFAULTS.changesets)
+  const [packages, setPackages] = useState<{ sources: PackageSource[] }>(DEFAULTS.packages)
   const [readonly, setReadonly] = useState<ReadonlyRow[]>([])
   const [branding, setBranding] = useState<BrandingFields>(DEFAULTS.branding)
   // The framework's hard-coded defaults — used as input placeholders + by the
@@ -285,27 +290,30 @@ export default function AppBuilder() {
       // both resolve. A branding fetch failure isn't fatal: the rest of the
       // App tab still works; we just seed branding from defaults and surface
       // the error.
-      const [r, b] = await Promise.all([
+      const [r, b, lic] = await Promise.all([
         api.get<AppParsed>('/admin/config/app/parsed'),
         api.get<BrandingResponse>('/admin/config/reports/branding').catch(() => null),
+        api.get<LicenseInfo>('/api/license').catch(() => null),
       ])
+      setLicenseInfo(lic)
       setPath(r.path)
       setApp(r.app)
       setAi(r.ai)
-      setLicense(r.license)
+      setLicense({ ...r.license, keys: r.license.keys ?? [] })
       setOidc(r.oidc)
       setNotify({ ...DEFAULTS.notify, ...(r.notify ?? {}) })
       const loadedAuth = { ...DEFAULTS.auth, ...(r.auth ?? {}) }
       const loadedJobs = { ...DEFAULTS.jobs, ...(r.jobs ?? {}) }
       const loadedCs = { ...DEFAULTS.changesets, ...(r.changesets ?? {}) }
-      setAuth(loadedAuth); setJobs(loadedJobs); setChangesets(loadedCs); setReadonly(r.readonly ?? [])
+      const loadedPackages = r.packages ?? DEFAULTS.packages
+      setAuth(loadedAuth); setJobs(loadedJobs); setChangesets(loadedCs); setPackages(loadedPackages); setReadonly(r.readonly ?? [])
       setChoices(r.choices)
       const loadedBranding = b?.branding ?? DEFAULTS.branding
       setBranding(loadedBranding)
       setBrandingDefaults(b?.defaults ?? DEFAULTS.branding)
       setOriginal(JSON.stringify({
-        app: r.app, ai: r.ai, license: r.license, oidc: r.oidc, notify: { ...DEFAULTS.notify, ...(r.notify ?? {}) }, branding: loadedBranding,
-        auth: loadedAuth, jobs: loadedJobs, changesets: loadedCs,
+        app: r.app, ai: r.ai, license: { ...r.license, keys: r.license.keys ?? [] }, oidc: r.oidc, notify: { ...DEFAULTS.notify, ...(r.notify ?? {}) }, branding: loadedBranding,
+        auth: loadedAuth, jobs: loadedJobs, changesets: loadedCs, packages: loadedPackages,
       }))
     } catch (e) {
       setError(e instanceof ApiError ? e.message : String(e))
@@ -318,8 +326,8 @@ export default function AppBuilder() {
 
   const dirty = useMemo(
     // Same key order as `original` (set in load), so an untouched form compares equal.
-    () => JSON.stringify({ app, ai, license, oidc, notify, branding, auth, jobs, changesets }) !== original,
-    [app, ai, license, oidc, notify, branding, auth, jobs, changesets, original],
+    () => JSON.stringify({ app, ai, license, oidc, notify, branding, auth, jobs, changesets, packages }) !== original,
+    [app, ai, license, oidc, notify, branding, auth, jobs, changesets, packages, original],
   )
   useDirtyGuard(dirty)          // the shell asks before a closed tab or a reload loses these edits
 
@@ -328,10 +336,10 @@ export default function AppBuilder() {
     try {
       const seed = JSON.parse(original) as {
         app: AppSection; ai: AiSection; license: LicenseSection; oidc: OidcSection; notify: NotifySection; branding: BrandingFields;
-        auth: AuthSection; jobs: JobsSection; changesets: ChangesetsSection;
+        auth: AuthSection; jobs: JobsSection; changesets: ChangesetsSection; packages: { sources: PackageSource[] };
       }
       setApp(seed.app); setAi(seed.ai); setLicense(seed.license); setOidc(seed.oidc); setNotify(seed.notify); setBranding(seed.branding)
-      setAuth(seed.auth); setJobs(seed.jobs); setChangesets(seed.changesets)
+      setAuth(seed.auth); setJobs(seed.jobs); setChangesets(seed.changesets); setPackages(seed.packages ?? DEFAULTS.packages)
       setStatus(null); setError(null); setRestartHint(false)
     } catch { /* ignore */ }
   }
@@ -351,7 +359,7 @@ export default function AppBuilder() {
       // Same pattern as PoolsBuilder / ConnectorsBuilder.
       const r = await api.put<{ saved: boolean; requires_restart?: boolean }>(
         '/admin/config/app/parsed',
-        { app, ai, license, oidc, notify, auth, jobs, changesets },
+        { app, ai, license, oidc, notify, auth, jobs, changesets, packages },
       )
       // Branding lives in the same file but has its own endpoint — second PUT,
       // so a typo here doesn't poison the app/ai/license/oidc save above.
@@ -626,19 +634,15 @@ export default function AppBuilder() {
           'license',
           t('settings.app.licenseSection'),
           <ShieldCheck size={14} />,
-          license.key
-            ? t('settings.app.licenseConfigured')
+          keysOf(license).length
+            ? t('settings.app.licenseConfiguredN', { count: keysOf(license).length })
             : t('settings.app.licenseNotSet'),
           <>
-            <Hint>
-              {t('settings.app.licenseHint',
-              )}
-            </Hint>
-            <Field label={t('settings.app.licenseKey')}>
-              <PasswordInput value={license.key}
-                onChange={(e) => setLicense({ ...license, key: e.target.value })}
-                placeholder="eyJhbGciOiJSUzI1NiIsInR5cCI6IkpXVCJ9…"
-                style={{ fontFamily: fonts.mono }} />
+            <Hint>{t('settings.app.licenseHint')}</Hint>
+            <Hint>{t('settings.app.licenseKeysHint')}</Hint>
+            <Field label={t('settings.app.licenseKeys')}>
+              {/* remounted at each load: its rows follow what was saved */}
+              <LicenseKeys key={original} value={license} onChange={setLicense} info={licenseInfo} />
             </Field>
             <Hint>{t('settings.app.usageHint')}</Hint>
             <Field label={t('settings.app.usageUrl')}>
@@ -648,6 +652,17 @@ export default function AppBuilder() {
             <Checkbox label={t('settings.app.usageVerifyTls')}
               checked={license.usage_verify_tls ?? true} onChange={(c) => setLicense({ ...license, usage_verify_tls: c })} />
             <Hint>{t('settings.app.usageVerifyTlsHint')}</Hint>
+          </>,
+        ),
+
+        renderSection(
+          'packages',
+          t('settings.app.packagesSection'),
+          <Package size={14} />,
+          t('settings.app.sourcesN', { count: packages.sources.length }),
+          <>
+            <Hint>{t('settings.app.packagesHint')}</Hint>
+            <PackageSources value={packages.sources} onChange={(v) => setPackages({ sources: v })} />
           </>,
         ),
 

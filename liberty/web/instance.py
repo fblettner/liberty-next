@@ -9,6 +9,8 @@ behind the page that sets it —
   with the ``[license] key`` alone: encrypted with the master key, written to ``app.toml`` (snapshotted), verified,
   the connectors rebuilt under the new licence (:func:`liberty.runtime.rebuild_runtime`). The key is verified offline
   FIRST, and one that does not verify is refused: a working key is never replaced by a bad one;
+  :meth:`Instance.add_license_key` the same, the key ADDED beside the others (one per application sold apart; a
+  renewal replaces the key it renews);
 * :meth:`Instance.set_pool_secret` → :func:`liberty.web.admin.builders.save_pool_tables`, what the Pools editor and the
   environments form write through: the secret encrypted (``ENC:``), the rest of the pool as it stands (its ``${VAR}``
   references kept), the file snapshotted, then the runtime rebuilt.
@@ -93,6 +95,25 @@ class Instance:
         from liberty.web.admin.app_settings import AppConfigBody, put_app_parsed
 
         await put_app_parsed(AppConfigBody(license={"key": key}), _Holder(self._app), caller)  # type: ignore[arg-type]
+        return self.license()
+
+    async def add_license_key(self, key: str) -> LicenseResult:
+        """Verify *key* offline, then ADD it to the installation's keys (``[license] keys``): the keys of the other
+        applications stay; a key of the same licence (a renewal) replaces the one it renews — the one that ends last
+        is kept. Otherwise as :meth:`set_license_key`."""
+        caller = self._superuser()
+        self.check_may_change()
+        key = str(key or "").strip()
+        checked = verify_license(key)
+        if not checked.valid:
+            raise ValueError(checked.error or "the licence key is not valid")
+        from liberty.web.admin.app_settings import AppConfigBody, put_app_parsed
+
+        held = self._app.state.settings.license
+        # `key` is left as written (it may be a ${VAR} reference): the new key goes into `keys` — or into `key`, when
+        # the installation holds none at all
+        body = {"keys": [*held.keys, key]} if held.all_keys() else {"key": key}
+        await put_app_parsed(AppConfigBody(license=body), _Holder(self._app), caller)  # type: ignore[arg-type]
         return self.license()
 
     def pool_has_secret(self, pool: str) -> bool:

@@ -3,7 +3,7 @@ import { APP_SECTION_GROUPS, APP_SECTION_KEYS, groupedSections, pickedSection, s
 
 describe("the App editor's sections", () => {
   it('puts every section in one group, once', () => {
-    expect([...APP_SECTION_KEYS].sort()).toEqual(['ai', 'app', 'auth', 'branding', 'changesets', 'display', 'jobs', 'license', 'links', 'log', 'notify', 'oidc', 'readonly'])
+    expect([...APP_SECTION_KEYS].sort()).toEqual(['ai', 'app', 'auth', 'branding', 'changesets', 'display', 'jobs', 'license', 'links', 'log', 'notify', 'oidc', 'packages', 'readonly'])
     expect(new Set(APP_SECTION_KEYS).size).toBe(APP_SECTION_KEYS.length)
     expect(APP_SECTION_GROUPS.map((g) => g.id)).toEqual(['installation', 'signin', 'features', 'operate'])
   })

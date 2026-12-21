@@ -62,6 +62,7 @@ class PoolConfig(BaseModel):
 
     model_config = ConfigDict(extra="forbid")
 
+    package: str | None = Field(default=None, description="The application package that delivers it (`plugins/<app>`): it travels, installs, upgrades and is removed with that application, whatever else uses it — shared pieces (a JD Edwards connection several applications read) are given one. Empty: the usual rule (a connector named after its application, or serving it alone; a pool with its connectors). Nothing else changes: the licence still follows `applications`.")
     url: str = Field(description=(
         "SQLAlchemy *async* URL. Pick a **Dialect** to seed a template, then fill in user / host / db. "
         "A special-character password (@ / : / …) goes in the separate `password` field; supports ${ENV} refs."
@@ -1070,6 +1071,7 @@ class SqlConnectorConfig(BaseModel):
         json_schema_extra={"x_enum_ref": "POOL_NAMES"},  # each entry picks from configured pools
     )
     licensed: bool = Field(default=False, description="Require a valid [license] key. Without one this connector isn't loaded.")
+    package: str | None = Field(default=None, description="The application package that delivers it (`plugins/<app>`): it travels, installs, upgrades and is removed with that application, whatever else uses it — shared pieces (a JD Edwards connection several applications read) are given one. Empty: the usual rule (a connector named after its application, or serving it alone; a pool with its connectors). Nothing else changes: the licence still follows `applications`.")
     applications: list[str] = Field(
         default_factory=list,
         description=(
@@ -1341,6 +1343,7 @@ class ApiConnectorConfig(BaseModel):
 
     type: Literal["api"]
     licensed: bool = Field(default=False, description="Gate this connector behind a valid [license] key — without one (the open framework) it isn't loaded.")
+    package: str | None = Field(default=None, description="The application package that delivers it (`plugins/<app>`): it travels, installs, upgrades and is removed with that application, whatever else uses it — shared pieces (a JD Edwards connection several applications read) are given one. Empty: the usual rule (a connector named after its application, or serving it alone; a pool with its connectors). Nothing else changes: the licence still follows `applications`.")
     applications: list[str] = Field(
         default_factory=list,
         description=(

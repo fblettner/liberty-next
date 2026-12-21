@@ -129,6 +129,8 @@ export interface JobConfig {
   tags?: string[]
   /** The licensed applications the job belongs to: offered when the licence covers one of them. */
   applications?: string[]
+  /** the application package that delivers it (it travels, installs, upgrades with that application) */
+  package?: string
   /** The environment (pool) its function, report and API steps work on, unless a step names its own. */
   pool?: string | null
   retry?: JobRetry | null

@@ -1,0 +1,6 @@
+# What this application is: its id (= its folder), its name, its version (raise it at each delivery), the oldest
+# Liberty Next it runs on, the applications it needs installed first (requires = ["other_app"]).
+id = "__app__"
+label = "__Label__"
+version = "0.1.0"
+liberty = "__liberty__"

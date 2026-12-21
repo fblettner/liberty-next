@@ -21,13 +21,14 @@ from liberty.config import (
     LicenseSettings,
     NotifySettings,
     OIDCSettings,
+    PackagesSettings,
     ReportsBrandingSettings,
     from_environment,
     load_settings,
     resolve_app_config_path,
 )
 from liberty.crypto import CryptoError, encrypt
-from liberty.licensing import verify_license
+from liberty.licensing import settings_license
 from liberty.web.deps import request_language
 from liberty.web.save_errors import config_invalid
 
@@ -58,7 +59,7 @@ _AI_SAFE_KEYS = {
     "allowed_connectors", "web_fetch_domains", "web_fetch_max_uses", "allowed_models", "starters",
     "api_key",   # sensitive — encrypted on save, masked on GET
 }
-_LICENSE_SAFE_KEYS = {"key", "usage_url", "usage_verify_tls"}   # key: sensitive — encrypted on save, masked on GET
+_LICENSE_SAFE_KEYS = {"key", "keys", "usage_url", "usage_verify_tls"}   # key, keys: sensitive — encrypted on save
 _OIDC_SAFE_KEYS = {
     "enabled", "discovery_url", "client_id", "scopes",
     "username_claim", "email_claim", "name_claim",
@@ -81,12 +82,16 @@ _AUTH_SAFE_KEYS = {
 }
 _JOBS_SAFE_KEYS = {"enabled", "pool", "run_log_max_lines", "files_dir", "max_upload_mb", "shutdown_wait"}
 _CHANGESETS_SAFE_KEYS = {"enabled", "pool", "retention_days"}
+# The package sources (liberty.app_sources): each source's token encrypted on save.
+_PACKAGES_SAFE_KEYS = {"sources"}
 _APP_TOML_SENSITIVE_FIELDS: set[tuple[str, str]] = {
     ("ai", "api_key"),
     ("license", "key"),
+    ("license", "keys"),     # a list: each key encrypted
     ("oidc", "client_secret"),
     ("oidc", "session_secret"),
     ("notify", "smtp_password"),
+    ("packages", "token"),   # a package source's (written through _source_out)
 }
 
 # The model catalogue the Model dropdown offers (shared with the chat's picker).
@@ -130,6 +135,7 @@ async def get_app_parsed(request: Request, _: Superuser) -> dict[str, Any]:
         auth_model = AuthSettings.model_validate(from_environment({"auth": raw.get("auth") or {}})["auth"])
         jobs_model = JobsSettings.model_validate(raw.get("jobs") or {})
         changesets_model = ChangeSetsSettings.model_validate(raw.get("changesets") or {})
+        packages_model = PackagesSettings.model_validate(raw.get("packages") or {})
     except ValidationError as exc:
         raise HTTPException(status.HTTP_422_UNPROCESSABLE_CONTENT, detail=f"existing app.toml is invalid: {exc}") from exc
 
@@ -150,6 +156,7 @@ async def get_app_parsed(request: Request, _: Superuser) -> dict[str, Any]:
         "auth": _pick(auth_model.model_dump(mode="json"), _AUTH_SAFE_KEYS),
         "jobs": _pick(jobs_model.model_dump(mode="json"), _JOBS_SAFE_KEYS),
         "changesets": _pick(changesets_model.model_dump(mode="json"), _CHANGESETS_SAFE_KEYS),
+        "packages": _pick(packages_model.model_dump(mode="json"), _PACKAGES_SAFE_KEYS),
         # What stays in the file (paths, the signing algorithm, the env-only secrets): shown, not
         # edited — the value in force and why (liberty.devref.FILE_ONLY).
         "readonly": _readonly_settings(request),
@@ -186,6 +193,7 @@ class AppConfigBody(BaseModel):
     auth: dict[str, Any] | None = None
     jobs: dict[str, Any] | None = None
     changesets: dict[str, Any] | None = None
+    packages: dict[str, Any] | None = None
 
 
 def _encrypt_sensitives(section: str, fields: dict[str, Any], master_key: str) -> dict[str, Any]:
@@ -197,6 +205,10 @@ def _encrypt_sensitives(section: str, fields: dict[str, Any], master_key: str) -
     out = dict(fields)
     for sec, fld in _APP_TOML_SENSITIVE_FIELDS:
         if sec != section or fld not in out:
+            continue
+        if isinstance(out.get(fld), list):   # several values (license.keys): each one as a single field
+            out[fld] = [_encrypt_sensitives(section, {fld: str(x or "").strip()}, master_key)[fld]
+                        for x in out[fld] if str(x or "").strip()]
             continue
         v = str(out.get(fld) or "")
         if not v:
@@ -216,6 +228,36 @@ def _encrypt_sensitives(section: str, fields: dict[str, Any], master_key: str) -
                 detail=f"encrypt({section}.{fld}) failed: {exc}",
             ) from exc
     return out
+
+
+def _source_out(src: dict[str, Any], master_key: str) -> dict[str, Any]:
+    """A package source as written: its token encrypted (``ENC:`` kept as is), its empty fields left out."""
+    out = {k: v for k, v in dict(src).items() if v not in ("", None)}
+    if out.get("token"):
+        out["token"] = _encrypt_sensitives("packages", {"token": out["token"]}, master_key)["token"]
+    return out
+
+
+def _one_key_per_licence(doc: Any, master_key: str) -> None:
+    """``[license] key`` + ``keys`` as saved: two keys of the same licence (a renewal added beside the key it renews)
+    keep only the one that ends last (:func:`liberty.licensing.latest_per_licence`); ``key`` stays the first. A
+    ``${VAR}`` reference is left as written (it is read when the server starts)."""
+    from liberty.licensing import latest_per_licence
+
+    lic = doc.get("license")
+    if lic is None:
+        return
+    key = str(lic.get("key") or "")
+    keys = [str(k) for k in lic.get("keys") or []]
+    if "${" in key or any("${" in k for k in keys):
+        return
+    kept = latest_per_licence([key, *keys], master_key=master_key)
+    if (kept[0] if kept else "") != key:
+        lic["key"] = kept[0] if kept else ""
+    if kept[1:] != keys:
+        lic["keys"] = kept[1:]
+    if not kept[1:] and "keys" in lic:
+        del lic["keys"]
 
 
 # What each section of app.toml is called in the App settings page.
@@ -241,6 +283,7 @@ async def put_app_parsed(body: AppConfigBody, request: Request, _: Superuser) ->
     license_in = _pick(body.license or {}, _LICENSE_SAFE_KEYS)
     oidc_in = _pick(body.oidc or {}, _OIDC_SAFE_KEYS)
     notify_in = _pick(body.notify, _NOTIFY_SAFE_KEYS) if body.notify is not None else None
+    packages_in = _pick(body.packages, _PACKAGES_SAFE_KEYS) if body.packages is not None else None
     extra_in: dict[str, tuple[dict[str, Any], Any]] = {}
     for section, given, keys, model in (("auth", body.auth, _AUTH_SAFE_KEYS, AuthSettings),
                                         ("jobs", body.jobs, _JOBS_SAFE_KEYS, JobsSettings),
@@ -256,6 +299,8 @@ async def put_app_parsed(body: AppConfigBody, request: Request, _: Superuser) ->
                ("oidc", oidc_in, OIDCSettings)]
     if notify_in is not None:
         checks.append(("notify", notify_in, NotifySettings))
+    if packages_in is not None:
+        checks.append(("packages", packages_in, PackagesSettings))
     for section, picked, model in checks:
         try:
             model.model_validate(picked)
@@ -272,6 +317,8 @@ async def put_app_parsed(body: AppConfigBody, request: Request, _: Superuser) ->
     oidc_in = _encrypt_sensitives("oidc", oidc_in, master_key)
     if notify_in is not None:
         notify_in = _encrypt_sensitives("notify", notify_in, master_key)
+    if packages_in is not None:
+        packages_in = {"sources": [_source_out(src, master_key) for src in packages_in.get("sources") or []]}
 
     path = _app_config_path()
     text = path.read_text(encoding="utf-8") if path.exists() else ""
@@ -290,9 +337,15 @@ async def put_app_parsed(body: AppConfigBody, request: Request, _: Superuser) ->
     _upsert("app", app_in)
     _upsert("ai", ai_in)
     _upsert("license", license_in)
+    _one_key_per_licence(doc, master_key)
     _upsert("oidc", oidc_in)
     if notify_in is not None:
         _upsert("notify", notify_in)
+    if packages_in is not None:
+        _upsert("packages", packages_in)
+        from liberty.app_sources import forget
+
+        forget()                                            # the listings follow the new sources
     for sec, (picked, _model) in extra_in.items():
         _upsert(sec, picked)
         if sec == "jobs" and "files_dir" not in picked and "jobs" in doc and "files_dir" in doc["jobs"]:
@@ -340,11 +393,9 @@ async def put_app_parsed(body: AppConfigBody, request: Request, _: Superuser) ->
         or new_settings.changesets.model_dump(exclude={"post_apply"}) != old_settings.changesets.model_dump(exclude={"post_apply"})
         or new_settings.oidc.session_secret != old_settings.oidc.session_secret
     )
-    license_changed = new_settings.license.key != old_settings.license.key
+    license_changed = new_settings.license.all_keys() != old_settings.license.all_keys()
     request.app.state.settings = new_settings
-    new_license = verify_license(
-        new_settings.license.key, master_key=new_settings.crypto.master_key,
-    )
+    new_license = settings_license(new_settings)
     request.app.state.license = new_license
 
     # When the license key changed, rebuild the connector registry — licensed-connector

@@ -1,0 +1,16 @@
+# What each column is called (per language) and how it is shown — the screens take it from here.
+[connectors.__app__.entries.ITEM_CODE]
+label = "Code"
+l = { fr = "Code" }
+
+[connectors.__app__.entries.ITEM_NAME]
+label = "Name"
+l = { fr = "Nom" }
+
+[connectors.__app__.entries.STATUS]
+label = "Status"
+l = { fr = "Statut" }
+
+[connectors.__app__.entries.NOTE]
+label = "Note"
+l = { fr = "Note" }

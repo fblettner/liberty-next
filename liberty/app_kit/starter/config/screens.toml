@@ -1,0 +1,26 @@
+# A screen: a grid on a read query, a form to add / change / delete through the table's other queries.
+[screens.__app__.items]
+id = "items"
+label = "Items"
+l = { fr = "Éléments" }
+read_query = "__app___item_get"
+insert_query = "__app___item_post"
+update_query = "__app___item_put"
+delete_query = "__app___item_delete"
+auto_load = true
+key_columns = ["ITEM_CODE"]
+columns = [
+    { name = "ITEM_CODE", key = true, filter = true },
+    { name = "ITEM_NAME", filter = true },
+    { name = "STATUS", filter = true },
+    { name = "NOTE" },
+]
+
+[screens.__app__.items.dialog]
+
+[[screens.__app__.items.dialog.tabs]]
+id = "item"
+label = "Item"
+type = "form"
+cols = 2
+fields = [{ name = "ITEM_CODE" }, { name = "ITEM_NAME" }, { name = "STATUS" }, { name = "NOTE" }]

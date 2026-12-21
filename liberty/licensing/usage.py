@@ -42,19 +42,24 @@ class UsageReportError(RuntimeError):
     """The report could not be sent — the job run shows the reason."""
 
 
-def licence_key(settings: Settings) -> str:
-    """The licence key as issued (decrypted when stored ``ENC:``); "" when there is none."""
-    key = (settings.license.key or "").strip()
-    if key.startswith("ENC:"):
-        from liberty.crypto import decrypt
+def licence_keys(settings: Settings) -> list[str]:
+    """Every licence key as issued (``[license] key`` then ``[license] keys``, decrypted when stored ``ENC:``): the
+    licence tool files a report under the key it is sent with, so each key the installation holds gets it — an
+    expired one too (the tool accepts it: a customer who did not renew keeps reporting). [] when there is none."""
+    out: list[str] = []
+    for key in settings.license.all_keys():
+        if key.startswith("ENC:"):
+            from liberty.crypto import decrypt
 
-        if not settings.crypto.master_key:
-            raise UsageReportError("the licence key is encrypted but no master key is configured, nothing sent")
-        try:
-            key = decrypt(key, settings.crypto.master_key).strip()
-        except Exception as exc:  # noqa: BLE001
-            raise UsageReportError(f"the licence key could not be decrypted, nothing sent ({exc})") from exc
-    return key
+            if not settings.crypto.master_key:
+                raise UsageReportError("the licence key is encrypted but no master key is configured, nothing sent")
+            try:
+                key = decrypt(key, settings.crypto.master_key).strip()
+            except Exception as exc:  # noqa: BLE001
+                raise UsageReportError(f"the licence key could not be decrypted, nothing sent ({exc})") from exc
+        if key and key not in out:
+            out.append(key)
+    return out
 
 
 def tls_check(settings: Settings) -> ssl.SSLContext | bool:
@@ -154,21 +159,24 @@ async def send_usage_report(*, settings: Settings, connectors: Any, **_: object)
     url = (settings.license.usage_url or "").strip()
     if not url:
         raise UsageReportError("no address configured ([license] usage_url is blank), nothing sent")
-    key = licence_key(settings)
-    if not key:
+    keys = licence_keys(settings)
+    if not keys:
         raise UsageReportError("no licence key, nothing sent")
     reports = await build_reports(settings, connectors)
     sent: list[str] = []
     async with httpx.AsyncClient(timeout=TIMEOUT_SECONDS, verify=tls_check(settings)) as client:
-        for report in reports:
-            try:
-                res = await client.post(url, json=report, headers={"Authorization": f"Bearer {key}"})
-            except httpx.HTTPError as exc:
-                raise UsageReportError(f"{report['product']}: {type(exc).__name__} from {url}: {exc}") from exc
-            answer = res.text.strip()
-            if not res.is_success:
-                raise UsageReportError(f"{report['product']}: HTTP {res.status_code} from {url}" + (f" : {answer[:300]}" if answer else ""))
-            sent.append(f"{report['product']} {report['version']} -> HTTP {res.status_code}")
+        for n, key in enumerate(keys, 1):
+            which = f" (key {n} of {len(keys)})" if len(keys) > 1 else ""
+            for report in reports:
+                try:
+                    res = await client.post(url, json=report, headers={"Authorization": f"Bearer {key}"})
+                except httpx.HTTPError as exc:
+                    raise UsageReportError(f"{report['product']}{which}: {type(exc).__name__} from {url}: {exc}") from exc
+                answer = res.text.strip()
+                if not res.is_success:
+                    raise UsageReportError(f"{report['product']}{which}: HTTP {res.status_code} from {url}"
+                                           + (f" : {answer[:300]}" if answer else ""))
+                sent.append(f"{report['product']} {report['version']}{which} -> HTTP {res.status_code}")
     first = reports[0]
     summary = (
         f"environment {first['environment'] or '(unnamed)'}"

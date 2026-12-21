@@ -70,6 +70,14 @@ set it in Liberty Next → Pools. The first package of an application the custom
 upgrade (the delivery is its previous version). Every package imported is kept in the library (`<config>/../packages`): the
 application's page lists the versions kept — going back to one is one click (checked first, confirmed).
 
+EVERY application travels as its package (liberty-apps 0.1.95: `APART` in build-wheel.sh = every folder with a manifest
+but nomaflow): the wheel carries the shared base and puts the packages into the installation's library;
+`publish-wheel.sh` puts them into the distribution repository's `apps/` too, which the package source *nomana* reads
+(Liberty → Overview → From your package sources → Get). Upgrades: Overview → *Upgrade all* (requires first, migrations
+run) or one by one. What several applications share has an owner: `package = "<app>"` (the JD Edwards connections →
+the `jdedwards` base; the xref jobs → nomasx1 / nomajde). An installation that had them from an older wheel keeps them
+at the upgrade and they become packages there (config_merge.keep_handed_over / carried_packages).
+
 ## Refusals and what they mean
 
 - `not <app>'s: …` — the package carries another application's entity: a package only brings its own.
