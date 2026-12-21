@@ -103,7 +103,8 @@
   (those kept) and *History and logs* (every install and upgrade, each run's log). *Upgrade all*, *Import an
   application* and reading the package sources again in its header; the Overview, simpler, is about building
   (the Studio, a new application or screen, the applications' maps, the steps) and links to it with the count of upgrades
-  waiting; *Start in VS Code* and removing an application moved there too. Each package import is now in the upgrade journal (who, from → to, its run). A superuser's.
+  waiting; *Start in VS Code*, exporting an application, its workspace, the Studio and removing it moved there
+  too; an application's own page shows its content only (*Manage it* opens Liberty → Applications on it). Each package import is now in the upgrade journal (who, from → to, its run). A superuser's.
 
 ## 7.0.131 — 2026-12-20
 

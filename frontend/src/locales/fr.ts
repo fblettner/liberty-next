@@ -1317,6 +1317,8 @@ filter: 'Seulement les lignes où', partRead: 'Ce qui est lu', partRows: 'Quelle
     found: "Ce que la dernière exécution a trouvé",
   },
   appsManager: {
+    manage: 'La gérer',
+    studio: 'Studio',
     overviewWaiting_one: 'Applications · 1 mise à jour en attente',
     overviewWaiting_other: 'Applications · {{count}} mises à jour en attente',
     title: 'Applications',

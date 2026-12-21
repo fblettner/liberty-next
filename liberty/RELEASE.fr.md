@@ -115,7 +115,9 @@
   mise à jour, le journal de chaque exécution). *Tout mettre à jour*, *Importer une application* et relire les sources
   de paquets dans son en-tête ; la Vue d'ensemble, plus simple, est consacrée à la construction
   (le Studio, une nouvelle application ou un nouvel écran, les cartes des applications, les étapes) et y mène avec le nombre de
-  mises à jour en attente ; *Démarrer dans VS Code* et la suppression d'une application y ont été déplacées. Chaque import de
+  mises à jour en attente ; *Démarrer dans VS Code*, l'export d'une application, son espace de travail, le Studio et sa
+  suppression y ont été déplacés ; la page d'une application ne montre plus que son contenu (*La gérer* ouvre Liberty →
+  Applications sur elle). Chaque import de
   paquet figure désormais au journal des mises à jour (qui, de → à, son exécution). Réservé au super-utilisateur.
 
 ## 7.0.131 — 2026-12-20

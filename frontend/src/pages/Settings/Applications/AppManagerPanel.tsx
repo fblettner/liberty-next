@@ -6,9 +6,9 @@
 import { useEffect, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import styled from '@emotion/styled'
-import { ArrowUpCircle, Download, ExternalLink, RotateCcw, Trash2 } from 'lucide-react'
+import { ArrowUpCircle, Code2, Download, ExternalLink, FileArchive, RotateCcw, Trash2, Workflow } from 'lucide-react'
 import { useNavigate } from 'react-router-dom'
-import { api, ApiError } from '../../../api/client'
+import { api, apiDownload, ApiError } from '../../../api/client'
 import { Banner, Button, SpinnerRing, Tag } from '../../../common'
 import { colors, fontSize, fonts, radius } from '../../../theme'
 import {
@@ -135,22 +135,37 @@ export function AppManagerPanel({ line, data, onAct, onPickFile, onGetCheck }: {
 
   return (
     <Wrap data-apps-manager-panel={app}>
+      <div style={{ color: colors.text.secondary }}>{about?.pitch || line.pitch}</div>
       <div style={{ display: 'flex', gap: 8, alignItems: 'center', flexWrap: 'wrap' }}>
-        <span style={{ color: colors.text.secondary, flex: 1, minWidth: 200 }}>{about?.pitch || line.pitch}</span>
-        {older && <Button $variant="ghost" $size="sm" onClick={() => onPickFile(older.file)}><RotateCcw size={13} /> {t('appsManager.goBack', { version: older.version })}</Button>}
-        {installedLine && (
-          <Button $variant="ghost" $size="sm" onClick={() => void remove(installedLine)} data-apps-manager-remove={app}>
-            <Trash2 size={13} /> {t('overview.removeApp')}</Button>
-        )}
-        {line.isInstalled && (
-          <Button $variant="ghost" $size="sm" onClick={() => navigate(`/liberty/applications/${encodeURIComponent(app)}`)}>
-            <ExternalLink size={13} /> {t('appsManager.openPage')}</Button>
-        )}
         {offer && (
           <Button $variant="primary" $size="sm" onClick={() => onAct(line)} data-apps-manager-act={app}>
             {line.isInstalled ? <ArrowUpCircle size={14} /> : <Download size={14} />}{' '}
             {line.isInstalled ? t('appsManager.upgradeTo', { version: offer.version }) : t('appsManager.install')}
           </Button>
+        )}
+        {older && <Button $variant="ghost" $size="sm" onClick={() => onPickFile(older.file)}><RotateCcw size={13} /> {t('appsManager.goBack', { version: older.version })}</Button>}
+        {line.isInstalled && (
+          <Button $variant="ghost" $size="sm" onClick={() => navigate(`/liberty/applications/${encodeURIComponent(app)}`)}>
+            <ExternalLink size={13} /> {t('appsManager.openPage')}</Button>
+        )}
+        {line.isInstalled && (
+          <Button $variant="ghost" $size="sm" onClick={() => navigate(`/liberty/studio?app=${encodeURIComponent(app)}`)} data-apps-manager-studio={app}>
+            <Workflow size={13} /> {t('appsManager.studio')}</Button>
+        )}
+        {/* the application as one package (Export: for another installation) or as a workspace (VS Code, Claude Code) */}
+        {installedLine && (
+          <>
+            <Button $variant="ghost" $size="sm" title={t('appPackage.exportHint')} data-apps-manager-export={app}
+              onClick={() => void apiDownload(`/admin/applications/${encodeURIComponent(app)}/export`, `${app}.zip`)
+                .catch((e) => setError(e instanceof ApiError ? e.message : String(e)))}>
+              <FileArchive size={13} /> {t('appPackage.export')}</Button>
+            <Button $variant="ghost" $size="sm" title={t('appPackage.workspaceAppHint')} data-apps-manager-workspace-app={app}
+              onClick={() => void apiDownload(`/admin/applications/${encodeURIComponent(app)}/workspace`, `${app}-workspace.zip`)
+                .catch((e) => setError(e instanceof ApiError ? e.message : String(e)))}>
+              <Code2 size={13} /> {t('appPackage.workspaceAppButton')}</Button>
+            <Button $variant="ghost" $size="sm" onClick={() => void remove(installedLine)} data-apps-manager-remove={app}>
+              <Trash2 size={13} /> {t('overview.removeApp')}</Button>
+          </>
         )}
       </div>
       <Facts>

@@ -1316,6 +1316,8 @@ filter: 'Only the rows where', partRead: 'What is read', partRows: 'Which rows',
   },
   // Liberty → Overview: the applications of the delivery, and one application's page (pages/Settings/Applications)
   appsManager: {
+    manage: 'Manage it',
+    studio: 'Studio',
     overviewWaiting_one: 'Applications · 1 upgrade waiting',
     overviewWaiting_other: 'Applications · {{count}} upgrades waiting',
     title: 'Applications',

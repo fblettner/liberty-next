@@ -4,6 +4,7 @@
 // picked at first: the right side says what waits. Upgrade all, Import an application and reading the package sources
 // again in the header. A superuser's (the routes are).
 import { lazy, Suspense, useCallback, useEffect, useMemo, useState } from 'react'
+import { useSearchParams } from 'react-router-dom'
 import { useTranslation } from 'react-i18next'
 import styled from '@emotion/styled'
 import { ArrowUpCircle, Boxes, Code2, PackageOpen, RefreshCw } from 'lucide-react'
@@ -35,7 +36,9 @@ export default function ApplicationsManager() {
   const addApplication = useAddApplication()
   const [sources, setSources] = useState<SourceListing[] | null>(null)
   const [reading, setReading] = useState(false)
-  const [picked, setPicked] = useState<string | null>(null)
+  // the application named in the address (an application's page → Manage it), else none: the summary
+  const [params] = useSearchParams()
+  const [picked, setPicked] = useState<string | null>(params.get('app'))
   const [importing, setImporting] = useState<string | null>(null)
   const [upgradingAll, setUpgradingAll] = useState(false)
   // a workspace to build a new application in VS Code with Claude Code (downloaded: nothing written here)

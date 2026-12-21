@@ -1,24 +1,22 @@
-// An application's page, `/liberty/applications/<app>` — opened from Liberty → Overview (an available application's
-// card, or an installed one's "…"), Back returns there. What its catalogue says (plugins/<app>/catalog/catalog.toml:
-// pitch, description, points, needs, pictures), its figures counted from the configuration, what it needs, and the
-// action that fits its state: Install (the add flow of OverviewApps), Open it (the Studio) and Remove (the remove flow
-// of OverviewApps), or — not in the licence — a disabled "Ask Nomana". GET /admin/applications/{app}/catalog.
-import { lazy, Suspense, useCallback, useEffect, useState, type KeyboardEvent } from 'react'
+// An application's page, `/liberty/applications/<app>` — its CONTENT, opened from Liberty → Overview (a card's "About")
+// or Liberty → Applications (Its page): what its catalogue says (plugins/<app>/catalog/catalog.toml: pitch,
+// description, points, needs, pictures), its figures counted from the configuration, what it needs, its release notes.
+// What is done with it — install, upgrade, go back, export, workspace, remove, the Studio — is Liberty → Applications'
+// (Manage it opens that page on it). GET /admin/applications/{app}/catalog.
+import { useCallback, useEffect, useState, type KeyboardEvent } from 'react'
 import { useNavigate } from 'react-router-dom'
 import { useTranslation } from 'react-i18next'
 import styled from '@emotion/styled'
-import { CheckCircle2, ChevronLeft, ChevronRight, CircleDot, Code2, Download, FileArchive, Mail, Package, Tag as TagIcon, Trash2, Workflow, XCircle } from 'lucide-react'
-import { api, apiDownload, ApiError } from '../../../api/client'
+import { Boxes, CheckCircle2, ChevronLeft, ChevronRight, CircleDot, Package, Tag as TagIcon, XCircle } from 'lucide-react'
+import { api, ApiError } from '../../../api/client'
 import { useAuth } from '../../../auth/AuthContext'
 import { Banner, Button, Centered, PageLayout, Tag } from '../../../common'
-import { figureLines, mainAction, stateTone, stepPicture, versionsOf, type AppPageData } from '../../../services/applications'
+import { figureLines, stateTone, stepPicture, type AppPageData } from '../../../services/applications'
 import { endDate } from '../../../services/licenseKeys'
 import { useTabTitle } from '../../../tabs/tabTitles'
 import { colors, fontSize, fonts, media, radius } from '../../../theme'
-import { useAddApplication, useApplications, useAppsChanged, useRemoveApplication } from '../OverviewApps'
+import { useAppsChanged } from '../OverviewApps'
 import { DrawnCover, usePicture } from './AppCover'
-
-const ImportAppModal = lazy(() => import('./ImportAppModal'))
 
 // the page holds on one screen: the picture is sized by the screen's height (16:9 kept), the text beside it tight, the
 // figures a strip under the text
@@ -66,12 +64,6 @@ const Figures = styled.div`display: flex; flex-wrap: wrap; gap: 6px; margin-top:
   & .fig b { color: ${colors.text.primary}; font-weight: 600; font-variant-numeric: tabular-nums; }`
 const Head = styled.span`display: inline-flex; align-items: center; gap: 10px; flex-wrap: wrap;`
 // the versions of the application kept in the library: one line each, what it would do
-const Versions = styled.div`display: flex; flex-direction: column; border: 1px solid ${colors.border}; border-radius: ${radius.md};
-  & > div { display: flex; align-items: center; gap: 10px; padding: 6px 10px; border-bottom: 1px solid ${colors.border}; font-size: ${fontSize.sm}; }
-  & > div:last-of-type { border-bottom: none; }
-  & .v { font-family: ${fonts.mono}; color: ${colors.text.primary}; min-width: 70px; }
-  & .when { color: ${colors.text.muted}; flex: 1; }`
-
 /** A picture of the catalogue, from memory (fetched with the session); the drawn cover while none is there. */
 function Picture({ app, file, alt }: { app: string; file: string; alt: string }) {
   const url = usePicture(app, file)
@@ -97,12 +89,8 @@ export default function ApplicationPage({ app }: { app: string }) {
   useEffect(load, [load])
   useAppsChanged(load)
   useTabTitle(data?.label ?? app)
-  const add = useAddApplication()
-  const remove = useRemoveApplication()
-  // installing or removing an application is a superuser's (the jobs liberty-app-add / -remove): a developer reads the page
+  // managing an application is a superuser's (Liberty → Applications): a developer reads the page
   const superuser = !!useAuth().user?.is_superuser
-  const applications = useApplications()
-  const [pick, setPick] = useState<string | null>(null)      // a kept package, opened in the Import dialog
 
   if (error) return <PageLayout icon={<Package size={18} />} title={app}><Banner $tone="error">{error}</Banner></PageLayout>
   if (!data) return <Centered />
@@ -114,8 +102,6 @@ export default function ApplicationPage({ app }: { app: string }) {
     if (e.key === 'ArrowLeft') { e.preventDefault(); step(-1) }
     if (e.key === 'ArrowRight') { e.preventDefault(); step(1) }
   }
-  const action = mainAction(data.state)
-  const studio = () => navigate(`/liberty/studio?app=${encodeURIComponent(app)}`)
   const figures = figureLines(data.figures)
   const versions = [
     data.delivery ? t('appStore.delivered', { version: data.delivery }) : '',
@@ -130,29 +116,10 @@ export default function ApplicationPage({ app }: { app: string }) {
       {data.release_notes && (
         <Button $variant="ghost" onClick={() => navigate('/liberty/release-notes', { state: { component: 'apps' } })}><TagIcon size={14} /> {t('appStore.releaseNotes')}</Button>
       )}
-      {/* the application as one package (its configuration, code, pages), for another installation: Import an application */}
-      {data.state === 'installed' && data.not_removable !== 'framework' && (
-        <Button $variant="ghost" data-app-page-export={app} title={t('appPackage.exportHint')}
-          onClick={() => void apiDownload(`/admin/applications/${encodeURIComponent(app)}/export`, `${app}.zip`)
-            .catch((e) => setError(e instanceof ApiError ? e.message : String(e)))}>
-          <FileArchive size={14} /> {t('appPackage.export')}
-        </Button>
-      )}
-      {/* the same as a workspace: to evolve it in VS Code with Claude Code (the kit, the page contract, a README) */}
-      {data.state === 'installed' && data.not_removable !== 'framework' && (
-        <Button $variant="ghost" data-app-page-workspace={app} title={t('appPackage.workspaceAppHint')}
-          onClick={() => void apiDownload(`/admin/applications/${encodeURIComponent(app)}/workspace`, `${app}-workspace.zip`)
-            .catch((e) => setError(e instanceof ApiError ? e.message : String(e)))}>
-          <Code2 size={14} /> {t('appPackage.workspaceAppButton')}
-        </Button>
-      )}
-      {data.removable && superuser && (
-        <Button $variant="ghost" onClick={() => void remove(data.line)} data-app-page-remove={app}><Trash2 size={14} /> {t('appStore.remove')}</Button>
-      )}
-      {action === 'open' && <Button $variant="primary" onClick={studio} data-app-page-open={app}><Workflow size={14} /> {t('appStore.open')}</Button>}
-      {action === 'install' && superuser && <Button $variant="primary" onClick={() => void add(data.line)} data-app-page-install={app}><Download size={14} /> {t('appStore.install')}</Button>}
-      {action === 'ask' && (
-        <span title={t('appStore.askHint')}><Button $variant="primary" disabled data-app-page-ask={app}><Mail size={14} /> {t('appStore.ask')}</Button></span>
+      {/* everything done with it is Liberty → Applications' — opened on it (a superuser's page) */}
+      {superuser && (
+        <Button $variant="primary" onClick={() => navigate(`/liberty/applications?app=${encodeURIComponent(app)}`)} data-app-page-manage={app}>
+          <Boxes size={14} /> {t('appsManager.manage')}</Button>
       )}
     </>
   )
@@ -225,30 +192,8 @@ export default function ApplicationPage({ app }: { app: string }) {
               {figures.map((f) => <span key={f.key} className="fig" data-figure><b>{f.n}</b> {t(`appStore.figure.${f.key}`)}</span>)}
             </Figures>
           )}
-          {superuser && versionsOf(applications.data, app).length > 0 && (
-            <>
-              <h4>{t('appPackage.versions')}</h4>
-              <Versions data-app-versions>
-                {versionsOf(applications.data, app).map((v) => (
-                  <div key={v.file}>
-                    <span className="v">{v.version || '—'}</span>
-                    <span className="when">{[v.at.slice(0, 10), v.author].filter(Boolean).join(' · ')}</span>
-                    {v.covered === false && <Tag $tone="orange" $sans>{t('appStore.notInLicence')}</Tag>}
-                    {v.state === 'installed'
-                      ? <Tag $tone="blue" $sans>{t('appPackage.state.installed')}</Tag>
-                      : (
-                        <Button $size="sm" $variant="ghost" onClick={() => setPick(v.file)} data-app-version={v.version}>
-                          {t(v.state === 'older' ? 'appPackage.back' : v.state === 'newer' ? 'appPackage.upgrade' : 'appPackage.import')}
-                        </Button>
-                      )}
-                  </div>
-                ))}
-              </Versions>
-            </>
-          )}
         </Text>
       </Hero>
-      {pick && <Suspense fallback={null}><ImportAppModal library={pick} onClose={() => setPick(null)} /></Suspense>}
     </PageLayout>
   )
 }
