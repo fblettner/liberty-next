@@ -1,5 +1,13 @@
 # Liberty Next — Notes de version
 
+## 7.0.136 — 2026-12-21
+
+- **Le rapport d'usage de la licence dit la version de chaque application.** Les applications se mettent à jour une
+  par une, en paquets : la version du wheel ne disait plus ce qui tourne. Le rapport `liberty-apps` envoie la plus
+  ancienne version parmi les applications installées (NomaLMS montre une mise à jour disponible tant que toutes ne
+  sont pas à jour) et, dans un nouveau champ facultatif `applications`, la version de chacune. Un outil de licences qui
+  ne connaît pas ce champ l'ignore ; le rapport de NomaUBL ne change pas.
+
 ## 7.0.135 — 2026-12-21
 
 - **Une source de paquets illisible le dit.** Une réponse qui n'est pas le JSON demandé (NomaLMS transmettant la

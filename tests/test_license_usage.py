@@ -120,6 +120,12 @@ def test_the_report_is_nomaubls_shape_without_monthly_figures(tmp_path, monkeypa
     assert asyncio.run(go())[0] == [framework, {**framework, "product": "liberty-apps", "version": "0.1.11"}]   # the same, but product and version
     assert seen_dirs[0] == s.connectors.config_path.parent
     assert len(again) == 16 and elsewhere != again                   # another database, another installation
+    # applications upgraded one by one as packages: the oldest says the version, each one its own (an optional field)
+    monkeypatch.setattr(usage, "application_versions", lambda settings: {"nomasx1": "0.1.96", "nomaubl": "0.1.95", "jdedwards": "0.1.100"})
+    reports = asyncio.run(go())[0]
+    assert reports[0] == framework and "applications" not in reports[0]          # the framework's report: as before
+    assert reports[1] == {**framework, "product": "liberty-apps", "version": "0.1.95",
+                          "applications": {"nomasx1": "0.1.96", "nomaubl": "0.1.95", "jdedwards": "0.1.100"}}
 
 
 def test_the_job_sends_the_report_and_shows_it(tmp_path, lms, monkeypatch) -> None:

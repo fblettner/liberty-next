@@ -7,7 +7,9 @@ same shape — which is built into NomaUBL and must not change: ``POST <url>`` w
 key as bearer and ``{environment, fingerprint, version, users, full, months}``, plus ``product``
 (an optional field the tool files the installation by). Liberty is two products there, so two
 reports go, the same but for those two fields: ``liberty-next`` with the framework's version,
-always, and ``liberty-apps`` with the installed applications' version, when they are installed.
+always, and ``liberty-apps`` when applications are installed: the oldest version among them (each one is upgraded as
+its own package), with ``applications`` = each one's version (an optional field: the tool ignores what it does not
+know, and NomaUBL's report, built into NomaUBL, sends none).
 Liberty has no monthly figures, so ``months`` is empty and ``full`` is true.
 
 It runs as the nomaflow job ``liberty-usage-report`` (:mod:`liberty.jobs.builtin`), visible and
@@ -129,6 +131,20 @@ async def enabled_users(settings: Settings, connectors: Any) -> int | None:
         return None
 
 
+def application_versions(settings: Settings) -> dict[str, str]:
+    """``{app: version}`` of the applications installed here (each upgraded as its own package), those whose version is
+    known; empty when none is, or when they cannot be read (the report goes anyway, with the delivery's version)."""
+    try:
+        from liberty.app_package import Places, installed_applications, installed_version
+
+        places = Places.of(settings)
+        found = {a: installed_version(places, a) for a in sorted(installed_applications(places))}
+    except Exception as exc:  # noqa: BLE001 — the report never fails for this
+        _log.warning("usage report: the applications' versions could not be read (%s)", exc)
+        return {}
+    return {a: v for a, v in found.items() if v}
+
+
 async def build_reports(settings: Settings, connectors: Any) -> list[dict[str, Any]]:
     """What is sent: one report per product of the installation, the same but for ``product``
     and ``version`` — the framework always, the applications when they are installed. The names
@@ -137,7 +153,13 @@ async def build_reports(settings: Settings, connectors: Any) -> list[dict[str, A
 
     products = [(FRAMEWORK_PRODUCT, __version__)]
     installed = apps_version(settings.connectors.config_path.parent)
-    if installed:
+    apps = application_versions(settings)
+    if apps:
+        # each application is upgraded as its own package: the oldest one says whether an upgrade is waiting
+        from liberty.app_manifest import version_tuple
+
+        products.append((APPS_PRODUCT, min(apps.values(), key=version_tuple)))
+    elif installed:
         products.append((APPS_PRODUCT, installed))
     environment = (settings.app.environment or "").strip()
     print_ = fingerprint(settings, connectors)
@@ -147,6 +169,8 @@ async def build_reports(settings: Settings, connectors: Any) -> list[dict[str, A
         report: dict[str, Any] = {"product": product, "environment": environment, "fingerprint": print_, "version": version}
         if users is not None:
             report["users"] = users
+        if product == APPS_PRODUCT and apps:
+            report["applications"] = apps   # {app: version}: an optional field, ignored by a tool that does not know it
         report["full"] = True       # no monthly figures: this is the whole report
         report["months"] = []
         reports.append(report)

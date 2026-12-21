@@ -1,5 +1,13 @@
 # Liberty Next — Release notes
 
+## 7.0.136 — 2026-12-21
+
+- **The licence usage report says each application's version.** The applications are upgraded one by one as packages,
+  so the wheel's version no longer said what runs: the `liberty-apps` report sends the oldest version among the
+  installed applications (NomaLMS shows an upgrade available until every one is up to date) and, in a new optional
+  field `applications`, each one's version. A licence tool that does not know the field ignores it; NomaUBL's report
+  does not change.
+
 ## 7.0.135 — 2026-12-21
 
 - **A package source that cannot be read says so.** An answer that is not the JSON asked for (NomaLMS passing GitHub's
